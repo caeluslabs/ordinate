@@ -106,8 +106,8 @@ const demos: DemoCard[] = [
           },
         ],
         axes: {
-          y: { min: 0 },
-          y2: { position: 'right', format: { style: 'percent' } },
+          y: { min: 0, title: 'Revenue ($k)' },
+          y2: { position: 'right', title: 'Margin', format: { style: 'percent' } },
         },
         theme: currentTheme(),
       }) as unknown as ChartOptions<never, string, string>,
