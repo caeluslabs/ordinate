@@ -33,8 +33,8 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 - [x] Option validation and normalization
 - [x] Data engine, category/band and time scales
 - [x] Layout engine
-- [ ] `Chart` class: first end-to-end line chart
-- [ ] Tooltip, legend, animation
+- [x] `Chart` class, scheduler, theme tokens, and scene compiler (line, area, bar, pie) in `ordinate/internal`
+- [ ] Tooltip, animation reconciler, public `ordinate` runtime export (`0.1.0`)
 
 ## Development
 

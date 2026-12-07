@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Humans: see `README.md
 
 ## What this is
 
-**Ordinate** is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. There is no `Chart` class yet. What exists is a compile-checked public API contract and the engine parts beneath it. Do not assume anything not listed under "What exists".
+**Ordinate** is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. The `Chart` class and end-to-end rendering pipeline now exist on `ordinate/internal` (the public `ordinate` entry remains type-only until tooltip and animation polish land for `0.1.0`). Do not assume anything not listed under "What exists".
 
 Target API:
 
@@ -37,9 +37,9 @@ SVG output = toSvg(Scene)
 
 ## What exists
 
-`src/api` (contract), `normalize` (validation and canonical normalization), `data` (materialization, transforms, axis inference), `layout` (box layout using `TextMeasurer`), `model` (composition types, `compose`, `resolveCurve`), `scene` (types, `toSvg`, `hitTest`), `adapter` (contract, Canvas adapter), `scales` (linear, band/category, time, nice ticks and domains), `text` (measurers), `registry`, `diagnostics` (`OrdinateError`, `didYouMean`), and `apps/playground` (hand-built scenes on Canvas and SVG).
+`src/api` (contract), `normalize` (validation and canonical normalization), `data` (materialization, transforms, axis inference), `layout` (box layout using `TextMeasurer`), `theme` (`light`/`dark` palettes, `$token[/0..100]` resolver, `token()`), `compile` (`compileScene`, `buildCurvePath` for line/area/bar/pie + legend + axes + annotations), `scheduler` (dirty flags, microtask batching, `flush()` barrier), `chart` (`Chart`, `defineOptions`, atomic `update()` patcher), `model` (composition types, `compose`, `resolveCurve`), `scene` (types, `toSvg`, `hitTest`), `adapter` (contract, Canvas adapter, `dom-host`), `scales` (linear, band/category, time, nice ticks and domains), `text` (measurers), `registry`, `diagnostics` (`OrdinateError`, `didYouMean`), and `apps/playground` (live `new Chart()` demos on Canvas + SVG replay + PNG export).
 
-**Not yet:** log scale, scheduler, reconciler/animator, the `Chart` class, tooltip, legend, theme resolution, live SVG renderer, React.
+**Not yet:** log scale, per-corner rounded bar rects, interactive tooltip, interactive legend toggling, reconciler/animator, public `ordinate` runtime export, live SVG renderer, React.
 
 ## Commands
 
@@ -78,8 +78,9 @@ Rounded rects round all four corners (per-corner radii needed for top-rounded ba
 
 ## Next work, in order
 
-1. Scheduler and the `Chart` class: first end-to-end line chart in the playground.
-2. Bar, area and pie through the recipes, then tooltip, legend, reconciler/animator, export.
+1. Tooltip, interactive legend toggling, per-corner rounded rects, and rotated vertical axis titles.
+2. Reconciler/animator (interpolated Scene IR per frame with easing & reduced-motion support).
+3. Promote `Chart`, `defineOptions`, and `token` to the public `ordinate` entry (`src/index.ts`), deploy playground demo, and cut `0.1.0`.
 
 ## Working agreements
 
