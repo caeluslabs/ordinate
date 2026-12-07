@@ -462,4 +462,79 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
       { code: 'invalid-binding', path: 'annotations[0].axis' },
     );
   });
+
+  it('rejects unknown/typo option keys everywhere with didYouMean suggestions', () => {
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], smoth: true }), {
+      code: 'invalid-option',
+      path: 'smoth',
+      message: /Did you mean 'smooth'/,
+    });
+    expectError(() => normalizeOptions({ titl: 'Hi', series: [{ type: 'bar', data: [1] }] }), {
+      code: 'invalid-option',
+      path: 'titl',
+      message: /Did you mean 'title'/,
+    });
+    expectError(() => normalizeOptions({ series: [{ type: 'bar', data: [1], colr: 'red' }] }), {
+      code: 'invalid-option',
+      path: 'series[0].colr',
+      message: /Did you mean 'color'/,
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'bar',
+          data: [{ a: 1, b: 2 }],
+          encode: { x: 'a', y: 'b', siz: 'a' },
+        }),
+      { code: 'invalid-option', path: 'encode.siz' },
+    );
+    expectError(() => normalizeOptions({ type: 'line', data: [1], axes: { y: { mni: 0 } } }), {
+      code: 'invalid-option',
+      path: 'axes.y.mni',
+      message: /Did you mean 'min'/,
+    });
+    expectError(() => normalizeOptions({ type: 'line', data: [1], style: { borderRadius: 4 } }), {
+      code: 'invalid-option',
+      path: 'style.borderRadius',
+    });
+    expectError(() => normalizeInit({ rendrer: 'canvas' }), {
+      code: 'invalid-option',
+      path: 'init.rendrer',
+      message: /Did you mean 'renderer'/,
+    });
+  });
+
+  it('rejects mismatched axis bound types and validates unused canonical shared dataKey', () => {
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1],
+          axes: { y: { min: 0, max: new Date('2026-01-01T00:00:00Z') } },
+        }),
+      { code: 'invalid-option', path: 'axes.y' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1],
+          axes: { y: { type: 'linear', min: new Date('2026-01-01T00:00:00Z') } },
+        }),
+      { code: 'invalid-option', path: 'axes.y.min' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1], axes: { y: { type: 'log', min: 0 } } }),
+      { code: 'invalid-option', path: 'axes.y.min' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          data: [{ month: 'Jan', rev: 10 }],
+          dataKey: 'monht',
+          series: [{ type: 'line', data: [1, 2] }],
+        }),
+      { code: 'unknown-field', path: 'dataKey', message: /Did you mean 'month'/ },
+    );
+  });
 });

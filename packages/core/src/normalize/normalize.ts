@@ -83,6 +83,55 @@ const SHORTHAND_SERIES_KEYS = [
   'outerRadius',
 ] as const;
 
+const COMMON_KEYS = [
+  'title',
+  'subtitle',
+  'locale',
+  'axes',
+  'legend',
+  'tooltip',
+  'theme',
+  'palette',
+  'animation',
+  'responsive',
+  'aria',
+  'zoom',
+  'interaction',
+  'annotations',
+  'labels',
+] as const;
+
+const CANONICAL_TOP_KEYS = [...COMMON_KEYS, 'data', 'dataKey', 'series'] as const;
+const SHORTHAND_TOP_KEYS = [...COMMON_KEYS, ...SHORTHAND_SERIES_KEYS] as const;
+const INIT_KEYS = ['renderer', 'width', 'height', 'devicePixelRatio'] as const;
+const AXIS_KEYS = ['type', 'position', 'title', 'min', 'max', 'format', 'grid'] as const;
+const TITLE_KEYS = ['text', 'align'] as const;
+const LEGEND_KEYS = ['enabled', 'position', 'interactive'] as const;
+const TOOLTIP_KEYS = ['enabled', 'trigger', 'formatter'] as const;
+const THEME_KEYS = ['tokens', 'palette', 'background'] as const;
+const ANIM_KEYS = [
+  'duration',
+  'easing',
+  'reducedMotion',
+  'enter',
+  'update',
+  'exit',
+  'stagger',
+] as const;
+const PHASE_KEYS = ['duration', 'delay', 'easing'] as const;
+const RESP_KEYS = ['aspectRatio', 'minHeight'] as const;
+const ARIA_KEYS = ['description', 'keyboard', 'dataTable'] as const;
+const ZOOM_KEYS = ['axes', 'wheel', 'pan'] as const;
+const INT_KEYS = ['hover', 'selection'] as const;
+const ANN_KEYS = ['id', 'type', 'axis', 'value', 'label'] as const;
+const STATE_KEYS = ['hover', 'selected', 'dimmed'] as const;
+const AXIS_BIND_KEYS = ['x', 'y'] as const;
+const CART_ENCODE_KEYS = ['x', 'y', 'color'] as const;
+const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
+const GRAPHIC_STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'lineDash'] as const;
+const BAR_PIE_STYLE_KEYS = [...GRAPHIC_STYLE_KEYS, 'borderRadius'] as const;
+const LINE_STYLE_KEYS = ['stroke', 'strokeWidth', 'opacity', 'lineDash'] as const;
+
 const TOKEN_RE = /^\$([A-Za-z][A-Za-z0-9_-]*)(?:\/(\d+(?:\.\d+)?))?$/;
 const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
 
@@ -189,15 +238,39 @@ function checkField(field: string, keys: readonly string[], path: string): void 
   }
 }
 
-function checkStyle(value: unknown, path: string, forbidFill = false): BarStyle {
+function checkUnknownKeys(
+  obj: AnyRow,
+  allowed: readonly string[],
+  what: string,
+  path: string,
+): void {
+  for (const key of Object.keys(obj)) {
+    if (obj[key] !== undefined && !allowed.includes(key)) {
+      fail('invalid-option', unknownMessage(what, key, allowed), joinPath(path, key));
+    }
+  }
+}
+
+function checkStyle(
+  value: unknown,
+  path: string,
+  kind: 'bar' | 'pie' | 'line' | 'graphic' = 'graphic',
+): BarStyle {
   if (!isPlainObject(value)) fail('invalid-option', 'Expected a style object', path);
-  if (forbidFill && value['fill'] !== undefined) {
+  if (kind === 'line' && value['fill'] !== undefined) {
     fail(
       'invalid-option',
       "'style.fill' is not a line style; use 'area.style'",
       joinPath(path, 'fill'),
     );
   }
+  const allowed =
+    kind === 'line'
+      ? LINE_STYLE_KEYS
+      : kind === 'bar' || kind === 'pie'
+        ? BAR_PIE_STYLE_KEYS
+        : GRAPHIC_STYLE_KEYS;
+  checkUnknownKeys(value, allowed, 'style property', path);
   if (value['fill'] !== undefined) checkColor(value['fill'], joinPath(path, 'fill'));
   if (value['stroke'] !== undefined) checkColor(value['stroke'], joinPath(path, 'stroke'));
   if (value['strokeWidth'] !== undefined) {
@@ -224,6 +297,7 @@ function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefin
   if (!isPlainObject(value) || typeof value['text'] !== 'string') {
     fail('invalid-option', 'Expected a string or { text, align? }', path);
   }
+  checkUnknownKeys(value, TITLE_KEYS, 'title option', path);
   const align =
     value['align'] === undefined
       ? 'left'
@@ -233,6 +307,7 @@ function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefin
 
 function normalizeAxis(value: unknown, path: string): AxisOptions {
   if (!isPlainObject(value)) fail('invalid-option', 'Expected an axis options object', path);
+  checkUnknownKeys(value, AXIS_KEYS, 'axis option', path);
   const out: AxisOptions = {};
   if (value['type'] !== undefined) {
     out.type = checkEnum(
@@ -259,14 +334,30 @@ function normalizeAxis(value: unknown, path: string): AxisOptions {
   for (const key of ['min', 'max'] as const) {
     const bound = value[key];
     if (bound === undefined) continue;
-    const ok =
-      (typeof bound === 'number' && Number.isFinite(bound)) ||
-      (bound instanceof Date && Number.isFinite(bound.getTime()));
-    if (!ok) fail('invalid-option', 'Expected a finite number or valid Date', joinPath(path, key));
+    const isNum = typeof bound === 'number' && Number.isFinite(bound);
+    const isDate = bound instanceof Date && Number.isFinite(bound.getTime());
+    if (!isNum && !isDate) {
+      fail('invalid-option', 'Expected a finite number or valid Date', joinPath(path, key));
+    }
+    if ((out.type === 'linear' || out.type === 'log') && isDate) {
+      fail('invalid-option', `Axis '${out.type}' requires numeric ${key}`, joinPath(path, key));
+    }
+    if (out.type === 'log' && isNum && bound <= 0) {
+      fail('invalid-option', `Log axis ${key} must be > 0`, joinPath(path, key));
+    }
     out[key] = bound;
   }
-  if (out.min !== undefined && out.max !== undefined && +out.min > +out.max) {
-    fail('invalid-option', 'Axis min must be <= max', path);
+  if (out.min !== undefined && out.max !== undefined) {
+    if (out.min instanceof Date !== out.max instanceof Date) {
+      fail(
+        'invalid-option',
+        'Axis min and max must use the same type (both number or both Date)',
+        path,
+      );
+    }
+    if (+out.min > +out.max) {
+      fail('invalid-option', 'Axis min must be <= max', path);
+    }
   }
   if (value['format'] !== undefined) {
     const fmt = value['format'];
@@ -291,10 +382,11 @@ function normalizeAxis(value: unknown, path: string): AxisOptions {
     if (typeof grid === 'boolean') {
       out.grid = grid;
     } else if (isPlainObject(grid)) {
+      checkUnknownKeys(grid, ['style'], 'grid option', joinPath(path, 'grid'));
       out.grid =
         grid['style'] === undefined
           ? {}
-          : { style: checkStyle(grid['style'], joinPath(path, 'grid.style')) };
+          : { style: checkStyle(grid['style'], joinPath(path, 'grid.style'), 'graphic') };
     } else {
       fail('invalid-option', 'Expected boolean or { style? }', joinPath(path, 'grid'));
     }
@@ -304,6 +396,7 @@ function normalizeAxis(value: unknown, path: string): AxisOptions {
 
 function normalizePhase(value: unknown, path: string): AnimationPhase {
   if (!isPlainObject(value)) fail('invalid-option', 'Expected a phase object', path);
+  checkUnknownKeys(value, PHASE_KEYS, 'animation phase option', path);
   const phase: AnimationPhase = {};
   if (value['duration'] !== undefined) {
     phase.duration = checkNumber(value['duration'], joinPath(path, 'duration'), 0);
@@ -328,6 +421,7 @@ function normalizeAnimation(value: unknown): NormalizedAnimation {
   }
   if (!isPlainObject(value))
     fail('invalid-option', 'Expected boolean or animation object', 'animation');
+  checkUnknownKeys(value, ANIM_KEYS, 'animation option', 'animation');
   const out: Record<string, unknown> = {
     enabled: true,
     duration:
@@ -378,6 +472,7 @@ function parseRadius(
 export function normalizeInit(init?: unknown): NormalizedInit {
   if (init === undefined) return { renderer: 'canvas', width: 'auto', height: 'auto' };
   if (!isPlainObject(init)) fail('invalid-option', 'Expected an init options object', 'init');
+  checkUnknownKeys(init, INIT_KEYS, 'init option', 'init');
   if (init['renderer'] === 'svg') {
     fail(
       'unsupported',
@@ -430,6 +525,12 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     );
   }
   const mode: 'shorthand' | 'canonical' = hasType ? 'shorthand' : 'canonical';
+  checkUnknownKeys(
+    input,
+    mode === 'shorthand' ? SHORTHAND_TOP_KEYS : CANONICAL_TOP_KEYS,
+    'option',
+    '',
+  );
 
   const labels =
     input['labels'] === undefined
@@ -447,7 +548,26 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       }
       sharedData = input['data'];
     }
-    if (input['dataKey'] !== undefined) sharedKey = checkString(input['dataKey'], 'dataKey');
+    if (input['dataKey'] !== undefined) {
+      sharedKey = checkString(input['dataKey'], 'dataKey');
+      if (sharedData !== undefined && sharedData.length > 0) {
+        const sharedKeys = [...new Set(sharedData.flatMap((r) => Object.keys(r)))].sort();
+        checkField(sharedKey, sharedKeys, 'dataKey');
+        const seen = new Set<string | number>();
+        sharedData.forEach((row, i) => {
+          const v = row[sharedKey!];
+          if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) {
+            fail(
+              'invalid-option',
+              `Key '${sharedKey}' at row ${i} must be a string or finite number`,
+              'dataKey',
+            );
+          }
+          if (seen.has(v)) fail('duplicate-id', `Duplicate dataKey '${String(v)}'`, 'dataKey');
+          seen.add(v);
+        });
+      }
+    }
   }
 
   const axes: Record<string, AxisOptions> = {};
@@ -466,6 +586,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
 
   const rawLegend = input['legend'];
+  if (isPlainObject(rawLegend)) checkUnknownKeys(rawLegend, LEGEND_KEYS, 'legend option', 'legend');
   const legend: NormalizedLegend =
     rawLegend === undefined || typeof rawLegend === 'boolean' || rawLegend === 'auto'
       ? { enabled: rawLegend ?? 'auto', position: 'top', interactive: true }
@@ -486,6 +607,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : fail('invalid-option', 'Expected boolean, "auto", or legend object', 'legend');
 
   const rawTooltip = input['tooltip'];
+  if (isPlainObject(rawTooltip)) {
+    checkUnknownKeys(rawTooltip, TOOLTIP_KEYS, 'tooltip option', 'tooltip');
+  }
   const tooltip: NormalizedTooltip =
     rawTooltip === undefined || typeof rawTooltip === 'boolean'
       ? { enabled: rawTooltip ?? true, trigger: 'auto' }
@@ -519,6 +643,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   } else if (rawTheme !== undefined) {
     if (!isPlainObject(rawTheme))
       fail('invalid-option', 'Expected a theme name or object', 'theme');
+    checkUnknownKeys(rawTheme, THEME_KEYS, 'theme option', 'theme');
     if (rawTheme['background'] !== undefined)
       checkColor(rawTheme['background'], 'theme.background');
     if (rawTheme['palette'] !== undefined) checkPalette(rawTheme['palette'], 'theme.palette');
@@ -533,6 +658,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   }
 
   const rawResp = input['responsive'];
+  if (isPlainObject(rawResp)) {
+    checkUnknownKeys(rawResp, RESP_KEYS, 'responsive option', 'responsive');
+  }
   const responsive: NormalizedResponsive =
     rawResp === undefined || typeof rawResp === 'boolean'
       ? { enabled: rawResp ?? true }
@@ -549,6 +677,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : fail('invalid-option', 'Expected boolean or responsive object', 'responsive');
 
   const rawAria = input['aria'];
+  if (isPlainObject(rawAria)) checkUnknownKeys(rawAria, ARIA_KEYS, 'aria option', 'aria');
   const aria: NormalizedAria =
     rawAria === undefined || typeof rawAria === 'boolean'
       ? { enabled: rawAria ?? true, keyboard: rawAria ?? true, dataTable: false }
@@ -567,6 +696,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : fail('invalid-option', 'Expected boolean or aria object', 'aria');
 
   const rawZoom = input['zoom'];
+  if (isPlainObject(rawZoom)) checkUnknownKeys(rawZoom, ZOOM_KEYS, 'zoom option', 'zoom');
   const zoom: NormalizedZoom =
     rawZoom === undefined || typeof rawZoom === 'boolean'
       ? { enabled: rawZoom === true, wheel: rawZoom === true, pan: rawZoom === true }
@@ -584,6 +714,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : fail('invalid-option', 'Expected boolean or zoom object', 'zoom');
 
   const rawInt = input['interaction'];
+  if (isPlainObject(rawInt)) {
+    checkUnknownKeys(rawInt, INT_KEYS, 'interaction option', 'interaction');
+  }
   const interaction: NormalizedInteraction =
     rawInt === undefined
       ? { hover: true, selection: 'none' }
@@ -605,6 +738,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     input['annotations'].forEach((raw, i) => {
       const p = `annotations[${i}]`;
       if (!isPlainObject(raw)) fail('invalid-option', 'Expected an annotation object', p);
+      checkUnknownKeys(raw, ANN_KEYS, 'annotation option', p);
       const id = checkString(raw['id'], `${p}.id`);
       if (seenAnn.has(id)) fail('duplicate-id', `Duplicate annotation id '${id}'`, `${p}.id`);
       seenAnn.add(id);
@@ -684,6 +818,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         );
       }
     }
+    checkUnknownKeys(raw, SHORTHAND_SERIES_KEYS, 'series option', path);
 
     const explicitId = raw['id'] !== undefined;
     const id = explicitId ? (raw['id'] as string) : nextAnonId();
@@ -694,23 +829,27 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const style =
       raw['style'] === undefined
         ? undefined
-        : (checkStyle(raw['style'], joinPath(path, 'style'), type === 'line') as
+        : (checkStyle(raw['style'], joinPath(path, 'style'), type) as
             BarStyle | LineStyle | PieStyle);
 
     let states: NormalizedSeries['states'];
     if (raw['states'] !== undefined) {
       const sp = joinPath(path, 'states');
       if (!isPlainObject(raw['states'])) fail('invalid-option', 'Expected an object', sp);
+      checkUnknownKeys(raw['states'], STATE_KEYS, 'state name', sp);
       const checked: Record<string, BarStyle> = {};
-      for (const k of ['hover', 'selected', 'dimmed'] as const) {
+      for (const k of STATE_KEYS) {
         if (raw['states'][k] !== undefined) {
-          checked[k] = checkStyle(raw['states'][k], `${sp}.${k}`, type === 'line');
+          checked[k] = checkStyle(raw['states'][k], `${sp}.${k}`, type);
         }
       }
       states = checked as NormalizedSeries['states'];
     }
 
     const rawAxis = raw['axis'];
+    if (type !== 'pie' && isPlainObject(rawAxis)) {
+      checkUnknownKeys(rawAxis, AXIS_BIND_KEYS, 'axis channel', joinPath(path, 'axis'));
+    }
     const axis =
       type === 'pie'
         ? undefined
@@ -781,10 +920,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         if (typeof raw['area'] === 'boolean') {
           area = { enabled: raw['area'] };
         } else if (isPlainObject(raw['area'])) {
+          checkUnknownKeys(raw['area'], ['style'], 'area option', joinPath(path, 'area'));
           area = {
             enabled: true,
             ...(raw['area']['style'] !== undefined && {
-              style: checkStyle(raw['area']['style'], joinPath(path, 'area.style')),
+              style: checkStyle(raw['area']['style'], joinPath(path, 'area.style'), 'graphic'),
             }),
           };
         } else {
@@ -851,6 +991,12 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
 
     if (rawEnc !== undefined) {
       if (!isPlainObject(rawEnc)) fail('invalid-option', 'Expected an encode object', encodePath);
+      checkUnknownKeys(
+        rawEnc,
+        type === 'pie' ? PIE_ENCODE_KEYS : CART_ENCODE_KEYS,
+        'encoding channel',
+        encodePath,
+      );
       const rowsRaw = localData !== undefined ? localData : sharedData;
       if (rowsRaw === undefined) fail('invalid-option', 'Series requires a data source', dataPath);
       if (!Array.isArray(rowsRaw) || !rowsRaw.every(isPlainObject)) {
@@ -1036,7 +1182,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           s.source.points.forEach((pt, i) => rejectNegative(pt[1], i));
         else if (s.source.kind === 'records') {
           s.source.rows.forEach((r, i) => {
-            if (typeof r[vf] === 'number') rejectNegative(r[vf], i);
+            const v = r[vf];
+            if (v !== null && v !== undefined) {
+              checkNumber(v, joinPath(s.path, `data[${i}].${vf}`), 0);
+            }
           });
         }
       }

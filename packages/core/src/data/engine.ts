@@ -4,9 +4,38 @@ import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { DataEngineResult, DataRow, InferredAxis, SeriesTable } from './types.js';
 
+const ISO_DATE_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+const ROW_INDEX = Symbol('rowIndex');
+
 function categoryLabel(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   return String(value);
+}
+
+function parseIsoDate(value: string): number {
+  const m = ISO_DATE_RE.exec(value);
+  if (!m) return Number.NaN;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return Number.NaN;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return Number.NaN;
+  }
+  if (m[4] !== undefined) {
+    const hour = Number(m[4]);
+    const minute = Number(m[5]);
+    const second = m[6] === undefined ? 0 : Number(m[6]);
+    if (hour > 23 || minute > 59 || second > 59) return Number.NaN;
+  }
+  return Date.parse(value);
 }
 
 function toTimestamp(value: unknown, allowIsoString: boolean, path: string): number {
@@ -17,7 +46,7 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
   }
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (allowIsoString && typeof value === 'string') {
-    const ms = Date.parse(value);
+    const ms = parseIsoDate(value);
     if (Number.isFinite(ms)) return ms;
   }
   throw new OrdinateError('invalid-option', `Expected a valid time value, got '${String(value)}'`, {
@@ -169,16 +198,36 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
   }
 
   const transforms = series.composition.transforms;
-  const rows = transforms?.length ? applyTransforms(baseRows, transforms) : baseRows;
-  // If a transform changed row count (e.g. bin), keys fall back to positional indices.
-  const finalKeys = rows.length === keys.length ? keys : rows.map((_, i) => i);
-  const finalRaw = rows.length === rawData.length ? rawData : rows;
+  if (!transforms?.length) {
+    return { seriesId: series.id, rows: baseRows, keys, rawData };
+  }
+
+  // Track original row index across row-preserving transforms (e.g. sort) so keys & rawData stay aligned.
+  const tagged: DataRow[] = baseRows.map((row, i) => ({ ...row, [ROW_INDEX]: i }));
+  const transformed = applyTransforms(tagged, transforms);
+  const preserved = transformed.every(
+    (row) => typeof (row as Record<symbol, unknown>)[ROW_INDEX] === 'number',
+  );
+
+  if (preserved) {
+    const alignedKeys: Key[] = [];
+    const alignedRaw: unknown[] = [];
+    const cleanRows: DataRow[] = transformed.map((row) => {
+      const idx = (row as Record<symbol, unknown>)[ROW_INDEX] as number;
+      alignedKeys.push(keys[idx]!);
+      alignedRaw.push(rawData[idx]);
+      const copy = { ...row };
+      delete (copy as Record<symbol, unknown>)[ROW_INDEX];
+      return copy;
+    });
+    return { seriesId: series.id, rows: cleanRows, keys: alignedKeys, rawData: alignedRaw };
+  }
 
   return {
     seriesId: series.id,
-    rows,
-    keys: finalKeys,
-    rawData: finalRaw,
+    rows: transformed,
+    keys: transformed.map((_, i) => i),
+    rawData: transformed,
   };
 }
 
@@ -295,6 +344,17 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
     let maxVal = -Infinity;
     let hasBarValueAxis = false;
 
+    const requireFiniteNumber = (val: unknown): number => {
+      if (typeof val !== 'number' || !Number.isFinite(val)) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Axis '${axisId}' (${type}) requires finite numeric values, got '${String(val)}'`,
+          { path: `axes.${axisId}` },
+        );
+      }
+      return val;
+    };
+
     const recordVal = (n: number) => {
       if (type === 'log' && n <= 0) {
         throw new OrdinateError(
@@ -324,6 +384,18 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
       if (spec.stack && isValueChannel) {
         const mode = spec.stackMode ?? 'normal';
         if (mode === 'percent') {
+          for (const row of b.table.rows) {
+            const val = row[b.field];
+            if (val === null || val === undefined) continue;
+            const n = requireFiniteNumber(val);
+            if (n < 0) {
+              throw new OrdinateError(
+                'invalid-option',
+                `Percentage stack '${spec.stack}' requires non-negative values`,
+                { path: `axes.${axisId}` },
+              );
+            }
+          }
           if (b.table.rows.length > 0) hasPercentStack = true;
           continue;
         }
@@ -338,15 +410,17 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
         }
         for (const row of b.table.rows) {
           const val = row[b.field];
-          if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+          if (val === null || val === undefined) continue;
+          const n = requireFiniteNumber(val);
           const group = categoryLabel(row[catField]);
-          if (val >= 0) posMap.set(group, (posMap.get(group) ?? 0) + val);
-          else negMap.set(group, (negMap.get(group) ?? 0) + val);
+          if (n >= 0) posMap.set(group, (posMap.get(group) ?? 0) + n);
+          else negMap.set(group, (negMap.get(group) ?? 0) + n);
         }
       } else {
         for (const row of b.table.rows) {
           const val = row[b.field];
-          if (typeof val === 'number' && Number.isFinite(val)) recordVal(val);
+          if (val === null || val === undefined) continue;
+          recordVal(requireFiniteNumber(val));
         }
       }
     }
@@ -366,8 +440,29 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
       if (maxVal < 0) maxVal = 0;
     }
 
-    const cfgMin = typeof axisCfg?.min === 'number' ? axisCfg.min : undefined;
-    const cfgMax = typeof axisCfg?.max === 'number' ? axisCfg.max : undefined;
+    const checkNumericBound = (
+      bound: number | Date | undefined,
+      key: 'min' | 'max',
+    ): number | undefined => {
+      if (bound === undefined) return undefined;
+      if (typeof bound !== 'number' || !Number.isFinite(bound)) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Axis '${axisId}' (${type}) requires numeric ${key}`,
+          {
+            path: `axes.${axisId}.${key}`,
+          },
+        );
+      }
+      if (type === 'log' && bound <= 0) {
+        throw new OrdinateError('invalid-option', `Log axis '${axisId}' ${key} must be > 0`, {
+          path: `axes.${axisId}.${key}`,
+        });
+      }
+      return bound;
+    };
+    const cfgMin = checkNumericBound(axisCfg?.min, 'min');
+    const cfgMax = checkNumericBound(axisCfg?.max, 'max');
     const lo = cfgMin ?? (Number.isFinite(minVal) ? minVal : 0);
     const hi = cfgMax ?? (Number.isFinite(maxVal) ? maxVal : lo);
     if (lo > hi) {
