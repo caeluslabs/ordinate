@@ -15,6 +15,8 @@ export * from './scales/linear.js';
 export * from './scales/band.js';
 export * from './scales/time.js';
 export * from './scales/ticks.js';
+export * from './layout/types.js';
+export * from './layout/layout.js';
 export * from './scene/types.js';
 export * from './scene/to-svg.js';
 export * from './scene/hit-test.js';

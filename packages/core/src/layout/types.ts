@@ -1,0 +1,88 @@
+import type { NormalizedTitle } from '../normalize/types.js';
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Padding {
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly left?: number;
+}
+
+export interface LayoutTypography {
+  readonly fontFamily?: string;
+  readonly titleSize?: number;
+  readonly subtitleSize?: number;
+  readonly axisTitleSize?: number;
+  readonly tickSize?: number;
+  readonly legendSize?: number;
+}
+
+export interface LayoutAxisInput {
+  readonly id: string;
+  readonly position: 'left' | 'right' | 'top' | 'bottom';
+  readonly labels: readonly string[];
+  readonly title?: string;
+}
+
+export interface LayoutLegendInput {
+  readonly position: 'top' | 'bottom' | 'left' | 'right';
+  readonly items: readonly string[];
+}
+
+export interface LayoutInput {
+  readonly width: number;
+  readonly height: number;
+  readonly padding?: number | Padding;
+  readonly title?: NormalizedTitle;
+  readonly subtitle?: NormalizedTitle;
+  readonly axes?: readonly LayoutAxisInput[];
+  readonly legend?: LayoutLegendInput;
+  readonly typography?: LayoutTypography;
+}
+
+export interface TitleLayout {
+  readonly text: string;
+  readonly align: 'left' | 'center' | 'right';
+  readonly x: number;
+  readonly y: number;
+  readonly box: Rect;
+}
+
+export interface AxisLayout {
+  readonly id: string;
+  readonly position: 'left' | 'right' | 'top' | 'bottom';
+  readonly box: Rect;
+  readonly titlePos?: { readonly x: number; readonly y: number; readonly rotated: boolean };
+  readonly maxLabelWidth: number;
+  readonly maxLabelHeight: number;
+}
+
+export interface LegendItemLayout {
+  readonly label: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface LegendLayout {
+  readonly position: 'top' | 'bottom' | 'left' | 'right';
+  readonly box: Rect;
+  readonly items: readonly LegendItemLayout[];
+}
+
+export interface ChartLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly title?: TitleLayout;
+  readonly subtitle?: TitleLayout;
+  readonly legend?: LegendLayout;
+  readonly axes: ReadonlyMap<string, AxisLayout>;
+  readonly plot: Rect;
+}

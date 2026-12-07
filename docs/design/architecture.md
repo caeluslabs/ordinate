@@ -9,7 +9,7 @@ Public API (shorthand | canonical | factories)      src/api                    �
       Scheduler (dirty flags, batching)             →
         Data engine (parse, transforms, identity)   data ✓
           Encoding & scales                         scales ✓ linear, band, time, ticks · log →
-            Layout engine  ← TextMeasurer           text ✓ · layout →
+            Layout engine  ← TextMeasurer           text ✓ · layout ✓
               Series geometry                       model ✓ compose, curve · geometry →
                 Scene IR                            scene ✓ types, toSvg, hitTest
                   Reconciler / animator             →
