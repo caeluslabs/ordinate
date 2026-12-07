@@ -7,6 +7,10 @@ export interface TextFont {
 export interface TextSize {
   readonly width: number;
   readonly height: number;
+  /** Distance from the alphabetic baseline to the top of the glyph bounds, when measurable. */
+  readonly ascent?: number;
+  /** Distance from the alphabetic baseline to the bottom of the glyph bounds, when measurable. */
+  readonly descent?: number;
 }
 
 /**
@@ -62,7 +66,16 @@ export function createCanvasMeasurer(getContext: () => CanvasRenderingContext2D)
     measure(text, font) {
       const ctx = getContext();
       ctx.font = fontToCss(font);
-      return { width: ctx.measureText(text).width, height: font.size * 1.2 };
+      ctx.textBaseline = 'alphabetic';
+      const metrics = ctx.measureText(text);
+      const ascent = metrics.actualBoundingBoxAscent;
+      const descent = metrics.actualBoundingBoxDescent;
+      return {
+        width: metrics.width,
+        height: font.size * 1.2,
+        ...(typeof ascent === 'number' && Number.isFinite(ascent) && { ascent }),
+        ...(typeof descent === 'number' && Number.isFinite(descent) && { descent }),
+      };
     },
   };
 }
