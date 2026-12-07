@@ -7,8 +7,10 @@ const currentTheme = (): 'light' | 'dark' => (dark.matches ? 'dark' : 'light');
 
 const grid = document.getElementById('grid') as HTMLElement;
 const readout = document.getElementById('readout') as HTMLElement;
+const toggleAllBtn = document.getElementById('toggle-all-view') as HTMLButtonElement | null;
 
 interface DemoCard {
+  readonly slug: string;
   readonly heading: string;
   readonly options: () => ChartOptions<never, string, string>;
   readonly extras?: (chart: Chart<never, string, string>, row: HTMLElement) => void;
@@ -23,8 +25,18 @@ const sales = [
   { month: 'Jun', revenue: 260, margin: 0.48 },
 ];
 
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 const demos: DemoCard[] = [
   {
+    slug: 'line-area',
     heading: 'End-to-end Line + Area (shorthand)',
     options: () =>
       ({
@@ -40,15 +52,16 @@ const demos: DemoCard[] = [
         theme: currentTheme(),
       }) as unknown as ChartOptions<never, string, string>,
     extras: (chart, row) => {
-      const modes = ['monotone', 'step', 'linear'] as const;
+      const modes = ['smooth', 'step', 'linear'] as const;
       let idx = 0;
       const curveBtn = document.createElement('button');
+      curveBtn.dataset['action'] = 'curve';
       curveBtn.textContent = 'Curve: smooth';
       curveBtn.addEventListener('click', () => {
         idx = (idx + 1) % modes.length;
         const m = modes[idx]!;
         curveBtn.textContent = `Curve: ${m}`;
-        if (m === 'monotone') chart.update({ series: [{ id: 'mau', smooth: true, step: null }] });
+        if (m === 'smooth') chart.update({ series: [{ id: 'mau', smooth: true, step: null }] });
         else if (m === 'step')
           chart.update({ series: [{ id: 'mau', smooth: null, step: 'after' }] });
         else chart.update({ series: [{ id: 'mau', smooth: false, step: null }] });
@@ -65,6 +78,7 @@ const demos: DemoCard[] = [
     },
   },
   {
+    slug: 'dual-axis-performance',
     heading: 'Dual-Axis Business Performance (canonical)',
     options: () =>
       defineOptions({
@@ -99,6 +113,7 @@ const demos: DemoCard[] = [
       }) as unknown as ChartOptions<never, string, string>,
   },
   {
+    slug: 'grouped-bars',
     heading: 'Grouped Bars (automatic dodge)',
     options: () =>
       ({
@@ -124,6 +139,7 @@ const demos: DemoCard[] = [
       }) as unknown as ChartOptions<never, string, string>,
   },
   {
+    slug: 'donut-devices',
     heading: 'Donut Chart (polar arc composition)',
     options: () =>
       ({
@@ -141,26 +157,40 @@ const demos: DemoCard[] = [
   },
 ];
 
-const charts: Array<{ chart: Chart<never, string, string>; syncSvg: () => Promise<void> }> = [];
+const cards: Array<{
+  chart: Chart<never, string, string>;
+  setSvgMode: (showSvg: boolean) => Promise<void>;
+}> = [];
 
 for (const demo of demos) {
   const card = document.createElement('section');
   card.className = 'card';
   card.innerHTML = `
     <h2>${demo.heading}</h2>
-    <div class="stage"></div>
+    <div class="stage"><div class="stage-frame"></div></div>
     <div class="row">
       <button data-action="view">Show SVG</button>
+      <button data-action="svg">Download SVG</button>
       <button data-action="png">Download PNG</button>
+      <select data-role="scale" aria-label="PNG resolution scale">
+        <option value="2">2× (${WIDTH * 2}×${HEIGHT * 2})</option>
+        <option value="4" selected>4× (${WIDTH * 4}×${HEIGHT * 4})</option>
+        <option value="6">6× (${WIDTH * 6}×${HEIGHT * 6})</option>
+      </select>
     </div>`;
   grid.append(card);
 
-  const stage = card.querySelector<HTMLElement>('.stage')!;
+  const frame = card.querySelector<HTMLElement>('.stage-frame')!;
   const row = card.querySelector<HTMLElement>('.row')!;
+  const viewBtn = card.querySelector<HTMLButtonElement>('[data-action="view"]')!;
+  const scaleSelect = card.querySelector<HTMLSelectElement>('[data-role="scale"]')!;
+
   const chartHost = document.createElement('div');
+  chartHost.className = 'stage-layer';
   const svgHost = document.createElement('div');
+  svgHost.className = 'stage-layer';
   svgHost.hidden = true;
-  stage.append(chartHost, svgHost);
+  frame.append(chartHost, svgHost);
 
   const chart = new Chart(chartHost, demo.options() as never, {
     renderer: 'canvas',
@@ -170,6 +200,13 @@ for (const demo of demos) {
 
   const syncSvg = async (): Promise<void> => {
     if (!svgHost.hidden) svgHost.innerHTML = await chart.export('svg');
+  };
+
+  const setSvgMode = async (showSvg: boolean): Promise<void> => {
+    if (showSvg) svgHost.innerHTML = await chart.export('svg');
+    svgHost.hidden = !showSvg;
+    chartHost.hidden = showSvg;
+    viewBtn.textContent = showSvg ? 'Show Canvas' : 'Show SVG';
   };
 
   chart.on('rendered', () => {
@@ -188,26 +225,29 @@ for (const demo of demos) {
   });
 
   demo.extras?.(chart, row);
-  charts.push({ chart, syncSvg });
+  cards.push({ chart, setSvgMode });
 
   card.addEventListener('click', async (event) => {
-    const btn = event.target as HTMLElement;
-    const action = btn.dataset['action'];
+    const action = (event.target as HTMLElement).dataset['action'];
     if (action === 'view') {
-      const showSvg = svgHost.hidden;
-      if (showSvg) svgHost.innerHTML = await chart.export('svg');
-      svgHost.hidden = !showSvg;
-      chartHost.hidden = showSvg;
-      btn.textContent = showSvg ? 'Show Canvas' : 'Show SVG';
+      await setSvgMode(svgHost.hidden);
+    }
+    if (action === 'svg') {
+      try {
+        const markup = await chart.export('svg');
+        downloadBlob(
+          new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }),
+          `${demo.slug}.svg`,
+        );
+      } catch (err) {
+        readout.textContent = err instanceof Error ? err.message : String(err);
+      }
     }
     if (action === 'png') {
       try {
-        const blob = await chart.export('png', { scale: 2 });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = 'ordinate-chart.png';
-        link.click();
-        URL.revokeObjectURL(link.href);
+        const scale = Number(scaleSelect.value) || 4;
+        const blob = await chart.export('png', { scale });
+        downloadBlob(blob, `${demo.slug}-${scale}x.png`);
       } catch (err) {
         readout.textContent = err instanceof Error ? err.message : String(err);
       }
@@ -215,7 +255,14 @@ for (const demo of demos) {
   });
 }
 
+let allSvg = false;
+toggleAllBtn?.addEventListener('click', async () => {
+  allSvg = !allSvg;
+  toggleAllBtn.textContent = allSvg ? 'View all Canvas' : 'View all SVG';
+  await Promise.all(cards.map((c) => c.setSvgMode(allSvg)));
+});
+
 dark.addEventListener('change', () => {
   const theme = currentTheme();
-  for (const { chart } of charts) chart.update({ theme });
+  for (const { chart } of cards) chart.update({ theme });
 });

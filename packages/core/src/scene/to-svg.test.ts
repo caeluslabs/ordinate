@@ -46,6 +46,18 @@ describe('toSvg', () => {
   it('is deterministic', () => {
     expect(toSvg(scene)).toBe(toSvg(scene));
   });
+
+  it('maps middle text baseline to central for Canvas 2D parity', () => {
+    const svg = toSvg({
+      width: 100,
+      height: 50,
+      root: {
+        kind: 'group',
+        children: [{ kind: 'text', x: 10, y: 25, text: 'Mid', baseline: 'middle' }],
+      },
+    });
+    expect(svg).toContain('dominant-baseline="central"');
+  });
 });
 
 describe('arcPath', () => {

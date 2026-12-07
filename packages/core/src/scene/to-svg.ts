@@ -42,6 +42,12 @@ export function arcPath(arc: ArcNode): string {
   return `${outer} L ${n(cx)} ${n(cy)} Z`;
 }
 
+const SVG_BASELINE = {
+  alphabetic: 'alphabetic',
+  middle: 'central',
+  hanging: 'hanging',
+} as const;
+
 function renderNode(node: SceneNode): string {
   switch (node.kind) {
     case 'group': {
@@ -61,7 +67,7 @@ function renderNode(node: SceneNode): string {
     case 'text': {
       const extra: string[] = [];
       if (node.anchor) extra.push(`text-anchor="${node.anchor}"`);
-      if (node.baseline) extra.push(`dominant-baseline="${node.baseline}"`);
+      if (node.baseline) extra.push(`dominant-baseline="${SVG_BASELINE[node.baseline]}"`);
       if (node.fontSize !== undefined) extra.push(`font-size="${n(node.fontSize)}"`);
       if (node.fontFamily) extra.push(`font-family="${escapeXml(node.fontFamily)}"`);
       if (node.fontWeight !== undefined) extra.push(`font-weight="${node.fontWeight}"`);
