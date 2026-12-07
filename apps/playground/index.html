@@ -43,7 +43,7 @@
       .grid {
         display: grid;
         gap: 16px;
-        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
       }
       .card {
         background: var(--card);
@@ -56,22 +56,69 @@
         margin: 0 0 12px;
       }
       .stage {
-        overflow: auto;
+        overflow-x: auto;
+        overflow-y: hidden;
+        line-height: 0;
+      }
+      .stage-frame {
+        position: relative;
+        width: 440px;
+        height: 280px;
+      }
+      .stage-layer {
+        position: absolute;
+        inset: 0;
+        width: 440px;
+        height: 280px;
+      }
+      .stage-layer[hidden] {
+        display: none;
+      }
+      .stage canvas,
+      .stage svg {
+        display: block;
+        width: 440px;
+        height: 280px;
+        margin: 0;
       }
       .row {
         display: flex;
         gap: 8px;
         margin-top: 12px;
         flex-wrap: wrap;
+        align-items: center;
       }
-      button {
+      button,
+      select {
         font: inherit;
         padding: 6px 12px;
         border-radius: 8px;
         border: 1px solid var(--border);
-        background: transparent;
+        background: var(--card);
         color: inherit;
         cursor: pointer;
+      }
+      button[data-action='view'] {
+        min-width: 118px;
+        text-align: center;
+      }
+      #toggle-all-view {
+        min-width: 148px;
+      }
+      button[data-action='curve'] {
+        min-width: 132px;
+        text-align: center;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+      .header p.lead {
+        margin: 0;
       }
       #readout {
         margin-top: 16px;
@@ -81,11 +128,17 @@
     </style>
   </head>
   <body>
-    <h1>Ordinate playground</h1>
-    <p class="lead">
-      End-to-end <code>new Chart()</code> instances drawn by the Canvas adapter, replayed as SVG,
-      and exported as PNG. Hover or click marks to inspect scoped data events.
-    </p>
+    <div class="header">
+      <div>
+        <h1>Ordinate playground</h1>
+        <p class="lead">
+          End-to-end <code>new Chart()</code> instances drawn on Canvas, replayed as vector SVG, and
+          exported as SVG or high-resolution PNG. Hover or click marks in Canvas mode for scoped
+          events.
+        </p>
+      </div>
+      <button id="toggle-all-view" data-action="view">View all SVG</button>
+    </div>
     <div class="grid" id="grid"></div>
     <div id="readout"></div>
     <script type="module" src="/src/main.ts"></script>
