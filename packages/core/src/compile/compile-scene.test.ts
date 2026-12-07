@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { normalizeOptions } from '../normalize/normalize.js';
-import type { GroupNode, PathNode, SceneNode } from '../scene/types.js';
-import { createApproximateMeasurer } from '../text/measurer.js';
+import type { GroupNode, PathNode, SceneNode, TextNode } from '../scene/types.js';
+import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
 import { buildCurvePath, compileScene } from './compile-scene.js';
 
 const measurer = createApproximateMeasurer();
@@ -101,6 +101,51 @@ describe('compileScene', () => {
       measurer,
     }).scene;
     expect(flatten(pieScene.root).filter((n) => n.kind === 'arc')).toHaveLength(0);
+  });
+
+  it('emits alphabetic baselines using a shared per-font cap-height offset for Canvas/SVG parity', () => {
+    const opts = normalizeOptions({
+      title: 'Title',
+      subtitle: 'Subtitle',
+      type: 'line',
+      id: 's',
+      labels: ['Jan', 'Apr', 'May'],
+      data: [10, 20, 30],
+      axes: { x: { title: 'Month' } },
+      legend: { enabled: true },
+      annotations: [{ id: 'a1', type: 'line', axis: 'y', value: 20, label: 'Target' }],
+    });
+    const data = prepareData(opts);
+
+    // Fallback (no ascent returned) uses 0.35 * fontSize
+    const fallback = compileScene(opts, data, { width: 400, height: 240, measurer });
+    const fallbackTexts = flatten(fallback.scene.root).filter(
+      (n): n is TextNode => n.kind === 'text',
+    );
+    expect(fallbackTexts.length).toBeGreaterThan(0);
+    expect(fallbackTexts.every((t) => t.baseline === 'alphabetic')).toBe(true);
+    const titleFallback = fallbackTexts.find((t) => t.text === 'Title')!;
+    expect(titleFallback.y).toBe(Math.round((fallback.layout.title!.y + 16 * 0.35) * 100) / 100);
+
+    // Real measurer with ascent: uses cap-height / 2 from 'H', keeping all X ticks aligned
+    const metricsMeasurer: TextMeasurer = {
+      measure: (text, font) => ({
+        width: text.length * font.size * 0.5,
+        height: font.size * 1.2,
+        ascent: text === 'H' ? font.size * 0.8 : font.size * 0.6,
+        descent: text === 'Apr' || text === 'May' ? 3 : 0,
+      }),
+    };
+    const exact = compileScene(opts, data, { width: 400, height: 240, measurer: metricsMeasurer });
+    const exactTexts = flatten(exact.scene.root).filter((n): n is TextNode => n.kind === 'text');
+    const titleExact = exactTexts.find((t) => t.text === 'Title')!;
+    expect(titleExact.y).toBe(Math.round((exact.layout.title!.y + (16 * 0.8) / 2) * 100) / 100);
+
+    const janY = exactTexts.find((t) => t.text === 'Jan')!.y;
+    const aprY = exactTexts.find((t) => t.text === 'Apr')!.y;
+    const mayY = exactTexts.find((t) => t.text === 'May')!.y;
+    expect(aprY).toBe(janY);
+    expect(mayY).toBe(janY);
   });
 
   it('rejects log axis scale with unsupported error rather than falling back to linear', () => {

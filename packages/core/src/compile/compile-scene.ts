@@ -214,16 +214,34 @@ export function compileScene(
   const borderColor = theme.tokens['border'] ?? '#e2e8f0';
 
   const nodes: SceneNode[] = [];
+  // Resolve vertical centering to an explicit alphabetic baseline once per font so Canvas 2D
+  // and SVG (plus standalone SVG viewers) place every label at the exact same y coordinate.
+  const baselineOffsets = new Map<string, number>();
+  const centeredBaselineY = (centerY: number, size: number, weight?: number | string): number => {
+    const key = `${weight ?? 400}:${size}`;
+    let offset = baselineOffsets.get(key);
+    if (offset === undefined) {
+      const metrics = config.measurer.measure('H', {
+        family: FONT,
+        size,
+        ...(weight !== undefined && { weight }),
+      });
+      offset =
+        metrics.ascent !== undefined && metrics.ascent > 0 ? metrics.ascent / 2 : size * 0.35;
+      baselineOffsets.set(key, offset);
+    }
+    return round(centerY + offset);
+  };
 
   // 1. Title & Subtitle
   if (layout.title) {
     nodes.push({
       kind: 'text',
       x: round(layout.title.x),
-      y: round(layout.title.y),
+      y: centeredBaselineY(layout.title.y, 16, 600),
       text: layout.title.text,
       anchor: ALIGN_TO_ANCHOR[layout.title.align],
-      baseline: 'middle',
+      baseline: 'alphabetic',
       fontSize: 16,
       fontWeight: 600,
       fontFamily: FONT,
@@ -234,10 +252,10 @@ export function compileScene(
     nodes.push({
       kind: 'text',
       x: round(layout.subtitle.x),
-      y: round(layout.subtitle.y),
+      y: centeredBaselineY(layout.subtitle.y, 12),
       text: layout.subtitle.text,
       anchor: ALIGN_TO_ANCHOR[layout.subtitle.align],
-      baseline: 'middle',
+      baseline: 'alphabetic',
       fontSize: 12,
       fontFamily: FONT,
       style: { fill: theme.mutedText },
@@ -326,10 +344,10 @@ export function compileScene(
           axisNodes.push({
             kind: 'text',
             x: round(coord),
-            y: round(pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12),
+            y: centeredBaselineY(pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12, 11),
             text: label,
             anchor: 'middle',
-            baseline: 'middle',
+            baseline: 'alphabetic',
             fontSize: 11,
             fontFamily: FONT,
             style: { fill: theme.mutedText },
@@ -345,10 +363,10 @@ export function compileScene(
           axisNodes.push({
             kind: 'text',
             x: round(pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
-            y: round(coord),
+            y: centeredBaselineY(coord, 11),
             text: label,
             anchor: pos === 'left' ? 'end' : 'start',
-            baseline: 'middle',
+            baseline: 'alphabetic',
             fontSize: 11,
             fontFamily: FONT,
             style: { fill: theme.mutedText },
@@ -371,10 +389,10 @@ export function compileScene(
         axisNodes.push({
           kind: 'text',
           x: round(axisLayout.titlePos.x),
-          y: round(axisLayout.titlePos.y),
+          y: centeredBaselineY(axisLayout.titlePos.y, 12, 500),
           text: cfg.title,
           anchor: 'middle',
-          baseline: 'middle',
+          baseline: 'alphabetic',
           fontSize: 12,
           fontWeight: 500,
           fontFamily: FONT,
@@ -407,10 +425,10 @@ export function compileScene(
         nodes.push({
           kind: 'text',
           x: round(isHoriz ? coord + 4 : plot.x + plot.width - 4),
-          y: round(isHoriz ? plot.y + 10 : coord - 8),
+          y: centeredBaselineY(isHoriz ? plot.y + 10 : coord - 8, 11),
           text: ann.label,
           anchor: isHoriz ? 'start' : 'end',
-          baseline: 'middle',
+          baseline: 'alphabetic',
           fontSize: 11,
           fontFamily: FONT,
           style: { fill: theme.mutedText },
@@ -744,10 +762,10 @@ export function compileScene(
         legendNodes.push({
           kind: 'text',
           x: round(item.x + 16),
-          y: round(item.y + item.height / 2),
+          y: centeredBaselineY(item.y + item.height / 2, 12),
           text: item.label,
           anchor: 'start',
-          baseline: 'middle',
+          baseline: 'alphabetic',
           fontSize: 12,
           fontFamily: FONT,
           style: { fill: textColor },

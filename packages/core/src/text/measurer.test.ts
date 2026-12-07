@@ -53,5 +53,26 @@ describe('text measurers', () => {
     const measurer = createCanvasMeasurer(() => ctx);
     expect(measurer.measure('hello', font)).toEqual({ width: 35, height: 12 });
     expect(seen).toEqual(['400 10px Inter, sans-serif']);
+    expect(ctx.textBaseline).toBe('alphabetic');
+  });
+
+  it('exposes finite ascent and descent when provided by measureText', () => {
+    const ctx = {
+      font: '',
+      textBaseline: 'middle',
+      measureText: () => ({
+        width: 14,
+        actualBoundingBoxAscent: 7.2,
+        actualBoundingBoxDescent: 1.8,
+      }),
+    } as unknown as CanvasRenderingContext2D;
+    const measurer = createCanvasMeasurer(() => ctx);
+    expect(measurer.measure('Hg', font)).toEqual({
+      width: 14,
+      height: 12,
+      ascent: 7.2,
+      descent: 1.8,
+    });
+    expect(ctx.textBaseline).toBe('alphabetic');
   });
 });
