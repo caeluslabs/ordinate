@@ -32,7 +32,7 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 - [x] Registry, diagnostics with "did you mean", text measurement
 - [x] Option validation and normalization
 - [x] Data engine, category/band and time scales
-- [ ] Layout engine
+- [x] Layout engine
 - [ ] `Chart` class: first end-to-end line chart
 - [ ] Tooltip, legend, animation
 

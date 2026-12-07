@@ -1,0 +1,409 @@
+import type { Format } from '../api/ordinate-api.js';
+import type { DataEngineResult } from '../data/types.js';
+import type { CanonicalOptions } from '../normalize/types.js';
+import { niceDomain, niceTicks } from '../scales/ticks.js';
+import { niceTimeDomain, timeTicks } from '../scales/time.js';
+import type { TextFont, TextMeasurer } from '../text/measurer.js';
+import type {
+  AxisLayout,
+  ChartLayout,
+  LayoutAxisInput,
+  LayoutInput,
+  LayoutLegendInput,
+  LayoutTypography,
+  LegendItemLayout,
+  LegendLayout,
+  Padding,
+  Rect,
+  TitleLayout,
+} from './types.js';
+
+const DEFAULT_FONT = 'Inter, system-ui, sans-serif';
+const GAP = 8;
+const TICK_GAP = 8;
+const SWATCH_SIZE = 10;
+const SWATCH_GAP = 6;
+const LEGEND_ITEM_GAP = 14;
+const LEGEND_ROW_GAP = 6;
+
+function resolvePadding(padding?: number | Padding): Required<Padding> {
+  if (typeof padding === 'number') {
+    return { top: padding, right: padding, bottom: padding, left: padding };
+  }
+  return {
+    top: padding?.top ?? 16,
+    right: padding?.right ?? 16,
+    bottom: padding?.bottom ?? 16,
+    left: padding?.left ?? 16,
+  };
+}
+
+function alignX(box: Rect, align: 'left' | 'center' | 'right'): number {
+  if (align === 'center') return box.x + box.width / 2;
+  if (align === 'right') return box.x + box.width;
+  return box.x;
+}
+
+function layoutLegend(
+  input: LayoutLegendInput,
+  box: { left: number; top: number; right: number; bottom: number },
+  font: TextFont,
+  measurer: TextMeasurer,
+): LegendLayout | undefined {
+  if (input.items.length === 0) return undefined;
+  const measured = input.items.map((label) => {
+    const size = measurer.measure(label, font);
+    return {
+      label,
+      width: SWATCH_SIZE + SWATCH_GAP + size.width,
+      height: Math.max(SWATCH_SIZE, size.height),
+    };
+  });
+
+  const horizontal = input.position === 'top' || input.position === 'bottom';
+  const availWidth = Math.max(0, box.right - box.left);
+
+  if (horizontal) {
+    const rows: { items: typeof measured; width: number; height: number }[] = [];
+    let rowItems: typeof measured = [];
+    let rowW = 0;
+    let rowH = 0;
+    for (const item of measured) {
+      const nextW = rowItems.length === 0 ? item.width : rowW + LEGEND_ITEM_GAP + item.width;
+      if (rowItems.length > 0 && nextW > availWidth) {
+        rows.push({ items: rowItems, width: rowW, height: rowH });
+        rowItems = [item];
+        rowW = item.width;
+        rowH = item.height;
+      } else {
+        rowItems.push(item);
+        rowW = nextW;
+        rowH = Math.max(rowH, item.height);
+      }
+    }
+    if (rowItems.length > 0) rows.push({ items: rowItems, width: rowW, height: rowH });
+
+    const totalH =
+      rows.reduce((sum, r) => sum + r.height, 0) + Math.max(0, rows.length - 1) * LEGEND_ROW_GAP;
+    const y0 = input.position === 'top' ? box.top : box.bottom - totalH;
+    if (input.position === 'top') box.top += totalH + GAP;
+    else box.bottom -= totalH + GAP;
+
+    const placed: LegendItemLayout[] = [];
+    let curY = y0;
+    for (const r of rows) {
+      let curX = box.left;
+      for (const item of r.items) {
+        placed.push({
+          label: item.label,
+          x: curX,
+          y: curY,
+          width: item.width,
+          height: item.height,
+        });
+        curX += item.width + LEGEND_ITEM_GAP;
+      }
+      curY += r.height + LEGEND_ROW_GAP;
+    }
+    return {
+      position: input.position,
+      box: { x: box.left, y: y0, width: availWidth, height: totalH },
+      items: placed,
+    };
+  }
+
+  // Vertical legend on left or right
+  const maxW = measured.reduce((m, item) => Math.max(m, item.width), 0);
+  const totalH =
+    measured.reduce((sum, item) => sum + item.height, 0) +
+    Math.max(0, measured.length - 1) * LEGEND_ROW_GAP;
+  const x0 = input.position === 'left' ? box.left : box.right - maxW;
+  if (input.position === 'left') box.left += maxW + GAP;
+  else box.right -= maxW + GAP;
+
+  const placed: LegendItemLayout[] = [];
+  let curY = box.top;
+  for (const item of measured) {
+    placed.push({ label: item.label, x: x0, y: curY, width: item.width, height: item.height });
+    curY += item.height + LEGEND_ROW_GAP;
+  }
+  return {
+    position: input.position,
+    box: { x: x0, y: box.top, width: maxW, height: totalH },
+    items: placed,
+  };
+}
+
+/**
+ * Pure box layout engine: reserves space for title, subtitle, legend, and axes using
+ * an injected `TextMeasurer` (no DOM access) and returns the remaining `plot` rectangle.
+ */
+export function computeLayout(input: LayoutInput, measurer: TextMeasurer): ChartLayout {
+  const pad = resolvePadding(input.padding);
+  const family = input.typography?.fontFamily ?? DEFAULT_FONT;
+  const titleFont: TextFont = { family, size: input.typography?.titleSize ?? 16, weight: 600 };
+  const subtitleFont: TextFont = { family, size: input.typography?.subtitleSize ?? 12 };
+  const axisTitleFont: TextFont = {
+    family,
+    size: input.typography?.axisTitleSize ?? 12,
+    weight: 500,
+  };
+  const tickFont: TextFont = { family, size: input.typography?.tickSize ?? 11 };
+  const legendFont: TextFont = { family, size: input.typography?.legendSize ?? 12 };
+
+  const box = {
+    left: pad.left,
+    top: pad.top,
+    right: Math.max(pad.left, input.width - pad.right),
+    bottom: Math.max(pad.top, input.height - pad.bottom),
+  };
+
+  let title: TitleLayout | undefined;
+  if (input.title) {
+    const size = measurer.measure(input.title.text, titleFont);
+    const rect: Rect = {
+      x: box.left,
+      y: box.top,
+      width: Math.max(0, box.right - box.left),
+      height: size.height,
+    };
+    title = {
+      text: input.title.text,
+      align: input.title.align,
+      x: alignX(rect, input.title.align),
+      y: rect.y + rect.height / 2,
+      box: rect,
+    };
+    box.top += size.height + (input.subtitle ? 4 : GAP);
+  }
+
+  let subtitle: TitleLayout | undefined;
+  if (input.subtitle) {
+    const size = measurer.measure(input.subtitle.text, subtitleFont);
+    const rect: Rect = {
+      x: box.left,
+      y: box.top,
+      width: Math.max(0, box.right - box.left),
+      height: size.height,
+    };
+    subtitle = {
+      text: input.subtitle.text,
+      align: input.subtitle.align,
+      x: alignX(rect, input.subtitle.align),
+      y: rect.y + rect.height / 2,
+      box: rect,
+    };
+    box.top += size.height + GAP;
+  }
+
+  const legend = input.legend ? layoutLegend(input.legend, box, legendFont, measurer) : undefined;
+
+  // Reserve axis bands around the plot area (multiple axes per side stack outward cleanly).
+  interface PendingAxis {
+    readonly axis: LayoutAxisInput;
+    readonly thickness: number;
+    readonly offset: number;
+    readonly maxLabelWidth: number;
+    readonly maxLabelHeight: number;
+    readonly titleHeight: number;
+  }
+
+  const pendingAxes: PendingAxis[] = [];
+  for (const axis of input.axes ?? []) {
+    let maxW = 0;
+    let maxH = 0;
+    for (const label of axis.labels) {
+      const s = measurer.measure(label, tickFont);
+      if (s.width > maxW) maxW = s.width;
+      if (s.height > maxH) maxH = s.height;
+    }
+    const titleH = axis.title ? measurer.measure(axis.title, axisTitleFont).height : 0;
+    const isVert = axis.position === 'left' || axis.position === 'right';
+    const thickness = (isVert ? maxW : maxH) + TICK_GAP + (titleH > 0 ? titleH + GAP / 2 : 0);
+
+    let offset: number;
+    if (axis.position === 'left') {
+      offset = box.left;
+      box.left += thickness;
+    } else if (axis.position === 'right') {
+      box.right -= thickness;
+      offset = box.right;
+    } else if (axis.position === 'top') {
+      offset = box.top;
+      box.top += thickness;
+    } else {
+      box.bottom -= thickness;
+      offset = box.bottom;
+    }
+    pendingAxes.push({
+      axis,
+      thickness,
+      offset,
+      maxLabelWidth: maxW,
+      maxLabelHeight: maxH,
+      titleHeight: titleH,
+    });
+  }
+
+  const plot: Rect = {
+    x: box.left,
+    y: box.top,
+    width: Math.max(0, box.right - box.left),
+    height: Math.max(0, box.bottom - box.top),
+  };
+
+  // Finalize axis boxes aligned to the resolved plot rectangle.
+  const axes = new Map<string, AxisLayout>();
+  for (const p of pendingAxes) {
+    const pos = p.axis.position;
+    let rect: Rect;
+    let titlePos: AxisLayout['titlePos'];
+
+    if (pos === 'left') {
+      rect = { x: p.offset, y: plot.y, width: p.thickness, height: plot.height };
+      if (p.titleHeight > 0) {
+        titlePos = { x: rect.x + p.titleHeight / 2, y: plot.y + plot.height / 2, rotated: true };
+      }
+    } else if (pos === 'right') {
+      rect = { x: p.offset, y: plot.y, width: p.thickness, height: plot.height };
+      if (p.titleHeight > 0) {
+        titlePos = {
+          x: rect.x + rect.width - p.titleHeight / 2,
+          y: plot.y + plot.height / 2,
+          rotated: true,
+        };
+      }
+    } else if (pos === 'top') {
+      rect = { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
+      if (p.titleHeight > 0) {
+        titlePos = { x: plot.x + plot.width / 2, y: rect.y + p.titleHeight / 2, rotated: false };
+      }
+    } else {
+      rect = { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
+      if (p.titleHeight > 0) {
+        titlePos = {
+          x: plot.x + plot.width / 2,
+          y: rect.y + rect.height - p.titleHeight / 2,
+          rotated: false,
+        };
+      }
+    }
+
+    axes.set(p.axis.id, {
+      id: p.axis.id,
+      position: pos,
+      box: rect,
+      ...(titlePos !== undefined && { titlePos }),
+      maxLabelWidth: p.maxLabelWidth,
+      maxLabelHeight: p.maxLabelHeight,
+    });
+  }
+
+  return {
+    width: input.width,
+    height: input.height,
+    ...(title !== undefined && { title }),
+    ...(subtitle !== undefined && { subtitle }),
+    ...(legend !== undefined && { legend }),
+    axes,
+    plot,
+  };
+}
+
+function formatTick(value: unknown, format: Format | undefined, locale?: string): string {
+  if (typeof format === 'function') return format(value);
+  if (value instanceof Date) {
+    const opts =
+      format && typeof format === 'object' && 'date' in format
+        ? format.date
+        : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
+    return new Intl.DateTimeFormat(locale, opts).format(value);
+  }
+  if (typeof value === 'number') {
+    const opts = format && typeof format === 'object' && !('date' in format) ? format : undefined;
+    return new Intl.NumberFormat(locale, opts).format(value);
+  }
+  return String(value);
+}
+
+/**
+ * Convenience bridge from `CanonicalOptions` + `DataEngineResult` into `computeLayout`.
+ * Resolves axis positions, formatted tick labels, and `'auto'` legend visibility.
+ */
+export function layoutChart(
+  options: CanonicalOptions,
+  data: DataEngineResult,
+  config: {
+    readonly width: number;
+    readonly height: number;
+    readonly measurer: TextMeasurer;
+    readonly padding?: number | Padding;
+    readonly typography?: LayoutTypography;
+    readonly targetTicks?: number;
+  },
+): ChartLayout {
+  const tickCount = config.targetTicks ?? 5;
+  const axisInputs: LayoutAxisInput[] = [];
+
+  for (const [id, inferred] of data.axes) {
+    const cfg = options.axes[id];
+    const defaultPos: 'left' | 'right' | 'top' | 'bottom' =
+      id === 'x' || id.startsWith('x') ? 'bottom' : id === 'y' ? 'left' : 'right';
+    const position = cfg?.position ?? defaultPos;
+
+    let labels: string[];
+    if (inferred.type === 'category') {
+      labels = [...(inferred.categories ?? [])];
+    } else if (inferred.type === 'time' && inferred.timeDomain) {
+      const [lo, hi] = niceTimeDomain(inferred.timeDomain[0], inferred.timeDomain[1], tickCount);
+      labels = timeTicks(lo, hi, tickCount).map((d) => formatTick(d, cfg?.format, options.locale));
+    } else if (inferred.domain) {
+      const [lo, hi] = niceDomain(inferred.domain[0], inferred.domain[1], tickCount);
+      labels = niceTicks(lo, hi, tickCount).map((n) => formatTick(n, cfg?.format, options.locale));
+    } else {
+      labels = [];
+    }
+
+    axisInputs.push({
+      id,
+      position,
+      labels,
+      ...(cfg?.title !== undefined && { title: cfg.title }),
+    });
+  }
+
+  let legend: LayoutLegendInput | undefined;
+  if (options.legend.enabled !== false) {
+    const pieSeries = options.series.find((s) => s.spec.type === 'pie');
+    let items: string[] = [];
+    if (pieSeries && pieSeries.spec.type === 'pie') {
+      const table = data.tables.get(pieSeries.id);
+      const nameField = pieSeries.spec.encode.name;
+      items = (table?.rows ?? []).map((r) => String(r[nameField] ?? ''));
+    } else {
+      const named = options.series
+        .map((s) => s.name ?? (s.explicitId ? s.id : undefined))
+        .filter((n): n is string => n !== undefined);
+      if (options.legend.enabled === true || named.length > 1) {
+        items = named.length > 0 ? named : options.series.map((s) => s.id);
+      }
+    }
+    if (items.length > 0) {
+      legend = { position: options.legend.position, items };
+    }
+  }
+
+  return computeLayout(
+    {
+      width: config.width,
+      height: config.height,
+      ...(config.padding !== undefined && { padding: config.padding }),
+      ...(options.title !== undefined && { title: options.title }),
+      ...(options.subtitle !== undefined && { subtitle: options.subtitle }),
+      axes: axisInputs,
+      ...(legend !== undefined && { legend }),
+      ...(config.typography !== undefined && { typography: config.typography }),
+    },
+    config.measurer,
+  );
+}
