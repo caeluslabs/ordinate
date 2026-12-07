@@ -37,9 +37,9 @@ SVG output = toSvg(Scene)
 
 ## What exists
 
-`src/api` (contract), `normalize` (validation and canonical normalization), `model` (composition types, `compose`, `resolveCurve`), `scene` (types, `toSvg`, `hitTest`), `adapter` (contract, Canvas adapter), `scales` (linear, nice ticks and domains), `text` (measurers), `registry`, `diagnostics` (`OrdinateError`, `didYouMean`), and `apps/playground` (hand-built scenes on Canvas and SVG).
+`src/api` (contract), `normalize` (validation and canonical normalization), `data` (materialization, transforms, axis inference), `model` (composition types, `compose`, `resolveCurve`), `scene` (types, `toSvg`, `hitTest`), `adapter` (contract, Canvas adapter), `scales` (linear, band/category, time, nice ticks and domains), `text` (measurers), `registry`, `diagnostics` (`OrdinateError`, `didYouMean`), and `apps/playground` (hand-built scenes on Canvas and SVG).
 
-**Not yet:** data engine, category/time/log scales, layout engine, scheduler, reconciler/animator, the `Chart` class, tooltip, legend, theme resolution, live SVG renderer, React.
+**Not yet:** log scale, layout engine, scheduler, reconciler/animator, the `Chart` class, tooltip, legend, theme resolution, live SVG renderer, React.
 
 ## Commands
 
@@ -74,14 +74,13 @@ All of the first line must pass before you report work as done.
 
 ## Known gaps
 
-Rounded rects round all four corners (per-corner radii needed for top-rounded bars). Only linear scales exist. `renderer: 'svg'` live mode is unimplemented and must be rejected with an `unsupported` error.
+Rounded rects round all four corners (per-corner radii needed for top-rounded bars). Log scale is not implemented yet (linear, band/category, and time scales exist). `renderer: 'svg'` live mode is unimplemented and must be rejected with an `unsupported` error.
 
 ## Next work, in order
 
-1. Data engine, plus category/band and time scales.
-2. Layout engine (title, axes, legend as boxes) using `TextMeasurer`.
-3. Scheduler and the `Chart` class: first end-to-end line chart in the playground.
-4. Bar, area and pie through the recipes, then tooltip, legend, reconciler/animator, export.
+1. Layout engine (title, axes, legend as boxes) using `TextMeasurer`.
+2. Scheduler and the `Chart` class: first end-to-end line chart in the playground.
+3. Bar, area and pie through the recipes, then tooltip, legend, reconciler/animator, export.
 
 ## Working agreements
 

@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { OrdinateError } from '../diagnostics/errors.js';
+import { normalizeOptions } from '../normalize/normalize.js';
+import { applyTransforms, inferScaleType, materializeSeries, prepareData } from './engine.js';
+
+describe('inferScaleType', () => {
+  it('infers category, linear, and time while requiring explicit time for ISO strings', () => {
+    expect(inferScaleType(['Jan', 'Feb'])).toBe('category');
+    expect(inferScaleType(['2026-01-01', '2026-02-01'])).toBe('category');
+    expect(inferScaleType(['2026-01-01', '2026-02-01'], 'time')).toBe('time');
+    expect(inferScaleType([new Date('2026-01-01'), new Date('2026-02-01')])).toBe('time');
+    expect(inferScaleType([null, 10, 20])).toBe('linear');
+    expect(inferScaleType([])).toBe('linear');
+  });
+});
+
+describe('applyTransforms', () => {
+  it('sorts, computes cumulative sums, normalizes groups, and bins without mutating input', () => {
+    const rows = [
+      { g: 'a', v: 20 },
+      { g: 'a', v: 30 },
+      { g: 'b', v: 10 },
+    ];
+    const sorted = applyTransforms(rows, [{ type: 'sort', by: 'v', order: 'desc' }]);
+    expect(sorted.map((r) => r['v'])).toEqual([30, 20, 10]);
+    expect(rows[0]?.['v']).toBe(20); // input untouched
+
+    const cum = applyTransforms(rows, [{ type: 'cumulative', field: 'v' }]);
+    expect(cum.map((r) => r['v'])).toEqual([20, 50, 60]);
+
+    const norm = applyTransforms(rows, [{ type: 'normalize', field: 'v', groupBy: 'g' }]);
+    expect(norm.map((r) => r['v'])).toEqual([0.4, 0.6, 1]);
+
+    const binned = applyTransforms(
+      [{ x: 1 }, { x: 2 }, { x: 8 }, { x: 10 }],
+      [{ type: 'bin', field: 'x', thresholds: [0, 5, 10] }],
+    );
+    expect(binned).toEqual([
+      { x0: 0, x1: 5, count: 2 },
+      { x0: 5, x1: 10, count: 2 },
+    ]);
+  });
+});
+
+describe('materializeSeries', () => {
+  it('materializes records, numeric arrays, tuples, and pie items with stable keys', () => {
+    const records = normalizeOptions({
+      data: [
+        { month: 'Jan', rev: 100 },
+        { month: 'Feb', rev: 200 },
+      ],
+      dataKey: 'month',
+      series: [{ type: 'bar', encode: { x: 'month', y: 'rev' } }],
+    });
+    const recTable = materializeSeries(records.series[0]);
+    expect(recTable.keys).toEqual(['Jan', 'Feb']);
+    expect(recTable.rows).toHaveLength(2);
+
+    const numeric = normalizeOptions({ type: 'line', labels: ['A', 'B'], data: [10, null] });
+    const numTable = materializeSeries(numeric.series[0]);
+    expect(numTable.keys).toEqual([0, 1]);
+    expect(numTable.rows).toEqual([
+      { __category: 'A', __value: 10 },
+      { __category: 'B', __value: null },
+    ]);
+
+    const pts = normalizeOptions({
+      type: 'line',
+      data: [
+        [1, 10],
+        [2, 20],
+      ],
+    });
+    expect(materializeSeries(pts.series[0]).rows).toEqual([
+      { __x: 1, __y: 10 },
+      { __x: 2, __y: 20 },
+    ]);
+
+    const pie = normalizeOptions({
+      type: 'pie',
+      data: [
+        { name: 'Desktop', value: 60 },
+        { name: 'Mobile', value: 40 },
+      ],
+    });
+    expect(materializeSeries(pie.series[0]).rows).toEqual([
+      { name: 'Desktop', value: 60 },
+      { name: 'Mobile', value: 40 },
+    ]);
+  });
+});
+
+describe('prepareData', () => {
+  it('infers category x and zero-anchored linear y for vertical bars', () => {
+    const opts = normalizeOptions({
+      type: 'bar',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [100, 200, 150],
+    });
+    const result = prepareData(opts);
+    expect(result.axes.get('x')).toEqual({
+      id: 'x',
+      type: 'category',
+      categories: ['Jan', 'Feb', 'Mar'],
+    });
+    expect(result.axes.get('y')).toEqual({
+      id: 'y',
+      type: 'linear',
+      domain: [0, 200],
+    });
+  });
+
+  it('flips axis roles for horizontal shorthand bars and respects explicit min/max', () => {
+    const opts = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      labels: ['A', 'B'],
+      data: [50, 80],
+      axes: { x: { min: 20 } },
+    });
+    const result = prepareData(opts);
+    expect(result.axes.get('y')).toEqual({ id: 'y', type: 'category', categories: ['A', 'B'] });
+    expect(result.axes.get('x')).toEqual({ id: 'x', type: 'linear', domain: [20, 80] });
+  });
+
+  it('aggregates normal stacks (positive & negative separately) and percent stacks to [0, 100]', () => {
+    const stacked = normalizeOptions({
+      labels: ['Q1', 'Q2'],
+      series: [
+        { type: 'bar', data: [40, -10], stack: 's' },
+        { type: 'bar', data: [60, -25], stack: 's' },
+      ],
+    });
+    expect(prepareData(stacked).axes.get('y')).toEqual({
+      id: 'y',
+      type: 'linear',
+      domain: [-35, 100],
+    });
+
+    const pct = normalizeOptions({
+      labels: ['Q1', 'Q2'],
+      series: [
+        { type: 'bar', data: [20, 30], stack: 'p', stackMode: 'percent' },
+        { type: 'bar', data: [80, 70], stack: 'p', stackMode: 'percent' },
+      ],
+    });
+    expect(prepareData(pct).axes.get('y')).toEqual({
+      id: 'y',
+      type: 'linear',
+      domain: [0, 100],
+    });
+  });
+
+  it('handles dual y-axes, Date time axes, explicit ISO time axes, and rejects invalid log/time values', () => {
+    const dual = normalizeOptions({
+      data: [
+        { d: '2026-01-01', rev: 100, margin: 0.4 },
+        { d: '2026-03-01', rev: 250, margin: 0.25 },
+      ],
+      axes: { x: { type: 'time' }, y2: { position: 'right' } },
+      series: [
+        { id: 'rev', type: 'bar', encode: { x: 'd', y: 'rev' } },
+        { id: 'm', type: 'line', encode: { x: 'd', y: 'margin' }, axis: { y: 'y2' } },
+      ],
+    });
+    const res = prepareData(dual);
+    expect(res.axes.get('x')?.type).toBe('time');
+    expect(res.axes.get('x')?.timeDomain?.[0].toISOString().slice(0, 10)).toBe('2026-01-01');
+    expect(res.axes.get('x')?.timeDomain?.[1].toISOString().slice(0, 10)).toBe('2026-03-01');
+    expect(res.axes.get('y')?.domain).toEqual([0, 250]);
+    expect(res.axes.get('y2')?.domain).toEqual([0.25, 0.4]);
+
+    const badLog = normalizeOptions({
+      type: 'line',
+      data: [10, 0, 100],
+      axes: { y: { type: 'log' } },
+    });
+    expect(() => prepareData(badLog)).toThrow(OrdinateError);
+
+    const badTime = normalizeOptions({
+      type: 'line',
+      labels: ['not-a-date'],
+      data: [1],
+      axes: { x: { type: 'time' } },
+    });
+    expect(() => prepareData(badTime)).toThrow(OrdinateError);
+  });
+});

@@ -7,8 +7,8 @@ Public API (shorthand | canonical | factories)      src/api                    �
   Validation & normalization                        diagnostics ✓  normalize ✓
     Canonical model + design tokens                 canonical ✓ · tokens →
       Scheduler (dirty flags, batching)             →
-        Data engine (parse, transforms, identity)   →
-          Encoding & scales                         scales ✓ linear, ticks · category, time, log →
+        Data engine (parse, transforms, identity)   data ✓
+          Encoding & scales                         scales ✓ linear, band, time, ticks · log →
             Layout engine  ← TextMeasurer           text ✓ · layout →
               Series geometry                       model ✓ compose, curve · geometry →
                 Scene IR                            scene ✓ types, toSvg, hitTest
