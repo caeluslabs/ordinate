@@ -139,6 +139,71 @@ describe('drawScene', () => {
       'fillText(Hi,5,6)',
     ]);
   });
+
+  it('draws per-corner rounded rects via roundRect or arcTo fallback and rotates text', () => {
+    const { ctx, calls } = recorder();
+    drawScene(
+      ctx,
+      scene([
+        {
+          kind: 'rect',
+          x: 0,
+          y: 0,
+          width: 20,
+          height: 3,
+          radius: [4, 4, 0, 0],
+          style: { fill: '#36c' },
+        },
+        {
+          kind: 'text',
+          x: 15,
+          y: 25,
+          text: 'Y',
+          anchor: 'middle',
+          baseline: 'alphabetic',
+          rotation: -Math.PI / 2,
+          style: { fill: '#000' },
+        },
+      ]),
+      { createPath },
+    );
+    inOrder(calls, [
+      'roundRect(0,0,20,3,3,3,0,0)',
+      'fill()',
+      'translate(15,25)',
+      `rotate(${String(-Math.PI / 2)})`,
+      'fillText(Y,0,0)',
+    ]);
+
+    // Fallback when ctx.roundRect is unavailable
+    const fbCalls: string[] = [];
+    const fbCtx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (_t, name) =>
+        name === 'roundRect'
+          ? undefined
+          : (...args: unknown[]) => void fbCalls.push(`${String(name)}(${args.join(',')})`),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    drawScene(
+      fbCtx,
+      scene([
+        {
+          kind: 'rect',
+          x: 0,
+          y: 0,
+          width: 20,
+          height: 40,
+          radius: [4, 4, 0, 0],
+          style: { fill: '#36c' },
+        },
+      ]),
+      { createPath },
+    );
+    expect(fbCalls.filter((c) => c.startsWith('arcTo('))).toEqual([
+      'arcTo(20,0,20,4,4)',
+      'arcTo(0,0,4,0,4)',
+    ]);
+  });
 });
 
 function environment(blobType = 'image/png') {

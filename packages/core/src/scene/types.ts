@@ -28,13 +28,16 @@ export interface GroupNode extends NodeBase {
   readonly kind: 'group';
   readonly children: readonly SceneNode[];
 }
+/** Corner radii: uniform `r` or `[topLeft, topRight, bottomRight, bottomLeft]`. */
+export type CornerRadii = number | readonly [number, number, number, number];
+
 export interface RectNode extends NodeBase {
   readonly kind: 'rect';
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly radius?: number;
+  readonly radius?: CornerRadii;
 }
 export interface CircleNode extends NodeBase {
   readonly kind: 'circle';
@@ -66,6 +69,8 @@ export interface TextNode extends NodeBase {
   readonly fontSize?: number;
   readonly fontFamily?: string;
   readonly fontWeight?: number | string;
+  /** Clockwise rotation around `(x, y)` in radians (`0` = horizontal). */
+  readonly rotation?: number;
 }
 
 export type SceneNode = GroupNode | RectNode | CircleNode | PathNode | ArcNode | TextNode;

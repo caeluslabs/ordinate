@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcPath, toSvg } from './to-svg.js';
+import { arcPath, normalizeCornerRadii, roundedRectPath, toSvg } from './to-svg.js';
 import type { Scene } from './types.js';
 
 const scene: Scene = {
@@ -57,6 +57,64 @@ describe('toSvg', () => {
       },
     });
     expect(svg).toContain('dominant-baseline="central"');
+  });
+
+  it('emits path data for per-corner rounded rects and rotates text around (x, y)', () => {
+    const svg = toSvg({
+      width: 100,
+      height: 100,
+      root: {
+        kind: 'group',
+        children: [
+          {
+            kind: 'rect',
+            x: 10,
+            y: 20,
+            width: 20,
+            height: 40,
+            radius: [4, 4, 0, 0],
+            style: { fill: '#6366f1' },
+          },
+          {
+            kind: 'rect',
+            x: 0,
+            y: 0,
+            width: 20,
+            height: 4,
+            radius: 10,
+            style: { fill: '#000' },
+          },
+          {
+            kind: 'text',
+            x: 12,
+            y: 50,
+            text: 'Revenue',
+            anchor: 'middle',
+            baseline: 'alphabetic',
+            rotation: -Math.PI / 2,
+          },
+        ],
+      },
+    });
+    expect(svg).toContain(
+      '<path d="M 14 20 L 26 20 A 4 4 0 0 1 30 24 L 30 60 L 10 60 L 10 24 A 4 4 0 0 1 14 20 Z" fill="#6366f1"/>',
+    );
+    // Uniform radius clamps to half of shortest side on <rect>
+    expect(svg).toContain('<rect x="0" y="0" width="20" height="4" rx="2" fill="#000"/>');
+    expect(svg).toContain('transform="rotate(-90 12 50)"');
+  });
+});
+
+describe('normalizeCornerRadii & roundedRectPath', () => {
+  it('scales overlapping adjacent radii proportionally and handles short/narrow bars', () => {
+    expect(normalizeCornerRadii([4, 4, 0, 0], 20, 3)).toEqual([3, 3, 0, 0]);
+    expect(normalizeCornerRadii([6, 6, 0, 0], 8, 20)).toEqual([4, 4, 0, 0]);
+    expect(normalizeCornerRadii([-2, Number.NaN, 4, 0], 20, 20)).toEqual([0, 0, 4, 0]);
+    expect(normalizeCornerRadii([4, 4, 0, 0], 20, 0)).toEqual([0, 0, 0, 0]);
+    // Pill top (tl + tr === width) omits degenerate zero-length top line segment
+    expect(
+      roundedRectPath({ kind: 'rect', x: 10, y: 0, width: 8, height: 20, radius: [6, 6, 0, 0] }),
+    ).toBe('M 14 0 A 4 4 0 0 1 18 4 L 18 20 L 10 20 L 10 4 A 4 4 0 0 1 14 0 Z');
   });
 });
 

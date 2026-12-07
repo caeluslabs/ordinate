@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { normalizeOptions } from '../normalize/normalize.js';
-import type { GroupNode, PathNode, SceneNode, TextNode } from '../scene/types.js';
+import type { GroupNode, PathNode, RectNode, SceneNode, TextNode } from '../scene/types.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
 import { buildCurvePath, compileScene } from './compile-scene.js';
 
@@ -146,6 +146,89 @@ describe('compileScene', () => {
     const mayY = exactTexts.find((t) => t.text === 'May')!.y;
     expect(aprY).toBe(janY);
     expect(mayY).toBe(janY);
+  });
+
+  it('rounds only outer bar corners for vertical, horizontal, negative, and stacked bars', () => {
+    const vert = normalizeOptions({
+      type: 'bar',
+      id: 'v',
+      labels: ['Pos', 'Neg', 'Zero'],
+      data: [20, -15, 0],
+      style: { borderRadius: 4 },
+    });
+    const vRects = flatten(
+      compileScene(vert, prepareData(vert), { width: 300, height: 200, measurer }).scene.root,
+    ).filter((n): n is RectNode => n.kind === 'rect' && n.ref !== undefined);
+    expect(vRects.map((r) => r.radius)).toEqual([[4, 4, 0, 0], [0, 0, 4, 4], undefined]);
+
+    const horiz = normalizeOptions({
+      type: 'bar',
+      id: 'h',
+      orientation: 'horizontal',
+      labels: ['Pos', 'Neg'],
+      data: [20, -10],
+      style: { borderRadius: 5 },
+    });
+    const hRects = flatten(
+      compileScene(horiz, prepareData(horiz), { width: 300, height: 200, measurer }).scene.root,
+    ).filter((n): n is RectNode => n.kind === 'rect' && n.ref !== undefined);
+    expect(hRects.map((r) => r.radius)).toEqual([
+      [0, 5, 5, 0],
+      [5, 0, 0, 5],
+    ]);
+
+    const stacked = normalizeOptions({
+      labels: ['Both', 'OnlyA', 'NegBoth'],
+      series: [
+        { id: 'a', type: 'bar', stack: 's', data: [10, 20, -10], style: { borderRadius: 4 } },
+        { id: 'b', type: 'bar', stack: 's', data: [15, 0, -5], style: { borderRadius: 4 } },
+      ],
+    });
+    const sRects = flatten(
+      compileScene(stacked, prepareData(stacked), { width: 300, height: 200, measurer }).scene.root,
+    ).filter((n): n is RectNode => n.kind === 'rect' && n.ref !== undefined);
+    const byRef = (id: string, idx: number) =>
+      sRects.find((r) => r.ref?.seriesId === id && r.ref.dataIndex === idx)?.radius;
+    // Both positive: only top segment (b) rounded; OnlyA: b is 0 so a becomes outer cap; NegBoth: only b rounded bottom
+    expect(byRef('a', 0)).toBeUndefined();
+    expect(byRef('b', 0)).toEqual([4, 4, 0, 0]);
+    expect(byRef('a', 1)).toEqual([4, 4, 0, 0]);
+    expect(byRef('b', 1)).toBeUndefined();
+    expect(byRef('a', 2)).toBeUndefined();
+    expect(byRef('b', 2)).toEqual([0, 0, 4, 4]);
+  });
+
+  it('renders rotated vertical axis titles with alphabetic baseline centered in the title strip', () => {
+    const opts = normalizeOptions({
+      labels: ['Jan', 'Feb'],
+      series: [
+        { id: 'rev', type: 'bar', data: [100, 200] },
+        { id: 'pct', type: 'line', data: [0.3, 0.5], axis: { y: 'y2' } },
+      ],
+      axes: {
+        y: { title: 'Revenue' },
+        y2: { position: 'right', title: 'Margin' },
+      },
+    });
+    const compiled = compileScene(opts, prepareData(opts), { width: 400, height: 240, measurer });
+    const texts = flatten(compiled.scene.root).filter((n): n is TextNode => n.kind === 'text');
+    const leftTitle = texts.find((t) => t.text === 'Revenue')!;
+    const rightTitle = texts.find((t) => t.text === 'Margin')!;
+    const offset = 12 * 0.35;
+
+    expect(leftTitle.rotation).toBe(-Math.PI / 2);
+    expect(leftTitle.baseline).toBe('alphabetic');
+    expect(leftTitle.x).toBe(
+      Math.round((compiled.layout.axes.get('y')!.titlePos!.x + offset) * 100) / 100,
+    );
+    expect(leftTitle.y).toBe(Math.round(compiled.layout.axes.get('y')!.titlePos!.y * 100) / 100);
+
+    expect(rightTitle.rotation).toBe(Math.PI / 2);
+    expect(rightTitle.baseline).toBe('alphabetic');
+    expect(rightTitle.x).toBe(
+      Math.round((compiled.layout.axes.get('y2')!.titlePos!.x - offset) * 100) / 100,
+    );
+    expect(rightTitle.y).toBe(Math.round(compiled.layout.axes.get('y2')!.titlePos!.y * 100) / 100);
   });
 
   it('rejects log axis scale with unsupported error rather than falling back to linear', () => {

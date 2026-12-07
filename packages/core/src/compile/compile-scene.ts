@@ -9,7 +9,7 @@ import { createBandScale, type BandScale } from '../scales/band.js';
 import { createLinearScale, type LinearScale } from '../scales/linear.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { createTimeScale, niceTimeDomain, timeTicks, type TimeScale } from '../scales/time.js';
-import type { Scene, SceneNode, SceneStyle } from '../scene/types.js';
+import type { CornerRadii, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 
@@ -173,6 +173,18 @@ function categoryKey(val: unknown): string {
   return val instanceof Date ? val.toISOString() : String(val);
 }
 
+/** Rounds only the leading outer corners of a bar based on physical orientation and direction. */
+function barCornerRadii(
+  r: number | undefined,
+  horiz: boolean,
+  p0: number,
+  p1: number,
+): CornerRadii | undefined {
+  if (r === undefined || r <= 0 || p0 === p1) return undefined;
+  if (horiz) return p1 > p0 ? [0, r, r, 0] : [r, 0, 0, r];
+  return p1 < p0 ? [r, r, 0, 0] : [0, 0, r, r];
+}
+
 export interface CompileSceneConfig {
   readonly width: number;
   readonly height: number;
@@ -217,7 +229,7 @@ export function compileScene(
   // Resolve vertical centering to an explicit alphabetic baseline once per font so Canvas 2D
   // and SVG (plus standalone SVG viewers) place every label at the exact same y coordinate.
   const baselineOffsets = new Map<string, number>();
-  const centeredBaselineY = (centerY: number, size: number, weight?: number | string): number => {
+  const baselineOffset = (size: number, weight?: number | string): number => {
     const key = `${weight ?? 400}:${size}`;
     let offset = baselineOffsets.get(key);
     if (offset === undefined) {
@@ -230,8 +242,10 @@ export function compileScene(
         metrics.ascent !== undefined && metrics.ascent > 0 ? metrics.ascent / 2 : size * 0.35;
       baselineOffsets.set(key, offset);
     }
-    return round(centerY + offset);
+    return offset;
   };
+  const centeredBaselineY = (centerY: number, size: number, weight?: number | string): number =>
+    round(centerY + baselineOffset(size, weight));
 
   // 1. Title & Subtitle
   if (layout.title) {
@@ -385,17 +399,24 @@ export function compileScene(
               : `M ${round(plot.x + plot.width)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`;
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
-      if (cfg?.title && axisLayout.titlePos && !axisLayout.titlePos.rotated) {
+      if (cfg?.title && axisLayout.titlePos) {
+        const rotation = axisLayout.titlePos.rotated
+          ? pos === 'left'
+            ? -Math.PI / 2
+            : Math.PI / 2
+          : 0;
+        const offset = baselineOffset(12, 500);
         axisNodes.push({
           kind: 'text',
-          x: round(axisLayout.titlePos.x),
-          y: centeredBaselineY(axisLayout.titlePos.y, 12, 500),
+          x: round(axisLayout.titlePos.x - offset * Math.sin(rotation)),
+          y: round(axisLayout.titlePos.y + offset * Math.cos(rotation)),
           text: cfg.title,
           anchor: 'middle',
           baseline: 'alphabetic',
           fontSize: 12,
           fontWeight: 500,
           fontFamily: FONT,
+          ...(rotation !== 0 && { rotation }),
           style: { fill: theme.mutedText },
         });
       }
@@ -439,12 +460,33 @@ export function compileScene(
     // 5. Series geometry (precompute unstacked bar dodge counts + stack accumulators)
     const dodgeLists = new Map<string, string[]>();
     const stackTotals = new Map<string, Map<string, number>>();
+    const stackOuterPos = new Map<string, Map<string, string>>();
+    const stackOuterNeg = new Map<string, Map<string, string>>();
     for (const s of options.series) {
       if (s.spec.type === 'bar' && !s.spec.stack && s.axis) {
         const key = `${s.spec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
         const list = dodgeLists.get(key) ?? [];
         list.push(s.id);
         dodgeLists.set(key, list);
+      }
+      if (s.spec.type === 'bar' && s.spec.stack) {
+        const table = data.tables.get(s.id);
+        if (table) {
+          const horiz = s.spec.orientation === 'horizontal';
+          const catF = horiz ? s.spec.encode.y : s.spec.encode.x;
+          const valF = horiz ? s.spec.encode.x : s.spec.encode.y;
+          const posMap = stackOuterPos.get(s.spec.stack) ?? new Map<string, string>();
+          const negMap = stackOuterNeg.get(s.spec.stack) ?? new Map<string, string>();
+          table.rows.forEach((r, rowIdx) => {
+            const v = r[valF];
+            if (typeof v !== 'number' || !Number.isFinite(v) || v === 0) return;
+            const g = categoryKey(r[catF]);
+            if (v > 0) posMap.set(g, `${s.id}:${rowIdx}`);
+            else negMap.set(g, `${s.id}:${rowIdx}`);
+          });
+          stackOuterPos.set(s.spec.stack, posMap);
+          stackOuterNeg.set(s.spec.stack, negMap);
+        }
       }
       if (s.spec.type !== 'pie' && s.spec.stack && s.spec.stackMode === 'percent') {
         const table = data.tables.get(s.id);
@@ -623,6 +665,14 @@ export function compileScene(
           const rectY = horiz ? pos : Math.min(p0, p1);
           const rectW = horiz ? Math.abs(p1 - p0) : barThickness;
           const rectH = horiz ? barThickness : Math.abs(p1 - p0);
+          const isOuter =
+            !barSpec.stack ||
+            (v > 0
+              ? stackOuterPos.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+              : v < 0
+                ? stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+                : false);
+          const radius = isOuter ? barCornerRadii(borderRadius, horiz, p0, p1) : undefined;
 
           seriesNodes.push({
             kind: 'rect',
@@ -630,7 +680,7 @@ export function compileScene(
             y: round(rectY),
             width: round(rectW),
             height: round(rectH),
-            ...(borderRadius !== undefined && { radius: borderRadius }),
+            ...(radius !== undefined && { radius }),
             style: { fill, ...explicitStyle },
             ref: { seriesId: s.id, dataIndex: i },
           });

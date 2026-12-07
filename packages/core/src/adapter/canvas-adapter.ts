@@ -1,6 +1,6 @@
 import { OrdinateError } from '../diagnostics/errors.js';
 import { hitTest } from '../scene/hit-test.js';
-import { arcPath } from '../scene/to-svg.js';
+import { arcPath, normalizeCornerRadii } from '../scene/to-svg.js';
 import type { RectNode, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import {
   createCanvasMeasurer,
@@ -19,18 +19,23 @@ const ANCHOR = { start: 'start', middle: 'center', end: 'end' } as const;
 
 function rectPath(ctx: CanvasRenderingContext2D, node: RectNode): void {
   const { x, y, width: w, height: h } = node;
-  const r = Math.min(node.radius ?? 0, Math.abs(w) / 2, Math.abs(h) / 2);
+  const [tl, tr, br, bl] = normalizeCornerRadii(node.radius, w, h);
   ctx.beginPath();
-  if (r <= 0) {
+  if (tl === 0 && tr === 0 && br === 0 && bl === 0) {
     ctx.rect(x, y, w, h);
   } else if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, r);
+    const uniform = tl === tr && tr === br && br === bl;
+    ctx.roundRect(x, y, w, h, uniform ? tl : [tl, tr, br, bl]);
   } else {
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
+    ctx.moveTo(x + tl, y);
+    ctx.lineTo(x + w - tr, y);
+    if (tr > 0) ctx.arcTo(x + w, y, x + w, y + tr, tr);
+    ctx.lineTo(x + w, y + h - br);
+    if (br > 0) ctx.arcTo(x + w, y + h, x + w - br, y + h, br);
+    ctx.lineTo(x + bl, y + h);
+    if (bl > 0) ctx.arcTo(x, y + h, x, y + h - bl, bl);
+    ctx.lineTo(x, y + tl);
+    if (tl > 0) ctx.arcTo(x, y, x + tl, y, tl);
     ctx.closePath();
   }
 }
@@ -85,8 +90,15 @@ function drawNode(
       });
       ctx.textAlign = ANCHOR[node.anchor ?? 'start'];
       ctx.textBaseline = node.baseline ?? 'alphabetic';
-      ctx.fillText(node.text, node.x, node.y);
-      if (stroked) ctx.strokeText(node.text, node.x, node.y);
+      if (node.rotation !== undefined && Number.isFinite(node.rotation) && node.rotation !== 0) {
+        ctx.translate(node.x, node.y);
+        ctx.rotate(node.rotation);
+        ctx.fillText(node.text, 0, 0);
+        if (stroked) ctx.strokeText(node.text, 0, 0);
+      } else {
+        ctx.fillText(node.text, node.x, node.y);
+        if (stroked) ctx.strokeText(node.text, node.x, node.y);
+      }
       break;
   }
   ctx.restore();
