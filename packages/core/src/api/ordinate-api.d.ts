@@ -1,0 +1,221 @@
+/**
+ * Ordinate public API contract, v0.4 draft. Declarations only.
+ *
+ * Changes from v0.3 (all additive):
+ *  - `subtitle` option.
+ *  - Animation: `easing`, per-phase `enter`/`update`/`exit`, `stagger`.
+ *  - Axis `grid` accepts `{ style }`. Grid lives on axes only; there is no top-level `grid`.
+ *  - Line `step` ('before' | 'middle' | 'after'), mutually exclusive with `smooth`.
+ *    `smooth: true` = monotone cubic (no overshoot); `smooth: number` = bezier smoothing 0..1.
+ *  - No `chart.off()`: `on()` returns the unsubscribe function.
+ */
+export type Field<Row> = Extract<keyof Row, string>;
+export type Key = string | number;
+export type Category = string | number | Date;
+export type NumericData = readonly (number | null)[];
+export type PointData = readonly (readonly [Category, number | null])[];
+export type PieData = readonly { readonly name: string; readonly value: number }[];
+export type Color = string; // CSS color or $theme-token[/0..100]; checked at runtime.
+export interface ThemeTokens {
+  'accent-1': string;
+  'accent-2': string;
+  background: string;
+  text: string;
+  border: string;
+}
+export declare function token(name: keyof ThemeTokens, opacity?: number): Color;
+export type Format = Intl.NumberFormatOptions | { date: Intl.DateTimeFormatOptions } |
+  string | ((value: unknown) => string);
+export interface GraphicStyle {
+  fill?: Color;
+  stroke?: Color;
+  strokeWidth?: number;
+  opacity?: number;
+  lineDash?: readonly number[];
+}
+export interface BarStyle extends GraphicStyle { borderRadius?: number; }
+export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
+export interface PieStyle extends GraphicStyle { borderRadius?: number; }
+export type AxisType = 'category' | 'linear' | 'time' | 'log';
+export interface AxisOptions {
+  type?: AxisType;
+  position?: 'left' | 'right' | 'top' | 'bottom';
+  title?: string;
+  min?: number | Date;
+  max?: number | Date;
+  format?: Format;
+  grid?: boolean | { style?: GraphicStyle };
+}
+export type AxisRef<A extends string> = 'x' | 'y' | A;
+export type AxisBinding<A extends string> = { x?: AxisRef<A>; y?: AxisRef<A> };
+export interface LegendOptions {
+  enabled?: boolean | 'auto';
+  position?: 'top' | 'bottom' | 'left' | 'right';
+  interactive?: boolean;
+}
+export interface TooltipContext<Row> {
+  seriesId: string;
+  dataIndex: number;
+  key: Key;
+  datum: Datum<Row>;
+  value: number | null;
+}
+export interface TooltipOptions<Row> {
+  enabled?: boolean;
+  trigger?: 'auto' | 'item' | 'axis';
+  formatter?: (items: readonly TooltipContext<Row>[]) => string;
+}
+export interface ThemeOptions {
+  tokens?: Partial<ThemeTokens>;
+  palette?: readonly Color[];
+  background?: Color;
+}
+export type Easing = 'linear' | 'quadIn' | 'quadOut' | 'quadInOut' | 'cubicIn' | 'cubicOut' | 'cubicInOut';
+export interface AnimationPhase { duration?: number; delay?: number; easing?: Easing; }
+export interface AnimationOptions {
+  duration?: number;
+  easing?: Easing;
+  reducedMotion?: 'system' | 'always' | 'never';
+  enter?: AnimationPhase;
+  update?: AnimationPhase;
+  exit?: AnimationPhase;
+  /** Delay in ms between consecutive marks entering. */
+  stagger?: number;
+}
+export interface CommonOptions<Row, A extends string> {
+  title?: string | { text: string; align?: 'left' | 'center' | 'right' };
+  subtitle?: string | { text: string; align?: 'left' | 'center' | 'right' };
+  locale?: string;
+  axes?: Partial<Record<A | 'x' | 'y', AxisOptions>>;
+  legend?: boolean | 'auto' | LegendOptions;
+  tooltip?: boolean | TooltipOptions<NoInfer<Row>>;
+  theme?: string | ThemeOptions;
+  palette?: readonly Color[];
+  animation?: boolean | AnimationOptions;
+  responsive?: boolean | { aspectRatio?: number; minHeight?: number };
+  aria?: boolean | { description?: string; keyboard?: boolean; dataTable?: boolean };
+  zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean };
+  interaction?: { hover?: boolean; selection?: 'none' | 'single' | 'multiple' };
+  annotations?: readonly { id: string; type: 'line'; axis: AxisRef<NoInfer<A>>; value: number; label?: string }[];
+}
+interface SeriesBase<I extends string, S> {
+  id?: I;
+  name?: string;
+  color?: Color;
+  style?: S;
+  states?: { hover?: Partial<S>; selected?: Partial<S>; dimmed?: Partial<S> };
+}
+export interface CartesianEncoding<Row> {
+  x: Field<Row>;
+  y: Field<Row>;
+  color?: Field<Row>;
+}
+export interface PieEncoding<Row> { name: Field<Row>; value: Field<Row>; color?: Field<Row>; }
+type RecordSource<Row, E> = { data?: readonly Row[]; dataKey?: Field<Row>; encode: E };
+type PositionalSource<D> = { data: D; dataKey?: never; encode?: never };
+type CartesianSource<Row> = RecordSource<Row, CartesianEncoding<Row>> | PositionalSource<NumericData | PointData>;
+type PieSource<Row> = RecordSource<Row, PieEncoding<Row>> | PositionalSource<NumericData | PieData>;
+export type BarSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, BarStyle> & CartesianSource<Row> & {
+    type: 'bar'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
+    stack?: string; stackMode?: 'normal' | 'percent'; smooth?: never; step?: never; area?: never;
+    innerRadius?: never;
+  };
+/** step: 'middle' = d3 curveStep, 'before' = curveStepBefore, 'after' = curveStepAfter. */
+export type StepPosition = 'before' | 'middle' | 'after';
+export type CurveOption =
+  | { smooth?: boolean | number; step?: never }
+  | { step: StepPosition; smooth?: never };
+export type LineSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, LineStyle> & CartesianSource<Row> & CurveOption & {
+    type: 'line'; axis?: AxisBinding<A>;
+    area?: boolean | { style?: GraphicStyle }; stack?: string; stackMode?: 'normal' | 'percent';
+    orientation?: never; innerRadius?: never;
+  };
+export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
+  type: 'pie'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+  axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
+};
+export type SeriesOption<Row, A extends string = string, I extends string = string> =
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I>;
+type RequireData<S> = S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
+export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
+  CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
+    series?: never; labels?: readonly Category[];
+  };
+export type FullOptions<Row, A extends string = string, I extends string = string> = CommonOptions<Row, A> & {
+  type?: never;
+  data?: readonly Row[];
+  dataKey?: Field<NoInfer<Row>>;
+  labels?: readonly Category[];
+  series: readonly [SeriesOption<NoInfer<Row>, NoInfer<A>, I>, ...SeriesOption<NoInfer<Row>, NoInfer<A>, I>[]];
+};
+export type ChartOptions<Row = never, A extends string = string, I extends string = string> =
+  ShorthandOptions<Row, A, I> | FullOptions<Row, A, I>;
+// Separate inference anchor: row type is inferred from shared or shorthand record data.
+// Local record series can be explicitly typed by the caller in this initial contract.
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData };
+export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
+  options: FullOptions<Row, A, I>
+): FullOptions<Row, A, I>;
+export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
+  options: ShorthandOptions<Row, A, I> & InferData<Row>
+): ShorthandOptions<Row, A, I>;
+export interface InitOptions {
+  renderer?: 'canvas' | 'svg';
+  width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
+}
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number];
+export type DataEvent<Row> = TooltipContext<Row> & {
+  position: { x: number; y: number }; event?: Event;
+};
+export interface EventMap<Row> {
+  click: DataEvent<Row>;
+  pointerenter: DataEvent<Row>;
+  pointerleave: DataEvent<Row>;
+  rendered: { revision: number };
+  resize: { width: number; height: number };
+  error: { error: Error };
+  dispose: { type: 'dispose' };
+}
+export type DataEventName = 'click' | 'pointerenter' | 'pointerleave';
+export type Selector<I extends string> = { series: I; key?: Key };
+export type Unsubscribe = () => void;
+// Objects patch recursively; arrays, functions and Date values are atomic.
+export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: never[]) => unknown)
+  ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
+type SeriesFields<Row, A extends string> = {
+  name?: string; color?: Color; style?: BarStyle; states?: SeriesBase<string, BarStyle>['states'];
+  data?: readonly Row[] | NumericData | PointData | PieData; dataKey?: Field<Row>;
+  encode?: Partial<CartesianEncoding<Row> & PieEncoding<Row>>;
+  axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; stack?: string;
+  stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
+  area?: boolean | { style?: GraphicStyle };
+  innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+};
+export type SeriesPatch<Row, A extends string> =
+  | { id: string; remove: true }
+  | ({ id: string; type?: never; remove?: never } & ResetPatch<SeriesFields<Row, A>>)
+  | (SeriesOption<Row, A> & { id: string; remove?: never });
+export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
+  data?: readonly Row[] | NumericData | PointData | PieData | null | undefined;
+  dataKey?: Field<Row> | null | undefined;
+  labels?: readonly Category[] | null | undefined;
+  series?: readonly SeriesPatch<Row, A>[] | undefined;
+};
+export interface RasterExportOptions { scale?: number; background?: Color; quality?: number; }
+export interface SvgExportOptions { background?: Color; }
+export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
+  constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);
+  constructor(container: string | HTMLElement, options: ShorthandOptions<Row, A, I> & InferData<Row>, init?: InitOptions);
+  update(patch: ChartPatch<NoInfer<Row>, A>): this;
+  replace(options: ChartOptions<Row, A, I>): this;
+  getOption(): ChartOptions<Row, A, string>;
+  on<E extends keyof EventMap<Row>>(event: E, handler: (event: EventMap<Row>[E]) => void): Unsubscribe;
+  on<E extends DataEventName>(event: E, selector: Selector<I>, handler: (event: EventMap<Row>[E]) => void): Unsubscribe;
+  resize(): this;
+  flush(): Promise<void>;
+  export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
+  export(format: 'svg', options?: SvgExportOptions): Promise<string>;
+  dispose(): void;
+}

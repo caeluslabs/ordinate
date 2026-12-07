@@ -1,0 +1,27 @@
+{
+  "name": "ordinate-monorepo",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "changeset": "changeset",
+    "release": "pnpm build && changeset publish",
+    "size": "pnpm -r --if-present size"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.1.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "~5.8.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

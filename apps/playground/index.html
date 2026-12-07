@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ordinate playground</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f8fafc;
+        --card: #fff;
+        --text: #334155;
+        --muted: #64748b;
+        --border: #e2e8f0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f172a;
+          --card: #1e293b;
+          --text: #e2e8f0;
+          --muted: #94a3b8;
+          --border: #334155;
+        }
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font:
+          14px/1.5 Inter,
+          system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      p.lead {
+        margin: 0 0 20px;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .card h2 {
+        font-size: 14px;
+        margin: 0 0 12px;
+      }
+      .stage {
+        overflow: auto;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      #readout {
+        margin-top: 16px;
+        color: var(--muted);
+        min-height: 1.5em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Ordinate playground</h1>
+    <p class="lead">
+      Hand-built scenes drawn by the Canvas adapter, with the same scene replayed as SVG. Hover bars
+      and slices to see hit testing.
+    </p>
+    <div class="grid" id="grid"></div>
+    <div id="readout"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

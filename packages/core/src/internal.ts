@@ -1,0 +1,17 @@
+// UNSTABLE: `ordinate/internal` exposes the building blocks the engine is made of, for the
+// playground, tests and advanced experiments. No semver guarantees until promoted into the
+// public API (see docs/decisions/packaging-and-dependencies.md).
+export * from './diagnostics/errors.js';
+export * from './diagnostics/suggest.js';
+export * from './registry/registry.js';
+export * from './model/composition.js';
+export * from './model/curve.js';
+export * from './model/from-series.js';
+export * from './scales/linear.js';
+export * from './scales/ticks.js';
+export * from './scene/types.js';
+export * from './scene/to-svg.js';
+export * from './scene/hit-test.js';
+export * from './text/measurer.js';
+export * from './adapter/graphics-adapter.js';
+export * from './adapter/canvas-adapter.js';

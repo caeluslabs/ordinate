@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createApproximateMeasurer,
+  createCanvasMeasurer,
+  fontToCss,
+  withCache,
+  type TextMeasurer,
+} from './measurer.js';
+
+const font = { family: 'Inter, sans-serif', size: 10 };
+
+describe('text measurers', () => {
+  it('formats a CSS font string with a default weight', () => {
+    expect(fontToCss(font)).toBe('400 10px Inter, sans-serif');
+    expect(fontToCss({ ...font, weight: 600 })).toBe('600 10px Inter, sans-serif');
+  });
+
+  it('approximates deterministically', () => {
+    const measurer = createApproximateMeasurer();
+    expect(measurer.measure('abcd', font)).toEqual({ width: 22.400000000000002, height: 12 });
+    expect(measurer.measure('abcd', font)).toEqual(measurer.measure('abcd', font));
+  });
+
+  it('caches by font and text, evicts the oldest, and can be cleared', () => {
+    let calls = 0;
+    const inner: TextMeasurer = {
+      measure: (text) => {
+        calls++;
+        return { width: text.length, height: 1 };
+      },
+    };
+    const cached = withCache(inner, 2);
+    cached.measure('a', font);
+    cached.measure('a', font);
+    expect(calls).toBe(1);
+    cached.measure('b', font);
+    cached.measure('c', font); // evicts 'a'
+    cached.measure('a', font);
+    expect(calls).toBe(4);
+    cached.clear();
+    cached.measure('a', font);
+    expect(calls).toBe(5);
+  });
+
+  it('measures through a canvas context and sets the font first', () => {
+    const seen: string[] = [];
+    const ctx = {
+      set font(value: string) {
+        seen.push(value);
+      },
+      measureText: (text: string) => ({ width: text.length * 7 }),
+    } as unknown as CanvasRenderingContext2D;
+    const measurer = createCanvasMeasurer(() => ctx);
+    expect(measurer.measure('hello', font)).toEqual({ width: 35, height: 12 });
+    expect(seen).toEqual(['400 10px Inter, sans-serif']);
+  });
+});

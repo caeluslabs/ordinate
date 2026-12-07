@@ -1,0 +1,68 @@
+import { Chart, defineOptions, token } from './ordinate-api.js';
+const data = [{month:'Jan', revenue:100, margin:.4}];
+new Chart('#c', {type:'bar', labels:['Jan'], data:[100]});
+new Chart('#c', {type:'bar', data, encode:{x:'month',y:'revenue'}});
+new Chart('#c', {type:'pie', data:[{name:'A',value:2}]});
+new Chart('#c', {series:[{type:'bar',data:[1,2]}]});
+const c = new Chart('#c', {data, dataKey:'month', axes:{y2:{position:'right'}}, series:[{id:'rev',type:'bar',encode:{x:'month',y:'revenue'}},{id:'margin',type:'line',encode:{x:'month',y:'margin'},axis:{y:'y2'}}]});
+c.update({data, series:[{id:'rev', color:token('accent-1')}]});
+c.update({theme:null, tooltip:undefined});
+c.on('click',{series:'rev'}, e=>console.log(e.datum));
+// @ts-expect-error unknown field
+new Chart('#c',{data,series:[{type:'bar',encode:{x:'month',y:'typo'}}]});
+// @ts-expect-error unknown shorthand field
+new Chart('#c',{type:'bar',data,encode:{x:'month',y:'typo'}});
+// @ts-expect-error conflicting syntax
+new Chart('#c',{type:'bar',data:[1],series:[{type:'line',data:[1]}]});
+// @ts-expect-error invalid axis
+new Chart('#c',{data,axes:{y2:{}},series:[{type:'line',encode:{x:'month',y:'margin'},axis:{y:'bad'}}]});
+// @ts-expect-error invalid series selector
+c.on('click',{series:'bad'},()=>{});
+// @ts-expect-error invalid token
+token('bad');
+// @ts-expect-error incompatible series options
+new Chart('#c',{type:'bar',data:[1],smooth:true});
+defineOptions({data,series:[{type:'bar',encode:{x:'month',y:'revenue'}}]});
+const named = [{name:'A',value:2}];
+new Chart('#c',{type:'pie',data:named,encode:{name:'name',value:'value'}});
+const opt = defineOptions({data,axes:{y2:{}},series:[{id:'rev',type:'line',encode:{x:'month',y:'margin'},axis:{y:'y2'}}]});
+const d = new Chart('#c',opt);
+d.on('click',{series:'rev'},()=>{});
+// @ts-expect-error unknown scope after helper
+ d.on('click',{series:'bad'},()=>{});
+// @ts-expect-error wrong dataKey
+new Chart('#c',{data,dataKey:'id',series:[{type:'bar',encode:{x:'month',y:'revenue'}}]});
+// @ts-expect-error no shorthand data
+new Chart('#c',{type:'line',encode:{x:'a',y:'b'}});
+
+// ---- v0.4 additions ----
+new Chart('#c', { type: 'line', data: [1, 2], subtitle: 'FY26', step: 'after' });
+new Chart('#c', { type: 'line', data: [1, 2], smooth: 0.4 });
+new Chart('#c', { type: 'line', data: [1, 2], smooth: true });
+new Chart('#c', {
+  type: 'bar',
+  data: [1],
+  subtitle: { text: 'FY26', align: 'left' },
+  animation: {
+    easing: 'cubicOut',
+    stagger: 30,
+    enter: { duration: 600, delay: 0 },
+    update: { easing: 'cubicInOut' },
+    exit: { duration: 200, easing: 'quadIn' },
+  },
+  axes: { y: { grid: { style: { lineDash: [4, 4] } } } },
+});
+c.update({ series: [{ id: 'margin', step: 'middle' }] });
+c.update({ animation: { enter: null } });
+// @ts-expect-error smooth and step are mutually exclusive
+new Chart('#c', { type: 'line', data: [1], smooth: true, step: 'after' });
+// @ts-expect-error step belongs to line series only
+new Chart('#c', { type: 'bar', data: [1], step: 'after' });
+// @ts-expect-error unknown easing
+new Chart('#c', { type: 'bar', data: [1], animation: { easing: 'bounce' } });
+// @ts-expect-error unknown step position
+new Chart('#c', { type: 'line', data: [1], step: 'start' });
+// @ts-expect-error there is no top-level grid; grid lives on axes
+new Chart('#c', { type: 'bar', data: [1], grid: true });
+// @ts-expect-error off() was removed; on() returns the unsubscribe function
+c.off('click', () => {});

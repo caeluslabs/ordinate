@@ -1,0 +1,6 @@
+dist
+node_modules
+pnpm-lock.yaml
+packages/core/src/api
+docs/design/api-spec.md
+.changeset/*.md

@@ -1,0 +1,78 @@
+/**
+ * Scene IR: a plain-data, renderer-independent description of what to draw.
+ * The visualization engine produces it; adapters (ZRender, SVG string) consume it.
+ * Colors are already-resolved CSS colors (theme tokens are resolved before this stage).
+ * Angles are radians, 0 at 12 o'clock, increasing clockwise.
+ */
+export interface SceneStyle {
+  readonly fill?: string;
+  readonly stroke?: string;
+  readonly strokeWidth?: number;
+  readonly opacity?: number;
+  readonly lineDash?: readonly number[];
+}
+
+/** Links a drawn node back to data, for hit testing and scoped events. */
+export interface NodeRef {
+  readonly seriesId: string;
+  readonly dataIndex: number;
+}
+
+interface NodeBase {
+  readonly id?: string;
+  readonly style?: SceneStyle;
+  readonly ref?: NodeRef;
+}
+
+export interface GroupNode extends NodeBase {
+  readonly kind: 'group';
+  readonly children: readonly SceneNode[];
+}
+export interface RectNode extends NodeBase {
+  readonly kind: 'rect';
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly radius?: number;
+}
+export interface CircleNode extends NodeBase {
+  readonly kind: 'circle';
+  readonly cx: number;
+  readonly cy: number;
+  readonly r: number;
+}
+export interface PathNode extends NodeBase {
+  readonly kind: 'path';
+  /** SVG path data. */
+  readonly d: string;
+}
+export interface ArcNode extends NodeBase {
+  readonly kind: 'arc';
+  readonly cx: number;
+  readonly cy: number;
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  readonly startAngle: number;
+  readonly endAngle: number;
+}
+export interface TextNode extends NodeBase {
+  readonly kind: 'text';
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+  readonly anchor?: 'start' | 'middle' | 'end';
+  readonly baseline?: 'alphabetic' | 'middle' | 'hanging';
+  readonly fontSize?: number;
+  readonly fontFamily?: string;
+  readonly fontWeight?: number | string;
+}
+
+export type SceneNode = GroupNode | RectNode | CircleNode | PathNode | ArcNode | TextNode;
+
+export interface Scene {
+  readonly width: number;
+  readonly height: number;
+  readonly background?: string;
+  readonly root: GroupNode;
+}

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { OrdinateError } from '../diagnostics/errors.js';
+import { compose } from './from-series.js';
+import { resolveCurve } from './curve.js';
+
+const xy = { x: 'month', y: 'revenue' };
+
+describe('resolveCurve', () => {
+  it('maps smooth', () => {
+    expect(resolveCurve({})).toBe('linear');
+    expect(resolveCurve({ smooth: false })).toBe('linear');
+    expect(resolveCurve({ smooth: true })).toBe('monotone');
+    expect(resolveCurve({ smooth: 0 })).toBe('linear');
+    expect(resolveCurve({ smooth: 0.4 })).toEqual({ type: 'bezier', smoothing: 0.4 });
+  });
+
+  it('maps step positions to d3 semantics', () => {
+    expect(resolveCurve({ step: 'middle' })).toBe('step');
+    expect(resolveCurve({ step: 'before' })).toBe('stepBefore');
+    expect(resolveCurve({ step: 'after' })).toBe('stepAfter');
+  });
+
+  it('rejects smooth with step and out-of-range smoothing', () => {
+    expect(() => resolveCurve({ smooth: true, step: 'after' })).toThrow(OrdinateError);
+    expect(() => resolveCurve({ smooth: false, step: 'after' })).not.toThrow();
+    expect(() => resolveCurve({ smooth: 1.5 })).toThrow("'smooth' must be between 0 and 1");
+    expect(() => resolveCurve({ smooth: Number.NaN })).toThrow(OrdinateError);
+  });
+});
+
+describe('compose: the public-to-composition mapping', () => {
+  it('column = rect + cartesian, nothing else', () => {
+    expect(compose({ type: 'bar', encode: xy })).toEqual({
+      coordinate: { type: 'cartesian' },
+      marks: [{ type: 'rect', encode: xy }],
+    });
+  });
+
+  it('horizontal bar transposes and groups by the category on y', () => {
+    const c = compose({
+      type: 'bar',
+      encode: { x: 'revenue', y: 'month' },
+      orientation: 'horizontal',
+      stack: 's',
+    });
+    expect(c.coordinate).toEqual({ type: 'cartesian', transpose: true });
+    expect(c.adjustments).toEqual([{ type: 'stack', groupBy: 'month', mode: 'normal' }]);
+  });
+
+  it('grouped bars dodge; stacked bars stack; percent stacks normalize per category', () => {
+    expect(compose({ type: 'bar', encode: xy, grouped: true }).adjustments).toEqual([
+      { type: 'dodge' },
+    ]);
+    expect(compose({ type: 'bar', encode: xy, stack: 's' }).adjustments).toEqual([
+      { type: 'stack', groupBy: 'month', mode: 'normal' },
+    ]);
+    expect(
+      compose({ type: 'bar', encode: xy, stack: 's', stackMode: 'percent' }).adjustments,
+    ).toEqual([{ type: 'stack', groupBy: 'month', mode: 'percent' }]);
+  });
+
+  it('stacking wins over dodging', () => {
+    expect(
+      compose({ type: 'bar', encode: xy, stack: 's', grouped: true }).adjustments,
+    ).toHaveLength(1);
+  });
+
+  it('line carries its curve; area adds an area mark under the line', () => {
+    const smooth = compose({ type: 'line', encode: xy, smooth: true });
+    expect(smooth.marks).toEqual([{ type: 'line', encode: xy, curve: 'monotone' }]);
+
+    const area = compose({ type: 'line', encode: xy, area: true, step: 'after' });
+    expect(area.marks.map((m) => m.type)).toEqual(['area', 'line']);
+    expect(area.marks[0]).toMatchObject({ curve: 'stepAfter' });
+  });
+
+  it('stacked area stacks by the x field', () => {
+    expect(compose({ type: 'line', encode: xy, area: true, stack: 's' }).adjustments).toEqual([
+      { type: 'stack', groupBy: 'month', mode: 'normal' },
+    ]);
+  });
+
+  it('pie = arc + polar + percent stack; donut only adds a radius', () => {
+    const pie = compose({ type: 'pie', encode: { name: 'device', value: 'share' } });
+    expect(pie).toEqual({
+      coordinate: { type: 'polar' },
+      adjustments: [{ type: 'stack', mode: 'percent' }],
+      marks: [{ type: 'arc', encode: { angle: 'share', group: 'device', color: 'device' } }],
+    });
+    const donut = compose({
+      type: 'pie',
+      encode: { name: 'device', value: 'share' },
+      innerRadius: '55%',
+    });
+    expect(donut.coordinate).toEqual({ type: 'polar', innerRadius: '55%' });
+  });
+
+  it('an explicit color field overrides the default color channel', () => {
+    const c = compose({ type: 'bar', encode: { ...xy, color: 'region' } });
+    expect(c.marks[0]).toMatchObject({ encode: { color: 'region' } });
+  });
+});

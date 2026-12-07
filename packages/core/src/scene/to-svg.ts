@@ -1,0 +1,85 @@
+import type { ArcNode, SceneNode, SceneStyle, Scene } from './types.js';
+
+/** Deterministic number formatting so output is stable across runs and platforms. */
+const n = (value: number): string => String(Math.round(value * 1000) / 1000);
+
+const escapeXml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function styleAttrs(style: SceneStyle | undefined, shape: boolean): string {
+  const parts: string[] = [];
+  const fill = style?.fill ?? (shape ? 'none' : undefined);
+  if (fill !== undefined) parts.push(`fill="${escapeXml(fill)}"`);
+  if (style?.stroke !== undefined) parts.push(`stroke="${escapeXml(style.stroke)}"`);
+  if (style?.strokeWidth !== undefined) parts.push(`stroke-width="${n(style.strokeWidth)}"`);
+  if (style?.opacity !== undefined) parts.push(`opacity="${n(style.opacity)}"`);
+  if (style?.lineDash !== undefined && style.lineDash.length > 0) {
+    parts.push(`stroke-dasharray="${style.lineDash.map(n).join(' ')}"`);
+  }
+  return parts.length > 0 ? ' ' + parts.join(' ') : '';
+}
+
+/** Path data for a pie/donut/radial-bar segment. */
+export function arcPath(arc: ArcNode): string {
+  const { cx, cy, innerRadius: r0, outerRadius: r1 } = arc;
+  const sweep = arc.endAngle - arc.startAngle;
+  const point = (r: number, angle: number): string =>
+    `${n(cx + r * Math.sin(angle))} ${n(cy - r * Math.cos(angle))}`;
+
+  if (Math.abs(sweep) >= Math.PI * 2 - 1e-9) {
+    const circle = (r: number, flag: 0 | 1): string =>
+      `M ${n(cx)} ${n(cy - r)} A ${n(r)} ${n(r)} 0 1 ${flag} ${n(cx)} ${n(cy + r)} ` +
+      `A ${n(r)} ${n(r)} 0 1 ${flag} ${n(cx)} ${n(cy - r)} Z`;
+    return r0 > 0 ? `${circle(r1, 1)} ${circle(r0, 0)}` : circle(r1, 1);
+  }
+
+  const large = Math.abs(sweep) > Math.PI ? 1 : 0;
+  const forward = sweep >= 0 ? 1 : 0;
+  const outer = `M ${point(r1, arc.startAngle)} A ${n(r1)} ${n(r1)} 0 ${large} ${forward} ${point(r1, arc.endAngle)}`;
+  if (r0 > 0) {
+    return `${outer} L ${point(r0, arc.endAngle)} A ${n(r0)} ${n(r0)} 0 ${large} ${1 - forward} ${point(r0, arc.startAngle)} Z`;
+  }
+  return `${outer} L ${n(cx)} ${n(cy)} Z`;
+}
+
+function renderNode(node: SceneNode): string {
+  switch (node.kind) {
+    case 'group': {
+      const attrs = styleAttrs(node.style, false);
+      return `<g${attrs}>${node.children.map(renderNode).join('')}</g>`;
+    }
+    case 'rect': {
+      const radius = node.radius ? ` rx="${n(node.radius)}"` : '';
+      return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}"${radius}${styleAttrs(node.style, true)}/>`;
+    }
+    case 'circle':
+      return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${styleAttrs(node.style, true)}/>`;
+    case 'path':
+      return `<path d="${escapeXml(node.d)}"${styleAttrs(node.style, true)}/>`;
+    case 'arc':
+      return `<path d="${arcPath(node)}" fill-rule="evenodd"${styleAttrs(node.style, true)}/>`;
+    case 'text': {
+      const extra: string[] = [];
+      if (node.anchor) extra.push(`text-anchor="${node.anchor}"`);
+      if (node.baseline) extra.push(`dominant-baseline="${node.baseline}"`);
+      if (node.fontSize !== undefined) extra.push(`font-size="${n(node.fontSize)}"`);
+      if (node.fontFamily) extra.push(`font-family="${escapeXml(node.fontFamily)}"`);
+      if (node.fontWeight !== undefined) extra.push(`font-weight="${node.fontWeight}"`);
+      const more = extra.length > 0 ? ' ' + extra.join(' ') : '';
+      return `<text x="${n(node.x)}" y="${n(node.y)}"${more}${styleAttrs(node.style, false)}>${escapeXml(node.text)}</text>`;
+    }
+  }
+}
+
+/** Replays the scene as vector SVG markup. Pure and deterministic: used for export and tests. */
+export function toSvg(scene: Scene): string {
+  const { width, height } = scene;
+  const background =
+    scene.background !== undefined
+      ? `<rect width="${n(width)}" height="${n(height)}" fill="${escapeXml(scene.background)}"/>`
+      : '';
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
+    `viewBox="0 0 ${n(width)} ${n(height)}">${background}${renderNode(scene.root)}</svg>`
+  );
+}
