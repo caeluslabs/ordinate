@@ -1,7 +1,7 @@
 name: Release
+# Manual trigger while pre-alpha. Switch back to push on main once NPM_TOKEN is set for 0.1.0.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
