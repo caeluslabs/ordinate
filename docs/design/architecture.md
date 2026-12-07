@@ -5,18 +5,18 @@
 ```
 Public API (shorthand | canonical | factories)      src/api                    ✓ contract v0.4
   Validation & normalization                        diagnostics ✓  normalize ✓
-    Canonical model + design tokens                 canonical ✓ · tokens →
-      Scheduler (dirty flags, batching)             →
+    Canonical model + design tokens                 canonical ✓ · theme ✓
+      Scheduler (dirty flags, batching)             scheduler ✓
         Data engine (parse, transforms, identity)   data ✓
           Encoding & scales                         scales ✓ linear, band, time, ticks · log →
             Layout engine  ← TextMeasurer           text ✓ · layout ✓
-              Series geometry                       model ✓ compose, curve · geometry →
+              Series geometry                       model ✓ compose, curve · compile ✓ (line, area, bar, pie)
                 Scene IR                            scene ✓ types, toSvg, hitTest
                   Reconciler / animator             →
                     Graphics adapter                adapter ✓ contract, Canvas
                       Canvas (own) ✓ | SVG live → | ZRender, WebGL (optional, later)
 
-Cross-cutting: registry ✓ · diagnostics ✓ · text measurement ✓ · theme resolution →
+Cross-cutting: registry ✓ · diagnostics ✓ · text measurement ✓ · theme resolution ✓ · Chart controller ✓
 ```
 
 The pipeline is dependency-driven, not a full pass on every update. Data changes invalidate dependent stages; theme changes invalidate styles; font changes invalidate text measurement and layout; resize invalidates layout and geometry; hover avoids recomputing data.

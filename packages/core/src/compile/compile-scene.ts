@@ -1,0 +1,767 @@
+import type { Format, GraphicStyle } from '../api/ordinate-api.js';
+import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
+import { OrdinateError } from '../diagnostics/errors.js';
+import { layoutChart } from '../layout/layout.js';
+import type { ChartLayout, Padding } from '../layout/types.js';
+import type { Curve } from '../model/composition.js';
+import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import { createBandScale, type BandScale } from '../scales/band.js';
+import { createLinearScale, type LinearScale } from '../scales/linear.js';
+import { niceDomain, niceTicks } from '../scales/ticks.js';
+import { createTimeScale, niceTimeDomain, timeTicks, type TimeScale } from '../scales/time.js';
+import type { Scene, SceneNode, SceneStyle } from '../scene/types.js';
+import type { TextMeasurer } from '../text/measurer.js';
+import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
+
+const FONT = 'Inter, system-ui, sans-serif';
+const TAU = Math.PI * 2;
+const round = (n: number): number => Math.round(n * 100) / 100;
+
+type AnyPoint = readonly [number, number];
+
+/** Builds an SVG path string from points using the resolved composition `Curve` (Amendment A8). */
+export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): string {
+  const n = points.length;
+  if (n === 0) return '';
+  const p0 = points[0]!;
+  if (n === 1) return `M ${round(p0[0])} ${round(p0[1])}`;
+
+  const parts = [`M ${round(p0[0])} ${round(p0[1])}`];
+
+  if (curve === 'linear') {
+    for (let i = 1; i < n; i++) parts.push(`L ${round(points[i]![0])} ${round(points[i]![1])}`);
+    return parts.join(' ');
+  }
+
+  if (curve === 'step' || curve === 'stepBefore' || curve === 'stepAfter') {
+    for (let i = 1; i < n; i++) {
+      const [x0, y0] = points[i - 1]!;
+      const [x1, y1] = points[i]!;
+      if (curve === 'stepBefore') {
+        parts.push(`L ${round(x0)} ${round(y1)} L ${round(x1)} ${round(y1)}`);
+      } else if (curve === 'stepAfter') {
+        parts.push(`L ${round(x1)} ${round(y0)} L ${round(x1)} ${round(y1)}`);
+      } else {
+        const xm = (x0 + x1) / 2;
+        parts.push(
+          `L ${round(xm)} ${round(y0)} L ${round(xm)} ${round(y1)} L ${round(x1)} ${round(y1)}`,
+        );
+      }
+    }
+    return parts.join(' ');
+  }
+
+  if (curve === 'monotone') {
+    // Fritsch-Carlson monotone cubic Hermite interpolation (never overshoots data).
+    const dx: number[] = [];
+    const slope: number[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      const h = points[i + 1]![0] - points[i]![0];
+      dx.push(h);
+      slope.push(h === 0 ? 0 : (points[i + 1]![1] - points[i]![1]) / h);
+    }
+    const tangents: number[] = new Array<number>(n).fill(0);
+    tangents[0] = slope[0]!;
+    tangents[n - 1] = slope[n - 2]!;
+    for (let i = 1; i < n - 1; i++) {
+      const s0 = slope[i - 1]!;
+      const s1 = slope[i]!;
+      if (s0 * s1 <= 0) {
+        tangents[i] = 0;
+      } else {
+        const w1 = 2 * dx[i]! + dx[i - 1]!;
+        const w2 = dx[i]! + 2 * dx[i - 1]!;
+        tangents[i] = (w1 + w2) / (w1 / s0 + w2 / s1);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const [x0, y0] = points[i]!;
+      const [x1, y1] = points[i + 1]!;
+      const h = (x1 - x0) / 3;
+      parts.push(
+        `C ${round(x0 + h)} ${round(y0 + tangents[i]! * h)} ${round(x1 - h)} ${round(y1 - tangents[i + 1]! * h)} ${round(x1)} ${round(y1)}`,
+      );
+    }
+    return parts.join(' ');
+  }
+
+  // Smooth bezier factor (0..1]
+  const t = curve.smoothing * 0.5;
+  for (let i = 0; i < n - 1; i++) {
+    const prev = points[Math.max(0, i - 1)]!;
+    const curr = points[i]!;
+    const next = points[i + 1]!;
+    const after = points[Math.min(n - 1, i + 2)]!;
+    const cp1x = curr[0] + (next[0] - prev[0]) * (t / 3);
+    const cp1y = curr[1] + (next[1] - prev[1]) * (t / 3);
+    const cp2x = next[0] - (after[0] - curr[0]) * (t / 3);
+    const cp2y = next[1] - (after[1] - curr[1]) * (t / 3);
+    parts.push(
+      `C ${round(cp1x)} ${round(cp1y)} ${round(cp2x)} ${round(cp2y)} ${round(next[0])} ${round(next[1])}`,
+    );
+  }
+  return parts.join(' ');
+}
+
+type BuiltAxisScale =
+  | { readonly kind: 'band'; readonly scale: BandScale; readonly ticks: readonly string[] }
+  | { readonly kind: 'linear'; readonly scale: LinearScale; readonly ticks: readonly number[] }
+  | { readonly kind: 'time'; readonly scale: TimeScale; readonly ticks: readonly Date[] };
+
+function formatLabel(value: unknown, format: Format | undefined, locale?: string): string {
+  if (typeof format === 'function') return format(value);
+  if (value instanceof Date) {
+    const opts =
+      format && typeof format === 'object' && 'date' in format
+        ? format.date
+        : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
+    return new Intl.DateTimeFormat(locale, opts).format(value);
+  }
+  if (typeof value === 'number') {
+    const opts = format && typeof format === 'object' && !('date' in format) ? format : undefined;
+    return new Intl.NumberFormat(locale, opts).format(value);
+  }
+  return String(value);
+}
+
+function resolveStyleColors(
+  style: GraphicStyle | undefined,
+  theme: ResolvedTheme,
+  path: string,
+): SceneStyle {
+  if (!style) return {};
+  return {
+    ...(style.fill !== undefined && {
+      fill: resolveColor(style.fill, theme.tokens, `${path}.fill`),
+    }),
+    ...(style.stroke !== undefined && {
+      stroke: resolveColor(style.stroke, theme.tokens, `${path}.stroke`),
+    }),
+    ...(style.strokeWidth !== undefined && { strokeWidth: style.strokeWidth }),
+    ...(style.opacity !== undefined && { opacity: style.opacity }),
+    ...(style.lineDash !== undefined && { lineDash: style.lineDash }),
+  };
+}
+
+function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (built.kind === 'band') {
+    const key = raw instanceof Date ? raw.toISOString() : String(raw);
+    return built.scale.center(key);
+  }
+  if (built.kind === 'time') {
+    const ms =
+      raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(String(raw));
+    return Number.isFinite(ms) ? built.scale(ms) : undefined;
+  }
+  return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
+}
+
+function resolveRadiusPx(
+  spec: number | `${number}%` | undefined,
+  maxR: number,
+  fallback: number,
+): number {
+  if (spec === undefined) return fallback;
+  if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
+  return (parseFloat(spec) / 100) * maxR;
+}
+
+const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
+
+function categoryKey(val: unknown): string {
+  return val instanceof Date ? val.toISOString() : String(val);
+}
+
+export interface CompileSceneConfig {
+  readonly width: number;
+  readonly height: number;
+  readonly measurer: TextMeasurer;
+  readonly padding?: number | Padding;
+  readonly targetTicks?: number;
+  readonly layout?: ChartLayout;
+}
+
+export interface CompiledScene {
+  readonly scene: Scene;
+  readonly layout: ChartLayout;
+  readonly theme: ResolvedTheme;
+}
+
+/**
+ * Pure, DOM-free Scene IR compiler: resolves theme tokens, builds scales, computes layout
+ * (or uses a precomputed layout), and generates nodes for axes, gridlines, annotations,
+ * title/subtitle, legend, and `line` / `area` / `bar` / `pie` marks from each `Composition`.
+ */
+export function compileScene(
+  options: CanonicalOptions,
+  data: DataEngineResult,
+  config: CompileSceneConfig,
+): CompiledScene {
+  const theme = resolveTheme(options.theme, options.palette);
+  const tickCount = config.targetTicks ?? 5;
+  const layout =
+    config.layout ??
+    layoutChart(options, data, {
+      width: config.width,
+      height: config.height,
+      measurer: config.measurer,
+      targetTicks: tickCount,
+      ...(config.padding !== undefined && { padding: config.padding }),
+    });
+  const { plot } = layout;
+  const textColor = theme.tokens['text'] ?? '#334155';
+  const borderColor = theme.tokens['border'] ?? '#e2e8f0';
+
+  const nodes: SceneNode[] = [];
+
+  // 1. Title & Subtitle
+  if (layout.title) {
+    nodes.push({
+      kind: 'text',
+      x: round(layout.title.x),
+      y: round(layout.title.y),
+      text: layout.title.text,
+      anchor: ALIGN_TO_ANCHOR[layout.title.align],
+      baseline: 'middle',
+      fontSize: 16,
+      fontWeight: 600,
+      fontFamily: FONT,
+      style: { fill: textColor },
+    });
+  }
+  if (layout.subtitle) {
+    nodes.push({
+      kind: 'text',
+      x: round(layout.subtitle.x),
+      y: round(layout.subtitle.y),
+      text: layout.subtitle.text,
+      anchor: ALIGN_TO_ANCHOR[layout.subtitle.align],
+      baseline: 'middle',
+      fontSize: 12,
+      fontFamily: FONT,
+      style: { fill: theme.mutedText },
+    });
+  }
+
+  // 2. Build scales for all inferred cartesian axes
+  const scales = new Map<string, BuiltAxisScale>();
+  const buildAxisScale = (id: string, inferred: InferredAxis): BuiltAxisScale => {
+    const axisLayout = layout.axes.get(id);
+    const pos = axisLayout?.position ?? (id.startsWith('x') ? 'bottom' : 'left');
+    const isHoriz = pos === 'top' || pos === 'bottom';
+    const range: readonly [number, number] = isHoriz
+      ? [plot.x, plot.x + plot.width]
+      : [plot.y + plot.height, plot.y];
+
+    if (inferred.type === 'log') {
+      throw new OrdinateError('unsupported', 'Log scale is not yet implemented', {
+        path: `axes.${id}.type`,
+      });
+    }
+    if (inferred.type === 'category') {
+      const cats = inferred.categories ?? [];
+      // Reverse vertical category axes so first category appears at the top (standard horizontal bar chart).
+      const bandRange: readonly [number, number] = isHoriz
+        ? [plot.x, plot.x + plot.width]
+        : [plot.y, plot.y + plot.height];
+      const scale = createBandScale(cats, bandRange, { paddingInner: 0.28, paddingOuter: 0.14 });
+      return { kind: 'band', scale, ticks: scale.domain };
+    }
+    if (inferred.type === 'time') {
+      const [d0, d1] = inferred.timeDomain ?? [new Date(0), new Date(0)];
+      const cfg = options.axes[id];
+      const [n0, n1] = niceTimeDomain(d0, d1, tickCount);
+      const lo = cfg?.min instanceof Date ? cfg.min : n0;
+      const hi = cfg?.max instanceof Date ? cfg.max : n1;
+      const scale = createTimeScale([lo, hi], range);
+      return { kind: 'time', scale, ticks: timeTicks(lo, hi, tickCount) };
+    }
+    const [d0, d1] = inferred.domain ?? [0, 1];
+    const cfg = options.axes[id];
+    const [n0, n1] = niceDomain(d0, d1, tickCount);
+    const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
+    const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
+    const scale = createLinearScale([lo, hi], range);
+    return { kind: 'linear', scale, ticks: niceTicks(lo, hi, tickCount) };
+  };
+
+  for (const [id, inferred] of data.axes) {
+    scales.set(id, buildAxisScale(id, inferred));
+  }
+
+  // 3. Axes, Gridlines & Tick Labels
+  if (plot.width > 0 && plot.height > 0) {
+    const gridNodes: SceneNode[] = [];
+    const axisNodes: SceneNode[] = [];
+
+    for (const [id, built] of scales) {
+      const axisLayout = layout.axes.get(id);
+      if (!axisLayout) continue;
+      const cfg = options.axes[id];
+      const pos = axisLayout.position;
+      const isHoriz = pos === 'top' || pos === 'bottom';
+      const showGrid =
+        cfg?.grid === undefined
+          ? id === 'y' || (!isHoriz && built.kind === 'linear' && id === 'y')
+          : cfg.grid !== false;
+      const customGridStyle =
+        typeof cfg?.grid === 'object' && cfg.grid.style
+          ? resolveStyleColors(cfg.grid.style, theme, `axes.${id}.grid.style`)
+          : {};
+      const gridStyle: SceneStyle = { stroke: borderColor, strokeWidth: 1, ...customGridStyle };
+
+      for (const tick of built.ticks) {
+        const coord = mapCoord(built, tick);
+        if (coord === undefined) continue;
+        const label = formatLabel(tick, cfg?.format, options.locale);
+        if (isHoriz) {
+          if (showGrid) {
+            gridNodes.push({
+              kind: 'path',
+              d: `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`,
+              style: gridStyle,
+            });
+          }
+          axisNodes.push({
+            kind: 'text',
+            x: round(coord),
+            y: round(pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12),
+            text: label,
+            anchor: 'middle',
+            baseline: 'middle',
+            fontSize: 11,
+            fontFamily: FONT,
+            style: { fill: theme.mutedText },
+          });
+        } else {
+          if (showGrid) {
+            gridNodes.push({
+              kind: 'path',
+              d: `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`,
+              style: gridStyle,
+            });
+          }
+          axisNodes.push({
+            kind: 'text',
+            x: round(pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
+            y: round(coord),
+            text: label,
+            anchor: pos === 'left' ? 'end' : 'start',
+            baseline: 'middle',
+            fontSize: 11,
+            fontFamily: FONT,
+            style: { fill: theme.mutedText },
+          });
+        }
+      }
+
+      // Subtle axis line on bottom/left/right/top plot edge
+      const lineD =
+        pos === 'bottom'
+          ? `M ${round(plot.x)} ${round(plot.y + plot.height)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`
+          : pos === 'top'
+            ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y)}`
+            : pos === 'left'
+              ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x)} ${round(plot.y + plot.height)}`
+              : `M ${round(plot.x + plot.width)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`;
+      axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
+
+      if (cfg?.title && axisLayout.titlePos && !axisLayout.titlePos.rotated) {
+        axisNodes.push({
+          kind: 'text',
+          x: round(axisLayout.titlePos.x),
+          y: round(axisLayout.titlePos.y),
+          text: cfg.title,
+          anchor: 'middle',
+          baseline: 'middle',
+          fontSize: 12,
+          fontWeight: 500,
+          fontFamily: FONT,
+          style: { fill: theme.mutedText },
+        });
+      }
+    }
+
+    if (gridNodes.length) nodes.push({ kind: 'group', id: 'grid', children: gridNodes });
+    if (axisNodes.length) nodes.push({ kind: 'group', id: 'axes', children: axisNodes });
+
+    // 4. Annotations (line)
+    for (const ann of options.annotations) {
+      const built = scales.get(ann.axis);
+      const axisLayout = layout.axes.get(ann.axis);
+      if (!built || !axisLayout) continue;
+      const coord = mapCoord(built, ann.value);
+      if (coord === undefined) continue;
+      const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
+      const d = isHoriz
+        ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
+        : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`;
+      nodes.push({
+        kind: 'path',
+        id: `annotation-${ann.id}`,
+        d,
+        style: { stroke: theme.mutedText, strokeWidth: 1.5, lineDash: [4, 4] },
+      });
+      if (ann.label) {
+        nodes.push({
+          kind: 'text',
+          x: round(isHoriz ? coord + 4 : plot.x + plot.width - 4),
+          y: round(isHoriz ? plot.y + 10 : coord - 8),
+          text: ann.label,
+          anchor: isHoriz ? 'start' : 'end',
+          baseline: 'middle',
+          fontSize: 11,
+          fontFamily: FONT,
+          style: { fill: theme.mutedText },
+        });
+      }
+    }
+
+    // 5. Series geometry (precompute unstacked bar dodge counts + stack accumulators)
+    const dodgeLists = new Map<string, string[]>();
+    const stackTotals = new Map<string, Map<string, number>>();
+    for (const s of options.series) {
+      if (s.spec.type === 'bar' && !s.spec.stack && s.axis) {
+        const key = `${s.spec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
+        const list = dodgeLists.get(key) ?? [];
+        list.push(s.id);
+        dodgeLists.set(key, list);
+      }
+      if (s.spec.type !== 'pie' && s.spec.stack && s.spec.stackMode === 'percent') {
+        const table = data.tables.get(s.id);
+        if (!table) continue;
+        const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
+        const catF = horiz ? s.spec.encode.y : s.spec.encode.x;
+        const valF = horiz ? s.spec.encode.x : s.spec.encode.y;
+        const totals = stackTotals.get(s.spec.stack) ?? new Map<string, number>();
+        for (const r of table.rows) {
+          const v = r[valF];
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            const g = categoryKey(r[catF]);
+            totals.set(g, (totals.get(g) ?? 0) + v);
+          }
+        }
+        stackTotals.set(s.spec.stack, totals);
+      }
+    }
+    const stackPosAcc = new Map<string, Map<string, number>>();
+    const stackNegAcc = new Map<string, Map<string, number>>();
+    const colorMap = new Map<string, string>();
+    const paletteColor = (i: number): string =>
+      theme.palette[i % theme.palette.length] ?? '#6366f1';
+    const encodeColorFor = (row: DataRow, field: string | undefined, fallback: string): string => {
+      if (!field) return fallback;
+      const key = categoryKey(row[field]);
+      let c = colorMap.get(key);
+      if (!c) {
+        c = paletteColor(colorMap.size);
+        colorMap.set(key, c);
+      }
+      return c;
+    };
+
+    const nextStackRange = (
+      stackId: string,
+      mode: 'normal' | 'percent',
+      group: string,
+      rawVal: number,
+    ): [number, number] | null => {
+      if (mode === 'percent') {
+        const total = stackTotals.get(stackId)?.get(group) ?? 0;
+        if (total <= 0) return null; // zero-total categories remain empty (api-spec.md)
+        const map = stackPosAcc.get(stackId) ?? new Map<string, number>();
+        const prev = map.get(group) ?? 0;
+        const next = prev + (rawVal / total) * 100;
+        map.set(group, next);
+        stackPosAcc.set(stackId, map);
+        return [prev, next];
+      }
+      const target = rawVal >= 0 ? stackPosAcc : stackNegAcc;
+      const map = target.get(stackId) ?? new Map<string, number>();
+      const prev = map.get(group) ?? 0;
+      const next = prev + rawVal;
+      map.set(group, next);
+      target.set(stackId, map);
+      return [prev, next];
+    };
+
+    const seriesColors: string[] = [];
+
+    options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
+      const baseColor = s.color
+        ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
+        : paletteColor(seriesIdx);
+      seriesColors.push(baseColor);
+      const table = data.tables.get(s.id);
+      if (!table || table.rows.length === 0) return;
+
+      const seriesNodes: SceneNode[] = [];
+
+      if (s.composition.coordinate.type === 'polar' && s.spec.type === 'pie') {
+        const valField = s.spec.encode.value;
+        const nameField = s.spec.encode.name;
+        const colorField = s.spec.encode.color;
+        let total = 0;
+        for (const r of table.rows) {
+          const v = r[valField];
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
+        }
+        if (total <= 0) return; // all-zero pie produces an empty state (api-spec.md)
+
+        const cx = plot.x + plot.width / 2;
+        const cy = plot.y + plot.height / 2;
+        const maxR = Math.max(0, Math.min(plot.width, plot.height) / 2 - 4);
+        const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR);
+        const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, 0);
+        const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
+
+        let angle = 0;
+        table.rows.forEach((row, i) => {
+          const v = row[valField];
+          if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
+          const sweep = (v / total) * TAU;
+          const sliceColor = colorField
+            ? encodeColorFor(row, colorField, paletteColor(i))
+            : s.color
+              ? baseColor
+              : paletteColor(i);
+          seriesNodes.push({
+            kind: 'arc',
+            cx: round(cx),
+            cy: round(cy),
+            innerRadius: round(innerR),
+            outerRadius: round(outerR),
+            startAngle: angle,
+            endAngle: angle + sweep,
+            style: {
+              fill: sliceColor,
+              stroke: theme.background,
+              strokeWidth: table.rows.length > 1 ? 2 : 0,
+              ...explicitStyle,
+            },
+            ref: { seriesId: s.id, dataIndex: i },
+          });
+          // Store first slice label color mapping for legend reuse if needed
+          void nameField;
+          angle += sweep;
+        });
+      } else if (s.spec.type === 'bar' && s.axis) {
+        const barSpec = s.spec;
+        const xBuilt = scales.get(s.axis.x);
+        const yBuilt = scales.get(s.axis.y);
+        if (!xBuilt || !yBuilt) return;
+        const horiz =
+          s.composition.coordinate.type === 'cartesian' &&
+          s.composition.coordinate.transpose === true;
+        const catBuilt = horiz ? yBuilt : xBuilt;
+        const valBuilt = horiz ? xBuilt : yBuilt;
+        if (valBuilt.kind !== 'linear') return;
+        const catField = horiz ? barSpec.encode.y : barSpec.encode.x;
+        const valField = horiz ? barSpec.encode.x : barSpec.encode.y;
+        const dodgeKey = `${barSpec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
+        const dodgePeers = !barSpec.stack ? (dodgeLists.get(dodgeKey) ?? [s.id]) : [s.id];
+        const dodgeIdx = dodgePeers.indexOf(s.id);
+        const dodgeCount = Math.max(1, dodgePeers.length);
+
+        const rawBand =
+          catBuilt.kind === 'band'
+            ? catBuilt.scale.bandwidth
+            : Math.max(
+                4,
+                ((horiz ? plot.height : plot.width) / Math.max(1, table.rows.length)) * 0.65,
+              );
+        const slotGap = dodgeCount > 1 ? 2 : 0;
+        const barThickness = Math.max(1, (rawBand - slotGap * (dodgeCount - 1)) / dodgeCount);
+        const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
+        const borderRadius =
+          s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
+        const baseVal = Math.min(Math.max(0, valBuilt.scale.domain[0]), valBuilt.scale.domain[1]);
+
+        table.rows.forEach((row, i) => {
+          const v = row[valField];
+          if (typeof v !== 'number' || !Number.isFinite(v)) return;
+          const g = categoryKey(row[catField]);
+          let startV = baseVal;
+          let endV = v;
+          if (s.spec.type === 'bar' && s.spec.stack) {
+            const range = nextStackRange(s.spec.stack, s.spec.stackMode ?? 'normal', g, v);
+            if (!range) return;
+            [startV, endV] = range;
+          }
+          const cStart =
+            catBuilt.kind === 'band'
+              ? catBuilt.scale(g)
+              : (() => {
+                  const center = mapCoord(catBuilt, row[catField]);
+                  return center === undefined ? undefined : center - rawBand / 2;
+                })();
+          if (cStart === undefined) return;
+          const pos = cStart + dodgeIdx * (barThickness + slotGap);
+          const p0 = valBuilt.scale(startV);
+          const p1 = valBuilt.scale(endV);
+          const fill = encodeColorFor(row, barSpec.encode.color, baseColor);
+          const rectX = horiz ? Math.min(p0, p1) : pos;
+          const rectY = horiz ? pos : Math.min(p0, p1);
+          const rectW = horiz ? Math.abs(p1 - p0) : barThickness;
+          const rectH = horiz ? barThickness : Math.abs(p1 - p0);
+
+          seriesNodes.push({
+            kind: 'rect',
+            x: round(rectX),
+            y: round(rectY),
+            width: round(rectW),
+            height: round(rectH),
+            ...(borderRadius !== undefined && { radius: borderRadius }),
+            style: { fill, ...explicitStyle },
+            ref: { seriesId: s.id, dataIndex: i },
+          });
+        });
+      } else if (s.spec.type === 'line' && s.axis) {
+        const lineSpec = s.spec;
+        const xBuilt = scales.get(s.axis.x);
+        const yBuilt = scales.get(s.axis.y);
+        if (!xBuilt || !yBuilt) return;
+        const lineMark = s.composition.marks.find((m) => m.type === 'line');
+        const curve: Curve =
+          lineMark && 'curve' in lineMark && lineMark.curve ? lineMark.curve : 'linear';
+        const areaMark = s.composition.marks.find((m) => m.type === 'area');
+
+        const baseYVal =
+          yBuilt.kind === 'linear'
+            ? Math.min(Math.max(0, yBuilt.scale.domain[0]), yBuilt.scale.domain[1])
+            : 0;
+        const baseYPx = yBuilt.kind === 'linear' ? yBuilt.scale(baseYVal) : plot.y + plot.height;
+
+        // Split into contiguous non-null segments for gap handling.
+        type SegPoint = { x: number; y: number; y0: number; dataIndex: number };
+        const segments: SegPoint[][] = [];
+        let current: SegPoint[] = [];
+
+        table.rows.forEach((row, i) => {
+          const rawX = row[lineSpec.encode.x];
+          const rawY = row[lineSpec.encode.y];
+          const px = mapCoord(xBuilt, rawX);
+          if (px === undefined || typeof rawY !== 'number' || !Number.isFinite(rawY)) {
+            if (current.length > 0) {
+              segments.push(current);
+              current = [];
+            }
+            return;
+          }
+          let y0Px = baseYPx;
+          let y1Val = rawY;
+          if (lineSpec.stack && yBuilt.kind === 'linear') {
+            const range = nextStackRange(
+              lineSpec.stack,
+              lineSpec.stackMode ?? 'normal',
+              categoryKey(rawX),
+              rawY,
+            );
+            if (!range) {
+              if (current.length > 0) {
+                segments.push(current);
+                current = [];
+              }
+              return;
+            }
+            y0Px = yBuilt.scale(range[0]);
+            y1Val = range[1];
+          }
+          const py = mapCoord(yBuilt, y1Val);
+          if (py === undefined) return;
+          current.push({ x: px, y: py, y0: y0Px, dataIndex: i });
+        });
+        if (current.length > 0) segments.push(current);
+
+        const explicitLineStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
+        const strokeColor = explicitLineStyle.stroke ?? baseColor;
+        const explicitAreaStyle = s.area?.style
+          ? resolveStyleColors(s.area.style, theme, `series[${seriesIdx}].area.style`)
+          : {};
+
+        for (const seg of segments) {
+          const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
+          const topD = buildCurvePath(topPts, curve);
+          if (areaMark && seg.length > 1) {
+            const bottomPts: AnyPoint[] = [...seg].reverse().map((pt) => [pt.x, pt.y0]);
+            const revCurve: Curve =
+              curve === 'stepBefore' ? 'stepAfter' : curve === 'stepAfter' ? 'stepBefore' : curve;
+            const bottomD = buildCurvePath(bottomPts, revCurve).replace(/^M/, 'L');
+            seriesNodes.push({
+              kind: 'path',
+              d: `${topD} ${bottomD} Z`,
+              style: { fill: strokeColor, opacity: 0.15, ...explicitAreaStyle },
+            });
+          }
+          if (seg.length > 1) {
+            seriesNodes.push({
+              kind: 'path',
+              d: topD,
+              style: { stroke: strokeColor, strokeWidth: 2, ...explicitLineStyle },
+            });
+          }
+          for (const pt of seg) {
+            seriesNodes.push({
+              kind: 'circle',
+              cx: round(pt.x),
+              cy: round(pt.y),
+              r: seg.length === 1 ? 4 : 3.5,
+              style: { fill: strokeColor, stroke: theme.background, strokeWidth: 1.5 },
+              ref: { seriesId: s.id, dataIndex: pt.dataIndex },
+            });
+          }
+        }
+      }
+
+      if (seriesNodes.length > 0) {
+        nodes.push({ kind: 'group', id: `series-${s.id}`, children: seriesNodes });
+      }
+    });
+
+    // 6. Legend
+    if (layout.legend) {
+      const legendNodes: SceneNode[] = [];
+      const isPie = options.series.some((s) => s.spec.type === 'pie');
+      const labelToColor = new Map<string, string>();
+      options.series.forEach((s, idx) => {
+        const label = s.name ?? (s.explicitId ? s.id : s.id);
+        labelToColor.set(label, seriesColors[idx] ?? paletteColor(idx));
+      });
+      layout.legend.items.forEach((item, i) => {
+        const swatchColor = isPie
+          ? paletteColor(i)
+          : (labelToColor.get(item.label) ?? seriesColors[i] ?? paletteColor(i));
+        legendNodes.push({
+          kind: 'rect',
+          x: round(item.x),
+          y: round(item.y + (item.height - 10) / 2),
+          width: 10,
+          height: 10,
+          radius: 3,
+          style: { fill: swatchColor },
+        });
+        legendNodes.push({
+          kind: 'text',
+          x: round(item.x + 16),
+          y: round(item.y + item.height / 2),
+          text: item.label,
+          anchor: 'start',
+          baseline: 'middle',
+          fontSize: 12,
+          fontFamily: FONT,
+          style: { fill: textColor },
+        });
+      });
+      nodes.push({ kind: 'group', id: 'legend', children: legendNodes });
+    }
+  }
+
+  const scene: Scene = {
+    width: config.width,
+    height: config.height,
+    background: theme.background,
+    root: { kind: 'group', children: nodes },
+  };
+  return { scene, layout, theme };
+}

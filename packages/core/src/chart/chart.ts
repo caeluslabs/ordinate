@@ -1,0 +1,471 @@
+import { createCanvasAdapter } from '../adapter/canvas-adapter.js';
+import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
+import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
+import type {
+  ChartOptions,
+  ChartPatch,
+  DataEvent,
+  DataEventName,
+  Datum,
+  EventMap,
+  FullOptions,
+  InitOptions,
+  Key,
+  NumericData,
+  PieData,
+  PointData,
+  RasterExportOptions,
+  Selector,
+  ShorthandOptions,
+  SvgExportOptions,
+  Unsubscribe,
+} from '../api/ordinate-api.js';
+import { compileScene } from '../compile/compile-scene.js';
+import { prepareData } from '../data/engine.js';
+import type { DataEngineResult } from '../data/types.js';
+import { OrdinateError } from '../diagnostics/errors.js';
+import { unknownMessage } from '../diagnostics/suggest.js';
+import { layoutChart } from '../layout/layout.js';
+import type { ChartLayout } from '../layout/types.js';
+import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
+import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
+import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
+import type { HitResult } from '../scene/hit-test.js';
+import { toSvg } from '../scene/to-svg.js';
+import type { Scene } from '../scene/types.js';
+import { resolveColor, resolveTheme } from '../theme/theme.js';
+import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
+
+export type { ChartOptions } from '../api/ordinate-api.js';
+
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData };
+
+/** Typed helper for defining and inferring chart options (identity at runtime). */
+export function defineOptions<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(options: FullOptions<Row, A, I>): FullOptions<Row, A, I>;
+export function defineOptions<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(options: ShorthandOptions<Row, A, I> & InferData<Row>): ShorthandOptions<Row, A, I>;
+export function defineOptions<T>(options: T): T {
+  return options;
+}
+
+/** Injectable factories for headless/server usage and unit tests (no DOM access in `Chart`). */
+export interface ChartServices {
+  readonly adapter?: GraphicsAdapter;
+  readonly host?: HostEnvironment;
+  readonly schedule?: ScheduleFn;
+}
+
+const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
+const RASTER_FORMATS = new Set<string>(['png', 'jpeg', 'webp']);
+
+interface ListenerEntry {
+  readonly event: string;
+  readonly selector?: { readonly series: string; readonly key?: Key };
+  readonly handler: (payload: never) => void;
+}
+
+/**
+ * The main Ordinate chart controller implementing the v0.4 public contract.
+ * Coordinates normalization, data engine, layout, scene compilation, scheduling,
+ * scoped events, resize observation, and SVG / raster export.
+ */
+export class Chart<Row = never, const A extends string = never, const I extends string = string> {
+  private rawOptions: AnyRow;
+  private canonical: CanonicalOptions;
+  private dataResult: DataEngineResult;
+  private layout: ChartLayout | null = null;
+  private scene: Scene | null = null;
+  private readonly initCfg: NormalizedInit;
+  private readonly adapter: GraphicsAdapter;
+  private readonly host: HostEnvironment;
+  private readonly scheduler: Scheduler;
+  private readonly listeners = new Set<ListenerEntry>();
+  private readonly teardowns: Array<() => void> = [];
+  private width: number;
+  private height: number;
+  private hovered: { seriesId: string; dataIndex: number } | null = null;
+  private disposed = false;
+
+  constructor(
+    container: string | HTMLElement,
+    options: FullOptions<Row, A, I>,
+    init?: InitOptions,
+    services?: ChartServices,
+  );
+  constructor(
+    container: string | HTMLElement,
+    options: ShorthandOptions<Row, A, I> & InferData<Row>,
+    init?: InitOptions,
+    services?: ChartServices,
+  );
+  constructor(
+    container: string | HTMLElement,
+    options: ChartOptions<Row, A, I>,
+    init?: InitOptions,
+    services: ChartServices = {},
+  ) {
+    this.initCfg = normalizeInit(init);
+    this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
+    this.canonical = normalizeOptions(this.rawOptions);
+    resolveTheme(this.canonical.theme, this.canonical.palette);
+    this.dataResult = prepareData(this.canonical);
+
+    this.host = services.host ?? createBrowserHost(container);
+    this.adapter = services.adapter ?? createCanvasAdapter();
+
+    const size = this.resolveSize();
+    this.width = size.width;
+    this.height = size.height;
+
+    this.adapter.mount(this.host.element, {
+      renderer: this.initCfg.renderer,
+      width: Math.max(1, this.width),
+      height: Math.max(1, this.height),
+      devicePixelRatio: this.initCfg.devicePixelRatio ?? this.host.devicePixelRatio,
+    });
+
+    this.scheduler = createScheduler((flags, rev) => this.commit(flags, rev), {
+      ...(services.schedule !== undefined && { schedule: services.schedule }),
+      onError: (error) => this.emit('error', { error }),
+    });
+
+    if (
+      this.canonical.responsive.enabled &&
+      (this.initCfg.width === 'auto' || this.initCfg.height === 'auto')
+    ) {
+      this.teardowns.push(this.host.observeResize(() => this.handleHostResize()));
+    }
+
+    this.teardowns.push(
+      this.host.bindPointer({
+        onClick: (x, y, event) => this.handleClick(x, y, event),
+        onMove: (x, y, event) => this.handlePointerMove(x, y, event),
+        onLeave: (event) => this.handlePointerLeave(event),
+      }),
+    );
+
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
+  }
+
+  private assertAlive(): void {
+    if (this.disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+  }
+
+  private resolveSize(): { width: number; height: number } {
+    const measured = this.host.measure(
+      this.canonical.responsive.aspectRatio,
+      this.canonical.responsive.minHeight,
+    );
+    const width = this.initCfg.width === 'auto' ? measured.width : this.initCfg.width;
+    const height = this.initCfg.height === 'auto' ? measured.height : this.initCfg.height;
+    return { width: Math.max(0, width), height: Math.max(0, height) };
+  }
+
+  private handleHostResize(): void {
+    if (this.disposed) return;
+    const next = this.resolveSize();
+    if (next.width === this.width && next.height === this.height) return;
+    this.width = next.width;
+    this.height = next.height;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
+    this.emit('resize', { width: this.width, height: this.height });
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+  }
+
+  private commit(flags: number, revision: number): void {
+    if (flags & Dirty.DATA) {
+      this.dataResult = prepareData(this.canonical);
+    }
+    if (flags & (Dirty.DATA | Dirty.LAYOUT) || !this.layout) {
+      this.layout = layoutChart(this.canonical, this.dataResult, {
+        width: this.width,
+        height: this.height,
+        measurer: this.adapter.measurer,
+      });
+    }
+    const compiled = compileScene(this.canonical, this.dataResult, {
+      width: this.width,
+      height: this.height,
+      measurer: this.adapter.measurer,
+      layout: this.layout,
+    });
+    this.scene = compiled.scene;
+    this.adapter.render(this.scene);
+    this.emit('rendered', { revision });
+  }
+
+  private buildDataEvent(hit: HitResult, event?: Event): DataEvent<Row> | null {
+    const { seriesId, dataIndex } = hit.ref;
+    const table = this.dataResult.tables.get(seriesId);
+    const series = this.canonical.series.find((s) => s.id === seriesId);
+    if (!table || !series || dataIndex < 0 || dataIndex >= table.rows.length) return null;
+    const row = table.rows[dataIndex]!;
+    const valField =
+      series.spec.type === 'pie'
+        ? series.spec.encode.value
+        : series.spec.type === 'bar' && series.spec.orientation === 'horizontal'
+          ? series.spec.encode.x
+          : series.spec.encode.y;
+    const rawVal = row[valField];
+    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
+    return {
+      seriesId,
+      dataIndex,
+      key: table.keys[dataIndex]!,
+      datum: table.rawData[dataIndex] as Datum<Row>,
+      value,
+      position: { x: hit.x, y: hit.y },
+      ...(event !== undefined && { event }),
+    };
+  }
+
+  private handleClick(x: number, y: number, event?: Event): void {
+    if (this.disposed) return;
+    const hit = this.adapter.hitTest(x, y);
+    if (!hit) return;
+    const payload = this.buildDataEvent(hit, event);
+    if (payload) this.emit('click', payload);
+  }
+
+  private handlePointerMove(x: number, y: number, event?: Event): void {
+    if (this.disposed || !this.canonical.interaction.hover) return;
+    const hit = this.adapter.hitTest(x, y);
+    const prev = this.hovered;
+    const same =
+      hit !== null &&
+      prev !== null &&
+      hit.ref.seriesId === prev.seriesId &&
+      hit.ref.dataIndex === prev.dataIndex;
+    if (same) return;
+
+    if (prev) {
+      const leave = this.buildDataEvent({ ref: prev, x, y }, event);
+      if (leave) this.emit('pointerleave', leave);
+      this.hovered = null;
+    }
+    if (hit) {
+      this.hovered = { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex };
+      const enter = this.buildDataEvent(hit, event);
+      if (enter) this.emit('pointerenter', enter);
+    }
+  }
+
+  private handlePointerLeave(event?: Event): void {
+    if (this.disposed || !this.hovered) return;
+    const prev = this.hovered;
+    this.hovered = null;
+    const leave = this.buildDataEvent({ ref: prev, x: 0, y: 0 }, event);
+    if (leave) this.emit('pointerleave', leave);
+  }
+
+  private emit<E extends keyof EventMap<Row>>(event: E, payload: EventMap<Row>[E]): void {
+    for (const entry of [...this.listeners]) {
+      if (entry.event !== event) continue;
+      if (entry.selector && DATA_EVENTS.has(event)) {
+        const dataPayload = payload as DataEvent<Row>;
+        if (dataPayload.seriesId !== entry.selector.series) continue;
+        if (entry.selector.key !== undefined && dataPayload.key !== entry.selector.key) continue;
+      }
+      try {
+        (entry.handler as (p: EventMap<Row>[E]) => void)(payload);
+      } catch {
+        // Handler failures must not interrupt other subscribers (api-spec.md §3).
+      }
+    }
+  }
+
+  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
+  update(patch: ChartPatch<NoInfer<Row>, A>): this {
+    this.assertAlive();
+    const candidateRaw = applyChartPatch(this.rawOptions, patch);
+    const candidateCanonical = normalizeOptions(candidateRaw);
+    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const candidateData = prepareData(candidateCanonical);
+
+    // Commit only after validation + data preparation succeed.
+    const patchObj = patch as Record<string, unknown>;
+    const onlyTheme = Object.keys(patchObj).every(
+      (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
+    );
+    this.rawOptions = candidateRaw;
+    this.canonical = candidateCanonical;
+    this.dataResult = candidateData;
+    this.hovered = null;
+    this.scheduler.invalidate(
+      onlyTheme ? Dirty.STYLE | Dirty.RENDER : Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER,
+    );
+    return this;
+  }
+
+  /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
+  replace(options: ChartOptions<Row, A, I>): this {
+    this.assertAlive();
+    const candidateRaw = cloneOptionSnapshot(options as unknown as AnyRow);
+    const candidateCanonical = normalizeOptions(candidateRaw);
+    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const candidateData = prepareData(candidateCanonical);
+
+    this.rawOptions = candidateRaw;
+    this.canonical = candidateCanonical;
+    this.dataResult = candidateData;
+    this.layout = null;
+    this.hovered = null;
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
+    return this;
+  }
+
+  /** Returns a detached public-shape snapshot without materialized defaults or transient state. */
+  getOption(): ChartOptions<Row, A, string> {
+    this.assertAlive();
+    return cloneOptionSnapshot(this.rawOptions) as unknown as ChartOptions<Row, A, string>;
+  }
+
+  /** Subscribe to chart or scoped data events. Returns an idempotent unsubscribe function (no `off()`). */
+  on<E extends keyof EventMap<Row>>(
+    event: E,
+    handler: (event: EventMap<Row>[E]) => void,
+  ): Unsubscribe;
+  on<E extends DataEventName>(
+    event: E,
+    selector: Selector<I>,
+    handler: (event: EventMap<Row>[E]) => void,
+  ): Unsubscribe;
+  on(
+    event: string,
+    selectorOrHandler: Selector<I> | ((event: never) => void),
+    maybeHandler?: (event: never) => void,
+  ): Unsubscribe {
+    this.assertAlive();
+    let selector: Selector<I> | undefined;
+    let handler: (event: never) => void;
+    if (typeof selectorOrHandler === 'function') {
+      handler = selectorOrHandler;
+    } else {
+      if (!DATA_EVENTS.has(event)) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Event '${event}' does not support scoped selectors`,
+        );
+      }
+      if (!selectorOrHandler || typeof selectorOrHandler.series !== 'string') {
+        throw new OrdinateError('invalid-option', 'Event selector requires a series id');
+      }
+      const seriesIds = this.canonical.series.map((s) => s.id);
+      if (!seriesIds.includes(selectorOrHandler.series)) {
+        throw new OrdinateError(
+          'invalid-binding',
+          unknownMessage('series', selectorOrHandler.series, seriesIds),
+        );
+      }
+      if (typeof maybeHandler !== 'function') {
+        throw new OrdinateError('invalid-option', 'Event handler must be a function');
+      }
+      selector = selectorOrHandler;
+      handler = maybeHandler;
+    }
+
+    const entry: ListenerEntry = {
+      event,
+      ...(selector !== undefined && { selector }),
+      handler,
+    };
+    this.listeners.add(entry);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.listeners.delete(entry);
+    };
+  }
+
+  /** Remeasures host container and schedules layout & render. */
+  resize(): this {
+    this.assertAlive();
+    const next = this.resolveSize();
+    this.width = next.width;
+    this.height = next.height;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
+    this.emit('resize', { width: this.width, height: this.height });
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    return this;
+  }
+
+  /** Waits for the currently scheduled revision to commit (does not wait for future updates). */
+  flush(): Promise<void> {
+    return this.scheduler.flush();
+  }
+
+  /** Flushes pending updates and exports the committed final scene as vector SVG or raster Blob. */
+  export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
+  export(format: 'svg', options?: SvgExportOptions): Promise<string>;
+  async export(
+    format: string,
+    options: RasterExportOptions & SvgExportOptions = {},
+  ): Promise<Blob | string> {
+    if (this.disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+    if (format !== 'svg' && !RASTER_FORMATS.has(format)) {
+      throw new OrdinateError(
+        'unsupported',
+        unknownMessage('export format', format, ['svg', 'png', 'jpeg', 'webp']),
+      );
+    }
+    await this.flush();
+    if (this.disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+    if (!this.scene) throw new OrdinateError('not-rendered', 'Nothing has been rendered yet');
+
+    const bg =
+      options.background !== undefined
+        ? resolveColor(
+            options.background,
+            resolveTheme(this.canonical.theme, this.canonical.palette).tokens,
+            'export.background',
+          )
+        : undefined;
+
+    if (format === 'svg') {
+      const target = bg !== undefined ? { ...this.scene, background: bg } : this.scene;
+      return toSvg(target);
+    }
+
+    const scale = options.scale ?? 1;
+    if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0) {
+      throw new OrdinateError('invalid-option', 'Export scale must be a positive finite number');
+    }
+    if (
+      options.quality !== undefined &&
+      (typeof options.quality !== 'number' ||
+        !Number.isFinite(options.quality) ||
+        options.quality < 0 ||
+        options.quality > 1)
+    ) {
+      throw new OrdinateError('invalid-option', 'Export quality must be between 0 and 1');
+    }
+    return this.adapter.toBlob({
+      format: format as 'png' | 'jpeg' | 'webp',
+      scale,
+      ...(bg !== undefined && { background: bg }),
+      ...(options.quality !== undefined && { quality: options.quality }),
+    });
+  }
+
+  /** Idempotently releases observers, listeners, scheduled work, and the graphics adapter. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.emit('dispose', { type: 'dispose' });
+    this.disposed = true;
+    this.scheduler.dispose();
+    while (this.teardowns.length > 0) this.teardowns.pop()!();
+    this.listeners.clear();
+    this.adapter.dispose();
+    this.scene = null;
+    this.layout = null;
+    this.hovered = null;
+  }
+}
