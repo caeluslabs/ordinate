@@ -4,8 +4,8 @@
 
 ```
 Public API (shorthand | canonical | factories)      src/api                    ✓ contract v0.4
-  Validation & normalization                        diagnostics ✓  validators →
-    Canonical model + design tokens                 →
+  Validation & normalization                        diagnostics ✓  normalize ✓
+    Canonical model + design tokens                 canonical ✓ · tokens →
       Scheduler (dirty flags, batching)             →
         Data engine (parse, transforms, identity)   →
           Encoding & scales                         scales ✓ linear, ticks · category, time, log →

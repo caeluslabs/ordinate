@@ -1,0 +1,465 @@
+import { describe, expect, it } from 'vitest';
+import { OrdinateError, type ErrorCode } from '../diagnostics/errors.js';
+import { normalizeInit, normalizeOptions, parseColorToken } from './normalize.js';
+
+function expectError(
+  fn: () => unknown,
+  expected: { code: ErrorCode; path?: string; message?: string | RegExp },
+): void {
+  try {
+    fn();
+    expect.unreachable('Expected function to throw OrdinateError');
+  } catch (err) {
+    expect(err).toBeInstanceOf(OrdinateError);
+    const e = err as OrdinateError;
+    expect(e.code).toBe(expected.code);
+    if (expected.path !== undefined) expect(e.path).toBe(expected.path);
+    if (expected.message !== undefined) expect(e.message).toMatch(expected.message);
+  }
+}
+
+describe('parseColorToken', () => {
+  it('returns null for literal CSS colors', () => {
+    expect(parseColorToken('#6366f1')).toBeNull();
+    expect(parseColorToken('rgb(10, 20, 30)')).toBeNull();
+    expect(parseColorToken('rebeccapurple')).toBeNull();
+  });
+
+  it('parses valid $token and $token/opacity references', () => {
+    expect(parseColorToken('$accent-1')).toEqual({ name: 'accent-1' });
+    expect(parseColorToken('$accent_2/50')).toEqual({ name: 'accent_2', opacity: 50 });
+    expect(parseColorToken('$border/12.5')).toEqual({ name: 'border', opacity: 12.5 });
+  });
+
+  it('rejects malformed tokens and out-of-range opacity', () => {
+    expectError(() => parseColorToken('', 'color'), { code: 'invalid-option', path: 'color' });
+    expectError(() => parseColorToken('$', 'color'), { code: 'invalid-option', path: 'color' });
+    expectError(() => parseColorToken('$1bad', 'color'), { code: 'invalid-option', path: 'color' });
+    expectError(() => parseColorToken('$accent/120', 'color'), {
+      code: 'invalid-option',
+      path: 'color',
+    });
+    expectError(() => parseColorToken('$accent/abc', 'color'), {
+      code: 'invalid-option',
+      path: 'color',
+    });
+  });
+});
+
+describe('normalizeInit', () => {
+  it('defaults to canvas with auto dimensions', () => {
+    expect(normalizeInit()).toEqual({ renderer: 'canvas', width: 'auto', height: 'auto' });
+    expect(
+      normalizeInit({ renderer: 'canvas', width: 640, height: 360, devicePixelRatio: 2 }),
+    ).toEqual({
+      renderer: 'canvas',
+      width: 640,
+      height: 360,
+      devicePixelRatio: 2,
+    });
+  });
+
+  it('rejects live svg renderer with unsupported error rather than falling back', () => {
+    expectError(() => normalizeInit({ renderer: 'svg' }), {
+      code: 'unsupported',
+      path: 'init.renderer',
+    });
+  });
+
+  it('rejects invalid renderer and non-positive dimensions', () => {
+    expectError(() => normalizeInit({ renderer: 'canvass' }), {
+      code: 'invalid-option',
+      path: 'init.renderer',
+      message: /Did you mean 'canvas'/,
+    });
+    expectError(() => normalizeInit({ width: 0 }), { code: 'invalid-option', path: 'init.width' });
+    expectError(() => normalizeInit({ height: -10 }), {
+      code: 'invalid-option',
+      path: 'init.height',
+    });
+    expectError(() => normalizeInit({ devicePixelRatio: Number.NaN }), {
+      code: 'invalid-option',
+      path: 'init.devicePixelRatio',
+    });
+  });
+});
+
+describe('normalizeOptions: shorthand and canonical unification', () => {
+  it('normalizes shorthand bar with labels into canonical form feeding compose', () => {
+    const input = { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] };
+    const result = normalizeOptions(input);
+
+    expect(result.mode).toBe('shorthand');
+    expect(result.theme).toBe('light');
+    expect(result.legend).toEqual({ enabled: 'auto', position: 'top', interactive: true });
+    expect(result.tooltip).toEqual({ enabled: true, trigger: 'auto' });
+    expect(result.animation).toEqual({
+      enabled: true,
+      duration: 400,
+      easing: 'cubicOut',
+      reducedMotion: 'system',
+    });
+    expect(result.series).toHaveLength(1);
+    expect(result.series[0]).toMatchObject({
+      id: '__series_0',
+      explicitId: false,
+      type: 'bar',
+      axis: { x: 'x', y: 'y' },
+      source: { kind: 'numeric', values: [100, 200, 150], labels: ['Jan', 'Feb', 'Mar'] },
+      spec: { type: 'bar', orientation: 'vertical', encode: { x: '__category', y: '__value' } },
+      composition: {
+        coordinate: { type: 'cartesian' },
+        marks: [{ type: 'rect', encode: { x: '__category', y: '__value' } }],
+      },
+    });
+    // Never mutates caller input
+    expect('series' in input).toBe(false);
+  });
+
+  it('flips category/value encoding for horizontal shorthand bars, but not for tuples', () => {
+    const horiz = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      labels: ['A', 'B'],
+      data: [10, 20],
+    });
+    expect(horiz.series[0].spec).toMatchObject({
+      type: 'bar',
+      orientation: 'horizontal',
+      encode: { x: '__value', y: '__category' },
+    });
+    expect(horiz.series[0].composition.coordinate).toEqual({ type: 'cartesian', transpose: true });
+
+    const tuples = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      data: [
+        ['A', 10],
+        ['B', 20],
+      ],
+    });
+    expect(tuples.series[0].source.kind).toBe('points');
+    expect(tuples.series[0].spec).toMatchObject({ encode: { x: '__x', y: '__y' } });
+  });
+
+  it('normalizes canonical multi-series chart from api-spec.md', () => {
+    const sales = [
+      { month: 'Jan', revenue: 100000, margin: 0.4 },
+      { month: 'Feb', revenue: 200000, margin: 0.32 },
+    ];
+    const result = normalizeOptions({
+      title: 'Business performance',
+      subtitle: { text: 'FY26', align: 'center' },
+      data: sales,
+      dataKey: 'month',
+      locale: 'en-IN',
+      series: [
+        { id: 'revenue', type: 'bar', encode: { x: 'month', y: 'revenue' }, color: '$accent-1' },
+        {
+          id: 'margin',
+          type: 'line',
+          encode: { x: 'month', y: 'margin' },
+          axis: { y: 'y2' },
+          smooth: true,
+        },
+      ],
+      axes: {
+        y: {
+          min: 0,
+          format: { style: 'currency', currency: 'INR' },
+          grid: { style: { lineDash: [4, 4] } },
+        },
+        y2: { position: 'right', format: { style: 'percent' } },
+      },
+      legend: 'auto',
+      tooltip: true,
+      theme: 'light',
+      animation: {
+        easing: 'cubicOut',
+        stagger: 30,
+        enter: { duration: 600, delay: 0 },
+        update: { easing: 'cubicInOut' },
+        exit: { duration: 200, easing: 'quadIn' },
+      },
+    });
+
+    expect(result.mode).toBe('canonical');
+    expect(result.title).toEqual({ text: 'Business performance', align: 'left' });
+    expect(result.subtitle).toEqual({ text: 'FY26', align: 'center' });
+    expect(result.series).toHaveLength(2);
+    expect(result.series[0].id).toBe('revenue');
+    expect(result.series[0].source).toEqual({ kind: 'records', rows: sales, dataKey: 'month' });
+    expect(result.series[1]?.axis).toEqual({ x: 'x', y: 'y2' });
+    expect(result.series[1]?.composition.marks[0]).toMatchObject({
+      type: 'line',
+      curve: 'monotone',
+    });
+  });
+
+  it('normalizes pie shorthand with named items, numeric arrays, and encoded records', () => {
+    const named = normalizeOptions({
+      type: 'pie',
+      innerRadius: '55%',
+      data: [
+        { name: 'Desktop', value: 60 },
+        { name: 'Mobile', value: 40 },
+      ],
+    });
+    expect(named.series[0].source.kind).toBe('pie');
+    expect(named.series[0].composition).toEqual({
+      coordinate: { type: 'polar', innerRadius: '55%' },
+      adjustments: [{ type: 'stack', mode: 'percent' }],
+      marks: [{ type: 'arc', encode: { angle: 'value', group: 'name', color: 'name' } }],
+    });
+
+    const numeric = normalizeOptions({ type: 'pie', labels: ['A', 'B'], data: [30, 70] });
+    expect(numeric.series[0].source.kind).toBe('numeric');
+
+    const records = normalizeOptions({
+      type: 'pie',
+      data: [{ device: 'Web', share: 100 }],
+      encode: { name: 'device', value: 'share' },
+    });
+    expect(records.series[0].composition.marks[0]).toMatchObject({
+      encode: { angle: 'share', group: 'device', color: 'device' },
+    });
+  });
+
+  it('assigns deterministic anonymous IDs without colliding with explicit IDs', () => {
+    const result = normalizeOptions({
+      series: [
+        { id: '__series_0', type: 'line', data: [1, 2] },
+        { type: 'line', data: [3, 4] },
+      ],
+    });
+    expect(result.series.map((s) => s.id)).toEqual(['__series_0', '__series_1']);
+    expect(result.series.map((s) => s.explicitId)).toEqual([true, false]);
+  });
+});
+
+describe('normalizeOptions: dodge, stacks, and dataKey inheritance', () => {
+  it('marks multiple unstacked bars sharing axes as grouped (dodge)', () => {
+    const result = normalizeOptions({
+      series: [
+        { type: 'bar', data: [1, 2] },
+        { type: 'bar', data: [3, 4] },
+      ],
+    });
+    expect(result.series[0].composition.adjustments).toEqual([{ type: 'dodge' }]);
+    expect(result.series[1]?.composition.adjustments).toEqual([{ type: 'dodge' }]);
+  });
+
+  it('validates stack axis compatibility, stackMode agreement, and non-negative percent stacks', () => {
+    const ok = normalizeOptions({
+      series: [
+        { type: 'bar', data: [10, 20], stack: 's', stackMode: 'percent' },
+        { type: 'bar', data: [30, 40], stack: 's', stackMode: 'percent' },
+      ],
+    });
+    expect(ok.series[0].composition.adjustments).toEqual([
+      { type: 'stack', groupBy: '__category', mode: 'percent' },
+    ]);
+
+    expectError(
+      () =>
+        normalizeOptions({
+          axes: { y2: { position: 'right' } },
+          series: [
+            { type: 'bar', data: [1], stack: 's' },
+            { type: 'bar', data: [2], stack: 's', axis: { y: 'y2' } },
+          ],
+        }),
+      { code: 'invalid-binding', path: 'series[1].stack' },
+    );
+
+    expectError(
+      () =>
+        normalizeOptions({
+          series: [
+            { type: 'bar', data: [1], stack: 's', stackMode: 'percent' },
+            { type: 'bar', data: [2], stack: 's', stackMode: 'normal' },
+          ],
+        }),
+      { code: 'invalid-option', path: 'series[1].stackMode' },
+    );
+
+    expectError(
+      () =>
+        normalizeOptions({
+          series: [{ type: 'bar', data: [10, -5], stack: 's', stackMode: 'percent' }],
+        }),
+      { code: 'invalid-option', path: 'series[0].data[1]' },
+    );
+  });
+
+  it('applies dataKey inheritance rules and rejects duplicates or invalid keys', () => {
+    const shared = [{ id: 'a', x: 1, y: 2 }];
+    const localWithId = [{ id: 'b', x: 1, y: 3 }];
+    const localWithoutId = [{ other: 'c', x: 1, y: 4 }];
+
+    const res = normalizeOptions({
+      data: shared,
+      dataKey: 'id',
+      series: [
+        { type: 'line', encode: { x: 'x', y: 'y' } },
+        { type: 'line', data: localWithId, encode: { x: 'x', y: 'y' } },
+        { type: 'line', data: localWithoutId, encode: { x: 'x', y: 'y' } },
+        { type: 'line', data: localWithoutId, dataKey: 'other', encode: { x: 'x', y: 'y' } },
+      ],
+    });
+
+    expect(res.series[0].source).toMatchObject({ kind: 'records', dataKey: 'id' });
+    expect(res.series[1]?.source).toMatchObject({ kind: 'records', dataKey: 'id' });
+    expect(res.series[2]?.source).toEqual({ kind: 'records', rows: localWithoutId });
+    expect(res.series[3]?.source).toMatchObject({ kind: 'records', dataKey: 'other' });
+
+    expectError(
+      () =>
+        normalizeOptions({
+          data: [
+            { id: 'dup', x: 1, y: 2 },
+            { id: 'dup', x: 2, y: 3 },
+          ],
+          dataKey: 'id',
+          series: [{ type: 'line', encode: { x: 'x', y: 'y' } }],
+        }),
+      { code: 'duplicate-id', path: 'dataKey' },
+    );
+  });
+});
+
+describe('normalizeOptions: strict validation and diagnostics', () => {
+  it('rejects structural errors, mixing modes, and top-level grid', () => {
+    expectError(() => normalizeOptions(null), { code: 'invalid-option' });
+    expectError(() => normalizeOptions({}), { code: 'invalid-option' });
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], grid: true }), {
+      code: 'invalid-option',
+      path: 'grid',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1], series: [{ type: 'line', data: [1] }] }),
+      {
+        code: 'invalid-option',
+        path: 'series',
+      },
+    );
+    expectError(() => normalizeOptions({ series: [] }), { code: 'invalid-option', path: 'series' });
+    expectError(() => normalizeOptions({ type: 'bar' }), { code: 'invalid-option', path: 'data' });
+  });
+
+  it('rejects unknown series types, duplicate IDs, and incompatible series options', () => {
+    expectError(() => normalizeOptions({ type: 'baar', data: [1] }), {
+      code: 'unknown-type',
+      path: 'type',
+      message: /Did you mean 'bar'/,
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          series: [
+            { id: 'a', type: 'bar', data: [1] },
+            { id: 'a', type: 'line', data: [2] },
+          ],
+        }),
+      { code: 'duplicate-id', path: 'series[1].id' },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], smooth: true }), {
+      code: 'invalid-option',
+      path: 'smooth',
+    });
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], step: 'after' }), {
+      code: 'invalid-option',
+      path: 'step',
+    });
+    expectError(() => normalizeOptions({ type: 'pie', data: [1], axis: { x: 'x' } }), {
+      code: 'invalid-option',
+      path: 'axis',
+    });
+    expectError(() => normalizeOptions({ type: 'line', data: [1], style: { fill: 'red' } }), {
+      code: 'invalid-option',
+      path: 'style.fill',
+    });
+  });
+
+  it('rejects invalid curves, unknown fields, length mismatches, and bad pie inputs', () => {
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 2], smooth: true, step: 'after' }),
+      {
+        code: 'invalid-option',
+        path: 'step',
+      },
+    );
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], smooth: 1.5 }), {
+      code: 'invalid-option',
+      path: 'smooth',
+    });
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], step: 'start' }), {
+      code: 'invalid-option',
+      path: 'step',
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          data: [{ month: 'Jan', revenue: 100 }],
+          series: [{ type: 'bar', encode: { x: 'month', y: 'reveneu' } }],
+        }),
+      { code: 'unknown-field', path: 'series[0].encode.y', message: /Did you mean 'revenue'/ },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [{ x: 1, y: 2 }] }), {
+      code: 'invalid-option',
+      path: 'encode',
+    });
+    expectError(() => normalizeOptions({ type: 'bar', labels: ['Jan'], data: [1, 2] }), {
+      code: 'invalid-option',
+      path: 'labels',
+    });
+    expectError(() => normalizeOptions({ type: 'pie', data: [{ name: 'A', value: -1 }] }), {
+      code: 'invalid-option',
+      path: 'data[0].value',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'pie', data: [1], innerRadius: '70%', outerRadius: '50%' }),
+      { code: 'invalid-option', path: 'innerRadius' },
+    );
+  });
+
+  it('rejects bad axis bindings, log bars, string formats, and invalid animation easing', () => {
+    expectError(
+      () =>
+        normalizeOptions({
+          axes: { secondary: {} },
+          series: [{ type: 'line', data: [1], axis: { y: 'secondry' } }],
+        }),
+      { code: 'invalid-binding', path: 'series[0].axis.y', message: /Did you mean 'secondary'/ },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], axes: { y: { type: 'log' } } }), {
+      code: 'unsupported',
+      path: 'axis',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1], axes: { y: { format: '$.2f' } } }),
+      { code: 'unsupported', path: 'axes.y.format' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1], axes: { y: { min: 10, max: 5 } } }),
+      { code: 'invalid-option', path: 'axes.y' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1], animation: { easing: 'bounce' } }),
+      { code: 'invalid-option', path: 'animation.easing' },
+    );
+    expectError(() => normalizeOptions({ type: 'line', data: [1], zoom: { axes: ['bad'] } }), {
+      code: 'invalid-binding',
+      path: 'zoom.axes[0]',
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1],
+          annotations: [{ id: 'a1', type: 'line', axis: 'bad', value: 5 }],
+        }),
+      { code: 'invalid-binding', path: 'annotations[0].axis' },
+    );
+  });
+});

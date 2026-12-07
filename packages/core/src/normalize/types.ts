@@ -1,0 +1,148 @@
+import type {
+  AnimationPhase,
+  AxisOptions,
+  BarStyle,
+  Category,
+  Color,
+  Easing,
+  GraphicStyle,
+  LineStyle,
+  PieStyle,
+  ThemeOptions,
+  TooltipContext,
+} from '../api/ordinate-api.js';
+import type { Composition } from '../model/composition.js';
+import type { SeriesSpec } from '../model/from-series.js';
+
+export type AnyRow = Record<string, unknown>;
+
+export interface ParsedColorToken {
+  readonly name: string;
+  readonly opacity?: number;
+}
+
+export interface NormalizedTitle {
+  readonly text: string;
+  readonly align: 'left' | 'center' | 'right';
+}
+
+export interface NormalizedLegend {
+  readonly enabled: boolean | 'auto';
+  readonly position: 'top' | 'bottom' | 'left' | 'right';
+  readonly interactive: boolean;
+}
+
+export interface NormalizedTooltip {
+  readonly enabled: boolean;
+  readonly trigger: 'auto' | 'item' | 'axis';
+  readonly formatter?: (items: readonly TooltipContext<AnyRow>[]) => string;
+}
+
+export interface NormalizedAnimation {
+  readonly enabled: boolean;
+  readonly duration: number;
+  readonly easing: Easing;
+  readonly reducedMotion: 'system' | 'always' | 'never';
+  readonly enter?: AnimationPhase;
+  readonly update?: AnimationPhase;
+  readonly exit?: AnimationPhase;
+  readonly stagger?: number;
+}
+
+export interface NormalizedResponsive {
+  readonly enabled: boolean;
+  readonly aspectRatio?: number;
+  readonly minHeight?: number;
+}
+
+export interface NormalizedAria {
+  readonly enabled: boolean;
+  readonly description?: string;
+  readonly keyboard: boolean;
+  readonly dataTable: boolean;
+}
+
+export interface NormalizedZoom {
+  readonly enabled: boolean;
+  readonly axes?: readonly string[];
+  readonly wheel: boolean;
+  readonly pan: boolean;
+}
+
+export interface NormalizedInteraction {
+  readonly hover: boolean;
+  readonly selection: 'none' | 'single' | 'multiple';
+}
+
+export interface NormalizedAnnotation {
+  readonly id: string;
+  readonly type: 'line';
+  readonly axis: string;
+  readonly value: number;
+  readonly label?: string;
+}
+
+export type NormalizedDataSource =
+  | {
+      readonly kind: 'records';
+      readonly rows: readonly AnyRow[];
+      readonly dataKey?: string;
+    }
+  | {
+      readonly kind: 'numeric';
+      readonly values: readonly (number | null)[];
+      readonly labels?: readonly Category[];
+    }
+  | {
+      readonly kind: 'points';
+      readonly points: readonly (readonly [Category, number | null])[];
+    }
+  | {
+      readonly kind: 'pie';
+      readonly items: readonly { readonly name: string; readonly value: number }[];
+    };
+
+export interface NormalizedSeries {
+  readonly id: string;
+  readonly explicitId: boolean;
+  readonly name?: string;
+  readonly type: 'bar' | 'line' | 'pie';
+  readonly color?: Color;
+  readonly style?: BarStyle | LineStyle | PieStyle;
+  readonly states?: {
+    readonly hover?: Partial<BarStyle | LineStyle | PieStyle>;
+    readonly selected?: Partial<BarStyle | LineStyle | PieStyle>;
+    readonly dimmed?: Partial<BarStyle | LineStyle | PieStyle>;
+  };
+  readonly axis?: { readonly x: string; readonly y: string };
+  readonly area?: { readonly enabled: boolean; readonly style?: GraphicStyle };
+  readonly source: NormalizedDataSource;
+  readonly spec: SeriesSpec;
+  readonly composition: Composition<AnyRow>;
+}
+
+export interface CanonicalOptions {
+  readonly mode: 'shorthand' | 'canonical';
+  readonly title?: NormalizedTitle;
+  readonly subtitle?: NormalizedTitle;
+  readonly locale?: string;
+  readonly axes: Readonly<Record<string, AxisOptions>>;
+  readonly legend: NormalizedLegend;
+  readonly tooltip: NormalizedTooltip;
+  readonly theme: string | ThemeOptions;
+  readonly palette?: readonly Color[];
+  readonly animation: NormalizedAnimation;
+  readonly responsive: NormalizedResponsive;
+  readonly aria: NormalizedAria;
+  readonly zoom: NormalizedZoom;
+  readonly interaction: NormalizedInteraction;
+  readonly annotations: readonly NormalizedAnnotation[];
+  readonly series: readonly [NormalizedSeries, ...NormalizedSeries[]];
+}
+
+export interface NormalizedInit {
+  readonly renderer: 'canvas';
+  readonly width: number | 'auto';
+  readonly height: number | 'auto';
+  readonly devicePixelRatio?: number;
+}
