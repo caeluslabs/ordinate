@@ -96,10 +96,11 @@ const INTERVALS: readonly TimeInterval[] = [
 ];
 
 function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
-  const target = spanMs / Math.max(1, targetCount);
-  if (target < SECOND) return fixedInterval(Math.max(1, niceStep(spanMs, targetCount)));
+  const safeCount = Math.max(1, Number.isFinite(targetCount) ? targetCount : 5);
+  const target = spanMs / safeCount;
+  if (target < SECOND) return fixedInterval(Math.max(1, niceStep(spanMs, safeCount)));
   if (target > YEAR)
-    return yearInterval(Math.max(1, Math.round(niceStep(spanMs / YEAR, targetCount))));
+    return yearInterval(Math.max(1, Math.round(niceStep(spanMs / YEAR, safeCount))));
   let best = INTERVALS[0]!;
   let bestRatio = Infinity;
   for (const interval of INTERVALS) {
