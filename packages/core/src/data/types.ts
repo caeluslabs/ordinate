@@ -1,0 +1,29 @@
+import type { AxisType, Key } from '../api/ordinate-api.js';
+
+export type DataRow = Record<string, unknown>;
+
+export interface SeriesTable {
+  readonly seriesId: string;
+  /** Uniform tabular rows aligned with `series.spec.encode`. */
+  readonly rows: readonly DataRow[];
+  /** Stable datum identity per row (`row[dataKey]` or positional index). */
+  readonly keys: readonly Key[];
+  /** Original datum per row for events and tooltip contexts. */
+  readonly rawData: readonly unknown[];
+}
+
+export interface InferredAxis {
+  readonly id: string;
+  readonly type: AxisType;
+  /** Ordered unique category labels when `type === 'category'`. */
+  readonly categories?: readonly string[];
+  /** Numeric extent `[min, max]` when `type === 'linear' | 'log'`. */
+  readonly domain?: readonly [number, number];
+  /** Temporal extent `[start, end]` when `type === 'time'`. */
+  readonly timeDomain?: readonly [Date, Date];
+}
+
+export interface DataEngineResult {
+  readonly tables: ReadonlyMap<string, SeriesTable>;
+  readonly axes: ReadonlyMap<string, InferredAxis>;
+}

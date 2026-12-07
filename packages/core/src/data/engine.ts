@@ -1,0 +1,382 @@
+import type { AxisType, Key } from '../api/ordinate-api.js';
+import { OrdinateError } from '../diagnostics/errors.js';
+import type { DataTransform } from '../model/composition.js';
+import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import type { DataEngineResult, DataRow, InferredAxis, SeriesTable } from './types.js';
+
+function categoryLabel(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return String(value);
+}
+
+function toTimestamp(value: unknown, allowIsoString: boolean, path: string): number {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    if (Number.isFinite(ms)) return ms;
+    throw new OrdinateError('invalid-option', 'Invalid Date value', { path });
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (allowIsoString && typeof value === 'string') {
+    const ms = Date.parse(value);
+    if (Number.isFinite(ms)) return ms;
+  }
+  throw new OrdinateError('invalid-option', `Expected a valid time value, got '${String(value)}'`, {
+    path,
+  });
+}
+
+function compareValues(a: unknown, b: unknown): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b));
+}
+
+/**
+ * Row-to-row data transforms run in the data engine before scales (Amendment A4).
+ * Never mutates input rows.
+ */
+export function applyTransforms(
+  rows: readonly DataRow[],
+  transforms?: readonly DataTransform<DataRow>[],
+): DataRow[] {
+  let current: DataRow[] = rows.map((row) => ({ ...row }));
+  if (!transforms || transforms.length === 0) return current;
+
+  for (const transform of transforms) {
+    switch (transform.type) {
+      case 'sort': {
+        const dir = transform.order === 'desc' ? -1 : 1;
+        current = [...current].sort(
+          (a, b) => compareValues(a[transform.by], b[transform.by]) * dir,
+        );
+        break;
+      }
+      case 'cumulative': {
+        let sum = 0;
+        current = current.map((row) => {
+          const val = row[transform.field];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            sum += val;
+            return { ...row, [transform.field]: sum };
+          }
+          return row;
+        });
+        break;
+      }
+      case 'normalize': {
+        const totals = new Map<string, number>();
+        for (const row of current) {
+          const group = transform.groupBy ? categoryLabel(row[transform.groupBy]) : '__all';
+          const val = row[transform.field];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            totals.set(group, (totals.get(group) ?? 0) + Math.abs(val));
+          }
+        }
+        current = current.map((row) => {
+          const group = transform.groupBy ? categoryLabel(row[transform.groupBy]) : '__all';
+          const total = totals.get(group) ?? 0;
+          const val = row[transform.field];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            return { ...row, [transform.field]: total === 0 ? 0 : val / total };
+          }
+          return row;
+        });
+        break;
+      }
+      case 'bin': {
+        const nums: number[] = [];
+        for (const row of current) {
+          const val = row[transform.field];
+          if (typeof val === 'number' && Number.isFinite(val)) nums.push(val);
+        }
+        if (nums.length === 0) {
+          current = [];
+          break;
+        }
+        let cuts: number[];
+        if (typeof transform.thresholds === 'number' || transform.thresholds === undefined) {
+          const count = Math.max(1, Math.floor(transform.thresholds ?? 10));
+          const min = Math.min(...nums);
+          const max = Math.max(...nums);
+          const step = min === max ? 1 : (max - min) / count;
+          cuts = Array.from({ length: count + 1 }, (_, i) => min + i * step);
+        } else {
+          cuts = [...transform.thresholds].sort((a, b) => a - b);
+        }
+        const bins: { x0: number; x1: number; count: number }[] = [];
+        for (let i = 0; i < cuts.length - 1; i++) {
+          bins.push({ x0: cuts[i]!, x1: cuts[i + 1]!, count: 0 });
+        }
+        for (const n of nums) {
+          for (let i = 0; i < bins.length; i++) {
+            const bin = bins[i]!;
+            const isLast = i === bins.length - 1;
+            if (n >= bin.x0 && (isLast ? n <= bin.x1 : n < bin.x1)) {
+              bin.count++;
+              break;
+            }
+          }
+        }
+        current = bins.map((b) => ({ x0: b.x0, x1: b.x1, count: b.count }));
+        break;
+      }
+    }
+  }
+  return current;
+}
+
+/** Materializes any `NormalizedSeries` data source into a uniform `SeriesTable`. */
+export function materializeSeries(series: NormalizedSeries): SeriesTable {
+  const { source } = series;
+  let baseRows: DataRow[];
+  let keys: Key[];
+  let rawData: readonly unknown[];
+
+  switch (source.kind) {
+    case 'records': {
+      baseRows = source.rows.map((r) => ({ ...r }));
+      keys = source.dataKey
+        ? source.rows.map((r) => r[source.dataKey!] as Key)
+        : source.rows.map((_, i) => i);
+      rawData = source.rows;
+      break;
+    }
+    case 'numeric': {
+      const catField = series.type === 'pie' ? '__name' : '__category';
+      baseRows = source.values.map((val, i) => ({
+        [catField]: source.labels ? source.labels[i] : String(i),
+        __value: val,
+      }));
+      keys = source.values.map((_, i) => i);
+      rawData = source.values;
+      break;
+    }
+    case 'points': {
+      baseRows = source.points.map(([x, y]) => ({ __x: x, __y: y }));
+      keys = source.points.map((_, i) => i);
+      rawData = source.points;
+      break;
+    }
+    case 'pie': {
+      baseRows = source.items.map((item) => ({ name: item.name, value: item.value }));
+      keys = source.items.map((_, i) => i);
+      rawData = source.items;
+      break;
+    }
+  }
+
+  const transforms = series.composition.transforms;
+  const rows = transforms?.length ? applyTransforms(baseRows, transforms) : baseRows;
+  // If a transform changed row count (e.g. bin), keys fall back to positional indices.
+  const finalKeys = rows.length === keys.length ? keys : rows.map((_, i) => i);
+  const finalRaw = rows.length === rawData.length ? rawData : rows;
+
+  return {
+    seriesId: series.id,
+    rows,
+    keys: finalKeys,
+    rawData: finalRaw,
+  };
+}
+
+/**
+ * Infers an axis scale type from sample values per `docs/design/api-spec.md`:
+ * - Explicit `declaredType` wins.
+ * - `Date` -> `'time'`; `string` -> `'category'`; `number` -> `'linear'`.
+ * - ISO date strings stay `'category'` unless `declaredType: 'time'` is explicitly configured.
+ */
+export function inferScaleType(values: readonly unknown[], declaredType?: AxisType): AxisType {
+  if (declaredType !== undefined) return declaredType;
+  for (const value of values) {
+    if (value === null || value === undefined) continue;
+    if (value instanceof Date) return 'time';
+    if (typeof value === 'string') return 'category';
+    if (typeof value === 'number') return 'linear';
+  }
+  return 'linear';
+}
+
+interface AxisBindingEntry {
+  readonly series: NormalizedSeries;
+  readonly table: SeriesTable;
+  readonly channel: 'x' | 'y';
+  readonly field: string;
+}
+
+/**
+ * Runs the data engine over a `CanonicalOptions` model:
+ * materializes all series tables, infers axis scale types, and computes axis domains
+ * (including bar zero-baseline, stacked extents, and explicit min/max bounds).
+ */
+export function prepareData(options: CanonicalOptions): DataEngineResult {
+  const tables = new Map<string, SeriesTable>();
+  const axisBindings = new Map<string, AxisBindingEntry[]>();
+
+  for (const series of options.series) {
+    const table = materializeSeries(series);
+    tables.set(series.id, table);
+
+    if (series.spec.type === 'pie' || !series.axis) continue;
+    const addBinding = (axisId: string, channel: 'x' | 'y', field: string) => {
+      let list = axisBindings.get(axisId);
+      if (!list) {
+        list = [];
+        axisBindings.set(axisId, list);
+      }
+      list.push({ series, table, channel, field });
+    };
+    addBinding(series.axis.x, 'x', series.spec.encode.x);
+    addBinding(series.axis.y, 'y', series.spec.encode.y);
+  }
+
+  const axes = new Map<string, InferredAxis>();
+
+  for (const [axisId, bindings] of axisBindings) {
+    const axisCfg = options.axes[axisId];
+    const allValues: unknown[] = [];
+    for (const b of bindings) {
+      for (const row of b.table.rows) allValues.push(row[b.field]);
+    }
+
+    const type = inferScaleType(allValues, axisCfg?.type);
+
+    if (type === 'category') {
+      const seen = new Set<string>();
+      const categories: string[] = [];
+      for (const val of allValues) {
+        if (val === null || val === undefined) continue;
+        const label = categoryLabel(val);
+        if (!seen.has(label)) {
+          seen.add(label);
+          categories.push(label);
+        }
+      }
+      axes.set(axisId, { id: axisId, type, categories });
+      continue;
+    }
+
+    if (type === 'time') {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      const allowIso = axisCfg?.type === 'time';
+      for (const b of bindings) {
+        for (let i = 0; i < b.table.rows.length; i++) {
+          const val = b.table.rows[i]?.[b.field];
+          if (val === null || val === undefined) continue;
+          const ms = toTimestamp(val, allowIso, `axes.${axisId}`);
+          if (ms < minMs) minMs = ms;
+          if (ms > maxMs) maxMs = ms;
+        }
+      }
+      const cfgMin =
+        axisCfg?.min !== undefined
+          ? toTimestamp(axisCfg.min, true, `axes.${axisId}.min`)
+          : undefined;
+      const cfgMax =
+        axisCfg?.max !== undefined
+          ? toTimestamp(axisCfg.max, true, `axes.${axisId}.max`)
+          : undefined;
+      const lo = cfgMin ?? (Number.isFinite(minMs) ? minMs : 0);
+      const hi = cfgMax ?? (Number.isFinite(maxMs) ? maxMs : lo);
+      if (lo > hi) {
+        throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
+          path: `axes.${axisId}`,
+        });
+      }
+      axes.set(axisId, { id: axisId, type, timeDomain: [new Date(lo), new Date(hi)] });
+      continue;
+    }
+
+    // Numeric domain ('linear' | 'log')
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    let hasBarValueAxis = false;
+
+    const recordVal = (n: number) => {
+      if (type === 'log' && n <= 0) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Log axis '${axisId}' requires strictly positive values`,
+          {
+            path: `axes.${axisId}`,
+          },
+        );
+      }
+      if (n < minVal) minVal = n;
+      if (n > maxVal) maxVal = n;
+    };
+
+    // Group stacked value bindings so stacked extents sum positive and negative contributions.
+    const stackPos = new Map<string, Map<string, number>>();
+    const stackNeg = new Map<string, Map<string, number>>();
+    let hasPercentStack = false;
+
+    for (const b of bindings) {
+      const { spec } = b.series;
+      if (spec.type === 'pie') continue;
+      const horizontal = spec.type === 'bar' && spec.orientation === 'horizontal';
+      const isValueChannel = horizontal ? b.channel === 'x' : b.channel === 'y';
+      if (spec.type === 'bar' && isValueChannel) hasBarValueAxis = true;
+
+      if (spec.stack && isValueChannel) {
+        const mode = spec.stackMode ?? 'normal';
+        if (mode === 'percent') {
+          if (b.table.rows.length > 0) hasPercentStack = true;
+          continue;
+        }
+        const catField = horizontal ? spec.encode.y : spec.encode.x;
+        let posMap = stackPos.get(spec.stack);
+        let negMap = stackNeg.get(spec.stack);
+        if (!posMap || !negMap) {
+          posMap = new Map();
+          negMap = new Map();
+          stackPos.set(spec.stack, posMap);
+          stackNeg.set(spec.stack, negMap);
+        }
+        for (const row of b.table.rows) {
+          const val = row[b.field];
+          if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+          const group = categoryLabel(row[catField]);
+          if (val >= 0) posMap.set(group, (posMap.get(group) ?? 0) + val);
+          else negMap.set(group, (negMap.get(group) ?? 0) + val);
+        }
+      } else {
+        for (const row of b.table.rows) {
+          const val = row[b.field];
+          if (typeof val === 'number' && Number.isFinite(val)) recordVal(val);
+        }
+      }
+    }
+
+    for (const posMap of stackPos.values()) {
+      for (const total of posMap.values()) recordVal(total);
+    }
+    for (const negMap of stackNeg.values()) {
+      for (const total of negMap.values()) recordVal(total);
+    }
+    if (hasPercentStack) {
+      recordVal(0);
+      recordVal(100);
+    }
+    if (hasBarValueAxis && type === 'linear' && Number.isFinite(minVal)) {
+      if (minVal > 0) minVal = 0;
+      if (maxVal < 0) maxVal = 0;
+    }
+
+    const cfgMin = typeof axisCfg?.min === 'number' ? axisCfg.min : undefined;
+    const cfgMax = typeof axisCfg?.max === 'number' ? axisCfg.max : undefined;
+    const lo = cfgMin ?? (Number.isFinite(minVal) ? minVal : 0);
+    const hi = cfgMax ?? (Number.isFinite(maxVal) ? maxVal : lo);
+    if (lo > hi) {
+      throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
+        path: `axes.${axisId}`,
+      });
+    }
+    axes.set(axisId, { id: axisId, type, domain: [lo, hi] });
+  }
+
+  return { tables, axes };
+}
