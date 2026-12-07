@@ -30,7 +30,7 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 - [x] Canvas adapter with pixel-density scaling and export
 - [x] Linear scale, nice ticks and domains
 - [x] Registry, diagnostics with "did you mean", text measurement
-- [ ] Option validation and normalization
+- [x] Option validation and normalization
 - [ ] Data engine, category and time scales, layout
 - [ ] `Chart` class: first end-to-end line chart
 - [ ] Tooltip, legend, animation

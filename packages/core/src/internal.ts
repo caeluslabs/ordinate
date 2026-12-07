@@ -7,6 +7,8 @@ export * from './registry/registry.js';
 export * from './model/composition.js';
 export * from './model/curve.js';
 export * from './model/from-series.js';
+export * from './normalize/types.js';
+export * from './normalize/normalize.js';
 export * from './scales/linear.js';
 export * from './scales/ticks.js';
 export * from './scene/types.js';
