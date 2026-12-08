@@ -13,7 +13,12 @@ import type {
   TextNode,
 } from '../scene/types.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
-import { buildCurvePath, compileScene, markStateKey } from './compile-scene.js';
+import {
+  applyInteractionStates,
+  buildCurvePath,
+  compileScene,
+  markStateKey,
+} from './compile-scene.js';
 
 const measurer = createApproximateMeasurer();
 
@@ -477,5 +482,46 @@ describe('compileScene', () => {
       (n) => n.kind === 'circle' && n.ref?.seriesId === 'l2' && n.style?.opacity === 0.2,
     );
     expect(dimmedCircle).toBeDefined();
+  });
+
+  it('applyInteractionStates preserves exact object identity (===) for unaffected nodes and groups (#32)', () => {
+    const opts = normalizeOptions({
+      title: 'Cached Base Scene',
+      labels: ['Q1', 'Q2'],
+      series: [
+        {
+          id: 'a',
+          type: 'bar',
+          data: [20, 60],
+          states: { hover: { fill: '#f97316' } },
+        },
+        {
+          id: 'b',
+          type: 'bar',
+          data: [30, 50],
+        },
+      ],
+    });
+    const compiled = compileScene(opts, prepareData(opts), { width: 400, height: 240, measurer });
+    expect(applyInteractionStates(compiled.scene, compiled.interactionMeta, undefined)).toBe(
+      compiled.scene,
+    );
+
+    const hovered = applyInteractionStates(compiled.scene, compiled.interactionMeta, {
+      hovered: { seriesId: 'a', dataIndex: 0 },
+    });
+    expect(hovered).not.toBe(compiled.scene);
+    for (let i = 0; i < compiled.scene.root.children.length; i++) {
+      const baseNode = compiled.scene.root.children[i]!;
+      const nextNode = hovered.root.children[i]!;
+      if (baseNode.kind === 'group' && baseNode.id === 'series-a') {
+        expect(nextNode).not.toBe(baseNode);
+        const nextGroup = nextNode as GroupNode;
+        expect(nextGroup.children[0]).not.toBe(baseNode.children[0]);
+        expect(nextGroup.children[1]).toBe(baseNode.children[1]);
+      } else {
+        expect(nextNode).toBe(baseNode);
+      }
+    }
   });
 });

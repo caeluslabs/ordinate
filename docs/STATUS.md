@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** `fix/post-0.1.0-issues` (`@caelushq/ordinate` v`0.1.0`, published on npm; pending patch changeset for `#25`–`#28`).
+**Verified against:** `feat/roadmap-31-38` (`@caelushq/ordinate` v`0.1.0`, published on npm).
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
@@ -11,8 +11,8 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 | Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
 | ------------------ | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`    |  `51,896 B` | `219,053 B` | `55,296 B` | `3,400 B` |
-| `dist/internal.js` |  `52,243 B` | `221,757 B` | `55,296 B` | `3,053 B` |
+| `dist/index.js`    |  `52,989 B` | `224,083 B` | `55,296 B` | `2,307 B` |
+| `dist/internal.js` |  `53,303 B` | `226,813 B` | `55,296 B` | `1,993 B` |
 
 ## Implemented
 
@@ -34,12 +34,12 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
   - `pie` (and donut via `innerRadius` / `outerRadius` with resolved mixed-unit guard, all-zero / all-hidden empty state).
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
-- **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`), microtask batching, `flush()` revision barrier, `dispose()`.
+- **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`, `INTERACTION`), microtask batching, `flush()` revision barrier, `dispose()`.
 - **Tooltip (`src/chart/tooltip.ts`, wired in `src/chart/chart.ts` & `src/adapter/dom-host.ts`):**
   - Pure resolver (`buildTooltipIndex`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
   - DOM overlay (`setTooltip` in `dom-host.ts`) renders a floating card and dashed crosshair via `textContent` and style properties (no `innerHTML`); covered by stubbed DOM unit tests in `dom-host.test.ts` (real browser rendering remains manual until Playwright smoke tests land).
 - **Interactive legend toggling (`src/chart/chart.ts`, `src/layout/layout.ts`, `src/data/engine.ts`, `src/compile/compile-scene.ts`):** Click toggles cartesian series and pie slices in transient `hiddenLegend` state (not leaked into `getOption()`), rescales visible axis domains, prunes removed IDs on `update()`, resets on `replace()`, and honors `legend.interactive: false`.
-- **Series `states` & interactive `selection` (`src/compile/compile-scene.ts`, `src/chart/chart.ts`):** Supports `series[].states` (`hover`, `selected`, `dimmed`, including `$token` resolution and bar `borderRadius` overrides) with precedence `hover > selected > base`, plus `interaction.selection` (`'none' | 'single' | 'multiple'`) with default visual highlight/dimming (`0.45` opacity), click toggle, background click clear, legend-hide pruning, `dataKey`-stable selection across `update()` row reorders, and `Dirty.STYLE | Dirty.RENDER`-only updates (no data/layout recomputation on hover/selection). Transient state never leaks into `getOption()`.
+- **Series `states` & interactive `selection` (`src/compile/compile-scene.ts`, `src/chart/chart.ts`):** Caches the neutral `baseScene`, `CompiledInteractionMeta`, origins, tooltip index, ARIA model, and selection mark keys; hover and selection commits schedule `Dirty.INTERACTION | Dirty.RENDER` and apply `applyInteractionStates` (`===` identity for unaffected groups/nodes, `hover > selected > base` precedence, dynamic bar corner-radius overrides, active-animation coherence) with zero geometry, tooltip, or ARIA rebuilds (`0.355 ms` p50 / `0.934 ms` p95 at 10k points, down from `459.5 ms` / `493.4 ms`). Transient state never leaks into `getOption()`.
 - **Accessibility (`aria`) & web-font reload invalidation (`src/chart/a11y.ts`, `src/chart/chart.ts`, `src/adapter/dom-host.ts`):**
   - Pure `buildAriaModel` / `toAriaHostState` generates `aria-label`, auto/custom `aria-description` (with capped datum previews), WAI-ARIA 1.2 role switching (`role="img"` vs. `role="region"` with `aria-roledescription="chart"` when `aria.dataTable` is enabled), focusable datum anchors across `bar`/`line`/`pie`, live-region announcements (`aria-live="polite"`), and optional visually-hidden semantic `<table>` built strictly via `textContent` (no `innerHTML`).
   - Keyboard traversal (`ArrowRight`/`ArrowDown`/`ArrowLeft`/`ArrowUp`/`Home`/`End`, `Enter`/`Space` click & selection toggle, `Escape` clear, `blur`) synced dynamically on `update()`/`replace()`.

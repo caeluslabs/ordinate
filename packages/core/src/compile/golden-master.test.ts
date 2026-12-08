@@ -627,7 +627,7 @@ describe('golden-master SVG fixtures & scene semantics (#31)', () => {
     ]);
   });
 
-  it('instruments Chart commit behavior during hover and selection as pre-optimization baseline', async () => {
+  it('bypasses layout measurement on hover commits without mutating geometry (#31, #32)', async () => {
     let pointer: PointerHandlers | null = null;
     let lastScene: Scene | null = null;
     let renders = 0;
@@ -683,8 +683,7 @@ describe('golden-master SVG fixtures & scene semantics (#31)', () => {
       pointer!.onMove(firstRect.x + firstRect.width / 2, firstRect.y + firstRect.height / 2);
       await chart.flush();
       expect(renders).toBe(2);
-      // Font baseline measurement shouldn't run repeatedly on cached layout; only compileScene baseline runs today.
-      expect(measureSpy.mock.calls.length).toBeGreaterThanOrEqual(0);
+      expect(measureSpy).not.toHaveBeenCalled();
     }
     chart.dispose();
   });

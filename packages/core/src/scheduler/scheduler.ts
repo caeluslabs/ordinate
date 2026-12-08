@@ -6,7 +6,8 @@ export const Dirty = {
   LAYOUT: 1 << 1,
   STYLE: 1 << 2,
   RENDER: 1 << 3,
-  ALL: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3),
+  INTERACTION: 1 << 4,
+  ALL: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4),
 } as const;
 
 export type ScheduleFn = (run: () => void) => () => void;

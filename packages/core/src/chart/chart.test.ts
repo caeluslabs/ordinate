@@ -1072,4 +1072,98 @@ describe('Chart', () => {
 
     chart.dispose();
   });
+
+  it('bypasses geometry/tooltip/ARIA rebuilds on hover/selection and preserves active animation (#32)', async () => {
+    const base = createFakeEnv(400, 260);
+    let now = 0;
+    let frameCb: ((ts: number) => void) | null = null;
+    const measureSpy = vi.fn(base.adapter.measurer.measure.bind(base.adapter.measurer));
+    const adapter: GraphicsAdapter = {
+      ...base.adapter,
+      measurer: { measure: measureSpy },
+    };
+    const host: HostEnvironment = {
+      ...base.host,
+      now: () => now,
+      requestFrame(cb) {
+        frameCb = cb;
+        return () => {
+          if (frameCb === cb) frameCb = null;
+        };
+      },
+    };
+
+    const chart = new Chart(
+      '#c',
+      {
+        title: 'Cached',
+        labels: ['Jan', 'Feb'],
+        interaction: { hover: true, selection: 'single' },
+        animation: { duration: 200, easing: 'linear' },
+        series: [
+          {
+            id: 'a',
+            type: 'bar',
+            data: [40, 80],
+            states: { hover: { fill: '#f97316' }, selected: { fill: '#0ea5e9' } },
+          },
+          { id: 'b', type: 'bar', data: [60, 30] },
+        ],
+      },
+      undefined,
+      { adapter, host },
+    );
+    const stepFrame = (ts: number) => {
+      now = ts;
+      const cb = frameCb!;
+      frameCb = null;
+      cb(ts);
+    };
+    await chart.flush();
+    stepFrame(100); // mid-animation (half height)
+
+    const seriesA = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!;
+    const bar0 = seriesA.children[0] as RectNode;
+    const midH = bar0.height;
+    measureSpy.mockClear();
+
+    // Clicking mid-animation applies selection state to active frame without restarting/cancelling animation
+    base.pointer!.onClick(bar0.x + bar0.width / 2, bar0.y + bar0.height / 2);
+    await chart.flush();
+    expect(measureSpy).not.toHaveBeenCalled();
+    expect(frameCb).not.toBeNull();
+    const afterSelectMid = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!.children[0] as RectNode;
+    expect(afterSelectMid.height).toBeCloseTo(midH);
+    expect(afterSelectMid.style?.fill).toBe('#0ea5e9');
+
+    // Finish animation cleanly
+    stepFrame(200);
+    expect(frameCb).toBeNull();
+    const settledAxes = base.lastScene!.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'axes',
+    );
+
+    // Hovering after animation preserves unaffected axes/bar identity and invokes zero measurements
+    const bar1 = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!.children[1] as RectNode;
+    base.pointer!.onMove(bar1.x + bar1.width / 2, bar1.y + bar1.height / 2);
+    await chart.flush();
+    expect(measureSpy).not.toHaveBeenCalled();
+    expect(base.lastScene!.root.children.find((n) => n.kind === 'group' && n.id === 'axes')).toBe(
+      settledAxes,
+    );
+
+    // Theme update invalidates cached base scene and styles
+    chart.update({ theme: 'dark' });
+    await chart.flush();
+    expect(
+      base.lastScene!.root.children.find((n) => n.kind === 'group' && n.id === 'axes'),
+    ).not.toBe(settledAxes);
+    chart.dispose();
+  });
 });

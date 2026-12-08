@@ -29,3 +29,17 @@ pnpm size
 | `100,000` |    `6.825 / 6.848 ms` |    `0.146 / 0.184 ms` |   `33.569 / 48.887 ms` | `4,799.873 / 5,240.752 ms` |      `0.844 / 1.328 ms` |      `0.081 / 0.183 ms` |   `980.1` |
 
 _Observation:_ Every hover commit at `10k` points takes **`459.5 ms` p50 / `493.4 ms` p95** because `Chart.commit()` re-runs `compileScene`, `buildTooltipIndex`, and `buildAriaModel` (including per-datum `Intl.NumberFormat` formatting for every point) on every pointer hover state transition.
+
+---
+
+## Phase 1 (Issue `#32` — Cached Base Scene & `Dirty.INTERACTION`)
+
+- **Built ESM sizes (`pnpm size`):**
+  - `dist/index.js`: `52,989 B` gzip / `224,083 B` raw (budget `55,296 B`, `2,307 B` headroom)
+  - `dist/internal.js`: `53,303 B` gzip / `226,813 B` raw (budget `55,296 B`, `1,993 B` headroom)
+
+|    Points | Baseline `hoverCommit` p50/p95 | Phase 1 `hoverCommit` p50/p95 | Speedup (p50 / p95) | Heap (MB) |
+| --------: | -----------------------------: | ----------------------------: | ------------------: | --------: |
+|   `1,000` |           `44.806 / 55.347 ms` |            `0.094 / 0.248 ms` |       `477× / 223×` |    `14.1` |
+|  `10,000` |         `459.527 / 493.360 ms` |            `0.355 / 0.934 ms` |     `1,294× / 528×` |    `35.5` |
+| `100,000` |     `4,799.873 / 5,240.752 ms` |            `3.076 / 3.876 ms` |   `1,560× / 1,352×` |   `282.8` |
