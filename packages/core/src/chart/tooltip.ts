@@ -4,13 +4,14 @@ import type { DataEngineResult } from '../data/types.js';
 import { formatValue, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
-import type { HitResult } from '../scene/hit-test.js';
 import {
-  createGridIndex,
-  findNearestByCoord,
-  visitGridBox,
-  type GridIndex2D,
-} from '../scene/spatial-index.js';
+  createPointHitIndex,
+  findNearestPointHit,
+  POINT_HIT_RADIUS,
+  type HitResult,
+  type PointHitIndex,
+} from '../scene/hit-test.js';
+import { findNearestByCoord } from '../scene/spatial-index.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
 
@@ -75,11 +76,9 @@ export interface TooltipIndex {
   readonly theme: TooltipTheme;
   readonly formatter?: (items: readonly TooltipContext<AnyRow>[]) => string;
   readonly byRef: ReadonlyMap<string, IndexedMark>;
-  readonly points: readonly IndexedMark[];
+  readonly pointHitIndex: PointHitIndex;
   readonly slots: readonly AxisSlot[];
 }
-
-const POINT_HIT_RADIUS = 10;
 const refKey = (seriesId: string, dataIndex: number): string => `${seriesId}:${dataIndex}`;
 const catKeyOf = (val: unknown): string => (val instanceof Date ? val.toISOString() : String(val));
 
@@ -171,6 +170,7 @@ export function buildTooltipIndex(
   layout: ChartLayout,
   theme: ResolvedTheme,
   anchors?: readonly DatumAnchor[],
+  pointHitIndex?: PointHitIndex,
 ): TooltipIndex {
   const tipTheme: TooltipTheme = {
     background: theme.background,
@@ -198,7 +198,6 @@ export function buildTooltipIndex(
   const axisFormats = resolveAxisFormatMap(options, data);
 
   const byRef = new Map<string, IndexedMark>();
-  const points: IndexedMark[] = [];
   const slotMap = new Map<string, { title: string; sum: number; marks: IndexedMark[] }>();
   const sourceAnchors = anchors ?? collectSceneAnchors(scene, seriesMeta, data, theme);
 
@@ -270,7 +269,6 @@ export function buildTooltipIndex(
       slotMap.set(ck, { title, sum: coord, marks: [markForSlot] });
     }
     byRef.set(refKey(seriesId, dataIndex), markForSlot);
-    if (markForSlot.isPoint) points.push(markForSlot);
   }
 
   const slots: AxisSlot[] = [];
@@ -296,7 +294,7 @@ export function buildTooltipIndex(
     theme: tipTheme,
     ...(options.tooltip.formatter !== undefined && { formatter: options.tooltip.formatter }),
     byRef,
-    points,
+    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors),
     slots,
   };
 }
@@ -342,72 +340,6 @@ function finalizeTooltip(
   };
 }
 
-const pointGridCache = new WeakMap<TooltipIndex, GridIndex2D | null>();
-
-function findNearestPointMark(
-  index: TooltipIndex,
-  x: number,
-  y: number,
-  radius: number,
-): IndexedMark | undefined {
-  const { points } = index;
-  if (points.length === 0) return undefined;
-
-  let grid = pointGridCache.get(index);
-  if (grid === undefined) {
-    grid = createGridIndex(points.length, (i, out) => {
-      const pt = points[i]!;
-      out.minX = out.maxX = pt.mx;
-      out.minY = out.maxY = pt.my;
-      return true;
-    });
-    pointGridCache.set(index, grid);
-  }
-
-  let bestDist = radius;
-  let bestIdx = -1;
-  let best: IndexedMark | undefined;
-
-  if (!grid) {
-    for (let i = 0; i < points.length; i++) {
-      const pt = points[i]!;
-      const d = Math.hypot(x - pt.mx, y - pt.my);
-      if (d <= bestDist) {
-        bestDist = d;
-        best = pt;
-      }
-    }
-    return best;
-  }
-
-  visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, (idx) => {
-    const pt = points[idx]!;
-    const d = Math.hypot(x - pt.mx, y - pt.my);
-    if (d < bestDist || (d === bestDist && idx > bestIdx)) {
-      bestDist = d;
-      bestIdx = idx;
-      best = pt;
-    }
-  });
-  return best;
-}
-
-/** Finds the nearest point anchor within `radius` px for markerless line hit fallback. */
-export function findNearestPointHit(
-  index: TooltipIndex,
-  x: number,
-  y: number,
-  radius = POINT_HIT_RADIUS,
-): HitResult | null {
-  const best = findNearestPointMark(index, x, y, radius);
-  if (!best) return null;
-  return {
-    ref: { seriesId: best.context.seriesId, dataIndex: best.context.dataIndex },
-    x: best.mx,
-    y: best.my,
-  };
-}
-
 /** Resolves the tooltip state for pointer `(x, y)` and optional shape hit result. */
 export function resolveTooltip(
   index: TooltipIndex,
@@ -442,8 +374,11 @@ export function resolveTooltip(
   }
 
   let mark = hit ? index.byRef.get(refKey(hit.ref.seriesId, hit.ref.dataIndex)) : undefined;
-  if (!mark && index.points.length > 0) {
-    mark = findNearestPointMark(index, x, y, POINT_HIT_RADIUS);
+  if (!mark) {
+    const nearest = findNearestPointHit(index.pointHitIndex, x, y, POINT_HIT_RADIUS);
+    if (nearest) {
+      mark = index.byRef.get(refKey(nearest.ref.seriesId, nearest.ref.dataIndex));
+    }
   }
   if (!mark) return null;
   return finalizeTooltip(index, x, y, [mark], mark.title, undefined, onError);

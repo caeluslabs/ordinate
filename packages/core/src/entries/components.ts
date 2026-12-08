@@ -1,6 +1,6 @@
 import type { Registration } from '../api/ordinate-api.js';
 import { buildAriaModel, toAriaHostState } from '../chart/a11y.js';
-import { buildTooltipIndex, findNearestPointHit, resolveTooltip } from '../chart/tooltip.js';
+import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
 
 export type { Registration } from '../api/ordinate-api.js';
 
@@ -8,7 +8,7 @@ export type { Registration } from '../api/ordinate-api.js';
 export const tooltip: Registration = {
   kind: 'component',
   id: 'tooltip',
-  definition: { buildTooltipIndex, findNearestPointHit, resolveTooltip },
+  definition: { buildTooltipIndex, resolveTooltip },
 };
 
 /** Accessible ARIA & keyboard navigation component registration for `Chart.use(a11y)`. */
