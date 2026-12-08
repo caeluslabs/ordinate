@@ -1407,7 +1407,7 @@ describe('Chart', () => {
             id: 'dense',
             type: 'line',
             encode: { x: 'x', y: 'value' },
-            states: { selected: { fill: '#f59e0b' } },
+            states: { selected: { stroke: '#f59e0b' } },
           },
         ],
       },
