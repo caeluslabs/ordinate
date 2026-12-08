@@ -175,4 +175,62 @@ describe('layoutChart', () => {
     expect(pie.axes.size).toBe(0);
     expect(pie.legend?.items.map((i) => i.label)).toEqual(['Desktop', 'Mobile']);
   });
+
+  it('applies explicit min/max overrides and category format callbacks when measuring axis ticks', () => {
+    const rawOpts = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      labels: ['A', 'B'],
+      data: [10, 95],
+      axes: { x: { min: 0, max: 99 } },
+    });
+    const formattedOpts = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      labels: ['A', 'B'],
+      data: [10, 95],
+      axes: {
+        x: { min: 0, max: 99 },
+        y: { format: (v: unknown) => `Category Label ${String(v)}` },
+      },
+    });
+    const rawLayout = layoutChart(rawOpts, prepareData(rawOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    const fmtLayout = layoutChart(formattedOpts, prepareData(formattedOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    expect(fmtLayout.axes.get('y')!.maxLabelWidth).toBeGreaterThan(
+      rawLayout.axes.get('y')!.maxLabelWidth,
+    );
+    expect(fmtLayout.plot.x).toBeGreaterThan(rawLayout.plot.x);
+
+    const boundedOpts = normalizeOptions({
+      type: 'line',
+      labels: ['Jan', 'Feb'],
+      data: [10, 95],
+      axes: { y: { min: 0, max: 99 } },
+    });
+    const niceOpts = normalizeOptions({
+      type: 'line',
+      labels: ['Jan', 'Feb'],
+      data: [10, 95],
+    });
+    const bounded = layoutChart(boundedOpts, prepareData(boundedOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    const nice = layoutChart(niceOpts, prepareData(niceOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    // Bounded [0, 99] stops ticks at 80 (2 digits) whereas niceDomain widens to 100 (3 digits).
+    expect(bounded.axes.get('y')!.maxLabelWidth).toBeLessThan(nice.axes.get('y')!.maxLabelWidth);
+  });
 });

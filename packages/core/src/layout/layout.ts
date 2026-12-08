@@ -1,5 +1,5 @@
-import type { Format } from '../api/ordinate-api.js';
-import type { DataEngineResult } from '../data/types.js';
+import type { AxisOptions, Format } from '../api/ordinate-api.js';
+import type { DataEngineResult, InferredAxis } from '../data/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
@@ -363,6 +363,42 @@ export function formatValue(value: unknown, format: Format | undefined, locale?:
   return String(value);
 }
 
+export type ResolvedAxisTicks =
+  | { readonly kind: 'category'; readonly ticks: readonly string[] }
+  | {
+      readonly kind: 'time';
+      readonly domain: readonly [Date, Date];
+      readonly ticks: readonly Date[];
+    }
+  | {
+      readonly kind: 'linear';
+      readonly domain: readonly [number, number];
+      readonly ticks: readonly number[];
+    };
+
+/** Shared axis domain/tick calculation applying explicit `min`/`max` overrides over nice bounds. */
+export function resolveAxisTicks(
+  inferred: InferredAxis,
+  cfg: AxisOptions | undefined,
+  tickCount: number,
+): ResolvedAxisTicks {
+  if (inferred.type === 'category') {
+    return { kind: 'category', ticks: [...(inferred.categories ?? [])] };
+  }
+  if (inferred.type === 'time') {
+    const [d0, d1] = inferred.timeDomain ?? [new Date(0), new Date(0)];
+    const [n0, n1] = niceTimeDomain(d0, d1, tickCount);
+    const lo = cfg?.min instanceof Date ? cfg.min : n0;
+    const hi = cfg?.max instanceof Date ? cfg.max : n1;
+    return { kind: 'time', domain: [lo, hi], ticks: timeTicks(lo, hi, tickCount) };
+  }
+  const [d0, d1] = inferred.domain ?? [0, 1];
+  const [n0, n1] = niceDomain(d0, d1, tickCount);
+  const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
+  const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
+  return { kind: 'linear', domain: [lo, hi], ticks: niceTicks(lo, hi, tickCount) };
+}
+
 /**
  * Convenience bridge from `CanonicalOptions` + `DataEngineResult` into `computeLayout`.
  * Resolves axis positions, formatted tick labels, and `'auto'` legend visibility.
@@ -388,18 +424,8 @@ export function layoutChart(
       id === 'x' || id.startsWith('x') ? 'bottom' : id === 'y' ? 'left' : 'right';
     const position = cfg?.position ?? defaultPos;
 
-    let labels: string[];
-    if (inferred.type === 'category') {
-      labels = [...(inferred.categories ?? [])];
-    } else if (inferred.type === 'time' && inferred.timeDomain) {
-      const [lo, hi] = niceTimeDomain(inferred.timeDomain[0], inferred.timeDomain[1], tickCount);
-      labels = timeTicks(lo, hi, tickCount).map((d) => formatValue(d, cfg?.format, options.locale));
-    } else if (inferred.domain) {
-      const [lo, hi] = niceDomain(inferred.domain[0], inferred.domain[1], tickCount);
-      labels = niceTicks(lo, hi, tickCount).map((n) => formatValue(n, cfg?.format, options.locale));
-    } else {
-      labels = [];
-    }
+    const resolved = resolveAxisTicks(inferred, cfg, tickCount);
+    const labels = resolved.ticks.map((t) => formatValue(t, cfg?.format, options.locale));
 
     axisInputs.push({
       id,

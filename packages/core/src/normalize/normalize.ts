@@ -140,8 +140,11 @@ const isPlainObject = (v: unknown): v is AnyRow =>
 
 const joinPath = (base: string, key: string): string => (base ? `${base}.${key}` : key);
 
-function fail(code: ErrorCode, message: string, path?: string): never {
-  throw new OrdinateError(code, message, path ? { path } : {});
+function fail(code: ErrorCode, message: string, path?: string, cause?: unknown): never {
+  throw new OrdinateError(code, message, {
+    ...(path !== undefined && path.length > 0 && { path }),
+    ...(cause !== undefined && { cause }),
+  });
 }
 
 function checkEnum<T extends string>(
@@ -281,6 +284,13 @@ function checkStyle(
   }
   if (value['borderRadius'] !== undefined) {
     checkNumber(value['borderRadius'], joinPath(path, 'borderRadius'), 0);
+    if (kind === 'pie') {
+      fail(
+        'unsupported',
+        "Rounded pie slice corners ('style.borderRadius') are not yet implemented",
+        joinPath(path, 'borderRadius'),
+      );
+    }
   }
   if (value['lineDash'] !== undefined) {
     if (!Array.isArray(value['lineDash'])) {
@@ -305,7 +315,7 @@ function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefin
   return { text: value['text'], align };
 }
 
-function normalizeAxis(value: unknown, path: string): AxisOptions {
+function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptions {
   if (!isPlainObject(value)) fail('invalid-option', 'Expected an axis options object', path);
   checkUnknownKeys(value, AXIS_KEYS, 'axis option', path);
   const out: AxisOptions = {};
@@ -338,6 +348,9 @@ function normalizeAxis(value: unknown, path: string): AxisOptions {
     const isDate = bound instanceof Date && Number.isFinite(bound.getTime());
     if (!isNum && !isDate) {
       fail('invalid-option', 'Expected a finite number or valid Date', joinPath(path, key));
+    }
+    if (out.type === 'category') {
+      fail('invalid-option', `Category axis does not support '${key}'`, joinPath(path, key));
     }
     if ((out.type === 'linear' || out.type === 'log') && isDate) {
       fail('invalid-option', `Axis '${out.type}' requires numeric ${key}`, joinPath(path, key));
@@ -374,6 +387,30 @@ function normalizeAxis(value: unknown, path: string): AxisOptions {
         'Expected an Intl options object or callback',
         joinPath(path, 'format'),
       );
+    }
+    if (isPlainObject(fmt)) {
+      const fmtPath = joinPath(path, 'format');
+      if ('date' in fmt) {
+        checkUnknownKeys(fmt, ['date'], 'date format option', fmtPath);
+        if (!isPlainObject(fmt['date'])) {
+          fail(
+            'invalid-option',
+            'Expected an Intl.DateTimeFormatOptions object',
+            `${fmtPath}.date`,
+          );
+        }
+        try {
+          new Intl.DateTimeFormat(locale, fmt['date'] as Intl.DateTimeFormatOptions);
+        } catch (cause) {
+          fail('invalid-option', 'Invalid Intl.DateTimeFormat options', `${fmtPath}.date`, cause);
+        }
+      } else {
+        try {
+          new Intl.NumberFormat(locale, fmt as Intl.NumberFormatOptions);
+        } catch (cause) {
+          fail('invalid-option', 'Invalid Intl.NumberFormat options', fmtPath, cause);
+        }
+      }
     }
     out.format = fmt as Format;
   }
@@ -570,18 +607,26 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     }
   }
 
+  const locale = input['locale'] === undefined ? undefined : checkString(input['locale'], 'locale');
+  if (locale !== undefined) {
+    try {
+      Intl.getCanonicalLocales(locale);
+    } catch (cause) {
+      fail('invalid-option', `Invalid locale '${locale}'`, 'locale', cause);
+    }
+  }
+
   const axes: Record<string, AxisOptions> = {};
   if (input['axes'] !== undefined) {
     if (!isPlainObject(input['axes'])) fail('invalid-option', "'axes' must be an object", 'axes');
     for (const [id, raw] of Object.entries(input['axes'])) {
-      if (raw !== undefined) axes[id] = normalizeAxis(raw, `axes.${id}`);
+      if (raw !== undefined) axes[id] = normalizeAxis(raw, `axes.${id}`, locale);
     }
   }
   const availableAxes = [...new Set(['x', 'y', ...Object.keys(axes)])];
 
   const title = normalizeTitle(input['title'], 'title');
   const subtitle = normalizeTitle(input['subtitle'], 'subtitle');
-  const locale = input['locale'] === undefined ? undefined : checkString(input['locale'], 'locale');
   const palette =
     input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
 
@@ -695,6 +740,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           }
         : fail('invalid-option', 'Expected boolean or aria object', 'aria');
 
+  if (rawAria === true || isPlainObject(rawAria)) {
+    fail('unsupported', "Explicit 'aria' options are not yet implemented", 'aria');
+  }
+
   const rawZoom = input['zoom'];
   if (isPlainObject(rawZoom)) checkUnknownKeys(rawZoom, ZOOM_KEYS, 'zoom option', 'zoom');
   const zoom: NormalizedZoom =
@@ -713,6 +762,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           }
         : fail('invalid-option', 'Expected boolean or zoom object', 'zoom');
 
+  if (zoom.enabled) {
+    fail('unsupported', 'Zoom and pan are not yet implemented', 'zoom');
+  }
+
   const rawInt = input['interaction'];
   if (isPlainObject(rawInt)) {
     checkUnknownKeys(rawInt, INT_KEYS, 'interaction option', 'interaction');
@@ -729,6 +782,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
                 : checkEnum(rawInt['selection'], SELECTIONS, 'selection', 'interaction.selection'),
           }
         : fail('invalid-option', 'Expected an interaction object', 'interaction');
+
+  if (interaction.selection !== 'none') {
+    fail('unsupported', "Interactive 'selection' is not yet implemented", 'interaction.selection');
+  }
 
   const annotations: NormalizedAnnotation[] = [];
   if (input['annotations'] !== undefined) {
@@ -844,6 +901,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         }
       }
       states = checked as NormalizedSeries['states'];
+      fail('unsupported', "Series 'states' are not yet implemented", sp);
     }
 
     const rawAxis = raw['axis'];
@@ -876,6 +934,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       type !== 'pie' && raw['stackMode'] !== undefined
         ? checkEnum(raw['stackMode'], STACK_MODES, 'stackMode', joinPath(path, 'stackMode'))
         : undefined;
+    if (stackMode !== undefined && stack === undefined) {
+      fail('invalid-option', "'stackMode' requires 'stack' to be set", joinPath(path, 'stackMode'));
+    }
     const orientation =
       type === 'bar'
         ? raw['orientation'] === undefined
@@ -1036,7 +1097,16 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         rawEnc['color'] === undefined
           ? undefined
           : checkString(rawEnc['color'], `${encodePath}.color`);
-      if (colorField !== undefined) checkField(colorField, keys, `${encodePath}.color`);
+      if (colorField !== undefined) {
+        checkField(colorField, keys, `${encodePath}.color`);
+        if (type === 'line') {
+          fail(
+            'unsupported',
+            "Channel 'encode.color' is not yet implemented for 'line' series",
+            `${encodePath}.color`,
+          );
+        }
+      }
       const [k1, k2] = type === 'pie' ? (['name', 'value'] as const) : (['x', 'y'] as const);
       const f1 = checkString(rawEnc[k1], `${encodePath}.${k1}`);
       const f2 = checkString(rawEnc[k2], `${encodePath}.${k2}`);
@@ -1135,6 +1205,33 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       path,
     };
   });
+
+  for (const [id, cfg] of Object.entries(axes)) {
+    if (cfg.type === 'log') {
+      fail('unsupported', 'Log scale is not yet implemented', `axes.${id}.type`);
+    }
+  }
+  if (labels !== undefined && !pending.some((s) => s.source.kind === 'numeric')) {
+    fail('invalid-option', "'labels' is only valid with positional numeric data", 'labels');
+  }
+  if (annotations.length > 0) {
+    const boundAxes = new Set<string>();
+    for (const s of pending) {
+      if (s.axis) {
+        boundAxes.add(s.axis.x);
+        boundAxes.add(s.axis.y);
+      }
+    }
+    annotations.forEach((ann, i) => {
+      if (!boundAxes.has(ann.axis)) {
+        fail(
+          'invalid-binding',
+          `Annotation '${ann.id}' targets axis '${ann.axis}', which has no bound cartesian series`,
+          `annotations[${i}].axis`,
+        );
+      }
+    });
+  }
 
   // Cross-series validation: stack compatibility, percent non-negative values, unstacked bar dodging.
   const stacks = new Map<

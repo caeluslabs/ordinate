@@ -170,11 +170,8 @@ describe('prepareData', () => {
     expect(res.axes.get('y')?.domain).toEqual([0, 250]);
     expect(res.axes.get('y2')?.domain).toEqual([0.25, 0.4]);
 
-    const badLog = normalizeOptions({
-      type: 'line',
-      data: [10, 0, 100],
-      axes: { y: { type: 'log' } },
-    });
+    const baseLine = normalizeOptions({ type: 'line', data: [10, 0, 100] });
+    const badLog = { ...baseLine, axes: { ...baseLine.axes, y: { type: 'log' as const } } };
     expect(() => prepareData(badLog)).toThrow(OrdinateError);
 
     const badTime = normalizeOptions({
@@ -251,5 +248,22 @@ describe('prepareData', () => {
       'third',
       'first',
     ]);
+  });
+
+  it('rejects min/max bounds on inferred category axes', () => {
+    const withMin = normalizeOptions({
+      type: 'bar',
+      labels: ['A', 'B'],
+      data: [1, 2],
+      axes: { x: { min: 0 } },
+    });
+    expect(() => prepareData(withMin)).toThrow(OrdinateError);
+    const withMax = normalizeOptions({
+      type: 'bar',
+      labels: ['A', 'B'],
+      data: [1, 2],
+      axes: { x: { max: 5 } },
+    });
+    expect(() => prepareData(withMax)).toThrow(OrdinateError);
   });
 });

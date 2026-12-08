@@ -3,6 +3,7 @@ import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
+import { toSvg } from '../scene/to-svg.js';
 import type {
   ArcNode,
   GroupNode,
@@ -321,13 +322,71 @@ describe('compileScene', () => {
   });
 
   it('rejects log axis scale with unsupported error rather than falling back to linear', () => {
-    const opts = normalizeOptions({
-      type: 'line',
-      data: [1, 10, 100],
-      axes: { y: { type: 'log' } },
-    });
+    const base = normalizeOptions({ type: 'line', data: [1, 10, 100] });
+    const opts = { ...base, axes: { ...base.axes, y: { type: 'log' as const } } };
     expect(() =>
       compileScene(opts, prepareData(opts), { width: 300, height: 200, measurer }),
     ).toThrow(OrdinateError);
+  });
+
+  it('rejects mixed-unit pie innerRadius >= outerRadius after resolving pixel radii', () => {
+    const opts = normalizeOptions({
+      type: 'pie',
+      innerRadius: 90,
+      outerRadius: '50%',
+      data: [{ name: 'A', value: 10 }],
+    });
+    expect(() =>
+      compileScene(opts, prepareData(opts), { width: 200, height: 200, measurer }),
+    ).toThrow(OrdinateError);
+  });
+
+  it('produces deterministic golden SVG structure for bar, area line, and donut compositions', () => {
+    const render = (input: unknown): string => {
+      const opts = normalizeOptions(input);
+      return toSvg(
+        compileScene(opts, prepareData(opts), { width: 320, height: 200, measurer }).scene,
+      );
+    };
+
+    const barInput = {
+      title: 'Sales',
+      type: 'bar',
+      labels: ['Jan', 'Feb'],
+      data: [100, 200],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'USD' } },
+    };
+    const barSvg = render(barInput);
+    expect(barSvg).toBe(render(barInput));
+    expect(barSvg).toMatch(
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="320" height="200"/,
+    );
+    expect(barSvg).toContain('dominant-baseline="alphabetic"');
+    expect(barSvg).toContain('transform="rotate(-90 ');
+    expect(barSvg).not.toContain('dominant-baseline="central"');
+
+    const lineSvg = render({
+      type: 'line',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 30, 20],
+      smooth: true,
+      area: true,
+    });
+    expect(lineSvg).toContain(' C ');
+    expect(lineSvg).toContain('opacity="0.15"');
+    expect((lineSvg.match(/<circle /g) ?? []).length).toBe(3);
+
+    const donutSvg = render({
+      type: 'pie',
+      innerRadius: '50%',
+      data: [
+        { name: 'Desktop', value: 60 },
+        { name: 'Mobile', value: 40 },
+      ],
+    });
+    expect((donutSvg.match(/fill-rule="evenodd"/g) ?? []).length).toBe(2);
+    expect(donutSvg).toContain('>Desktop</text>');
+    expect(donutSvg).toContain('>Mobile</text>');
   });
 });

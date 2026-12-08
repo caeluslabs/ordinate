@@ -2,14 +2,13 @@ import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { formatValue, layoutChart, pieLegendId } from '../layout/layout.js';
+import { formatValue, layoutChart, pieLegendId, resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { createBandScale, type BandScale } from '../scales/band.js';
 import { createLinearScale, type LinearScale } from '../scales/linear.js';
-import { niceDomain, niceTicks } from '../scales/ticks.js';
-import { createTimeScale, niceTimeDomain, timeTicks, type TimeScale } from '../scales/time.js';
+import { createTimeScale, type TimeScale } from '../scales/time.js';
 import type { CornerRadii, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
@@ -280,31 +279,24 @@ export function compileScene(
         path: `axes.${id}.type`,
       });
     }
-    if (inferred.type === 'category') {
-      const cats = inferred.categories ?? [];
+    const resolved = resolveAxisTicks(inferred, options.axes[id], tickCount);
+    if (resolved.kind === 'category') {
       // Reverse vertical category axes so first category appears at the top (standard horizontal bar chart).
       const bandRange: readonly [number, number] = isHoriz
         ? [plot.x, plot.x + plot.width]
         : [plot.y, plot.y + plot.height];
-      const scale = createBandScale(cats, bandRange, { paddingInner: 0.28, paddingOuter: 0.14 });
+      const scale = createBandScale(resolved.ticks, bandRange, {
+        paddingInner: 0.28,
+        paddingOuter: 0.14,
+      });
       return { kind: 'band', scale, ticks: scale.domain };
     }
-    if (inferred.type === 'time') {
-      const [d0, d1] = inferred.timeDomain ?? [new Date(0), new Date(0)];
-      const cfg = options.axes[id];
-      const [n0, n1] = niceTimeDomain(d0, d1, tickCount);
-      const lo = cfg?.min instanceof Date ? cfg.min : n0;
-      const hi = cfg?.max instanceof Date ? cfg.max : n1;
-      const scale = createTimeScale([lo, hi], range);
-      return { kind: 'time', scale, ticks: timeTicks(lo, hi, tickCount) };
+    if (resolved.kind === 'time') {
+      const scale = createTimeScale(resolved.domain, range);
+      return { kind: 'time', scale, ticks: resolved.ticks };
     }
-    const [d0, d1] = inferred.domain ?? [0, 1];
-    const cfg = options.axes[id];
-    const [n0, n1] = niceDomain(d0, d1, tickCount);
-    const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
-    const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
-    const scale = createLinearScale([lo, hi], range);
-    return { kind: 'linear', scale, ticks: niceTicks(lo, hi, tickCount) };
+    const scale = createLinearScale(resolved.domain, range);
+    return { kind: 'linear', scale, ticks: resolved.ticks };
   };
 
   for (const [id, inferred] of data.axes) {
@@ -322,10 +314,7 @@ export function compileScene(
       const cfg = options.axes[id];
       const pos = axisLayout.position;
       const isHoriz = pos === 'top' || pos === 'bottom';
-      const showGrid =
-        cfg?.grid === undefined
-          ? id === 'y' || (!isHoriz && built.kind === 'linear' && id === 'y')
-          : cfg.grid !== false;
+      const showGrid = cfg?.grid === undefined ? id === 'y' : cfg.grid !== false;
       const customGridStyle =
         typeof cfg?.grid === 'object' && cfg.grid.style
           ? resolveStyleColors(cfg.grid.style, theme, `axes.${id}.grid.style`)
@@ -553,7 +542,6 @@ export function compileScene(
 
       if (s.composition.coordinate.type === 'polar' && s.spec.type === 'pie') {
         const valField = s.spec.encode.value;
-        const nameField = s.spec.encode.name;
         const colorField = s.spec.encode.color;
         let total = 0;
         let visibleSlices = 0;
@@ -581,6 +569,13 @@ export function compileScene(
         const maxR = Math.max(0, Math.min(plot.width, plot.height) / 2 - 4);
         const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR);
         const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, 0);
+        if (maxR > 0 && innerR >= outerR) {
+          throw new OrdinateError(
+            'invalid-option',
+            'Resolved pie innerRadius must be less than outerRadius',
+            { path: `series[${seriesIdx}].innerRadius` },
+          );
+        }
         const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
 
         let angle = 0;
@@ -605,7 +600,6 @@ export function compileScene(
             },
             ref: { seriesId: s.id, dataIndex: i },
           });
-          void nameField;
           angle += sweep;
         });
       } else if (hidden?.has(s.id)) {
@@ -801,7 +795,7 @@ export function compileScene(
       const isPie = options.series.some((s) => s.spec.type === 'pie');
       const labelToColor = new Map<string, string>();
       options.series.forEach((s, idx) => {
-        const label = s.name ?? (s.explicitId ? s.id : s.id);
+        const label = s.name ?? s.id;
         labelToColor.set(label, seriesColors[idx] ?? paletteColor(idx));
       });
       layout.legend.items.forEach((item, i) => {

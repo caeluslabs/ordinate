@@ -537,4 +537,132 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
       { code: 'unknown-field', path: 'dataKey', message: /Did you mean 'month'/ },
     );
   });
+
+  it('explicitly rejects unimplemented and silent no-op options while preserving valid defaults', () => {
+    // Omitted aria, aria: false, zoom: false, selection: 'none' remain valid.
+    expect(() =>
+      normalizeOptions({
+        type: 'bar',
+        data: [1, 2],
+        aria: false,
+        zoom: false,
+        interaction: { hover: true, selection: 'none' },
+      }),
+    ).not.toThrow();
+
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: true }), {
+      code: 'unsupported',
+      path: 'zoom',
+    });
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: { wheel: true } }), {
+      code: 'unsupported',
+      path: 'zoom',
+    });
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], aria: true }), {
+      code: 'unsupported',
+      path: 'aria',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 2], aria: { description: 'Sales' } }),
+      { code: 'unsupported', path: 'aria' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1, 2], states: { hover: { fill: '#000' } } }),
+      { code: 'unsupported', path: 'states' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1, 2], interaction: { selection: 'single' } }),
+      { code: 'unsupported', path: 'interaction.selection' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'pie',
+          data: [{ name: 'A', value: 10 }],
+          style: { borderRadius: 4 },
+        }),
+      { code: 'unsupported', path: 'style.borderRadius' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [{ x: 'Jan', y: 10, g: 'A' }],
+          encode: { x: 'x', y: 'y', color: 'g' },
+        }),
+      { code: 'unsupported', path: 'encode.color' },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [1, 2], stackMode: 'percent' }), {
+      code: 'invalid-option',
+      path: 'stackMode',
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'bar',
+          data: [1, 2],
+          axes: { x: { type: 'category', min: 0 } },
+        }),
+      { code: 'invalid-option', path: 'axes.x.min' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'bar',
+          labels: ['Jan'],
+          data: [{ x: 'Jan', y: 1 }],
+          encode: { x: 'x', y: 'y' },
+        }),
+      { code: 'invalid-option', path: 'labels' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'pie',
+          labels: ['A'],
+          data: [{ name: 'A', value: 1 }],
+        }),
+      { code: 'invalid-option', path: 'labels' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 10], axes: { y: { type: 'log' } } }),
+      { code: 'unsupported', path: 'axes.y.type' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 10], axes: { y2: { type: 'log' } } }),
+      { code: 'unsupported', path: 'axes.y2.type' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'pie',
+          data: [{ name: 'A', value: 1 }],
+          annotations: [{ id: 'a1', type: 'line', axis: 'y', value: 1 }],
+        }),
+      { code: 'invalid-binding', path: 'annotations[0].axis' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1, 2],
+          axes: { y2: {} },
+          annotations: [{ id: 'a1', type: 'line', axis: 'y2', value: 1 }],
+        }),
+      { code: 'invalid-binding', path: 'annotations[0].axis' },
+    );
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], locale: 'bad_locale!!!' }), {
+      code: 'invalid-option',
+      path: 'locale',
+    });
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1, 2],
+          axes: { y: { format: { style: 'currency' } } },
+        }),
+      { code: 'invalid-option', path: 'axes.y.format' },
+    );
+  });
 });
