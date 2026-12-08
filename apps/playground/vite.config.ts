@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   resolve: {
     alias: {
-      'ordinate/internal': fileURLToPath(
+      '@caeluslabs/ordinate/internal': fileURLToPath(
         new URL('../../packages/core/src/internal.ts', import.meta.url),
       ),
     },

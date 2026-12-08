@@ -9,6 +9,14 @@
  *    `smooth: true` = monotone cubic (no overshoot); `smooth: number` = bezier smoothing 0..1.
  *  - No `chart.off()`: `on()` returns the unsubscribe function.
  */
+export type ErrorCode =
+  | 'invalid-option' | 'unknown-type' | 'unknown-field' | 'duplicate-id'
+  | 'invalid-binding' | 'unsupported' | 'not-rendered' | 'disposed' | 'render-failed';
+export declare class OrdinateError extends Error {
+  readonly code: ErrorCode;
+  readonly path: string | undefined;
+  constructor(code: ErrorCode, message: string, options?: { path?: string; cause?: unknown });
+}
 export type Field<Row> = Extract<keyof Row, string>;
 export type Key = string | number;
 export type Category = string | number | Date;

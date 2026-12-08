@@ -1,13 +1,6 @@
-export type ErrorCode =
-  | 'invalid-option'
-  | 'unknown-type'
-  | 'unknown-field'
-  | 'duplicate-id'
-  | 'invalid-binding'
-  | 'unsupported'
-  | 'not-rendered'
-  | 'disposed'
-  | 'render-failed';
+import type { ErrorCode } from '../api/ordinate-api.js';
+
+export type { ErrorCode } from '../api/ordinate-api.js';
 
 /** Every error Ordinate throws or reports. `code` is stable; the message is for humans. */
 export class OrdinateError extends Error {
