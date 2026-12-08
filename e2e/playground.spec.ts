@@ -338,7 +338,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
   });
 
-  test('retains hover at a rounded bar corner without accepting a click there (#43)', async ({ page }) => {
+  test('retains rounded-bar hover but rejects corner clicks (#43)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await waitForChartsReady(page);

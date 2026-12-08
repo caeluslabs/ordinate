@@ -408,7 +408,10 @@ describe('linkHitTestScene interaction-modified geometry (#43)', () => {
       }
       // Remove the topmost transient mark in the next independently linked frame.
       const last = edited[3]!;
-      const next = scene([...edited.slice(0, 3), { ...last, children: last.children.slice(0, -1) }]);
+      const next = scene([
+        ...edited.slice(0, 3),
+        { ...last, children: last.children.slice(0, -1) },
+      ]);
       linkHitTestScene(next, source);
       expect(hitTest(next, 50, 50)).toEqual(hitTest(cloneFresh(next), 50, 50));
       expect(hitTest(next, 50, 50)?.ref).not.toEqual({ seriesId: 's3', dataIndex: 100 });
