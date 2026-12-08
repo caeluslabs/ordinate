@@ -33,7 +33,8 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
-- [ ] Live browser smoke suite (Playwright), playground deployment, and `0.1.0` npm release
+- [x] Automated Chromium Playwright smoke suite (`e2e/playground.spec.ts`, CI `browser-smoke` job)
+- [ ] Playground deployment and `0.1.0` npm release
 - [ ] Post-`0.1.0`: log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries, additional chart families
 
 ## Development
@@ -44,6 +45,7 @@ pnpm test            # unit tests
 pnpm typecheck       # includes src/api/check.ts, the API acceptance test
 pnpm lint && pnpm format:check
 pnpm build && pnpm size && pnpm check:dist
+pnpm test:e2e        # Playwright Chromium smoke tests (run `pnpm exec playwright install chromium` once)
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 

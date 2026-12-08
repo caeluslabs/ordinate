@@ -7,3 +7,5 @@ coverage/
 .env.*
 !.env.example
 HANDOFF.md
+test-results/
+playwright-report/

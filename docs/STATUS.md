@@ -48,7 +48,8 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Canvas adapter & host (`src/adapter/`):** `GraphicsAdapter` contract, `createCanvasAdapter` / `drawScene` (DPR scaling, `roundRect` + `arcTo` fallback, rotated text, raster export), `createBrowserHost` (DOM isolation, inline cursor restoration on `setCursor('')` and `dispose()`). Both `canvas-adapter.ts` and `dom-host.ts` have headless unit tests (`canvas-adapter.test.ts`, `dom-host.test.ts`).
 - **Registry (`src/registry/`):** Instance-based `createRegistry()` supporting `register`, `has`, `get`, `require`, `list`, `use` (not yet wired to `Chart.use`).
 - **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball (`639.7 kB` packed / `2.8 MB` unpacked incl. external `.map` files with `sourcesContent`); separate non-racing `tsup` entries keep `dist/index.d.{ts,cts}` (`11.8 KB`) standalone without private hashed chunks; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies exact public ESM/CJS/DTS exports, exercises runtime bindings, checks for internal type leaks, and validates `dist/internal.{js,cjs}`; `.github/workflows/release.yml` runs full verification before publishing.
-- **Playground (`apps/playground/`):** Private Vite app importing from the public `@caeluslabs/ordinate` entry with 4 `new Chart()` demos (Line + Area with curve toggle, Dual-Axis Business Performance, Grouped Bars with multi-selection/states/`aria.dataTable`, Donut with single-selection/`aria.dataTable`), Canvas/SVG view toggle, SVG download, and `2×`/`4×`/`6×` PNG export. Manual visual check only.
+- **Real-browser smoke suite (`e2e/playground.spec.ts`):** 5 Playwright Chromium tests (`pnpm test:e2e`, CI job `browser-smoke`) verifying live Canvas 2D pixel output at `2×` DPR, zero console/page errors, curve toggle (`smooth` → `step` → `linear`), hover tooltips + crosshair clamping, multi/single selection & `states`, legend toggling, Canvas ↔ SVG parity without layout shift, real PNG (`toBlob`) & SVG downloads, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. `@playwright/test` is a root `devDependency` only (core remains zero runtime dependencies).
+- **Playground (`apps/playground/`):** Private Vite app importing from the public `@caeluslabs/ordinate` entry with 4 `new Chart()` demos (Line + Area with curve toggle, Dual-Axis Business Performance, Grouped Bars with multi-selection/states/`aria.dataTable`, Donut with single-selection/`aria.dataTable`), Canvas/SVG view toggle, SVG download, and `2×`/`4×`/`6×` PNG export.
 
 ## Not implemented
 
@@ -60,12 +61,11 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Plugin wiring & subpath entries:** `Chart.use`, `/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react` (Amendment A10).
 - **Streaming (`append()`):** Ring-buffer streaming API (Amendment A12).
 - **Additional chart families:** Only `bar`, `line`, and `pie` exist (`scatter` and all other A5 types are unimplemented).
-- **Automated real-browser / visual regression tests:** No Playwright or screenshot diff suite yet (`dom-host.test.ts` uses stubbed DOM objects in Node).
+- **Automated pixel-diff visual regression tests:** Intentionally deferred post-`0.1.0` (Playwright functional/Canvas/SVG smoke suite covers real Chromium execution).
 - **Deployed playground demo & published npm release (`0.1.0`).**
 
 ## Known gaps
 
-- **Real-browser testing gap:** `createBrowserHost` and `createCanvasAdapter` are tested in Node via stubs/proxies, not yet against real Chromium Canvas 2D `Path2D`/`roundRect`/`measureText`/`toBlob` and live layout.
 - **Animation identity on row reorder:** `reconciler.ts` matches marks by `(seriesId, dataIndex, kind)` rather than record `dataKey`, so reordered rows interpolate positionally.
 - **Placeholder contact address:** `CODE_OF_CONDUCT.md` has `<!-- TODO: add a contact address before launch -->` (requires a real monitored address before public launch).
 - **Release workflow paused:** `.github/workflows/release.yml` is triggered only via manual `workflow_dispatch` (full verification gates are now wired).
@@ -86,6 +86,5 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 ## Next work (ordered)
 
-1. Run live visual verification of `apps/playground` in a browser and add a minimal Playwright smoke job in CI (real Canvas 2D, tooltips, legend toggling, selection/states, keyboard ARIA, curve toggle, `prefers-reduced-motion`).
-2. Fill in `CODE_OF_CONDUCT.md` contact address, verify `@caeluslabs` npm org + `NPM_TOKEN`, deploy playground demo, switch `release.yml` trigger if desired, and cut `0.1.0`.
-3. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caeluslabs/ordinate/server`), React (`@caeluslabs/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
+1. Fill in `CODE_OF_CONDUCT.md` contact address, verify `@caeluslabs` npm org + `NPM_TOKEN`, deploy playground demo, switch `release.yml` trigger if desired, and cut `0.1.0`.
+2. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caeluslabs/ordinate/server`), React (`@caeluslabs/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.

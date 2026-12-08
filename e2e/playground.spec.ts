@@ -1,0 +1,268 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/** Waits until initial enter animations settle (~400ms default duration + margin). */
+async function waitForChartsReady(page: Page): Promise<void> {
+  await expect(page.locator('.card')).toHaveCount(4);
+  await expect(page.locator('.card canvas')).toHaveCount(4);
+  await page.waitForTimeout(650);
+}
+
+/** Reads the pixel bounding center of a rendered SVG shape relative to the card's stage-frame. */
+async function svgMarkCenter(
+  card: Locator,
+  selector: string,
+  index = 0,
+): Promise<[number, number]> {
+  const viewBtn = card.locator('[data-action="view"]');
+  await viewBtn.click();
+  const svg = card.locator('svg');
+  await expect(svg).toBeVisible();
+  const target = svg.locator(selector).nth(index);
+  await expect(target).toBeVisible();
+  const svgBox = await svg.boundingBox();
+  const box = await target.boundingBox();
+  await viewBtn.click();
+  if (!svgBox || !box) throw new Error(`Could not measure SVG mark '${selector}'[${index}]`);
+  return [box.x - svgBox.x + box.width / 2, box.y - svgBox.y + box.height / 2];
+}
+
+test.describe('Ordinate playground browser smoke', () => {
+  test('renders all 4 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    const headings = await page.locator('.card h2').allTextContents();
+    expect(headings).toEqual([
+      'End-to-end Line + Area (shorthand)',
+      'Dual-Axis Business Performance (canonical)',
+      'Grouped Bars (automatic dodge + selection & states)',
+      'Donut Chart (polar arc + single selection)',
+    ]);
+
+    // Every canvas is mounted at 2x DPR (880x560 backing pixels) and has non-uniform drawn pixels.
+    const stats = await page.locator('.card canvas').evaluateAll((canvases) =>
+      canvases.map((node) => {
+        const c = node as HTMLCanvasElement;
+        const ctx = c.getContext('2d');
+        if (!ctx) return { w: 0, h: 0, distinct: 0 };
+        const data = ctx.getImageData(0, 0, c.width, c.height).data;
+        const colors = new Set<number>();
+        for (let i = 0; i < data.length; i += 64) {
+          colors.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+          if (colors.size > 12) break;
+        }
+        return { w: c.width, h: c.height, distinct: colors.size };
+      }),
+    );
+    for (const s of stats) {
+      expect(s.w).toBe(880);
+      expect(s.h).toBe(560);
+      expect(s.distinct).toBeGreaterThan(5);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('toggles shorthand line curves (smooth -> step -> linear -> smooth) without errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    const lineCard = page.locator('.card').nth(0);
+    const curveBtn = lineCard.locator('[data-action="curve"]');
+    const viewBtn = lineCard.locator('[data-action="view"]');
+
+    await viewBtn.click();
+    const readPaths = () =>
+      lineCard.locator('svg path').evaluateAll((els) => els.map((e) => e.getAttribute('d') ?? ''));
+
+    expect(await curveBtn.textContent()).toBe('Curve: smooth');
+    expect((await readPaths()).some((d) => d.includes(' C '))).toBe(true);
+
+    // Regression test for shorthand `series` null-reset (patch.ts)
+    await curveBtn.click();
+    await expect(curveBtn).toHaveText('Curve: step');
+    await page.waitForTimeout(100);
+    const stepPaths = await readPaths();
+    expect(stepPaths.some((d) => d.includes(' C '))).toBe(false);
+    expect(stepPaths.some((d) => (d.match(/ L /g) ?? []).length >= 10)).toBe(true);
+
+    await curveBtn.click();
+    await expect(curveBtn).toHaveText('Curve: linear');
+    await page.waitForTimeout(100);
+    const linearPaths = await readPaths();
+    expect(linearPaths.some((d) => d.includes(' C '))).toBe(false);
+    expect(linearPaths).not.toEqual(stepPaths);
+
+    await curveBtn.click();
+    await expect(curveBtn).toHaveText('Curve: smooth');
+    expect(errors).toEqual([]);
+  });
+
+  test('renders hover tooltips, crosshair guide, multi/single selection, and legend toggling', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    // Dual-axis card: hover plot center -> axis guide + tooltip visible inside bounds
+    const dualCard = page.locator('.card').nth(1);
+    const dualHost = dualCard.locator('.stage-layer').first();
+    const dualBox = (await dualHost.boundingBox())!;
+    await page.mouse.move(dualBox.x + 220, dualBox.y + 140);
+    const dualOverlays = dualHost.locator('[aria-hidden="true"]');
+    await expect(dualOverlays).toHaveCount(2);
+    await expect(dualOverlays.nth(0)).toBeVisible();
+    await expect(dualOverlays.nth(1)).toBeVisible();
+    const tipBox = (await dualOverlays.nth(1).boundingBox())!;
+    expect(tipBox.x).toBeGreaterThanOrEqual(dualBox.x);
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(dualBox.x + dualBox.width);
+    await page.mouse.move(dualBox.x - 10, dualBox.y - 10);
+    await expect(dualOverlays.nth(1)).toBeHidden();
+
+    // Grouped bars: hover & multi-selection via real coordinates from SVG replay
+    const barCard = page.locator('.card').nth(2);
+    const barHost = barCard.locator('.stage-layer').first();
+    const [b0x, b0y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 0);
+    const [b1x, b1y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 1);
+    const barBox = (await barHost.boundingBox())!;
+
+    await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
+    await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
+    await page.mouse.click(barBox.x + b1x, barBox.y + b1y);
+    await page.waitForTimeout(80);
+
+    // Inspect exported SVG while 2 of 8 bars are selected -> remaining 6 dimmed (opacity="0.35")
+    await barCard.locator('[data-action="view"]').click();
+    await expect(barCard.locator('svg path[opacity="0.35"]')).toHaveCount(6);
+    await barCard.locator('[data-action="view"]').click();
+
+    // Click empty corner clears selection
+    await page.mouse.click(barBox.x + 4, barBox.y + 4);
+    await page.waitForTimeout(80);
+    await barCard.locator('[data-action="view"]').click();
+    await expect(barCard.locator('svg path[opacity="0.35"]')).toHaveCount(0);
+    await barCard.locator('[data-action="view"]').click();
+
+    // Interactive legend toggling on Grouped Bars (click '2025' swatch)
+    const [l0x, l0y] = await svgMarkCenter(barCard, 'rect[width="10"][height="10"]', 0);
+    await page.mouse.click(barBox.x + l0x + 8, barBox.y + l0y);
+    await page.waitForTimeout(100);
+    await barCard.locator('[data-action="view"]').click();
+    await expect(barCard.locator('svg g[opacity="0.4"]')).toHaveCount(1);
+    await expect(barCard.locator('svg path[fill]:not([fill="none"])')).toHaveCount(4);
+    await barCard.locator('[data-action="view"]').click();
+
+    // Restore legend item
+    await page.mouse.click(barBox.x + l0x + 8, barBox.y + l0y);
+    await page.waitForTimeout(100);
+    await barCard.locator('[data-action="view"]').click();
+    await expect(barCard.locator('svg path[fill]:not([fill="none"])')).toHaveCount(8);
+
+    // Donut single selection + deselect
+    const donutCard = page.locator('.card').nth(3);
+    const donutHost = donutCard.locator('.stage-layer').first();
+    const donutBox = (await donutHost.boundingBox())!;
+    // Desktop slice (48%) starts at 12 o'clock and sweeps right -> probe ~3 o'clock on the ring
+    await page.mouse.click(donutBox.x + 295, donutBox.y + 150);
+    await expect(page.locator('#readout')).toContainText('Clicked: series=devices');
+    await donutCard.locator('[data-action="view"]').click();
+    await expect(donutCard.locator('svg path[fill-rule="evenodd"][opacity="0.45"]')).toHaveCount(2);
+    await donutCard.locator('[data-action="view"]').click();
+    await page.mouse.click(donutBox.x + 295, donutBox.y + 150);
+    await donutCard.locator('[data-action="view"]').click();
+    await expect(donutCard.locator('svg path[fill-rule="evenodd"][opacity="0.45"]')).toHaveCount(0);
+  });
+
+  test('toggles all Canvas/SVG views without layout shift and exports real PNG & SVG files', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    const toggleAll = page.locator('#toggle-all-view');
+    const firstCanvasBox = (await page.locator('.card canvas').first().boundingBox())!;
+
+    await toggleAll.click();
+    await expect(toggleAll).toHaveText('View all Canvas');
+    await expect(page.locator('.card svg')).toHaveCount(4);
+
+    const firstSvgBox = (await page.locator('.card svg').first().boundingBox())!;
+    expect(firstSvgBox).toEqual(firstCanvasBox);
+
+    const dualSvg = await page
+      .locator('.card')
+      .nth(1)
+      .locator('svg')
+      .evaluate((el) => el.outerHTML);
+    expect(dualSvg).toContain('dominant-baseline="alphabetic"');
+    expect(dualSvg).toContain('transform="rotate(-90 ');
+    expect(dualSvg).toContain('transform="rotate(90 ');
+
+    await toggleAll.click();
+    await expect(toggleAll).toHaveText('View all SVG');
+
+    // Trigger SVG and PNG downloads via real Canvas.toBlob()
+    const lineCard = page.locator('.card').first();
+    const [svgDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      lineCard.locator('[data-action="svg"]').click(),
+    ]);
+    expect(svgDownload.suggestedFilename()).toBe('line-area.svg');
+
+    const [pngDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      lineCard.locator('[data-action="png"]').click(),
+    ]);
+    expect(pngDownload.suggestedFilename()).toBe('line-area-4x.png');
+    const pngPath = await pngDownload.path();
+    expect(pngPath).toBeTruthy();
+  });
+
+  test('exposes semantic ARIA roles, sr-only dataTable, keyboard traversal, and reduced motion', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('.card canvas')).toHaveCount(4);
+
+    const hosts = page.locator('.card .stage-layer:first-child');
+    await expect(hosts.nth(0)).toHaveAttribute('role', 'img');
+    await expect(hosts.nth(0)).toHaveAttribute('aria-roledescription', 'chart');
+    await expect(hosts.nth(0)).toHaveAttribute('tabindex', '0');
+    await expect(hosts.nth(1)).toHaveAttribute('role', 'img');
+
+    const barHost = hosts.nth(2);
+    await expect(barHost).toHaveAttribute('role', 'region');
+    await expect(barHost).toHaveAttribute('aria-label', 'Quarterly comparison');
+    await expect(barHost.locator('table caption')).toHaveText('Quarterly comparison');
+    await expect(barHost.locator('table tbody tr')).toHaveCount(8);
+
+    const donutHost = hosts.nth(3);
+    await expect(donutHost).toHaveAttribute('role', 'region');
+    await expect(donutHost.locator('table tbody tr')).toHaveCount(3);
+
+    // Keyboard navigation updates aria-live region and selects via Enter
+    const live = barHost.locator('[aria-live="polite"]');
+    await barHost.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(live).toHaveText('2025, Q1: 85 (1 of 8)');
+    await page.keyboard.press('ArrowRight');
+    await expect(live).toHaveText('2025, Q2: 110 (2 of 8)');
+    await page.keyboard.press('Enter');
+    await expect(live).toHaveText('2025, Q2: 110, selected (2 of 8)');
+    await page.keyboard.press('Escape');
+    await expect(live).toHaveText('');
+  });
+});

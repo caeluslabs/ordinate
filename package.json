@@ -15,11 +15,13 @@
     "changeset": "changeset",
     "release": "pnpm build && changeset publish",
     "size": "pnpm -r --if-present size",
-    "check:dist": "node scripts/check-dist.mjs"
+    "check:dist": "node scripts/check-dist.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "eslint": "^10.16.0",
     "prettier": "^3.10.2",
     "typescript": "~5.9.3",

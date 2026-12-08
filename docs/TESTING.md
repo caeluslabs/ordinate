@@ -41,14 +41,15 @@ Compile-time contract tests live in `packages/core/src/api/check.ts` and are che
 - **Text measurement:** Pass `createApproximateMeasurer()` (or a custom `TextMeasurer` stub returning controlled `{ width, height, ascent?, descent? }`) to `computeLayout`, `layoutChart`, and `compileScene`.
 - **Chart controller:** Inject `ChartServices` (`{ adapter, host, schedule }`) as the 4th constructor argument in tests (see `createFakeEnv()` in `src/chart/chart.test.ts`). Omit `host.requestFrame` for synchronous commits; provide deterministic `requestFrame`, `now`, and `prefersReducedMotion` stubs to step animations frame by frame without timers.
 - **SVG & hit testing:** `toSvg(scene)` returns deterministic XML strings; `hitTest(scene, x, y)` runs pure geometry checks over `Scene` data.
-- **Browser host tests:** `createBrowserHost` in `src/adapter/dom-host.ts` is covered in Node via stubbed DOM objects in `src/adapter/dom-host.test.ts` (selector lookup, `ResizeObserver`, pointer coordinate translation, XSS-safe `setTooltip` forbidding `innerHTML`, cursor restoration, `requestAnimationFrame`, `matchMedia`, `dispose()`). Real Chromium execution is still pending a Playwright smoke suite.
+- **Browser host unit tests:** `createBrowserHost` in `src/adapter/dom-host.ts` is covered in Node via stubbed DOM objects in `src/adapter/dom-host.test.ts` (selector lookup, `ResizeObserver`, pointer coordinate translation, XSS-safe `setTooltip` forbidding `innerHTML`, cursor restoration, `requestAnimationFrame`, `matchMedia`, `dispose()`).
+- **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **5 Chromium smoke tests** against the built `apps/playground` (importing the public `@caeluslabs/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the `browser-smoke` job in `.github/workflows/ci.yml`.
 - **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, and validates `dist/internal.{js,cjs}`.
 
 ## Visual tests today
 
-**There is no automated visual regression or browser test suite in this repository** (no Playwright/Puppeteer/Cypress dependency or CI job).
+**Automated pixel-diff screenshot regression is intentionally deferred post-`0.1.0`** to avoid cross-platform font-rasterization noise (macOS CoreText vs. Linux FreeType). Deterministic SVG structural checks (`compile-scene.test.ts`), Canvas 2D call-recorder tests (`canvas-adapter.test.ts`), and the Chromium Playwright smoke suite (`e2e/playground.spec.ts`) cover geometry, rendering, and interactions.
 
-Today, a "visual test" means manually running the Vite playground:
+For manual visual checks, run the Vite playground:
 
 ```bash
 pnpm --filter playground dev

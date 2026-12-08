@@ -4,3 +4,5 @@ pnpm-lock.yaml
 packages/core/src/api
 docs/design/api-spec.md
 .changeset/*.md
+test-results
+playwright-report
