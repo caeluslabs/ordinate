@@ -35,6 +35,7 @@ import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
+import { buildTooltipIndex, resolveTooltip, type TooltipIndex } from './tooltip.js';
 
 export type { ChartOptions } from '../api/ordinate-api.js';
 
@@ -82,6 +83,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private dataResult: DataEngineResult;
   private layout: ChartLayout | null = null;
   private scene: Scene | null = null;
+  private tooltipIndex: TooltipIndex | null = null;
   private readonly initCfg: NormalizedInit;
   private readonly adapter: GraphicsAdapter;
   private readonly host: HostEnvironment;
@@ -174,6 +176,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (next.width === this.width && next.height === this.height) return;
     this.width = next.width;
     this.height = next.height;
+    this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
@@ -197,8 +200,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       layout: this.layout,
     });
     this.scene = compiled.scene;
+    this.tooltipIndex = buildTooltipIndex(
+      this.scene,
+      this.canonical,
+      this.dataResult,
+      this.layout,
+      compiled.theme,
+    );
     this.adapter.render(this.scene);
     this.emit('rendered', { revision });
+  }
+
+  private hideTooltip(): void {
+    this.host.setTooltip?.(null);
   }
 
   private buildDataEvent(hit: HitResult, event?: Event): DataEvent<Row> | null {
@@ -243,22 +257,29 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       prev !== null &&
       hit.ref.seriesId === prev.seriesId &&
       hit.ref.dataIndex === prev.dataIndex;
-    if (same) return;
-
-    if (prev) {
-      const leave = this.buildDataEvent({ ref: prev, x, y }, event);
-      if (leave) this.emit('pointerleave', leave);
-      this.hovered = null;
+    if (!same) {
+      if (prev) {
+        const leave = this.buildDataEvent({ ref: prev, x, y }, event);
+        if (leave) this.emit('pointerleave', leave);
+        this.hovered = null;
+      }
+      if (hit) {
+        this.hovered = { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex };
+        const enter = this.buildDataEvent(hit, event);
+        if (enter) this.emit('pointerenter', enter);
+      }
     }
-    if (hit) {
-      this.hovered = { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex };
-      const enter = this.buildDataEvent(hit, event);
-      if (enter) this.emit('pointerenter', enter);
+    if (this.tooltipIndex) {
+      this.host.setTooltip?.(
+        resolveTooltip(this.tooltipIndex, x, y, hit, (error) => this.emit('error', { error })),
+      );
     }
   }
 
   private handlePointerLeave(event?: Event): void {
-    if (this.disposed || !this.hovered) return;
+    if (this.disposed) return;
+    this.hideTooltip();
+    if (!this.hovered) return;
     const prev = this.hovered;
     this.hovered = null;
     const leave = this.buildDataEvent({ ref: prev, x: 0, y: 0 }, event);
@@ -298,6 +319,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.canonical = candidateCanonical;
     this.dataResult = candidateData;
     this.hovered = null;
+    this.hideTooltip();
     this.scheduler.invalidate(
       onlyTheme ? Dirty.STYLE | Dirty.RENDER : Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER,
     );
@@ -317,6 +339,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
+    this.hideTooltip();
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
     return this;
   }
@@ -391,6 +414,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const next = this.resolveSize();
     this.width = next.width;
     this.height = next.height;
+    this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
@@ -463,9 +487,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.scheduler.dispose();
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
+    this.hideTooltip();
+    this.host.dispose?.();
     this.adapter.dispose();
     this.scene = null;
     this.layout = null;
+    this.tooltipIndex = null;
     this.hovered = null;
   }
 }

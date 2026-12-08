@@ -310,7 +310,8 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
   };
 }
 
-function formatTick(value: unknown, format: Format | undefined, locale?: string): string {
+/** Formats axis ticks and tooltip values with `Intl` options or a user callback. */
+export function formatValue(value: unknown, format: Format | undefined, locale?: string): string {
   if (typeof format === 'function') return format(value);
   if (value instanceof Date) {
     const opts =
@@ -356,10 +357,10 @@ export function layoutChart(
       labels = [...(inferred.categories ?? [])];
     } else if (inferred.type === 'time' && inferred.timeDomain) {
       const [lo, hi] = niceTimeDomain(inferred.timeDomain[0], inferred.timeDomain[1], tickCount);
-      labels = timeTicks(lo, hi, tickCount).map((d) => formatTick(d, cfg?.format, options.locale));
+      labels = timeTicks(lo, hi, tickCount).map((d) => formatValue(d, cfg?.format, options.locale));
     } else if (inferred.domain) {
       const [lo, hi] = niceDomain(inferred.domain[0], inferred.domain[1], tickCount);
-      labels = niceTicks(lo, hi, tickCount).map((n) => formatTick(n, cfg?.format, options.locale));
+      labels = niceTicks(lo, hi, tickCount).map((n) => formatValue(n, cfg?.format, options.locale));
     } else {
       labels = [];
     }

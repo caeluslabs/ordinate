@@ -1,7 +1,7 @@
-import type { Format, GraphicStyle } from '../api/ordinate-api.js';
+import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { layoutChart } from '../layout/layout.js';
+import { formatValue, layoutChart } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -107,22 +107,6 @@ type BuiltAxisScale =
   | { readonly kind: 'band'; readonly scale: BandScale; readonly ticks: readonly string[] }
   | { readonly kind: 'linear'; readonly scale: LinearScale; readonly ticks: readonly number[] }
   | { readonly kind: 'time'; readonly scale: TimeScale; readonly ticks: readonly Date[] };
-
-function formatLabel(value: unknown, format: Format | undefined, locale?: string): string {
-  if (typeof format === 'function') return format(value);
-  if (value instanceof Date) {
-    const opts =
-      format && typeof format === 'object' && 'date' in format
-        ? format.date
-        : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
-    return new Intl.DateTimeFormat(locale, opts).format(value);
-  }
-  if (typeof value === 'number') {
-    const opts = format && typeof format === 'object' && !('date' in format) ? format : undefined;
-    return new Intl.NumberFormat(locale, opts).format(value);
-  }
-  return String(value);
-}
 
 function resolveStyleColors(
   style: GraphicStyle | undefined,
@@ -346,7 +330,7 @@ export function compileScene(
       for (const tick of built.ticks) {
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
-        const label = formatLabel(tick, cfg?.format, options.locale);
+        const label = formatValue(tick, cfg?.format, options.locale);
         if (isHoriz) {
           if (showGrid) {
             gridNodes.push({
