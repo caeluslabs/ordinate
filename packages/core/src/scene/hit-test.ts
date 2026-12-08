@@ -1,12 +1,19 @@
-import type { DatumAnchor } from '../compile/series-compiler.js';
 import {
   createGridIndex,
-  visitGridBox,
+  SPATIAL_INDEX_THRESHOLD,
   visitGridPoint,
   type Box2D,
   type GridIndex2D,
 } from './spatial-index.js';
-import type { ArcNode, NodeRef, Scene, SceneNode } from './types.js';
+import type {
+  ArcNode,
+  CircleNode,
+  GroupNode,
+  NodeRef,
+  RectNode,
+  Scene,
+  SceneNode,
+} from './types.js';
 
 export interface HitResult {
   readonly ref: NodeRef;
@@ -14,97 +21,226 @@ export interface HitResult {
   readonly y: number;
 }
 
-interface IndexedSceneHit {
-  readonly nodes: readonly SceneNode[];
+type HitLeaf = RectNode | CircleNode | ArcNode;
+
+interface OverlayHit {
+  readonly node: HitLeaf;
+  readonly basePos: number;
+  readonly subOrder: number;
+}
+
+interface SceneHitIndex {
+  readonly nodes: readonly HitLeaf[];
   readonly grid: GridIndex2D;
+  readonly groupCounts?: ReadonlyMap<GroupNode, number>;
+  readonly superseded?: ReadonlySet<number>;
+  readonly overlay?: readonly OverlayHit[];
+  overlayGrid?: GridIndex2D | null;
 }
 
-const hitIndexCache = new WeakMap<Scene, IndexedSceneHit | null>();
-
+const hitIndexCache = new WeakMap<Scene, SceneHitIndex | null>();
 const TAU = Math.PI * 2;
-const mod = (value: number): number => ((value % TAU) + TAU) % TAU;
+const mod = (v: number): number => ((v % TAU) + TAU) % TAU;
+const isHitLeaf = (n: SceneNode): n is HitLeaf =>
+  n.ref !== undefined && (n.kind === 'rect' || n.kind === 'circle' || n.kind === 'arc');
 
-function arcContains(arc: ArcNode, x: number, y: number): boolean {
-  const dx = x - arc.cx;
-  const dy = y - arc.cy;
-  const radius = Math.hypot(dx, dy);
-  if (radius < arc.innerRadius || radius > arc.outerRadius) return false;
-  const sweep = arc.endAngle - arc.startAngle;
-  if (Math.abs(sweep) >= TAU - 1e-9) return true;
-  const angle = Math.atan2(dx, -dy); // 0 at 12 o'clock, clockwise
-  return sweep >= 0 ? mod(angle - arc.startAngle) <= sweep : mod(arc.startAngle - angle) <= -sweep;
+function rectContains(r: RectNode, x: number, y: number): boolean {
+  const x0 = Math.min(r.x, r.x + r.width);
+  const x1 = Math.max(r.x, r.x + r.width);
+  const y0 = Math.min(r.y, r.y + r.height);
+  const y1 = Math.max(r.y, r.y + r.height);
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (r.radius === undefined || w <= 0 || h <= 0) return true;
+  const rr = r.radius;
+  const tl = Math.max(0, typeof rr === 'number' ? rr : rr[0]);
+  const tr = Math.max(0, typeof rr === 'number' ? rr : rr[1]);
+  const br = Math.max(0, typeof rr === 'number' ? rr : rr[2]);
+  const bl = Math.max(0, typeof rr === 'number' ? rr : rr[3]);
+  if (tl + tr + br + bl === 0) return true;
+  const s = Math.min(
+    1,
+    tl + tr > 0 ? w / (tl + tr) : 1,
+    bl + br > 0 ? w / (bl + br) : 1,
+    tl + bl > 0 ? h / (tl + bl) : 1,
+    tr + br > 0 ? h / (tr + br) : 1,
+  );
+  const ok = (dx: number, dy: number, c: number): boolean =>
+    c <= 0 || dx >= c || dy >= c || Math.hypot(c - dx, c - dy) <= c;
+  return (
+    ok(x - x0, y - y0, tl * s) &&
+    ok(x1 - x, y - y0, tr * s) &&
+    ok(x1 - x, y1 - y, br * s) &&
+    ok(x - x0, y1 - y, bl * s)
+  );
 }
 
-function contains(node: SceneNode, x: number, y: number): boolean {
-  switch (node.kind) {
-    case 'rect':
-      return x >= node.x && x <= node.x + node.width && y >= node.y && y <= node.y + node.height;
-    case 'circle':
-      return Math.hypot(x - node.cx, y - node.cy) <= node.r;
-    case 'arc':
-      return arcContains(node, x, y);
-    default:
-      return false; // paths and text are found by data (nearest point), not by shape
+function contains(n: SceneNode, x: number, y: number): boolean {
+  if (n.kind === 'rect') return rectContains(n, x, y);
+  if (n.kind === 'circle') return Math.hypot(x - n.cx, y - n.cy) <= n.r;
+  if (n.kind === 'arc') {
+    const dx = x - n.cx;
+    const dy = y - n.cy;
+    const r = Math.hypot(dx, dy);
+    if (r < n.innerRadius || r > n.outerRadius) return false;
+    const sweep = n.endAngle - n.startAngle;
+    if (Math.abs(sweep) >= TAU - 1e-9) return true;
+    const a = Math.atan2(dx, -dy);
+    return sweep >= 0 ? mod(a - n.startAngle) <= sweep : mod(n.startAngle - a) <= -sweep;
   }
+  return false;
 }
 
-function writeNodeBox(node: SceneNode, out: Box2D): boolean {
-  switch (node.kind) {
-    case 'rect':
-      out.minX = Math.min(node.x, node.x + node.width);
-      out.maxX = Math.max(node.x, node.x + node.width);
-      out.minY = Math.min(node.y, node.y + node.height);
-      out.maxY = Math.max(node.y, node.y + node.height);
-      return true;
-    case 'circle':
-      out.minX = node.cx - node.r;
-      out.maxX = node.cx + node.r;
-      out.minY = node.cy - node.r;
-      out.maxY = node.cy + node.r;
-      return true;
-    case 'arc':
-      out.minX = node.cx - node.outerRadius;
-      out.maxX = node.cx + node.outerRadius;
-      out.minY = node.cy - node.outerRadius;
-      out.maxY = node.cy + node.outerRadius;
-      return true;
-    default:
-      return false;
+function writeNodeBox(n: SceneNode, out: Box2D): boolean {
+  if (n.kind === 'rect') {
+    out.minX = Math.min(n.x, n.x + n.width);
+    out.maxX = Math.max(n.x, n.x + n.width);
+    out.minY = Math.min(n.y, n.y + n.height);
+    out.maxY = Math.max(n.y, n.y + n.height);
+    return true;
   }
+  const r = n.kind === 'circle' ? n.r : n.kind === 'arc' ? n.outerRadius : -1;
+  if (r < 0) return false;
+  const { cx, cy } = n as CircleNode | ArcNode;
+  out.minX = cx - r;
+  out.maxX = cx + r;
+  out.minY = cy - r;
+  out.maxY = cy + r;
+  return true;
 }
 
-function collectHitNodes(node: SceneNode, out: SceneNode[]): void {
-  if (node.kind === 'group') {
-    for (let i = 0; i < node.children.length; i++) collectHitNodes(node.children[i]!, out);
-    return;
+function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
+  if (
+    a.kind !== b.kind ||
+    a.ref!.seriesId !== b.ref!.seriesId ||
+    a.ref!.dataIndex !== b.ref!.dataIndex
+  ) {
+    return false;
   }
-  if (node.ref && (node.kind === 'rect' || node.kind === 'circle' || node.kind === 'arc')) {
-    out.push(node);
+  if (a.kind === 'rect') {
+    const br = b as RectNode;
+    const ar = a.radius;
+    const rr = br.radius;
+    return (
+      a.x === br.x &&
+      a.y === br.y &&
+      a.width === br.width &&
+      a.height === br.height &&
+      (ar === rr || (Array.isArray(ar) && Array.isArray(rr) && ar.every((v, i) => v === rr[i])))
+    );
   }
+  if (a.cx !== (b as CircleNode | ArcNode).cx || a.cy !== (b as CircleNode | ArcNode).cy)
+    return false;
+  if (a.kind === 'circle') return a.r === (b as CircleNode).r;
+  const ba = b as ArcNode;
+  return (
+    a.innerRadius === ba.innerRadius &&
+    a.outerRadius === ba.outerRadius &&
+    a.startAngle === ba.startAngle &&
+    a.endAngle === ba.endAngle
+  );
 }
 
-function ensureHitIndex(scene: Scene): IndexedSceneHit | null {
+function ensureHitIndex(scene: Scene): SceneHitIndex | null {
   let cached = hitIndexCache.get(scene);
   if (cached !== undefined) return cached;
-  const nodes: SceneNode[] = [];
-  collectHitNodes(scene.root, nodes);
+  const nodes: HitLeaf[] = [];
+  const groupCounts = new Map<GroupNode, number>();
+  const collect = (n: SceneNode): void => {
+    if (n.kind === 'group') {
+      const start = nodes.length;
+      for (const child of n.children) collect(child);
+      groupCounts.set(n, nodes.length - start);
+    } else if (isHitLeaf(n)) {
+      nodes.push(n);
+    }
+  };
+  collect(scene.root);
   const grid = createGridIndex(nodes.length, (i, out) => writeNodeBox(nodes[i]!, out));
-  cached = grid ? { nodes, grid } : null;
+  cached = grid ? { nodes, grid, groupCounts } : null;
   hitIndexCache.set(scene, cached);
   return cached;
 }
 
-/** Shares `source`'s spatial hit index with a style-only cloned `target` scene in O(1). */
+/** Links `target` to `source`'s spatial grid, tracking changed/transient geometry in a paint-order overlay. */
 export function linkHitTestScene(target: Scene, source: Scene): void {
-  if (target === source) return;
-  hitIndexCache.set(target, ensureHitIndex(source));
+  if (target === source || hitIndexCache.has(target)) return;
+  const srcIdx = ensureHitIndex(source);
+  if (!srcIdx || !srcIdx.groupCounts) {
+    if (!srcIdx) hitIndexCache.set(target, null);
+    return;
+  }
+
+  const superseded = new Set<number>();
+  const overlay: OverlayHit[] = [];
+  const counts = srcIdx.groupCounts;
+  let cursor = 0;
+  let lastPos = -1;
+  let sub = 0;
+
+  const hitCount = (n: SceneNode): number =>
+    n.kind === 'group' ? (counts.get(n) ?? 0) : isHitLeaf(n) ? 1 : 0;
+
+  const advance = (c: number): void => {
+    if (!c) return;
+    cursor += c;
+    lastPos = cursor - 1;
+    sub = 0;
+  };
+
+  const supersede = (n: SceneNode): void => {
+    const c = hitCount(n);
+    for (let i = 0; i < c; i++) superseded.add(cursor + i);
+    advance(c);
+  };
+
+  const pushOverlay = (n: SceneNode): void => {
+    if (n.kind === 'group') {
+      for (const child of n.children) pushOverlay(child);
+    } else if (isHitLeaf(n)) {
+      overlay.push({ node: n, basePos: lastPos, subOrder: ++sub });
+    }
+  };
+
+  const diff = (src: GroupNode, dst: GroupNode): void => {
+    const shared = Math.min(src.children.length, dst.children.length);
+    for (let i = 0; i < shared; i++) {
+      const s = src.children[i]!;
+      const d = dst.children[i]!;
+      if (s === d) {
+        advance(hitCount(s));
+      } else if (s.kind === 'group' && d.kind === 'group') {
+        diff(s, d);
+      } else if (isHitLeaf(s) && isHitLeaf(d)) {
+        const idx = cursor;
+        advance(1);
+        if (!sameGeomAndRef(s, d)) {
+          superseded.add(idx);
+          overlay.push({ node: d, basePos: idx, subOrder: 0 });
+        }
+      } else {
+        supersede(s);
+        pushOverlay(d);
+      }
+    }
+    for (let i = shared; i < src.children.length; i++) supersede(src.children[i]!);
+    for (let i = shared; i < dst.children.length; i++) pushOverlay(dst.children[i]!);
+  };
+
+  if (source.root !== target.root) diff(source.root, target.root);
+  hitIndexCache.set(
+    target,
+    superseded.size === 0 && overlay.length === 0
+      ? srcIdx
+      : { nodes: srcIdx.nodes, grid: srcIdx.grid, superseded, overlay },
+  );
 }
 
 function visit(node: SceneNode, x: number, y: number): SceneNode | null {
   if (node.kind === 'group') {
     for (let i = node.children.length - 1; i >= 0; i--) {
-      const child = node.children[i];
-      const found = child ? visit(child, x, y) : null;
+      const found = visit(node.children[i]!, x, y);
       if (found) return found;
     }
     return null;
@@ -112,106 +248,49 @@ function visit(node: SceneNode, x: number, y: number): SceneNode | null {
   return node.ref && contains(node, x, y) ? node : null;
 }
 
-/**
- * Topmost data-linked mark under the point. Pure geometry over the Scene IR, so it works
- * for any adapter and without a DOM. Rects, circles and arcs only; line hover uses the
- * nearest-point search over data, which is both faster and more forgiving than stroke hits.
- */
+/** Topmost data-linked mark under `(x, y)` using pure Scene IR geometry (rects, circles, arcs). */
 export function hitTest(scene: Scene, x: number, y: number): HitResult | null {
   const indexed = ensureHitIndex(scene);
   if (!indexed) {
     const node = visit(scene.root, x, y);
     return node?.ref ? { ref: node.ref, x, y } : null;
   }
-  let bestIdx = -1;
+
+  let bestNode: HitLeaf | null = null;
+  let bestPos = -2;
+  let bestSub = -1;
+
   visitGridPoint(indexed.grid, x, y, (idx) => {
-    if (idx > bestIdx && contains(indexed.nodes[idx]!, x, y)) bestIdx = idx;
-  });
-  if (bestIdx < 0) return null;
-  const ref = indexed.nodes[bestIdx]!.ref;
-  return ref ? { ref, x, y } : null;
-}
-
-/** Default Euclidean hit radius (in CSS px) for markerless point-anchor fallback lookups. */
-export const POINT_HIT_RADIUS = 10;
-
-/** Core-owned full-resolution point-anchor index shared by Chart hit testing and tooltip consumers. */
-export interface PointHitIndex {
-  readonly points: readonly DatumAnchor[];
-}
-
-const pointGridCache = new WeakMap<PointHitIndex, GridIndex2D | null>();
-
-/**
- * Builds a lightweight point-anchor index over full-resolution `DatumAnchor` records.
- * Retains only point (`kind === 'circle'`) anchors in compile (painter's) order; the underlying
- * 2D spatial grid is built lazily on first lookup and cached per index instance.
- */
-export function createPointHitIndex(anchors: readonly DatumAnchor[]): PointHitIndex {
-  const points: DatumAnchor[] = [];
-  for (let i = 0; i < anchors.length; i++) {
-    const anchor = anchors[i]!;
-    if (anchor.kind === 'circle') points.push(anchor);
-  }
-  return { points };
-}
-
-/**
- * Finds the nearest point (`kind === 'circle'`) datum anchor within inclusive Euclidean distance
- * `radius` (default `POINT_HIT_RADIUS` = 10 px) for markerless line hit fallback.
- *
- * Tie-breaking policy: exact Euclidean distance ties resolve in favor of the later anchor in
- * compile (painter's) order (higher index), matching `hitTest` topmost-shape precedence.
- */
-export function findNearestPointHit(
-  index: PointHitIndex,
-  x: number,
-  y: number,
-  radius = POINT_HIT_RADIUS,
-): HitResult | null {
-  const { points } = index;
-  if (points.length === 0 || !Number.isFinite(radius) || radius < 0) return null;
-
-  let grid = pointGridCache.get(index);
-  if (grid === undefined) {
-    grid = createGridIndex(points.length, (i, out) => {
-      const pt = points[i]!;
-      out.minX = out.maxX = pt.x;
-      out.minY = out.maxY = pt.y;
-      return true;
-    });
-    pointGridCache.set(index, grid);
-  }
-
-  let bestDist = radius;
-  let bestIdx = -1;
-  let best: DatumAnchor | undefined;
-
-  if (!grid) {
-    for (let i = 0; i < points.length; i++) {
-      const pt = points[i]!;
-      const d = Math.hypot(x - pt.x, y - pt.y);
-      if (d <= bestDist) {
-        bestDist = d;
-        best = pt;
-      }
+    if (idx <= bestPos || indexed.superseded?.has(idx)) return;
+    const node = indexed.nodes[idx]!;
+    if (contains(node, x, y)) {
+      bestPos = idx;
+      bestSub = 0;
+      bestNode = node;
     }
-  } else {
-    visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, (idx) => {
-      const pt = points[idx]!;
-      const d = Math.hypot(x - pt.x, y - pt.y);
-      if (d < bestDist || (d === bestDist && idx > bestIdx)) {
-        bestDist = d;
-        bestIdx = idx;
-        best = pt;
+  });
+
+  const overlay = indexed.overlay;
+  if (overlay && overlay.length > 0) {
+    if (indexed.overlayGrid === undefined) {
+      indexed.overlayGrid =
+        overlay.length >= SPATIAL_INDEX_THRESHOLD
+          ? createGridIndex(overlay.length, (i, out) => writeNodeBox(overlay[i]!.node, out))
+          : null;
+    }
+    const check = (i: number): void => {
+      const e = overlay[i]!;
+      if (e.basePos < bestPos || (e.basePos === bestPos && e.subOrder <= bestSub)) return;
+      if (contains(e.node, x, y)) {
+        bestPos = e.basePos;
+        bestSub = e.subOrder;
+        bestNode = e.node;
       }
-    });
+    };
+    if (indexed.overlayGrid) visitGridPoint(indexed.overlayGrid, x, y, check);
+    else for (let i = 0; i < overlay.length; i++) check(i);
   }
 
-  if (!best) return null;
-  return {
-    ref: { seriesId: best.seriesId, dataIndex: best.dataIndex },
-    x: best.x,
-    y: best.y,
-  };
+  const ref = (bestNode as HitLeaf | null)?.ref;
+  return ref ? { ref, x, y } : null;
 }

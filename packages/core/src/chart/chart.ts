@@ -43,13 +43,12 @@ import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
+import { linkHitTestScene, type HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
   findNearestPointHit,
-  linkHitTestScene,
-  type HitResult,
   type PointHitIndex,
-} from '../scene/hit-test.js';
+} from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
 import type { AriaModel, buildAriaModel, toAriaHostState } from './a11y.js';
@@ -249,7 +248,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           requestFrame: (cb) => this.host.requestFrame!(cb),
           now: () => this.host.now?.() ?? Date.now(),
           onFrame: (frame) => {
-            if (!this.disposed) this.adapter.render(this.applyCurrentInteraction(frame));
+            if (this.disposed) return;
+            const rendered = this.applyCurrentInteraction(frame);
+            if (!this.animator?.active && this.baseScene && frame === this.baseScene) {
+              this.scene = rendered;
+              if (rendered !== this.baseScene) linkHitTestScene(rendered, this.baseScene);
+            }
+            this.adapter.render(rendered);
           },
         })
       : null;
@@ -565,6 +570,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     this.scene = this.applyCurrentInteraction(this.baseScene!);
+    if (!this.animator?.active && this.scene !== this.baseScene) {
+      linkHitTestScene(this.scene, this.baseScene!);
+    }
 
     if (!structural && (flags & Dirty.INTERACTION) !== 0 && this.animator?.active) {
       const activeFrame = this.animator.currentScene;
@@ -641,15 +649,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private hitTestWithAnchors(x: number, y: number): HitResult | null {
-    if (!this.animator?.active && this.baseScene && this.scene && this.scene !== this.baseScene) {
-      linkHitTestScene(this.scene, this.baseScene);
-    }
     const hit = this.adapter.hitTest(x, y);
     if (hit) return hit;
-    if (this.pointHitIndex && !this.animator?.active) {
-      return findNearestPointHit(this.pointHitIndex, x, y);
-    }
-    return null;
+    return this.pointHitIndex && !this.animator?.active
+      ? findNearestPointHit(this.pointHitIndex, x, y)
+      : null;
   }
 
   private handleClick(x: number, y: number, event?: Event): void {
