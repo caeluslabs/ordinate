@@ -43,7 +43,7 @@ import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
-import { linkHitTestScene, type HitResult } from '../scene/hit-test.js';
+import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
   findNearestPointHit,
@@ -398,6 +398,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return applyInteractionStates(frame, meta, {
       hovered: this.hovered,
       ...(selected !== undefined && { selected }),
+      ...(this.animator?.active && frame === this.animator.currentScene && { animated: true }),
     });
   }
 
@@ -648,8 +649,24 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
-  private hitTestWithAnchors(x: number, y: number): HitResult | null {
+  private hitTestWithAnchors(x: number, y: number, retainHover = false): HitResult | null {
     const hit = this.adapter.hitTest(x, y);
+    if (
+      retainHover &&
+      !hit &&
+      this.hovered &&
+      this.pointHitIndex &&
+      this.baseScene &&
+      !this.animator?.active
+    ) {
+      const neutral = hitTest(this.baseScene, x, y);
+      if (
+        neutral?.ref.seriesId === this.hovered.seriesId &&
+        neutral.ref.dataIndex === this.hovered.dataIndex
+      ) {
+        return neutral;
+      }
+    }
     if (hit) return hit;
     return this.pointHitIndex && !this.animator?.active
       ? findNearestPointHit(this.pointHitIndex, x, y)
@@ -740,7 +757,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     if (!this.canonical.interaction.hover) return;
-    const hit = this.hitTestWithAnchors(x, y);
+    const hit = this.hitTestWithAnchors(x, y, true);
     this.setHovered(
       hit ? { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex } : null,
       x,

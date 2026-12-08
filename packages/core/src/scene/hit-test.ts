@@ -1,3 +1,4 @@
+import { normalizeCornerRadii } from './corner-radii.js';
 import {
   createGridIndex,
   SPATIAL_INDEX_THRESHOLD,
@@ -50,29 +51,15 @@ function rectContains(r: RectNode, x: number, y: number): boolean {
   const y0 = Math.min(r.y, r.y + r.height);
   const y1 = Math.max(r.y, r.y + r.height);
   if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-  const w = x1 - x0;
-  const h = y1 - y0;
-  if (r.radius === undefined || w <= 0 || h <= 0) return true;
-  const rr = r.radius;
-  const tl = Math.max(0, typeof rr === 'number' ? rr : rr[0]);
-  const tr = Math.max(0, typeof rr === 'number' ? rr : rr[1]);
-  const br = Math.max(0, typeof rr === 'number' ? rr : rr[2]);
-  const bl = Math.max(0, typeof rr === 'number' ? rr : rr[3]);
-  if (tl + tr + br + bl === 0) return true;
-  const s = Math.min(
-    1,
-    tl + tr > 0 ? w / (tl + tr) : 1,
-    bl + br > 0 ? w / (bl + br) : 1,
-    tl + bl > 0 ? h / (tl + bl) : 1,
-    tr + br > 0 ? h / (tr + br) : 1,
-  );
+  if (r.radius === undefined) return true;
+  const [tl, tr, br, bl] = normalizeCornerRadii(r.radius, x1 - x0, y1 - y0);
   const ok = (dx: number, dy: number, c: number): boolean =>
-    c <= 0 || dx >= c || dy >= c || Math.hypot(c - dx, c - dy) <= c;
+    dx >= c || dy >= c || Math.hypot(c - dx, c - dy) <= c;
   return (
-    ok(x - x0, y - y0, tl * s) &&
-    ok(x1 - x, y - y0, tr * s) &&
-    ok(x1 - x, y1 - y, br * s) &&
-    ok(x - x0, y1 - y, bl * s)
+    ok(x - x0, y - y0, tl) &&
+    ok(x1 - x, y - y0, tr) &&
+    ok(x1 - x, y1 - y, br) &&
+    ok(x - x0, y1 - y, bl)
   );
 }
 
@@ -114,7 +101,8 @@ function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
   if (
     a.kind !== b.kind ||
     a.ref!.seriesId !== b.ref!.seriesId ||
-    a.ref!.dataIndex !== b.ref!.dataIndex
+    a.ref!.dataIndex !== b.ref!.dataIndex ||
+    a.ref!.key !== b.ref!.key
   ) {
     return false;
   }
@@ -163,7 +151,11 @@ function ensureHitIndex(scene: Scene): SceneHitIndex | null {
   return cached;
 }
 
-/** Links `target` to `source`'s spatial grid, tracking changed/transient geometry in a paint-order overlay. */
+/**
+ * Links an interaction scene to its immutable neutral source grid. Unchanged subtrees are skipped;
+ * changed groups are traversed in paint order. Overlay entries sort after their preceding base
+ * position, with subOrder distinguishing insertions at the same position.
+ */
 export function linkHitTestScene(target: Scene, source: Scene): void {
   if (target === source || hitIndexCache.has(target)) return;
   const srcIdx = ensureHitIndex(source);

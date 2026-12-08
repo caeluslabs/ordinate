@@ -54,6 +54,7 @@ export const markStateKey = (seriesId: string, dataIndex: number): string =>
 export interface CompileInteractionState {
   readonly hovered?: { readonly seriesId: string; readonly dataIndex: number } | null;
   readonly selected?: ReadonlySet<string>;
+  readonly animated?: boolean;
 }
 
 const DEFAULT_DIMMED_OPACITY = 0.45;
@@ -707,7 +708,14 @@ export function applyInteractionStates(
     });
 
     let outChildren = nextChildren;
-    if (sMeta.type === 'line' && sMeta.markerlessAnchors && (seriesHovered || seriesSelected)) {
+    // Synthesized points have target coordinates, not interpolated geometry. Restore them only
+    // on the settled frame; selection itself remains intact throughout the transition.
+    if (
+      !interaction?.animated &&
+      sMeta.type === 'line' &&
+      sMeta.markerlessAnchors &&
+      (seriesHovered || seriesSelected)
+    ) {
       const activeIndices = new Set<number>();
       if (seriesHovered && hoveredRef) activeIndices.add(hoveredRef.dataIndex);
       if (selectedSet) {

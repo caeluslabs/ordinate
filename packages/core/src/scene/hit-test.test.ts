@@ -316,4 +316,46 @@ describe('linkHitTestScene interaction-modified geometry (#43)', () => {
     expect(hitTest(lineBeforeLinked, 18, 18)).toEqual(hitTest(lineBeforeFresh, 18, 18));
     expect(hitTest(lineBeforeLinked, 18, 18)?.ref).toEqual({ seriesId: 'bars', dataIndex: 0 });
   });
+
+  it('returns updated stable keys and matches a fresh index for large overlays (#43)', () => {
+    const children = buildDenseCircles().map((n, i) => ({
+      ...n,
+      ref: { seriesId: 's0', dataIndex: i, key: `old-${i}` },
+    }));
+    const source = scene(children);
+    const target = scene(
+      children.map((n, i) => ({ ...n, ref: { ...n.ref, key: `new-${i}` } })),
+    );
+    linkHitTestScene(target, source);
+    const fresh = cloneFresh(target);
+    for (let i = 0; i < children.length; i++) {
+      const { cx, cy } = children[i]!;
+      expect(hitTest(target, cx, cy)).toEqual(hitTest(fresh, cx, cy));
+      expect(hitTest(target, cx, cy)?.ref.key).toBe(`new-${i}`);
+    }
+  });
+
+  it('matches fresh hit testing with asymmetric oversized rounded corners (#43)', () => {
+    const bars: RectNode[] = Array.from({ length: 80 }, (_, i) => ({
+      kind: 'rect',
+      x: (i % 10) * 30,
+      y: Math.floor(i / 10) * 30,
+      width: 24,
+      height: 24,
+      ref: { seriesId: 'bars', dataIndex: i },
+    }));
+    const source = scene(bars);
+    const target = scene(
+      bars.map((bar, i) => (i === 0 ? { ...bar, radius: [48, 0, 24, 0] as const } : bar)),
+    );
+    linkHitTestScene(target, source);
+    const fresh = cloneFresh(target);
+    for (let x = 0; x <= 24; x++) {
+      for (let y = 0; y <= 24; y++) {
+        expect(hitTest(target, x, y)).toEqual(hitTest(fresh, x, y));
+      }
+    }
+    expect(hitTest(target, 0, 0)).toBeNull();
+    expect(hitTest(target, 24, 0)?.ref.dataIndex).toBe(0);
+  });
 });

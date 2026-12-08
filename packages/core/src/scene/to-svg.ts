@@ -1,4 +1,7 @@
-import type { ArcNode, CornerRadii, RectNode, Scene, SceneNode, SceneStyle } from './types.js';
+import { normalizeCornerRadii } from './corner-radii.js';
+import type { ArcNode, RectNode, Scene, SceneNode, SceneStyle } from './types.js';
+
+export { normalizeCornerRadii } from './corner-radii.js';
 
 /** Deterministic number formatting so output is stable across runs and platforms. */
 const n = (value: number): string => String(Math.round(value * 1000) / 1000);
@@ -40,32 +43,6 @@ export function arcPath(arc: ArcNode): string {
     return `${outer} L ${point(r0, arc.endAngle)} A ${n(r0)} ${n(r0)} 0 ${large} ${1 - forward} ${point(r0, arc.startAngle)} Z`;
   }
   return `${outer} L ${n(cx)} ${n(cy)} Z`;
-}
-
-/**
- * Clamps and normalizes uniform or per-corner `[tl, tr, br, bl]` radii against `(width, height)`
- * using CSS Backgrounds & Borders / Canvas 2D `roundRect` overlap scaling.
- */
-export function normalizeCornerRadii(
-  radius: CornerRadii | undefined,
-  width: number,
-  height: number,
-): readonly [number, number, number, number] {
-  if (radius === undefined || width <= 0 || height <= 0) return [0, 0, 0, 0];
-  const [r0, r1, r2, r3] = typeof radius === 'number' ? [radius, radius, radius, radius] : radius;
-  const tl = r0 > 0 ? r0 : 0;
-  const tr = r1 > 0 ? r1 : 0;
-  const br = r2 > 0 ? r2 : 0;
-  const bl = r3 > 0 ? r3 : 0;
-  if (tl === 0 && tr === 0 && br === 0 && bl === 0) return [0, 0, 0, 0];
-  const scale = Math.min(
-    1,
-    tl + tr > 0 ? width / (tl + tr) : 1,
-    bl + br > 0 ? width / (bl + br) : 1,
-    tl + bl > 0 ? height / (tl + bl) : 1,
-    tr + br > 0 ? height / (tr + br) : 1,
-  );
-  return [tl * scale, tr * scale, br * scale, bl * scale];
 }
 
 /** SVG path data for a rectangle with per-corner rounded radii `[tl, tr, br, bl]`. */

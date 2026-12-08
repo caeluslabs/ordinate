@@ -1740,4 +1740,119 @@ describe('Chart', () => {
     expect(clicks).toEqual([0]);
     chart.dispose();
   });
+
+  it('retains rounded-bar hover without treating the invisible corner as a click (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([bar as never, canvas as never]);
+    const env = createFakeEnv(600, 260);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'bar',
+        id: 'bars',
+        data: [100, 100, 100],
+        animation: false,
+        states: { hover: { borderRadius: 12, fill: '#ef4444' } },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const enters: number[] = [];
+    const leaves: number[] = [];
+    const clicks: number[] = [];
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    chart.on('pointerleave', (e) => leaves.push(e.dataIndex));
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    await chart.flush();
+
+    const group = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-bars',
+    )!;
+    const mark = group.children.find(
+      (n): n is RectNode => n.kind === 'rect' && n.ref?.dataIndex === 0,
+    )!;
+    const x = mark.x + 0.5;
+    const y = mark.y + 0.5;
+    for (let i = 0; i < 4; i++) {
+      env.pointer!.onMove(x, y);
+      await chart.flush();
+    }
+    expect(enters).toEqual([0]);
+    expect(leaves).toEqual([]);
+    expect(env.adapter.hitTest(x, y)).toBeNull();
+    env.pointer!.onClick(x, y);
+    expect(clicks).toEqual([]);
+    env.pointer!.onMove(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    env.pointer!.onClick(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    expect(clicks).toEqual([0]);
+    env.pointer!.onMove(mark.x - 4, mark.y - 4);
+    expect(leaves).toEqual([0]);
+    chart.dispose();
+  });
+
+  it('defers target-position transient markers until animation settles without losing selection (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([line as never, canvas as never]);
+    let now = 0;
+    let pendingFrame: ((ts: number) => void) | null = null;
+    const env = createFakeEnv(600, 260);
+    const host: HostEnvironment = {
+      ...env.host,
+      now: () => now,
+      requestFrame(cb) {
+        pendingFrame = cb;
+        return () => {
+          pendingFrame = null;
+        };
+      },
+    };
+    const data = Array.from({ length: 200 }, (_, i) => [i, 25] as const);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'line',
+        id: 'dense',
+        data,
+        axes: { y: { min: 0, max: 100 } },
+        smooth: true,
+        animation: false,
+        interaction: { selection: 'single' },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host },
+    );
+    const group = () =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+    const marker = () => group().children.find((n) => n.kind === 'circle');
+    await chart.flush();
+    const path = group().children.find((n) => n.kind === 'path')!;
+    if (path.kind !== 'path') throw new Error('missing line path');
+    const coords = path.d.match(/[-\d.]+/g)!.map(Number);
+    expect(marker()).toBeUndefined();
+    env.pointer!.onClick(coords[0]!, coords[1]!);
+    await chart.flush();
+    const selected = marker();
+    expect(selected).toMatchObject({ ref: { seriesId: 'dense', dataIndex: 0 } });
+
+    chart.update({
+      data: data.map(([x]) => [x, 75] as const),
+      animation: { duration: 200, easing: 'linear' },
+    });
+    await chart.flush();
+    expect(marker()).toBeUndefined();
+    now = 100;
+    pendingFrame!(now);
+    expect(marker()).toBeUndefined();
+    now = 200;
+    pendingFrame!(now);
+    expect(marker()).toMatchObject({ ref: { seriesId: 'dense', dataIndex: 0 } });
+    if (selected?.kind !== 'circle') throw new Error('missing selected marker');
+    const settled = marker();
+    if (settled?.kind !== 'circle') throw new Error('missing settled marker');
+    expect(Math.abs(settled.cy - selected.cy)).toBeGreaterThan(20);
+    expect(env.adapter.hitTest(settled.cx, settled.cy)?.ref.dataIndex).toBe(0);
+    chart.dispose();
+  });
 });
