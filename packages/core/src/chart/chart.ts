@@ -43,21 +43,21 @@ import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
-import { linkHitTestScene, type HitResult } from '../scene/hit-test.js';
+import {
+  createPointHitIndex,
+  findNearestPointHit,
+  linkHitTestScene,
+  type HitResult,
+  type PointHitIndex,
+} from '../scene/hit-test.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
 import type { AriaModel, buildAriaModel, toAriaHostState } from './a11y.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
-import type {
-  buildTooltipIndex,
-  findNearestPointHit,
-  resolveTooltip,
-  TooltipIndex,
-} from './tooltip.js';
+import type { buildTooltipIndex, resolveTooltip, TooltipIndex } from './tooltip.js';
 
 interface TooltipComponentDefinition {
   readonly buildTooltipIndex: typeof buildTooltipIndex;
-  readonly findNearestPointHit: typeof findNearestPointHit;
   readonly resolveTooltip: typeof resolveTooltip;
 }
 
@@ -162,6 +162,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private baseScene: Scene | null = null;
   private interactionMeta: CompiledInteractionMeta | null = null;
   private anchors: readonly DatumAnchor[] = [];
+  private pointHitIndex: PointHitIndex | null = null;
   private origins: ReadonlyMap<string, SeriesOrigin> = new Map();
   private cachedSelectedMarks: Set<string> | undefined = undefined;
   private selectionDirty = true;
@@ -485,6 +486,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.dpr = nextDpr;
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
     if (!sizeChanged) return;
+    this.pointHitIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
     this.emit('resize', { width: this.width, height: this.height });
@@ -525,6 +527,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.baseScene = compiled.scene;
       this.interactionMeta = compiled.interactionMeta;
       this.anchors = compiled.anchors;
+      this.pointHitIndex = createPointHitIndex(this.anchors);
       this.origins = compiled.origins;
       const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
       this.tooltipIndex = tipComp
@@ -535,6 +538,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
             this.layout,
             compiled.theme,
             this.anchors,
+            this.pointHitIndex,
           )
         : null;
       const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
@@ -641,9 +645,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
     const hit = this.adapter.hitTest(x, y);
     if (hit) return hit;
-    if (this.tooltipIndex && !this.animator?.active) {
-      const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
-      return tipComp?.findNearestPointHit(this.tooltipIndex, x, y) ?? null;
+    if (this.pointHitIndex && !this.animator?.active) {
+      return findNearestPointHit(this.pointHitIndex, x, y);
     }
     return null;
   }
@@ -660,6 +663,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.selectedKeys.clear();
         for (const tok of kept) this.selectedKeys.add(tok);
         this.selectionDirty = true;
+        this.pointHitIndex = null;
         this.hovered = null;
         this.focusedIndex = null;
         this.hideTooltip();
@@ -900,6 +904,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.baseScene = null;
     this.interactionMeta = null;
     this.anchors = [];
+    this.pointHitIndex = null;
     this.dataResult = candidateData;
     this.hovered = null;
     this.focusedIndex = null;
@@ -933,6 +938,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.baseScene = null;
     this.interactionMeta = null;
     this.anchors = [];
+    this.pointHitIndex = null;
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
@@ -1016,6 +1022,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = this.resolveDpr();
+    this.pointHitIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
@@ -1128,6 +1135,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.baseScene = null;
     this.interactionMeta = null;
     this.anchors = [];
+    this.pointHitIndex = null;
     this.cachedSelectedMarks = undefined;
     this.scene = null;
     this.layout = null;

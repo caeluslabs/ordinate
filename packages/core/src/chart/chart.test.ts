@@ -4,6 +4,9 @@ import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/gra
 import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { BUILTIN_USABLES } from '../entries/default-plugin.js';
+import { canvas } from '../entries/renderers.js';
+import { bar, line } from '../entries/series.js';
+import { createRegistry } from '../registry/registry.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
@@ -1263,5 +1266,205 @@ describe('Chart', () => {
     )!;
     expect(fullGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(1200);
     chart.dispose();
+  });
+
+  it('decouples dense markerless hit testing from tooltip and invalidates across lifecycle transitions (#42)', async () => {
+    const modReg = createRegistry();
+    modReg.use([bar as never, line as never, canvas as never]);
+
+    // 1. Null gap, selection, and zero per-hover render rebuilds without tooltip registered
+    const env = createFakeEnv(420, 240);
+    const dataWithGap: Array<readonly [number, number | null]> = Array.from(
+      { length: 400 },
+      (_, i) => [i, i >= 150 && i <= 250 ? null : 40] as const,
+    );
+    const chart = new Chart<never, never, 'dense' | 'replaced'>(
+      '#chart',
+      {
+        type: 'line',
+        id: 'dense',
+        data: dataWithGap,
+        interaction: { selection: 'multiple' },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const enters: Array<{
+      seriesId: string;
+      dataIndex: number;
+      key: unknown;
+      value: number | null;
+    }> = [];
+    const leaves: number[] = [];
+    const clicks: number[] = [];
+    chart.on('pointerenter', (e) =>
+      enters.push({ seriesId: e.seriesId, dataIndex: e.dataIndex, key: e.key, value: e.value }),
+    );
+    chart.on('pointerleave', (e) => leaves.push(e.dataIndex));
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    await chart.flush();
+
+    const getLinePaths = (expectedCircles: number) => {
+      const grp = env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+      expect(grp.children.filter((c) => c.kind === 'circle')).toHaveLength(expectedCircles);
+      return grp.children.filter((c) => c.kind === 'path');
+    };
+
+    const paths = getLinePaths(0);
+    expect(paths).toHaveLength(2); // split around the null gap
+    const leftCoords = paths[0]!.kind === 'path' ? paths[0]!.d.match(/[-\d.]+/g)!.map(Number) : [];
+    const rightCoords = paths[1]!.kind === 'path' ? paths[1]!.d.match(/[-\d.]+/g)!.map(Number) : [];
+    const leftX = leftCoords[0]!;
+    const lineY = leftCoords[1]!;
+    const gapMidX = (leftCoords[leftCoords.length - 2]! + rightCoords[0]!) / 2;
+
+    const rendersBeforeHover = env.renderCount;
+    // Hover inside null gap -> no hit
+    env.pointer!.onMove(gapMidX, lineY);
+    expect(enters).toHaveLength(0);
+
+    // Hover valid point -> pointerenter; no visual hover state so zero extra renders
+    env.pointer!.onMove(leftX, lineY);
+    expect(enters).toHaveLength(1);
+    expect(enters[0]).toMatchObject({ seriesId: 'dense', dataIndex: 0, value: 40 });
+    expect(env.renderCount).toBe(rendersBeforeHover);
+
+    // Click selects datum and triggers interaction render
+    env.pointer!.onClick(leftX, lineY);
+    await chart.flush();
+    expect(clicks).toEqual([0]);
+
+    // Move back into null gap -> pointerleave
+    env.pointer!.onMove(gapMidX, lineY);
+    expect(leaves).toEqual([0]);
+
+    // 2. Resize invalidates stale interaction index and re-indexes at new coordinates
+    const rightX = rightCoords[0]!;
+    env.setSize(700, 360);
+    // Before flush, stale markerless coordinates must not hit via pointHitIndex
+    enters.length = 0;
+    env.pointer!.onMove(rightX, lineY);
+    expect(enters).toHaveLength(0);
+
+    await chart.flush();
+    const resizedPaths = getLinePaths(1);
+    const resizedCoords =
+      resizedPaths[0]!.kind === 'path' ? resizedPaths[0]!.d.match(/[-\d.]+/g)!.map(Number) : [];
+    env.pointer!.onMove(resizedCoords[0]!, resizedCoords[1]!);
+    expect(enters).toHaveLength(1);
+    expect(enters[0]!.dataIndex).toBe(0);
+
+    // 3. Data replacement (replace) invalidates old series and indexes new series
+    const replacementData = Array.from({ length: 300 }, (_, i) => [i, 90] as const);
+    chart.replace({ type: 'line', id: 'replaced', data: replacementData });
+    enters.length = 0;
+    env.pointer!.onMove(resizedCoords[0]!, resizedCoords[1]!);
+    expect(enters).toHaveLength(0);
+
+    await chart.flush();
+    const replacedGroup = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-replaced',
+    )!;
+    const replacedPath = replacedGroup.children.find((c) => c.kind === 'path')!;
+    const replacedCoords =
+      replacedPath.kind === 'path' ? replacedPath.d.match(/[-\d.]+/g)!.map(Number) : [];
+    env.pointer!.onMove(replacedCoords[0]!, replacedCoords[1]!);
+    expect(enters).toHaveLength(1);
+    expect(enters[0]).toMatchObject({ seriesId: 'replaced', dataIndex: 0, value: 90 });
+
+    // 4. Dispose cleans up cleanly
+    chart.dispose();
+    expect(env.pointer).toBeNull();
+  });
+
+  it('preserves exact shape hit precedence over point fallback and excludes hidden series (#42)', async () => {
+    const modReg = createRegistry();
+    modReg.use([bar as never, line as never, canvas as never]);
+
+    // 1. Exact shape (bar rect) takes precedence over markerless line fallback at overlapping coords
+    const env = createFakeEnv(400, 240);
+    const count = 120;
+    const labels = Array.from({ length: count }, (_, i) => `P${i}`);
+    const vals = Array.from({ length: count }, () => 50);
+    const combo = new Chart(
+      '#chart',
+      {
+        labels,
+        series: [
+          { id: 'bars', type: 'bar', data: vals },
+          { id: 'trend', type: 'line', data: vals },
+        ],
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const hits: string[] = [];
+    combo.on('click', (e) => hits.push(e.seriesId));
+    await combo.flush();
+
+    const barGroup = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-bars',
+    )!;
+    const rect0 = barGroup.children.find((n): n is RectNode => n.kind === 'rect')!;
+    // Inside bar rect (right at top edge where line also passes): exact bar shape wins
+    env.pointer!.onClick(rect0.x + rect0.width / 2, rect0.y + 1);
+    expect(hits).toEqual(['bars']);
+
+    // Above bar top edge (outside bar rect, within 10px of line point): markerless line fallback wins
+    env.pointer!.onClick(rect0.x + rect0.width / 2, rect0.y - 4);
+    expect(hits).toEqual(['bars', 'trend']);
+    combo.dispose();
+
+    // 2. Hidden series via legend click is excluded from point hit index
+    const legEnv = createFakeEnv(420, 260);
+    const dense1 = Array.from({ length: 200 }, (_, i) => [i, 80] as const);
+    const dense2 = Array.from({ length: 200 }, (_, i) => [i, 20] as const);
+    const multi = new Chart(
+      '#chart',
+      {
+        legend: { interactive: true },
+        axes: { y: { min: 0, max: 100 } },
+        series: [
+          { id: 'high', name: 'High', type: 'line', data: dense1 },
+          { id: 'low', name: 'Low', type: 'line', data: dense2 },
+        ],
+      },
+      undefined,
+      { registry: modReg, adapter: legEnv.adapter, host: legEnv.host },
+    );
+    const multiClicks: string[] = [];
+    multi.on('click', (e) => multiClicks.push(e.seriesId));
+    await multi.flush();
+
+    const highGroup = legEnv.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-high',
+    )!;
+    const highPath = highGroup.children.find((c) => c.kind === 'path')!;
+    const highCoords = highPath.kind === 'path' ? highPath.d.match(/[-\d.]+/g)!.map(Number) : [];
+    const hx = highCoords[0]!;
+    const hy = highCoords[1]!;
+
+    legEnv.pointer!.onClick(hx, hy);
+    expect(multiClicks).toEqual(['high']);
+
+    // Find 'High' legend item swatch/label in scene and click it to hide 'high'
+    const legendGroup = legEnv.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'legend',
+    )!;
+    const firstLegendItem = legendGroup.children[0] as GroupNode;
+    const firstLegendRect = firstLegendItem.children.find((c): c is RectNode => c.kind === 'rect')!;
+    legEnv.pointer!.onClick(
+      firstLegendRect.x + firstLegendRect.width / 2,
+      firstLegendRect.y + firstLegendRect.height / 2,
+    );
+    await multi.flush();
+
+    // Clicking where 'high' used to be must no longer hit 'high'
+    multiClicks.length = 0;
+    legEnv.pointer!.onClick(hx, hy);
+    expect(multiClicks).toEqual([]);
+    multi.dispose();
   });
 });

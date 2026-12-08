@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { HostEnvironment } from '../adapter/dom-host.js';
+import type { HostEnvironment, PointerHandlers } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import { Chart as InternalCoreChart } from '../chart/chart.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { Chart as RootChart, OrdinateError as RootError } from '../index.js';
 import { createRegistry } from '../registry/registry.js';
+import { hitTest } from '../scene/hit-test.js';
+import type { GroupNode, Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { Chart as AllChart, OrdinateError as AllError, all } from './all.js';
 import { Chart as BuiltinChart } from './builtin-chart.js';
@@ -13,17 +15,18 @@ import { Chart as CoreChart, OrdinateError as CoreError } from './core.js';
 import { canvas, svg } from './renderers.js';
 import { bar, line, pie } from './series.js';
 
-function createTestHostEnv() {
-  let lastRender = false;
+function createTestHostEnv(width = 320, height = 200) {
+  let lastScene: Scene | null = null;
+  let pointer: PointerHandlers | null = null;
   const adapter: GraphicsAdapter = {
     measurer: createApproximateMeasurer(),
     mount() {},
-    render() {
-      lastRender = true;
+    render(scene) {
+      lastScene = scene;
     },
     resize() {},
-    hitTest() {
-      return null;
+    hitTest(x, y) {
+      return lastScene ? hitTest(lastScene, x, y) : null;
     },
     async toBlob() {
       return new Blob(['png'], { type: 'image/png' });
@@ -33,12 +36,27 @@ function createTestHostEnv() {
   const host: HostEnvironment = {
     element: {} as HTMLElement,
     devicePixelRatio: 1,
-    measure: () => ({ width: 320, height: 200 }),
+    measure: () => ({ width, height }),
     observeResize: () => () => {},
-    bindPointer: () => () => {},
+    bindPointer(handlers) {
+      pointer = handlers;
+      return () => {
+        pointer = null;
+      };
+    },
     dispose() {},
   };
-  return { adapter, host, rendered: () => lastRender };
+  return {
+    adapter,
+    host,
+    rendered: () => lastScene !== null,
+    get lastScene() {
+      return lastScene;
+    },
+    get pointer() {
+      return pointer;
+    },
+  };
 }
 
 describe('A10 modular subpath entries and Chart.use', () => {
@@ -155,5 +173,110 @@ describe('A10 modular subpath entries and Chart.use', () => {
     expect(fullReg.list('series')).toEqual(['bar', 'line', 'pie']);
     expect(fullReg.list('renderer')).toEqual(['canvas', 'svg']);
     expect(all.id).toBe('ordinate-all');
+  });
+
+  it('supports dense markerless line interaction without tooltip registered and via root entry (#42)', async () => {
+    const denseData = Array.from({ length: 1000 }, (_, i) => [i, 50] as const);
+
+    // 1. Modular CoreChart with ONLY line + canvas (no tooltip component registered)
+    const modEnv = createTestHostEnv(400, 240);
+    const lineOnlyReg = createRegistry();
+    lineOnlyReg.use([line as never, canvas as never]);
+
+    // Sparse 3-point line works
+    const sparseChart = new (CoreChart as typeof InternalCoreChart)(
+      '#chart',
+      { type: 'line', id: 'sparse', data: [10, 50, 30] },
+      undefined,
+      { registry: lineOnlyReg, adapter: modEnv.adapter, host: modEnv.host },
+    );
+    const sparseEnters: number[] = [];
+    const sparseClicks: number[] = [];
+    sparseChart.on('pointerenter', (e) => sparseEnters.push(e.dataIndex));
+    sparseChart.on('click', (e) => sparseClicks.push(e.dataIndex));
+    await sparseChart.flush();
+    const sparseGroup = modEnv.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-sparse',
+    )!;
+    const marker1 = sparseGroup.children.find(
+      (n) => n.kind === 'circle' && n.ref?.dataIndex === 1,
+    )!;
+    if (marker1.kind === 'circle') {
+      modEnv.pointer!.onMove(marker1.cx, marker1.cy);
+      modEnv.pointer!.onClick(marker1.cx, marker1.cy);
+    }
+    expect(sparseEnters).toEqual([1]);
+    expect(sparseClicks).toEqual([1]);
+    sparseChart.dispose();
+
+    // Dense 1,000-point markerless line works WITHOUT tooltip registered
+    const denseEnv = createTestHostEnv(400, 240);
+    const denseChart = new (CoreChart as typeof InternalCoreChart)(
+      '#chart',
+      {
+        type: 'line',
+        id: 'dense',
+        data: denseData,
+        interaction: { selection: 'single' },
+      },
+      undefined,
+      { registry: lineOnlyReg, adapter: denseEnv.adapter, host: denseEnv.host },
+    );
+    const enters: Array<{ seriesId: string; dataIndex: number }> = [];
+    const leaves: Array<{ seriesId: string; dataIndex: number }> = [];
+    const clicks: Array<{ seriesId: string; dataIndex: number }> = [];
+    denseChart.on('pointerenter', (e) =>
+      enters.push({ seriesId: e.seriesId, dataIndex: e.dataIndex }),
+    );
+    denseChart.on('pointerleave', (e) =>
+      leaves.push({ seriesId: e.seriesId, dataIndex: e.dataIndex }),
+    );
+    denseChart.on('click', (e) => clicks.push({ seriesId: e.seriesId, dataIndex: e.dataIndex }));
+    await denseChart.flush();
+
+    const denseGroup = denseEnv.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(denseGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(0);
+
+    // Query a point on the flat y=50 horizontal line near the horizontal center of the chart
+    const linePath = denseGroup.children.find((c) => c.kind === 'path')!;
+    expect(linePath.kind).toBe('path');
+    const coords = linePath.kind === 'path' ? linePath.d.match(/[-\d.]+/g)!.map(Number) : [];
+    const midX = (coords[0]! + coords[coords.length - 2]!) / 2;
+    const midY = coords[1]!;
+
+    denseEnv.pointer!.onMove(midX, midY);
+    denseEnv.pointer!.onClick(midX, midY);
+    await denseChart.flush();
+    denseEnv.pointer!.onLeave();
+
+    expect(enters).toHaveLength(1);
+    expect(enters[0]!.seriesId).toBe('dense');
+    expect(clicks).toEqual(enters);
+    expect(leaves).toEqual(enters);
+    denseChart.dispose();
+
+    // 2. Default root Chart with tooltip registered & enabled, and with tooltip disabled
+    for (const tipOption of [true, false] as const) {
+      const rootEnv = createTestHostEnv(400, 240);
+      const rootChart = new (RootChart as typeof BuiltinChart)(
+        '#chart',
+        { type: 'line', id: 'dense', data: denseData, tooltip: tipOption },
+        undefined,
+        { adapter: rootEnv.adapter, host: rootEnv.host },
+      );
+      const rootEnters: number[] = [];
+      const rootClicks: number[] = [];
+      rootChart.on('pointerenter', (e) => rootEnters.push(e.dataIndex));
+      rootChart.on('click', (e) => rootClicks.push(e.dataIndex));
+      await rootChart.flush();
+
+      rootEnv.pointer!.onMove(midX, midY);
+      rootEnv.pointer!.onClick(midX, midY);
+      expect(rootEnters).toHaveLength(1);
+      expect(rootClicks).toEqual(rootEnters);
+      rootChart.dispose();
+    }
   });
 });
