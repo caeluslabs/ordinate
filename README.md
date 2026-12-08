@@ -1,13 +1,13 @@
-# @caeluslabs/ordinate
+# @caelushq/ordinate
 
 A TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** The public `@caeluslabs/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caeluslabs/ordinate/internal`. Nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **Status: pre-alpha.** The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. Nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## API
 
 ```ts
-import { Chart } from '@caeluslabs/ordinate';
+import { Chart } from '@caelushq/ordinate';
 
 new Chart('#chart', {
   type: 'bar',
@@ -24,10 +24,10 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 
 ## Status
 
-Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caeluslabs/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 contract types; unstable engine building blocks remain on `@caeluslabs/ordinate/internal`.
+Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 contract types; unstable engine building blocks remain on `@caelushq/ordinate/internal`.
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
-- [x] Public `@caeluslabs/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
+- [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
 - [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
@@ -54,7 +54,7 @@ Requires Node `22.18+` (or `24.11+` LTS; see `.nvmrc`) and pnpm.
 ## Repository map
 
 ```
-packages/core/       @caeluslabs/ordinate (src/adapter, animate, api, chart, compile, data,
+packages/core/       @caelushq/ordinate (src/adapter, animate, api, chart, compile, data,
                      diagnostics, layout, model, normalize, registry, scales, scene, scheduler,
                      text, theme)
 apps/playground/     Vite app: 4 live new Chart() demos with Canvas/SVG toggle and SVG/PNG export

@@ -2,8 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@caeluslabs/ordinate": ["../../packages/core/src/index.ts"],
-      "@caeluslabs/ordinate/internal": ["../../packages/core/src/internal.ts"]
+      "@caelushq/ordinate": ["../../packages/core/src/index.ts"],
+      "@caelushq/ordinate/internal": ["../../packages/core/src/internal.ts"]
     }
   },
   "include": ["src"]

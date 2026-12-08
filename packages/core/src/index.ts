@@ -1,4 +1,4 @@
-// Public entry for `@caeluslabs/ordinate`.
+// Public entry for `@caelushq/ordinate`.
 // Runtime bindings are statically typed against `./api/ordinate-api.d.ts` so any drift between
 // the implementation and the normative v0.4 contract fails `pnpm typecheck`, and internal-only
 // constructor parameters (such as `ChartServices`) never leak into public `.d.ts` files.
