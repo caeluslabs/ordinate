@@ -1,5 +1,6 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { Format, GraphicStyle } from '../api/ordinate-api.js';
+import type { ChartAdjustments } from '../data/adjustments.js';
 import type { DataRow, SeriesTable } from '../data/types.js';
 import type { Rect } from '../layout/types.js';
 import type { NormalizedSeries } from '../normalize/types.js';
@@ -68,15 +69,7 @@ export interface SeriesCompilerContext {
   readonly nodeRef: (dataIndex: number) => NodeRef;
   readonly encodeColor: (row: DataRow, field: string | undefined, fallback: string) => string;
   readonly paletteColor: (index: number) => string;
-  readonly dodgeLists: ReadonlyMap<string, readonly string[]>;
-  readonly stackOuterPos: ReadonlyMap<string, ReadonlyMap<string, string>>;
-  readonly stackOuterNeg: ReadonlyMap<string, ReadonlyMap<string, string>>;
-  readonly nextStackRange: (
-    stackId: string,
-    mode: 'normal' | 'percent',
-    group: string,
-    rawVal: number,
-  ) => [number, number] | null;
+  readonly adjustments: ChartAdjustments;
 }
 
 export interface SeriesCompilerResult {

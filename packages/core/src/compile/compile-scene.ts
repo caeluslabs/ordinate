@@ -1,4 +1,5 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
+import { computeChartAdjustments } from '../data/adjustments.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
@@ -343,58 +344,16 @@ export function compileScene(
       }
     }
 
-    // 5. Series geometry (precompute unstacked bar dodge counts + stack accumulators)
+    // 5. Series geometry (consumes shared stack & dodge adjustments from data engine)
     const hidden = config.hidden;
-    const dodgeLists = new Map<string, string[]>();
-    const stackTotals = new Map<string, Map<string, number>>();
-    const stackOuterPos = new Map<string, Map<string, string>>();
-    const stackOuterNeg = new Map<string, Map<string, string>>();
-    for (const s of options.series) {
-      if (hidden?.has(s.id)) continue;
-      if (s.spec.type === 'bar' && !s.spec.stack && s.axis) {
-        const key = `${s.spec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
-        const list = dodgeLists.get(key) ?? [];
-        list.push(s.id);
-        dodgeLists.set(key, list);
-      }
-      if (s.spec.type === 'bar' && s.spec.stack) {
-        const table = data.tables.get(s.id);
-        if (table) {
-          const horiz = s.spec.orientation === 'horizontal';
-          const catF = horiz ? s.spec.encode.y : s.spec.encode.x;
-          const valF = horiz ? s.spec.encode.x : s.spec.encode.y;
-          const posMap = stackOuterPos.get(s.spec.stack) ?? new Map<string, string>();
-          const negMap = stackOuterNeg.get(s.spec.stack) ?? new Map<string, string>();
-          table.rows.forEach((r, rowIdx) => {
-            const v = r[valF];
-            if (typeof v !== 'number' || !Number.isFinite(v) || v === 0) return;
-            const g = categoryKey(r[catF]);
-            if (v > 0) posMap.set(g, `${s.id}:${rowIdx}`);
-            else negMap.set(g, `${s.id}:${rowIdx}`);
-          });
-          stackOuterPos.set(s.spec.stack, posMap);
-          stackOuterNeg.set(s.spec.stack, negMap);
-        }
-      }
-      if (s.spec.type !== 'pie' && s.spec.stack && s.spec.stackMode === 'percent') {
-        const table = data.tables.get(s.id);
-        if (!table) continue;
-        const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
-        const catF = horiz ? s.spec.encode.y : s.spec.encode.x;
-        const valF = horiz ? s.spec.encode.x : s.spec.encode.y;
-        const totals = stackTotals.get(s.spec.stack) ?? new Map<string, number>();
-        for (const r of table.rows) {
-          const v = r[valF];
-          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-            const g = categoryKey(r[catF]);
-            totals.set(g, (totals.get(g) ?? 0) + v);
-          }
-        }
-        stackTotals.set(s.spec.stack, totals);
-      }
-    }
-    const stackPosAcc = new Map<string, Map<string, number>>();
-    const stackNegAcc = new Map<string, Map<string, number>>();
+    const adjustments =
+      data.adjustments ??
+      computeChartAdjustments(
+        options,
+        data.tables,
+        new Map([...data.axes].map(([id, a]) => [id, a.type])),
+        hidden,
+      );
     const colorMap = new Map<string, string>();
     const paletteColor = (i: number): string =>
       theme.palette[i % theme.palette.length] ?? '#6366f1';
@@ -407,31 +366,6 @@ export function compileScene(
         colorMap.set(key, c);
       }
       return c;
-    };
-
-    const nextStackRange = (
-      stackId: string,
-      mode: 'normal' | 'percent',
-      group: string,
-      rawVal: number,
-    ): [number, number] | null => {
-      if (mode === 'percent') {
-        const total = stackTotals.get(stackId)?.get(group) ?? 0;
-        if (total <= 0) return null; // zero-total categories remain empty (api-spec.md)
-        const map = stackPosAcc.get(stackId) ?? new Map<string, number>();
-        const prev = map.get(group) ?? 0;
-        const next = prev + (rawVal / total) * 100;
-        map.set(group, next);
-        stackPosAcc.set(stackId, map);
-        return [prev, next];
-      }
-      const target = rawVal >= 0 ? stackPosAcc : stackNegAcc;
-      const map = target.get(stackId) ?? new Map<string, number>();
-      const prev = map.get(group) ?? 0;
-      const next = prev + rawVal;
-      map.set(group, next);
-      target.set(stackId, map);
-      return [prev, next];
     };
 
     const seriesColors: string[] = [];
@@ -488,10 +422,7 @@ export function compileScene(
         nodeRef,
         encodeColor: encodeColorFor,
         paletteColor,
-        dodgeLists,
-        stackOuterPos,
-        stackOuterNeg,
-        nextStackRange,
+        adjustments,
       });
 
       if (result.origin) origins.set(s.id, result.origin);

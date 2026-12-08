@@ -35,10 +35,7 @@ export const barSeriesCompiler: SeriesCompiler = {
       hidden,
       nodeRef,
       encodeColor,
-      dodgeLists,
-      stackOuterPos,
-      stackOuterNeg,
-      nextStackRange,
+      adjustments,
     } = ctx;
     if (hidden?.has(s.id) || s.spec.type !== 'bar' || !s.axis) return { nodes: [] };
 
@@ -55,10 +52,11 @@ export const barSeriesCompiler: SeriesCompiler = {
 
     const catField = horiz ? barSpec.encode.y : barSpec.encode.x;
     const valField = horiz ? barSpec.encode.x : barSpec.encode.y;
-    const dodgeKey = `${barSpec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
-    const dodgePeers = !barSpec.stack ? (dodgeLists.get(dodgeKey) ?? [s.id]) : [s.id];
-    const dodgeIdx = dodgePeers.indexOf(s.id);
-    const dodgeCount = Math.max(1, dodgePeers.length);
+    const dodge = !barSpec.stack
+      ? (adjustments.dodgeBySeries.get(s.id) ?? { peers: [s.id], index: 0, count: 1 })
+      : { peers: [s.id], index: 0, count: 1 };
+    const dodgeIdx = dodge.index;
+    const dodgeCount = dodge.count;
 
     const rawBand =
       catBuilt.kind === 'band'
@@ -81,9 +79,10 @@ export const barSeriesCompiler: SeriesCompiler = {
       let startV = baseVal;
       let endV = v;
       if (barSpec.stack) {
-        const range = nextStackRange(barSpec.stack, barSpec.stackMode ?? 'normal', g, v);
+        const range = adjustments.stackRanges.get(`${s.id}:${i}`);
         if (!range) return;
-        [startV, endV] = range;
+        startV = range.start;
+        endV = range.end;
       }
       const cStart =
         catBuilt.kind === 'band'
@@ -104,9 +103,9 @@ export const barSeriesCompiler: SeriesCompiler = {
       const isOuter =
         !barSpec.stack ||
         (v > 0
-          ? stackOuterPos.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+          ? adjustments.stackOuterPos.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
           : v < 0
-            ? stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+            ? adjustments.stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
             : false);
       if (isOuter && p0 !== p1) {
         outerBarMasks.set(

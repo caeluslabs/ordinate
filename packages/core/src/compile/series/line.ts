@@ -1,7 +1,6 @@
 import type { Curve } from '../../model/composition.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
 import {
-  categoryKey,
   mapCoord,
   resolveStyleColors,
   round,
@@ -109,7 +108,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       scales,
       hidden,
       nodeRef,
-      nextStackRange,
+      adjustments,
     } = ctx;
     if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [] };
 
@@ -148,12 +147,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       let y0Px = baseYPx;
       let y1Val = rawY;
       if (lineSpec.stack && yBuilt.kind === 'linear') {
-        const range = nextStackRange(
-          lineSpec.stack,
-          lineSpec.stackMode ?? 'normal',
-          categoryKey(rawX),
-          rawY,
-        );
+        const range = adjustments.stackRanges.get(`${s.id}:${i}`);
         if (!range) {
           if (current.length > 0) {
             segments.push(current);
@@ -161,8 +155,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
           }
           return;
         }
-        y0Px = yBuilt.scale(range[0]);
-        y1Val = range[1];
+        y0Px = yBuilt.scale(range.start);
+        y1Val = range.end;
       }
       const py = mapCoord(yBuilt, y1Val);
       if (py === undefined) return;
