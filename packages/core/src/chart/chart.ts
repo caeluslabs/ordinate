@@ -487,6 +487,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
     if (!sizeChanged) return;
     this.pointHitIndex = null;
+    this.tooltipIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
     this.emit('resize', { width: this.width, height: this.height });
@@ -664,6 +665,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         for (const tok of kept) this.selectedKeys.add(tok);
         this.selectionDirty = true;
         this.pointHitIndex = null;
+        this.tooltipIndex = null;
         this.hovered = null;
         this.focusedIndex = null;
         this.hideTooltip();
@@ -905,6 +907,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.interactionMeta = null;
     this.anchors = [];
     this.pointHitIndex = null;
+    this.tooltipIndex = null;
     this.dataResult = candidateData;
     this.hovered = null;
     this.focusedIndex = null;
@@ -939,6 +942,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.interactionMeta = null;
     this.anchors = [];
     this.pointHitIndex = null;
+    this.tooltipIndex = null;
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
@@ -1023,6 +1027,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.height = next.height;
     this.dpr = this.resolveDpr();
     this.pointHitIndex = null;
+    this.tooltipIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);

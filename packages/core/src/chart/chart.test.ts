@@ -1335,6 +1335,14 @@ describe('Chart', () => {
     env.pointer!.onClick(leftX, lineY);
     await chart.flush();
     expect(clicks).toEqual([0]);
+    getLinePaths(1);
+    const selectedGroup = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(selectedGroup.children.find((n) => n.kind === 'circle')?.ref).toEqual({
+      seriesId: 'dense',
+      dataIndex: 0,
+    });
 
     // Move back into null gap -> pointerleave
     env.pointer!.onMove(gapMidX, lineY);
@@ -1377,6 +1385,109 @@ describe('Chart', () => {
     // 4. Dispose cleans up cleanly
     chart.dispose();
     expect(env.pointer).toBeNull();
+  });
+
+it('preserves keyed markerless selection and invalidates shared lookup across update (#42)', async () => {
+    const env = createFakeEnv(420, 260);
+    const data = Array.from({ length: 400 }, (_, i) => ({
+      id: `point-${i}`,
+      x: i,
+      value: 25,
+    }));
+    const chart = new Chart(
+      '#chart',
+      {
+        data,
+        dataKey: 'id',
+        axes: { x: { min: 0, max: 399 }, y: { min: 0, max: 100 } },
+        interaction: { selection: 'single' },
+        tooltip: { trigger: 'item' },
+        series: [
+          {
+            id: 'dense',
+            type: 'line',
+            encode: { x: 'x', y: 'value' },
+            states: { selected: { fill: '#f59e0b' } },
+          },
+        ],
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const enters: Array<{ dataIndex: number; key: unknown; value: number | null }> = [];
+    const clicks: typeof enters = [];
+    chart.on('pointerenter', (e) =>
+      enters.push({ dataIndex: e.dataIndex, key: e.key, value: e.value }),
+    );
+    chart.on('click', (e) => clicks.push({ dataIndex: e.dataIndex, key: e.key, value: e.value }));
+
+    const group = () =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+    const pathCoords = () => {
+      const path = group().children.find((n) => n.kind === 'path')!;
+      return path.kind === 'path' ? path.d.match(/[-\d.]+/g)!.map(Number) : [];
+    };
+
+    await chart.flush();
+    expect(group().children.filter((n) => n.kind === 'circle')).toHaveLength(0);
+    const before = pathCoords();
+    const oldEndX = before[before.length - 2]!;
+    const oldEndY = before[before.length - 1]!;
+    env.pointer!.onMove(before[0]!, before[1]!);
+    env.pointer!.onClick(before[0]!, before[1]!);
+    env.pointer!.onLeave();
+    await chart.flush();
+    expect(clicks).toEqual([{ dataIndex: 0, key: 'point-0', value: 25 }]);
+    expect(group().children.find((n) => n.kind === 'circle')).toMatchObject({
+      ref: { seriesId: 'dense', dataIndex: 0 },
+      style: { fill: '#f59e0b' },
+    });
+
+    // Populate the shared tooltip lookup at an unselected markerless point.
+    env.pointer!.onMove(oldEndX, oldEndY);
+    expect(env.tooltips.at(-1)).not.toBeNull();
+    env.pointer!.onLeave();
+    await chart.flush();
+
+    // Swap the first two stable identities and move every point vertically.
+    chart.update({
+      data: data.map((row, i) => ({
+        ...row,
+        id: i === 0 ? 'point-1' : i === 1 ? 'point-0' : row.id,
+        value: 75,
+      })),
+    });
+    enters.length = 0;
+    env.pointer!.onMove(oldEndX, oldEndY);
+    expect(enters).toEqual([]);
+    expect(env.tooltips.at(-1)).toBeNull();
+
+    await chart.flush();
+    const selected = group().children.filter((n) => n.kind === 'circle');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toMatchObject({
+      ref: { seriesId: 'dense', dataIndex: 1 },
+      style: { fill: '#f59e0b' },
+    });
+    env.pointer!.onMove(oldEndX, oldEndY);
+    expect(enters).toEqual([]);
+    expect(env.tooltips.at(-1)).toBeNull();
+
+    const after = pathCoords();
+    env.pointer!.onMove(after[after.length - 2]!, after[after.length - 1]!);
+    env.pointer!.onClick(after[after.length - 2]!, after[after.length - 1]!);
+    expect(enters).toEqual([{ dataIndex: 399, key: 'point-399', value: 75 }]);
+    expect(clicks.at(-1)).toEqual({ dataIndex: 399, key: 'point-399', value: 75 });
+    expect(env.tooltips.at(-1)).not.toBeNull();
+    env.pointer!.onLeave();
+    await chart.flush();
+    expect(group().children.find((n) => n.kind === 'circle')).toMatchObject({
+      ref: { seriesId: 'dense', dataIndex: 399 },
+      style: { fill: '#f59e0b' },
+    });
+    chart.dispose();
   });
 
   it('preserves exact shape hit precedence over point fallback and excludes hidden series (#42)', async () => {
