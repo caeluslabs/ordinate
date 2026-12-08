@@ -67,6 +67,34 @@ export interface ChartServices {
 const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
 const RASTER_FORMATS = new Set<string>(['png', 'jpeg', 'webp']);
 
+function validateStyleTokens(
+  style: { readonly fill?: string | undefined; readonly stroke?: string | undefined } | undefined,
+  tokens: Readonly<Record<string, string>>,
+  path: string,
+): void {
+  if (!style) return;
+  if (style.fill !== undefined) resolveColor(style.fill, tokens, `${path}.fill`);
+  if (style.stroke !== undefined) resolveColor(style.stroke, tokens, `${path}.stroke`);
+}
+
+/** Eagerly resolves all option color tokens so constructor/update/replace fail synchronously & atomically. */
+function validateCanonicalTokens(
+  options: CanonicalOptions,
+  tokens: Readonly<Record<string, string>>,
+): void {
+  for (const [id, cfg] of Object.entries(options.axes)) {
+    if (typeof cfg.grid === 'object' && cfg.grid.style) {
+      validateStyleTokens(cfg.grid.style, tokens, `axes.${id}.grid.style`);
+    }
+  }
+  options.series.forEach((s, i) => {
+    const p = `series[${i}]`;
+    if (s.color !== undefined) resolveColor(s.color, tokens, `${p}.color`);
+    validateStyleTokens(s.style, tokens, `${p}.style`);
+    if (s.area?.style) validateStyleTokens(s.area.style, tokens, `${p}.area.style`);
+  });
+}
+
 interface ListenerEntry {
   readonly event: string;
   readonly selector?: { readonly series: string; readonly key?: Key };
@@ -92,6 +120,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private readonly animator: Animator | null;
   private readonly listeners = new Set<ListenerEntry>();
   private readonly teardowns: Array<() => void> = [];
+  private stopResize: (() => void) | null = null;
   private width: number;
   private height: number;
   private hovered: { seriesId: string; dataIndex: number } | null = null;
@@ -121,7 +150,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.initCfg = normalizeInit(init);
     this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     this.canonical = normalizeOptions(this.rawOptions);
-    resolveTheme(this.canonical.theme, this.canonical.palette);
+    const resolvedTheme = resolveTheme(this.canonical.theme, this.canonical.palette);
+    validateCanonicalTokens(this.canonical, resolvedTheme.tokens);
     this.dataResult = prepareData(this.canonical);
 
     this.host = services.host ?? createBrowserHost(container);
@@ -153,12 +183,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       onError: (error) => this.emit('error', { error }),
     });
 
-    if (
-      this.canonical.responsive.enabled &&
-      (this.initCfg.width === 'auto' || this.initCfg.height === 'auto')
-    ) {
-      this.teardowns.push(this.host.observeResize(() => this.handleHostResize()));
-    }
+    this.syncResizeObserver();
 
     this.teardowns.push(
       this.host.bindPointer({
@@ -183,6 +208,27 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const width = this.initCfg.width === 'auto' ? measured.width : this.initCfg.width;
     const height = this.initCfg.height === 'auto' ? measured.height : this.initCfg.height;
     return { width: Math.max(0, width), height: Math.max(0, height) };
+  }
+
+  private syncResizeObserver(): void {
+    const want =
+      this.canonical.responsive.enabled &&
+      (this.initCfg.width === 'auto' || this.initCfg.height === 'auto');
+    if (want && !this.stopResize) {
+      this.stopResize = this.host.observeResize(() => this.handleHostResize());
+    } else if (!want && this.stopResize) {
+      this.stopResize();
+      this.stopResize = null;
+    }
+  }
+
+  private syncAutoSize(): void {
+    if (this.initCfg.width !== 'auto' && this.initCfg.height !== 'auto') return;
+    const next = this.resolveSize();
+    if (next.width === this.width && next.height === this.height) return;
+    this.width = next.width;
+    this.height = next.height;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
   }
 
   private handleHostResize(): void {
@@ -380,7 +426,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.assertAlive();
     const candidateRaw = applyChartPatch(this.rawOptions, patch);
     const candidateCanonical = normalizeOptions(candidateRaw);
-    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     const fullData = prepareData(candidateCanonical);
     const validIds = this.validLegendIds(candidateCanonical, fullData);
     const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
@@ -394,6 +441,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.syncResizeObserver();
+    this.syncAutoSize();
     this.hiddenLegend.clear();
     for (const id of nextHidden) this.hiddenLegend.add(id);
     this.dataResult = candidateData;
@@ -412,11 +461,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.assertAlive();
     const candidateRaw = cloneOptionSnapshot(options as unknown as AnyRow);
     const candidateCanonical = normalizeOptions(candidateRaw);
-    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     const candidateData = prepareData(candidateCanonical);
 
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.syncResizeObserver();
+    this.syncAutoSize();
     this.hiddenLegend.clear();
     this.dataResult = candidateData;
     this.layout = null;
@@ -573,6 +625,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.disposed = true;
     this.animator?.cancel();
     this.scheduler.dispose();
+    this.stopResize?.();
+    this.stopResize = null;
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
     this.hiddenLegend.clear();

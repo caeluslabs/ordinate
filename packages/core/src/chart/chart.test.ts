@@ -559,4 +559,108 @@ describe('Chart', () => {
     expect(cancelSpy).toHaveBeenCalled();
     expect(pendingFrame).toBeNull();
   });
+
+  it('rejects unknown color tokens, log axes, and invalid locales synchronously without mutating state', async () => {
+    const env = createFakeEnv(400, 260);
+    expect(
+      () =>
+        new Chart(
+          '#c',
+          { series: [{ id: 'a', type: 'line', data: [1, 2], color: '$missing' }] },
+          undefined,
+          { adapter: env.adapter, host: env.host },
+        ),
+    ).toThrow(OrdinateError);
+
+    const chart = new Chart(
+      '#c',
+      { series: [{ id: 'a', type: 'line', data: [1, 2], color: '$accent-1' }] },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    await chart.flush();
+
+    expect(() => chart.update({ series: [{ id: 'a', color: '$typo' }] })).toThrow(OrdinateError);
+    expect(() =>
+      chart.update({ axes: { y: { grid: { style: { stroke: '$bad-grid' } } } } }),
+    ).toThrow(OrdinateError);
+    expect(() => chart.update({ axes: { y: { type: 'log' } } })).toThrow(OrdinateError);
+    expect(() => chart.update({ locale: 'invalid_locale!!!' })).toThrow(OrdinateError);
+
+    // Previous model stays intact and flush() remains healthy.
+    const snap = chart.getOption();
+    expect('series' in snap && snap.series[0]?.color).toBe('$accent-1');
+    expect(snap.axes).toBeUndefined();
+    expect(snap.locale).toBeUndefined();
+    await expect(chart.flush()).resolves.toBeUndefined();
+
+    // Shorthand curve toggle via null reset succeeds end-to-end
+    const shorthand = new Chart(
+      '#c',
+      { type: 'line', id: 'mau', labels: ['Jan', 'Feb'], data: [10, 20], smooth: true },
+      undefined,
+      { adapter: createFakeEnv().adapter, host: createFakeEnv().host },
+    );
+    await shorthand.flush();
+    shorthand.update({ series: [{ id: 'mau', smooth: null, step: 'after' }] });
+    await shorthand.flush();
+    expect(shorthand.getOption()).toMatchObject({ type: 'line', step: 'after' });
+    expect('smooth' in shorthand.getOption()).toBe(false);
+
+    chart.dispose();
+    shorthand.dispose();
+  });
+
+  it('syncs ResizeObserver lifecycle and auto-size across update() and replace()', async () => {
+    let observed = 0;
+    let disconnected = 0;
+    let hostW = 400;
+    let hostH = 0;
+    const resized: Array<[number, number]> = [];
+    const base = createFakeEnv(400, 200);
+    const host: HostEnvironment = {
+      ...base.host,
+      measure: (aspectRatio = 2, minHeight = 0) => ({
+        width: hostW,
+        height: hostH > 0 ? hostH : Math.max(minHeight, Math.round(hostW / aspectRatio)),
+      }),
+      observeResize: () => {
+        observed++;
+        return () => {
+          disconnected++;
+        };
+      },
+    };
+    const adapter: GraphicsAdapter = {
+      ...base.adapter,
+      resize(w, h) {
+        resized.push([w, h]);
+      },
+    };
+
+    const chart = new Chart(
+      '#c',
+      { type: 'bar', data: [1, 2], responsive: { aspectRatio: 2 } },
+      undefined,
+      { adapter, host },
+    );
+    expect(observed).toBe(1);
+    expect(disconnected).toBe(0);
+
+    // Disable responsive disconnects observer
+    chart.update({ responsive: false });
+    expect(disconnected).toBe(1);
+
+    // Re-enable with new aspectRatio re-attaches observer and updates auto height
+    chart.update({ responsive: { aspectRatio: 4, minHeight: 0 } });
+    expect(observed).toBe(2);
+    expect(resized.at(-1)).toEqual([400, 100]);
+
+    // replace() with responsive: false disconnects observer again
+    hostW = 400;
+    hostH = 100;
+    chart.replace({ type: 'bar', data: [3, 4], responsive: false });
+    expect(disconnected).toBe(2);
+    chart.dispose();
+  });
 });

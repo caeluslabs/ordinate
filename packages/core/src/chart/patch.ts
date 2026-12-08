@@ -59,7 +59,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
   const next = cloneOptionSnapshot(current);
 
   const { series: seriesPatches, ...rest } = patch;
-  const merged = mergeObject(next, rest);
+  let merged = mergeObject(next, rest);
 
   if (seriesPatches === undefined) return merged;
   if (!Array.isArray(seriesPatches)) {
@@ -99,7 +99,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
       const { id: _id, remove: _rm, ...fields } = sp;
       void _id;
       void _rm;
-      Object.assign(merged, mergeObject(merged, fields));
+      merged = mergeObject(merged, fields);
     }
     return merged;
   }

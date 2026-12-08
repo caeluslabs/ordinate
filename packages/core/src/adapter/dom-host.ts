@@ -194,8 +194,13 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
     },
     setCursor(cursor) {
-      prevCursor ??= el.style.cursor;
-      el.style.cursor = cursor;
+      if (cursor) {
+        prevCursor ??= el.style.cursor;
+        el.style.cursor = cursor;
+      } else if (prevCursor !== null) {
+        el.style.cursor = prevCursor;
+        prevCursor = null;
+      }
     },
     ...(typeof window !== 'undefined' &&
       typeof window.requestAnimationFrame === 'function' && {
