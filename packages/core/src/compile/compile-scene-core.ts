@@ -224,45 +224,29 @@ export function compileSceneCore(
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
         const label = formatValue(tick, built.format, options.locale);
-        if (isHoriz) {
-          if (showGrid) {
-            gridNodes.push({
-              kind: 'path',
-              d: `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`,
-              style: gridStyle,
-            });
-          }
-          axisNodes.push({
-            kind: 'text',
-            x: round(coord),
-            y: centeredBaselineY(pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12, 11),
-            text: label,
-            anchor: 'middle',
-            baseline: 'alphabetic',
-            fontSize: 11,
-            fontFamily: FONT,
-            style: { fill: theme.mutedText },
-          });
-        } else {
-          if (showGrid) {
-            gridNodes.push({
-              kind: 'path',
-              d: `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`,
-              style: gridStyle,
-            });
-          }
-          axisNodes.push({
-            kind: 'text',
-            x: round(pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
-            y: centeredBaselineY(coord, 11),
-            text: label,
-            anchor: pos === 'left' ? 'end' : 'start',
-            baseline: 'alphabetic',
-            fontSize: 11,
-            fontFamily: FONT,
-            style: { fill: theme.mutedText },
+        if (showGrid) {
+          gridNodes.push({
+            kind: 'path',
+            d: isHoriz
+              ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
+              : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`,
+            style: gridStyle,
           });
         }
+        axisNodes.push({
+          kind: 'text',
+          x: round(isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
+          y: centeredBaselineY(
+            isHoriz ? (pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12) : coord,
+            11,
+          ),
+          text: label,
+          anchor: isHoriz ? 'middle' : pos === 'left' ? 'end' : 'start',
+          baseline: 'alphabetic',
+          fontSize: 11,
+          fontFamily: FONT,
+          style: { fill: theme.mutedText },
+        });
       }
 
       const lineD =
@@ -524,6 +508,15 @@ function applyMarkStateStyle(
   return out;
 }
 
+function mergePointStyle(base: SceneStyle, state: SceneStyle, withWidth = true): SceneStyle {
+  return {
+    ...base,
+    ...(state.stroke !== undefined && { fill: state.stroke }),
+    ...(withWidth && state.strokeWidth !== undefined && { strokeWidth: state.strokeWidth }),
+    ...(state.opacity !== undefined && { opacity: state.opacity }),
+  };
+}
+
 function applyPointMarkerStyle(
   baseStyle: SceneStyle,
   baseR: number,
@@ -536,37 +529,16 @@ function applyPointMarkerStyle(
   const nextR = isSelected ? baseR + 1.5 : isHovered && states.hover ? baseR + 1 : baseR;
   let ptStyle = baseStyle;
   if (!isHovered && !isSelected) {
-    if (states.dimmed) {
-      ptStyle = {
-        ...ptStyle,
-        ...(states.dimmed.stroke !== undefined && { fill: states.dimmed.stroke }),
-        ...(states.dimmed.opacity !== undefined && { opacity: states.dimmed.opacity }),
-      };
-    } else if (hasSelection) {
-      ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
-    }
+    if (states.dimmed) ptStyle = mergePointStyle(ptStyle, states.dimmed, false);
+    else if (hasSelection) ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
     return { r: nextR, style: ptStyle };
   }
   if (isSelected) {
     ptStyle = states.selected
-      ? {
-          ...ptStyle,
-          ...(states.selected.stroke !== undefined && { fill: states.selected.stroke }),
-          ...(states.selected.strokeWidth !== undefined && {
-            strokeWidth: states.selected.strokeWidth,
-          }),
-          ...(states.selected.opacity !== undefined && { opacity: states.selected.opacity }),
-        }
+      ? mergePointStyle(ptStyle, states.selected)
       : { ...ptStyle, stroke: textColor, strokeWidth: 2 };
   }
-  if (isHovered && states.hover) {
-    ptStyle = {
-      ...ptStyle,
-      ...(states.hover.stroke !== undefined && { fill: states.hover.stroke }),
-      ...(states.hover.strokeWidth !== undefined && { strokeWidth: states.hover.strokeWidth }),
-      ...(states.hover.opacity !== undefined && { opacity: states.hover.opacity }),
-    };
-  }
+  if (isHovered && states.hover) ptStyle = mergePointStyle(ptStyle, states.hover);
   return { r: nextR, style: ptStyle };
 }
 

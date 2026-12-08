@@ -889,25 +889,18 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
-  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
-  update(patch: ChartPatch<NoInfer<Row>, A>): this {
-    this.assertAlive();
-    const candidateRaw = applyChartPatch(this.rawOptions, patch);
+  private commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
     const candidateCanonical = normalizeOptions(candidateRaw);
     const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
     validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     this.validateCapabilities(candidateRaw, candidateCanonical);
     const fullData = prepareData(candidateCanonical);
-    const validIds = this.validLegendIds(candidateCanonical, fullData);
-    const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
+    const validIds = replacing ? undefined : this.validLegendIds(candidateCanonical, fullData);
+    const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds?.has(id)));
     const candidateData =
       nextHidden.size > 0 ? prepareData(candidateCanonical, nextHidden) : fullData;
 
     // Commit only after validation + data preparation succeed.
-    const patchObj = patch as Record<string, unknown>;
-    const onlyTheme = Object.keys(patchObj).every(
-      (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
-    );
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
     this.syncResizeObserver();
@@ -915,7 +908,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.syncAutoSize();
     this.hiddenLegend.clear();
     for (const id of nextHidden) this.hiddenLegend.add(id);
-    const nextSelected = this.pruneSelection(candidateCanonical, candidateData, nextHidden);
+    const nextSelected = replacing
+      ? []
+      : this.pruneSelection(candidateCanonical, candidateData, nextHidden);
     this.selectedKeys.clear();
     for (const tok of nextSelected) this.selectedKeys.add(tok);
     this.selectionDirty = true;
@@ -925,9 +920,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.pointHitIndex = null;
     this.tooltipIndex = null;
     this.dataResult = candidateData;
+    if (replacing) this.layout = null;
     this.hovered = null;
     this.focusedIndex = null;
     this.skipNextAnimation = false;
+    if (replacing) this.animator?.reset();
     this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(
@@ -936,39 +933,21 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
+  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
+  update(patch: ChartPatch<NoInfer<Row>, A>): this {
+    this.assertAlive();
+    const candidateRaw = applyChartPatch(this.rawOptions, patch);
+    const patchObj = patch as Record<string, unknown>;
+    const onlyTheme = Object.keys(patchObj).every(
+      (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
+    );
+    return this.commitOptions(candidateRaw, false, onlyTheme);
+  }
+
   /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
   replace(options: ChartOptions<Row, A, I>): this {
     this.assertAlive();
-    const candidateRaw = cloneOptionSnapshot(options as unknown as AnyRow);
-    const candidateCanonical = normalizeOptions(candidateRaw);
-    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
-    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
-    this.validateCapabilities(candidateRaw, candidateCanonical);
-    const candidateData = prepareData(candidateCanonical);
-
-    this.rawOptions = candidateRaw;
-    this.canonical = candidateCanonical;
-    this.syncResizeObserver();
-    this.syncKeyboard();
-    this.syncAutoSize();
-    this.hiddenLegend.clear();
-    this.selectedKeys.clear();
-    this.selectionDirty = true;
-    this.baseScene = null;
-    this.interactionMeta = null;
-    this.anchors = [];
-    this.pointHitIndex = null;
-    this.tooltipIndex = null;
-    this.dataResult = candidateData;
-    this.layout = null;
-    this.hovered = null;
-    this.focusedIndex = null;
-    this.skipNextAnimation = false;
-    this.animator?.reset();
-    this.clearLegendHover();
-    this.hideTooltip();
-    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
-    return this;
+    return this.commitOptions(cloneOptionSnapshot(options as unknown as AnyRow), true);
   }
 
   /** Returns a detached public-shape snapshot without materialized defaults or transient state. */
