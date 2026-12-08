@@ -3,7 +3,7 @@ import type { HostEnvironment, PointerHandlers } from '../adapter/dom-host.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { hitTest } from '../scene/hit-test.js';
-import type { Scene } from '../scene/types.js';
+import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { token } from '../theme/theme.js';
 import { Chart, defineOptions } from './chart.js';
@@ -19,6 +19,7 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
   let resizeCb: (() => void) | null = null;
   let pointer: PointerHandlers | null = null;
   let hostDisposed = false;
+  const cursors: string[] = [];
   const tooltips: Array<TooltipState | null> = [];
   const blobRequests: RasterRequest[] = [];
 
@@ -66,6 +67,9 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
     setTooltip(state) {
       tooltips.push(state);
     },
+    setCursor(cursor) {
+      cursors.push(cursor);
+    },
     dispose() {
       hostDisposed = true;
     },
@@ -89,6 +93,7 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
     get hostDisposed() {
       return hostDisposed;
     },
+    cursors,
     tooltips,
     blobRequests,
     setSize(w: number, h: number) {
@@ -349,6 +354,116 @@ describe('Chart', () => {
     env.pointer!.onMove(200, 120);
     expect(env.tooltips.at(-1)).toBeNull();
     expect(errors.map((e) => e.message)).toEqual(['bad format']);
+
+    chart.dispose();
+  });
+
+  it('toggles cartesian and pie legend items interactively, updates pie tooltip shares, and resets on replace()', async () => {
+    const legendSwatchCenter = (scene: Scene, idx: number): { x: number; y: number } => {
+      const group = scene.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'legend',
+      )!;
+      const item = group.children[idx] as GroupNode;
+      const swatch = item.children.find((c): c is RectNode => c.kind === 'rect')!;
+      return { x: swatch.x + swatch.width / 2, y: swatch.y + swatch.height / 2 };
+    };
+    const countRef = (node: SceneNode, seriesId?: string): number => {
+      if (node.kind === 'group')
+        return node.children.reduce((s, c) => s + countRef(c, seriesId), 0);
+      if (!node.ref) return 0;
+      return seriesId === undefined || node.ref.seriesId === seriesId ? 1 : 0;
+    };
+
+    const env = createFakeEnv(440, 280);
+    const onClick = vi.fn();
+    const chart = new Chart<never, never, string>(
+      '#c',
+      {
+        labels: ['Q1', 'Q2'],
+        series: [
+          { id: 'y25', name: '2025', type: 'bar', data: [40, 60] },
+          { id: 'y26', name: '2026', type: 'bar', data: [120, 200] },
+        ],
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    chart.on('click', onClick);
+    await chart.flush();
+
+    const item1 = legendSwatchCenter(env.lastScene!, 1);
+    env.pointer!.onMove(item1.x, item1.y);
+    expect(env.cursors.at(-1)).toBe('pointer');
+
+    // Click '2026' -> hides y26, does not emit data click, does not pollute getOption()
+    env.pointer!.onClick(item1.x, item1.y);
+    await chart.flush();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(countRef(env.lastScene!.root, 'y26')).toBe(0);
+    expect(countRef(env.lastScene!.root, 'y25')).toBe(2);
+    expect('hidden' in chart.getOption()).toBe(false);
+
+    // Clicking again restores y26
+    env.pointer!.onClick(item1.x, item1.y);
+    await chart.flush();
+    expect(countRef(env.lastScene!.root, 'y26')).toBe(2);
+
+    // Invalid patch on a hidden series is still rejected atomically without altering hidden state
+    env.pointer!.onClick(item1.x, item1.y);
+    await chart.flush();
+    expect(countRef(env.lastScene!.root, 'y26')).toBe(0);
+    expect(() =>
+      chart.update({ series: [{ id: 'y26', data: ['bad' as unknown as number, 20] }] }),
+    ).toThrow(OrdinateError);
+    expect(countRef(env.lastScene!.root, 'y26')).toBe(0);
+
+    // Remove & re-add y26 -> pruned so new y26 starts visible
+    chart.update({ series: [{ id: 'y26', remove: true }] });
+    await chart.flush();
+    chart.update({ series: [{ id: 'y26', name: '2026', type: 'bar', data: [10, 20] }] });
+    await chart.flush();
+    expect(countRef(env.lastScene!.root, 'y26')).toBe(2);
+
+    // legend.interactive: false ignores clicks
+    chart.update({ legend: { interactive: false } });
+    await chart.flush();
+    const disabledItem = legendSwatchCenter(env.lastScene!, 0);
+    env.pointer!.onClick(disabledItem.x, disabledItem.y);
+    await chart.flush();
+    expect(countRef(env.lastScene!.root, 'y25')).toBe(2);
+
+    // Pie slice toggling resets on replace() and updates tooltip share % to visible total
+    chart.replace({
+      type: 'pie',
+      id: 'dev',
+      data: [
+        { name: 'Desktop', value: 48 },
+        { name: 'Mobile', value: 36 },
+        { name: 'Tablet', value: 16 },
+      ],
+    });
+    await chart.flush();
+    const deskLegend = legendSwatchCenter(env.lastScene!, 0);
+    env.pointer!.onClick(deskLegend.x, deskLegend.y);
+    await chart.flush();
+    expect(countRef(env.lastScene!.root)).toBe(2);
+    // Hover on the right side of the ring (now Mobile = 36 / 52 = 69.2%)
+    const mobilePt = { x: 260, y: 155 };
+    env.pointer!.onMove(mobilePt.x, mobilePt.y);
+    expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('36 (69.2%)');
+
+    // replace() clears transient hidden state
+    chart.replace({
+      type: 'pie',
+      id: 'dev',
+      data: [
+        { name: 'Desktop', value: 48 },
+        { name: 'Mobile', value: 36 },
+        { name: 'Tablet', value: 16 },
+      ],
+    });
+    await chart.flush();
+    expect(countRef(env.lastScene!.root)).toBe(3);
 
     chart.dispose();
   });

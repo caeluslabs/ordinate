@@ -1,7 +1,7 @@
 import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { formatValue, layoutChart } from '../layout/layout.js';
+import { formatValue, layoutChart, pieLegendId } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -176,6 +176,8 @@ export interface CompileSceneConfig {
   readonly padding?: number | Padding;
   readonly targetTicks?: number;
   readonly layout?: ChartLayout;
+  /** Transient hidden legend item ids (`series.id` or `pieLegendId(...)`). */
+  readonly hidden?: ReadonlySet<string>;
 }
 
 export interface CompiledScene {
@@ -442,11 +444,13 @@ export function compileScene(
     }
 
     // 5. Series geometry (precompute unstacked bar dodge counts + stack accumulators)
+    const hidden = config.hidden;
     const dodgeLists = new Map<string, string[]>();
     const stackTotals = new Map<string, Map<string, number>>();
     const stackOuterPos = new Map<string, Map<string, string>>();
     const stackOuterNeg = new Map<string, Map<string, string>>();
     for (const s of options.series) {
+      if (hidden?.has(s.id)) continue;
       if (s.spec.type === 'bar' && !s.spec.stack && s.axis) {
         const key = `${s.spec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
         const list = dodgeLists.get(key) ?? [];
@@ -531,12 +535,14 @@ export function compileScene(
     };
 
     const seriesColors: string[] = [];
+    const colorByLegendId = new Map<string, string>();
 
     options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
       const baseColor = s.color
         ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
         : paletteColor(seriesIdx);
       seriesColors.push(baseColor);
+      colorByLegendId.set(s.id, baseColor);
       const table = data.tables.get(s.id);
       if (!table || table.rows.length === 0) return;
 
@@ -547,11 +553,25 @@ export function compileScene(
         const nameField = s.spec.encode.name;
         const colorField = s.spec.encode.color;
         let total = 0;
-        for (const r of table.rows) {
+        let visibleSlices = 0;
+        const sliceColors: string[] = [];
+        table.rows.forEach((r, i) => {
+          const sliceId = pieLegendId(s.id, table.keys[i] ?? i);
+          const sc = colorField
+            ? encodeColorFor(r, colorField, paletteColor(i))
+            : s.color
+              ? baseColor
+              : paletteColor(i);
+          sliceColors.push(sc);
+          colorByLegendId.set(sliceId, sc);
+          if (hidden?.has(sliceId)) return;
           const v = r[valField];
-          if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
-        }
-        if (total <= 0) return; // all-zero pie produces an empty state (api-spec.md)
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            total += v;
+            visibleSlices++;
+          }
+        });
+        if (total <= 0) return; // all-zero or all-hidden pie produces an empty state
 
         const cx = plot.x + plot.width / 2;
         const cy = plot.y + plot.height / 2;
@@ -562,14 +582,10 @@ export function compileScene(
 
         let angle = 0;
         table.rows.forEach((row, i) => {
+          if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) return;
           const v = row[valField];
           if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
           const sweep = (v / total) * TAU;
-          const sliceColor = colorField
-            ? encodeColorFor(row, colorField, paletteColor(i))
-            : s.color
-              ? baseColor
-              : paletteColor(i);
           seriesNodes.push({
             kind: 'arc',
             cx: round(cx),
@@ -579,17 +595,18 @@ export function compileScene(
             startAngle: angle,
             endAngle: angle + sweep,
             style: {
-              fill: sliceColor,
+              fill: sliceColors[i] ?? paletteColor(i),
               stroke: theme.background,
-              strokeWidth: table.rows.length > 1 ? 2 : 0,
+              strokeWidth: visibleSlices > 1 ? 2 : 0,
               ...explicitStyle,
             },
             ref: { seriesId: s.id, dataIndex: i },
           });
-          // Store first slice label color mapping for legend reuse if needed
           void nameField;
           angle += sweep;
         });
+      } else if (hidden?.has(s.id)) {
+        return;
       } else if (s.spec.type === 'bar' && s.axis) {
         const barSpec = s.spec;
         const xBuilt = scales.get(s.axis.x);
@@ -781,28 +798,47 @@ export function compileScene(
         labelToColor.set(label, seriesColors[idx] ?? paletteColor(idx));
       });
       layout.legend.items.forEach((item, i) => {
-        const swatchColor = isPie
-          ? paletteColor(i)
-          : (labelToColor.get(item.label) ?? seriesColors[i] ?? paletteColor(i));
+        const itemId = item.id ?? item.label;
+        const isHidden = hidden?.has(itemId) === true;
+        const swatchColor =
+          colorByLegendId.get(itemId) ??
+          (isPie
+            ? paletteColor(i)
+            : (labelToColor.get(item.label) ?? seriesColors[i] ?? paletteColor(i)));
+        const cy = item.y + item.height / 2;
+        const itemNodes: SceneNode[] = [
+          {
+            kind: 'rect',
+            x: round(item.x),
+            y: round(item.y + (item.height - 10) / 2),
+            width: 10,
+            height: 10,
+            radius: 3,
+            style: { fill: swatchColor },
+          },
+          {
+            kind: 'text',
+            x: round(item.x + 16),
+            y: centeredBaselineY(cy, 12),
+            text: item.label,
+            anchor: 'start',
+            baseline: 'alphabetic',
+            fontSize: 12,
+            fontFamily: FONT,
+            style: { fill: textColor },
+          },
+        ];
+        if (isHidden) {
+          itemNodes.push({
+            kind: 'path',
+            d: `M ${round(item.x + 16)} ${round(cy)} L ${round(item.x + item.width)} ${round(cy)}`,
+            style: { stroke: textColor, strokeWidth: 1 },
+          });
+        }
         legendNodes.push({
-          kind: 'rect',
-          x: round(item.x),
-          y: round(item.y + (item.height - 10) / 2),
-          width: 10,
-          height: 10,
-          radius: 3,
-          style: { fill: swatchColor },
-        });
-        legendNodes.push({
-          kind: 'text',
-          x: round(item.x + 16),
-          y: centeredBaselineY(item.y + item.height / 2, 12),
-          text: item.label,
-          anchor: 'start',
-          baseline: 'alphabetic',
-          fontSize: 12,
-          fontFamily: FONT,
-          style: { fill: textColor },
+          kind: 'group',
+          ...(isHidden && { style: { opacity: 0.4 } }),
+          children: itemNodes,
         });
       });
       nodes.push({ kind: 'group', id: 'legend', children: legendNodes });

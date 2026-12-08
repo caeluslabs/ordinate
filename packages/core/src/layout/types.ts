@@ -33,6 +33,8 @@ export interface LayoutAxisInput {
 export interface LayoutLegendInput {
   readonly position: 'top' | 'bottom' | 'left' | 'right';
   readonly items: readonly string[];
+  /** Optional stable ids parallel to `items` for interactive toggling and color lookup. */
+  readonly ids?: readonly string[];
 }
 
 export interface LayoutInput {
@@ -64,6 +66,7 @@ export interface AxisLayout {
 }
 
 export interface LegendItemLayout {
+  readonly id?: string;
   readonly label: string;
   readonly x: number;
   readonly y: number;
