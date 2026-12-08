@@ -346,6 +346,9 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
   };
 }
 
+const SCI_LOWER = 1e-4;
+const SCI_UPPER = 1e9;
+
 /** Formats axis ticks and tooltip values with `Intl` options or a user callback. */
 export function formatValue(value: unknown, format: Format | undefined, locale?: string): string {
   if (typeof format === 'function') return format(value);
@@ -357,10 +360,84 @@ export function formatValue(value: unknown, format: Format | undefined, locale?:
     return new Intl.DateTimeFormat(locale, opts).format(value);
   }
   if (typeof value === 'number') {
-    const opts = format && typeof format === 'object' && !('date' in format) ? format : undefined;
-    return new Intl.NumberFormat(locale, opts).format(value);
+    const num = value === 0 ? 0 : value;
+    if (format && typeof format === 'object' && !('date' in format)) {
+      return new Intl.NumberFormat(locale, format).format(num);
+    }
+    if (!Number.isFinite(num) || num === 0) {
+      return new Intl.NumberFormat(locale).format(num);
+    }
+    const abs = Math.abs(num);
+    if (abs >= SCI_UPPER || abs < SCI_LOWER) {
+      return new Intl.NumberFormat(locale, {
+        notation: 'scientific',
+        maximumSignificantDigits: 6,
+      }).format(num);
+    }
+    if (abs < 1) {
+      const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(abs)) + 2));
+      if (maxFrac > 3) {
+        return new Intl.NumberFormat(locale, { maximumFractionDigits: maxFrac }).format(num);
+      }
+    }
+    return new Intl.NumberFormat(locale).format(num);
   }
   return String(value);
+}
+
+/**
+ * Selects a consistent axis-wide numeric formatter when no explicit `axis.format` is supplied:
+ * switches extreme magnitudes (`< 1e-4` or `>= 1e9`) to scientific notation (keeping `0` as `'0'`)
+ * and increases decimal precision when tick spacing is finer than default `Intl.NumberFormat` rounding.
+ */
+export function resolveAxisFormat(
+  resolved: ResolvedAxisTicks,
+  explicit: Format | undefined,
+  locale?: string,
+): Format | undefined {
+  if (explicit !== undefined || resolved.kind !== 'linear') return explicit;
+  const finite = resolved.ticks.filter((t) => Number.isFinite(t));
+  if (finite.length === 0) return undefined;
+  let maxAbs = 0;
+  for (const t of finite) {
+    const a = Math.abs(t);
+    if (a > maxAbs) maxAbs = a;
+  }
+  if (maxAbs === 0) return undefined;
+
+  const sorted = [...finite].sort((a, b) => a - b);
+  let minStep = Infinity;
+  for (let i = 1; i < sorted.length; i++) {
+    const diff = sorted[i]! - sorted[i - 1]!;
+    if (diff > 0 && diff < minStep) minStep = diff;
+  }
+
+  if (maxAbs >= SCI_UPPER || maxAbs < SCI_LOWER) {
+    const sig =
+      Number.isFinite(minStep) && minStep < maxAbs
+        ? Math.min(15, Math.max(6, Math.ceil(Math.log10(maxAbs / minStep)) + 2))
+        : 6;
+    const sciFmt = new Intl.NumberFormat(locale, {
+      notation: 'scientific',
+      maximumSignificantDigits: sig,
+    });
+    const zeroFmt = new Intl.NumberFormat(locale);
+    return (v: unknown) => {
+      if (typeof v !== 'number') return formatValue(v, undefined, locale);
+      const n = v === 0 ? 0 : v;
+      return !Number.isFinite(n) || n === 0 ? zeroFmt.format(n) : sciFmt.format(n);
+    };
+  }
+
+  if (Number.isFinite(minStep)) {
+    const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(minStep)) + 2));
+    if (maxFrac > 3) {
+      const decFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: maxFrac });
+      return (v: unknown) =>
+        typeof v === 'number' ? decFmt.format(v === 0 ? 0 : v) : formatValue(v, undefined, locale);
+    }
+  }
+  return undefined;
 }
 
 export type ResolvedAxisTicks =
@@ -425,7 +502,8 @@ export function layoutChart(
     const position = cfg?.position ?? defaultPos;
 
     const resolved = resolveAxisTicks(inferred, cfg, tickCount);
-    const labels = resolved.ticks.map((t) => formatValue(t, cfg?.format, options.locale));
+    const axisFmt = resolveAxisFormat(resolved, cfg?.format, options.locale);
+    const labels = resolved.ticks.map((t) => formatValue(t, axisFmt, options.locale));
 
     axisInputs.push({
       id,

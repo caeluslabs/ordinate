@@ -2,7 +2,13 @@
 
 A TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. Nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **Status: 0.x alpha.** Published on npm as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate) (`0.1.0`). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+
+## Install
+
+```bash
+npm install @caelushq/ordinate
+```
 
 ## API
 
@@ -34,8 +40,9 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [x] Automated Chromium Playwright smoke suite (`e2e/playground.spec.ts`, CI `browser-smoke` job)
-- [ ] Playground deployment and `0.1.0` npm release
-- [ ] Post-`0.1.0`: log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries, additional chart families
+- [x] `0.1.0` npm release ([`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate))
+- [ ] Playground deployment
+- [ ] Post-`0.1.0`: Amendment A10 subpath split (`/core`, `/series`, `/components`, `/renderers`) + `Chart.use` before additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries
 
 ## Development
 

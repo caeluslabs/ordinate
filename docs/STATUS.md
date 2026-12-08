@@ -2,17 +2,17 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** `ci/fix-release-workflow` (pre-alpha, `@caelushq/ordinate` v`0.0.0`, unpublished).
+**Verified against:** `fix/post-0.1.0-issues` (`@caelushq/ordinate` v`0.1.0`, published on npm; pending patch changeset for `#25`–`#28`).
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
 
-Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). For reference, `dist/index.js` minified via `esbuild` is `111,280 B` raw / `36,605 B` gzip.
+Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). Minified gzip is ~`37.4 KB` (playground production bundle including demo app + full library is `38.09 KB` gzip), so real downstream headroom is larger than the unminified budget figure — however, because every chart type (`bar`, `line`/`area`, `pie`), tooltip, ARIA/a11y, and the animation reconciler currently ship in the single root entry, **Amendment A10 subpath splitting (`/core`, `/series`, `/components`, `/renderers`) must land before `scatter` or other chart families**.
 
 | Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
 | ------------------ | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`    |  `50,661 B` | `213,506 B` | `55,296 B` | `4,635 B` |
-| `dist/internal.js` |  `51,008 B` | `216,189 B` | `55,296 B` | `4,288 B` |
+| `dist/index.js`    |  `51,896 B` | `219,053 B` | `55,296 B` | `3,400 B` |
+| `dist/internal.js` |  `52,243 B` | `221,757 B` | `55,296 B` | `3,053 B` |
 
 ## Implemented
 
@@ -25,7 +25,7 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Data engine (`src/data/`):** Series materialization, row transforms (`sort`, `bin`, `normalize`, `cumulative`), `Symbol('rowIndex')` key alignment across sorts, axis scale type/domain inference (bar zero-baseline, normal and percent stack extents, category `min`/`max` guard), and optional `hiddenSeries` rescaling with full-series validation.
 - **Scales (`src/scales/`):** `linear`, `band` (category), and `time`, plus `niceDomain` / `niceTicks` and `niceTimeDomain` / `timeTicks`.
 - **Text measurement (`src/text/`):** `TextMeasurer` interface, `fontToCss`, `createApproximateMeasurer`, `withCache`, and `createCanvasMeasurer` (sets `textBaseline = 'alphabetic'` and forwards finite `actualBoundingBoxAscent` / `actualBoundingBoxDescent` when provided).
-- **Layout (`src/layout/`):** Pure box layout (`computeLayout`, `layoutChart`), shared `resolveAxisTicks` (applying explicit `min`/`max` overrides over nice bounds), shared `formatValue` (also applied to category axis tick measurement), stable legend item IDs (`pieLegendId`), and `hitTestLegend`.
+- **Layout (`src/layout/`):** Pure box layout (`computeLayout`, `layoutChart`), shared `resolveAxisTicks` (applying explicit `min`/`max` overrides over nice bounds), adaptive `resolveAxisFormat` + `formatValue` (preserving distinct labels for tiny values `< 1e-4` and fine decimal steps while formatting extreme large magnitudes `>= 1e9` in locale-aware scientific notation with `0` kept as `'0'`), stable legend item IDs (`pieLegendId`), and `hitTestLegend`.
 - **Theme (`src/theme/`):** Built-in `light` and `dark` themes, inline theme overrides extending `light`, `token()`, `resolveColor` (`$token[/0..100]`) with missing-token and cycle checks.
 - **Scene IR & SVG replay (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping), and geometry `hitTest`.
 - **Scene compiler (`src/compile/compile-scene.ts`):** Compiles **three chart types**:
@@ -33,7 +33,7 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
   - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area).
   - `pie` (and donut via `innerRadius` / `outerRadius` with resolved mixed-unit guard, all-zero / all-hidden empty state).
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
-- **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
+- **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
 - **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`), microtask batching, `flush()` revision barrier, `dispose()`.
 - **Tooltip (`src/chart/tooltip.ts`, wired in `src/chart/chart.ts` & `src/adapter/dom-host.ts`):**
   - Pure resolver (`buildTooltipIndex`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
@@ -45,10 +45,10 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
   - Keyboard traversal (`ArrowRight`/`ArrowDown`/`ArrowLeft`/`ArrowUp`/`Home`/`End`, `Enter`/`Space` click & selection toggle, `Escape` clear, `blur`) synced dynamically on `update()`/`replace()`.
   - `onFontsReady` wires `document.fonts.ready` (when not already `'loaded'`) and `loadingdone` to clear cached `TextMeasurer` metrics and invalidate `Dirty.LAYOUT | Dirty.RENDER` without mutating user options (Amendment A3).
 - **Chart controller (`src/chart/chart.ts`, `patch.ts`):** `Chart`, `defineOptions`, synchronous atomic `update()` (including eager `$token` validation across `series[].states`, dynamic `ResizeObserver` & keyboard listener sync, and shorthand `null`-reset patching tested in `patch.test.ts`), `replace()`, `getOption()`, scoped `on()` returning idempotent unsubscribe (no `off()`), `resize()`, `flush()`, `export('svg' | 'png' | 'jpeg' | 'webp')`, `dispose()`.
-- **Canvas adapter & host (`src/adapter/`):** `GraphicsAdapter` contract, `createCanvasAdapter` / `drawScene` (DPR scaling, `roundRect` + `arcTo` fallback, rotated text, raster export), `createBrowserHost` (DOM isolation, inline cursor restoration on `setCursor('')` and `dispose()`). Both `canvas-adapter.ts` and `dom-host.ts` have headless unit tests (`canvas-adapter.test.ts`, `dom-host.test.ts`).
+- **Canvas adapter & host (`src/adapter/`):** `GraphicsAdapter` contract, `createCanvasAdapter` / `drawScene` (DPR scaling + dynamic DPR backing-store refresh via `resize(w, h, dpr)`, `roundRect` + `arcTo` fallback, rotated text, raster export), `createBrowserHost` (DOM isolation, dynamic `observeDpr` re-arming `(resolution: <dpr>dppx)` media queries across DPR increases/decreases while respecting explicit `init.devicePixelRatio` overrides, inline cursor restoration on `setCursor('')` and `dispose()`). Both `canvas-adapter.ts` and `dom-host.ts` have headless unit tests (`canvas-adapter.test.ts`, `dom-host.test.ts`).
 - **Registry (`src/registry/`):** Instance-based `createRegistry()` supporting `register`, `has`, `get`, `require`, `list`, `use` (not yet wired to `Chart.use`).
 - **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball (`639.7 kB` packed / `2.8 MB` unpacked incl. external `.map` files with `sourcesContent`); separate non-racing `tsup` entries keep `dist/index.d.{ts,cts}` (`11.8 KB`) standalone without private hashed chunks; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies exact public ESM/CJS/DTS exports, exercises runtime bindings, checks for internal type leaks, and validates `dist/internal.{js,cjs}`; `.github/workflows/release.yml` runs full verification before publishing.
-- **Real-browser smoke suite (`e2e/playground.spec.ts`):** 5 Playwright Chromium tests (`pnpm test:e2e`, CI job `browser-smoke`) verifying live Canvas 2D pixel output at `2×` DPR, zero console/page errors, curve toggle (`smooth` → `step` → `linear`), hover tooltips + crosshair clamping, multi/single selection & `states`, legend toggling, Canvas ↔ SVG parity without layout shift, real PNG (`toBlob`) & SVG downloads, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. `@playwright/test` is a root `devDependency` only (core remains zero runtime dependencies).
+- **Real-browser smoke suite (`e2e/playground.spec.ts`):** 6 Playwright Chromium tests (`pnpm test:e2e`, CI job `browser-smoke`) verifying live Canvas 2D pixel output at `2×` DPR, dynamic DPR decrease/increase (`2×` → `1×` → `3×`) backing-store refresh & CSS hit testing, zero console/page errors, curve toggle (`smooth` → `step` → `linear`), hover tooltips + crosshair clamping, multi/single selection & `states`, legend toggling, Canvas ↔ SVG parity without layout shift, real PNG (`toBlob`) & SVG downloads, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. `@playwright/test` is a root `devDependency` only (core remains zero runtime dependencies).
 - **Playground (`apps/playground/`):** Private Vite app importing from the public `@caelushq/ordinate` entry with 4 `new Chart()` demos (Line + Area with curve toggle, Dual-Axis Business Performance, Grouped Bars with multi-selection/states/`aria.dataTable`, Donut with single-selection/`aria.dataTable`), Canvas/SVG view toggle, SVG download, and `2×`/`4×`/`6×` PNG export.
 
 ## Not implemented
@@ -62,11 +62,12 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Streaming (`append()`):** Ring-buffer streaming API (Amendment A12).
 - **Additional chart families:** Only `bar`, `line`, and `pie` exist (`scatter` and all other A5 types are unimplemented).
 - **Automated pixel-diff visual regression tests:** Intentionally deferred post-`0.1.0` (Playwright functional/Canvas/SVG smoke suite covers real Chromium execution).
-- **Deployed playground demo & published npm release (`0.1.0`).**
+- **Deployed playground demo.**
 
 ## Known gaps
 
-- **Animation identity on row reorder:** `reconciler.ts` matches marks by `(seriesId, dataIndex, kind)` rather than record `dataKey`, so reordered rows interpolate positionally.
+- **Monolithic root bundle before A10 subpath split:** `dist/index.js` (`51,896 B` unminified gzip / `55,296 B` budget; ~`37.4 KB` minified gzip) bundles `bar`, `line`/`area`, `pie`, tooltip, ARIA/a11y, and the animation reconciler into every import. Adding `scatter` or other chart families will exceed the root unminified gzip budget unless Amendment A10 subpath splitting (`/core`, `/series`, `/components`, `/renderers`) + `Chart.use` lands first.
+- **Line/area single-path morphing on record reorder:** Per-datum marks (`bar` rects, `pie` arcs, `line` point circles) reconcile by stable `dataKey`, while connected `line`/`area` `<path>` segments morph across current category order.
 - **Missing external reference file:** `docs/design/api-reference.md` (referenced as external/optional in `AGENTS.md`) is not checked into this repository.
 
 ## Resolved decisions (recent)
@@ -76,12 +77,12 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Public error contract:** `ErrorCode` and `OrdinateError` added additively to `src/api/ordinate-api.d.ts` and `check.ts`.
 - **Node.js engine floor:** Root `package.json` aligned to `^22.18.0 || ^24.11.0 || >=26.0.0` (matching `tsup@9`, `vitest@5`, `@changesets/cli@3`).
 
-## Open items before `0.1.0`
+## Open decisions
 
-- **Merge `chore: version packages` PR:** Merge the automated Changesets release PR to publish `@caelushq/ordinate@0.1.0` to npm.
-- **`line` `encode.color` semantics (post-`0.1.0`):** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
+- **Amendment A10 contract & subpath split:** Define public contract types in `ordinate-api.d.ts` + `check.ts` for `Chart.use` and modular registrations (`/core`, `/series`, `/components`, `/renderers`, `/all`) before adding `scatter`.
+- **`line` `encode.color` semantics:** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
 
 ## Next work (ordered)
 
-1. Merge release-workflow update PR and Changesets `chore: version packages` PR into `main` to publish `@caelushq/ordinate@0.1.0` automatically, and optionally deploy playground demo.
-2. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caelushq/ordinate/server`), React (`@caelushq/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
+1. **Amendment A10 subpath split & `Chart.use` wiring:** Split `/core`, `/series`, `/components`, and `/renderers` (keeping `/all` or root ergonomics per contract) so modular imports tree-shake unused series/components before new chart types land.
+2. **Additional chart types & core capabilities:** `scatter` (following rule 8 + A5), log scale (`axes.*.type: 'log'`), live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, SSR (`@caelushq/ordinate/server`), React (`@caelushq/ordinate/react`), deployed playground demo, and pixel-diff visual regression.

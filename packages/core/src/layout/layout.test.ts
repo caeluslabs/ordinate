@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
+import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
-import { computeLayout, layoutChart } from './layout.js';
+import {
+  computeLayout,
+  formatValue,
+  layoutChart,
+  resolveAxisFormat,
+  resolveAxisTicks,
+} from './layout.js';
 
 const measurer = createApproximateMeasurer();
 
@@ -232,5 +240,121 @@ describe('layoutChart', () => {
     });
     // Bounded [0, 99] stops ticks at 80 (2 digits) whereas niceDomain widens to 100 (3 digits).
     expect(bounded.axes.get('y')!.maxLabelWidth).toBeLessThan(nice.axes.get('y')!.maxLabelWidth);
+  });
+
+  it('preserves distinct tick labels for tiny values (#25) and formats extreme large values readably (#26)', () => {
+    // Issue #25 reproduction: bar chart with [1e-9, 2e-9, 3e-9]
+    const tinyOpts = normalizeOptions({
+      type: 'bar',
+      labels: ['a', 'b', 'c'],
+      data: [1e-9, 2e-9, 3e-9],
+      locale: 'en-US',
+    });
+    const tinyData = prepareData(tinyOpts);
+    const tinyTicks = resolveAxisTicks(tinyData.axes.get('y')!, tinyOpts.axes['y'], 5);
+    const tinyFmt = resolveAxisFormat(tinyTicks, undefined, 'en-US');
+    const tinyLabels = tinyTicks.ticks.map((t) => formatValue(t, tinyFmt, 'en-US'));
+    expect(tinyLabels[0]).toBe('0');
+    expect(new Set(tinyLabels).size).toBe(tinyLabels.length);
+    expect(tinyLabels).toContain('1E-9');
+    expect(tinyLabels).toContain('3E-9');
+
+    // Negative tiny values + zero + de-DE locale
+    const negTinyOpts = normalizeOptions({
+      type: 'bar',
+      labels: ['a', 'b'],
+      data: [-1.5e-9, 1.5e-9],
+      locale: 'de-DE',
+    });
+    const negTinyData = prepareData(negTinyOpts);
+    const negTinyTicks = resolveAxisTicks(negTinyData.axes.get('y')!, undefined, 5);
+    const negTinyFmt = resolveAxisFormat(negTinyTicks, undefined, 'de-DE');
+    const negTinyLabels = negTinyTicks.ticks.map((t) => formatValue(t, negTinyFmt, 'de-DE'));
+    expect(negTinyLabels).toContain('0');
+    expect(negTinyLabels.some((l) => l.startsWith('-') && l.includes(','))).toBe(true);
+    expect(new Set(negTinyLabels).size).toBe(negTinyLabels.length);
+
+    // Fine decimal spacing on ordinary magnitude (no scientific E0 noise, all distinct)
+    const fineOpts = normalizeOptions({
+      type: 'line',
+      labels: ['a', 'b', 'c'],
+      data: [10.0001, 10.0002, 10.0003],
+      locale: 'en-US',
+    });
+    const fineData = prepareData(fineOpts);
+    const fineTicks = resolveAxisTicks(fineData.axes.get('y')!, undefined, 5);
+    const fineFmt = resolveAxisFormat(fineTicks, undefined, 'en-US');
+    const fineLabels = fineTicks.ticks.map((t) => formatValue(t, fineFmt, 'en-US'));
+    expect(new Set(fineLabels).size).toBe(fineLabels.length);
+    expect(fineLabels.every((l) => !l.includes('E'))).toBe(true);
+
+    // Issue #26 reproduction: extreme large values (1e21, negative, and fine offset at 1e15)
+    const hugeOpts = normalizeOptions({
+      type: 'bar',
+      labels: ['a', 'b'],
+      data: [-1e21, 2e21],
+      locale: 'en-US',
+    });
+    const hugeData = prepareData(hugeOpts);
+    const hugeCompiled = compileScene(hugeOpts, hugeData, { width: 400, height: 240, measurer });
+    const hugeTicks = resolveAxisTicks(hugeData.axes.get('y')!, undefined, 5);
+    const hugeFmt = resolveAxisFormat(hugeTicks, undefined, 'en-US');
+    const hugeLabels = hugeTicks.ticks.map((t) => formatValue(t, hugeFmt, 'en-US'));
+    expect(hugeLabels).toContain('0');
+    expect(hugeLabels).toContain('-1E21');
+    expect(hugeLabels).toContain('2E21');
+    expect(hugeLabels.every((l) => l.length <= 8)).toBe(true);
+    // Layout reserves compact axis width rather than 29-char '1,000,000,000,000,000,000,000'
+    expect(hugeCompiled.layout.axes.get('y')!.maxLabelWidth).toBeLessThan(70);
+
+    // Offset huge range preserves tick distinctions
+    const offsetHugeTicks = resolveAxisTicks(
+      { id: 'y', type: 'linear', domain: [1e15, 1.0004e15] },
+      { min: 1e15, max: 1.0004e15 },
+      5,
+    );
+    const offsetHugeFmt = resolveAxisFormat(offsetHugeTicks, undefined, 'en-US');
+    const offsetHugeLabels = offsetHugeTicks.ticks.map((t) =>
+      formatValue(t, offsetHugeFmt, 'en-US'),
+    );
+    expect(new Set(offsetHugeLabels).size).toBe(offsetHugeLabels.length);
+
+    // Ordinary labels and explicit formatting remain untouched
+    expect(formatValue(0, undefined, 'en-US')).toBe('0');
+    expect(formatValue(-0, undefined, 'en-US')).toBe('0');
+    expect(formatValue(1250000, undefined, 'en-US')).toBe('1,250,000');
+    expect(formatValue(1e21, { notation: 'compact' }, 'en-US')).toBe(
+      new Intl.NumberFormat('en-US', { notation: 'compact' }).format(1e21),
+    );
+    expect(formatValue(1e-9, { maximumFractionDigits: 2 }, 'en-US')).toBe('0');
+
+    // Shared tooltip formatting renders readable tiny & huge values
+    const tinyCompiled = compileScene(tinyOpts, tinyData, { width: 400, height: 240, measurer });
+    const tipIdx = buildTooltipIndex(
+      tinyCompiled.scene,
+      tinyOpts,
+      tinyData,
+      tinyCompiled.layout,
+      tinyCompiled.theme,
+    );
+    const tip = resolveTooltip(tipIdx, 0, 0, {
+      ref: { seriesId: tinyOpts.series[0]!.id, dataIndex: 0 },
+      x: 50,
+      y: 50,
+    });
+    expect(tip?.rows?.[0]?.value).toBe('1E-9');
+    const hugeTipIdx = buildTooltipIndex(
+      hugeCompiled.scene,
+      hugeOpts,
+      hugeData,
+      hugeCompiled.layout,
+      hugeCompiled.theme,
+    );
+    const hugeTip = resolveTooltip(hugeTipIdx, 0, 0, {
+      ref: { seriesId: hugeOpts.series[0]!.id, dataIndex: 0 },
+      x: 50,
+      y: 50,
+    });
+    expect(hugeTip?.rows?.[0]?.value).toBe('-1E21');
   });
 });

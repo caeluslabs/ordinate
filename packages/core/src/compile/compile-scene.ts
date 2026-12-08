@@ -2,14 +2,20 @@ import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { formatValue, layoutChart, pieLegendId, resolveAxisTicks } from '../layout/layout.js';
+import {
+  formatValue,
+  layoutChart,
+  pieLegendId,
+  resolveAxisFormat,
+  resolveAxisTicks,
+} from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { createBandScale, type BandScale } from '../scales/band.js';
 import { createLinearScale, type LinearScale } from '../scales/linear.js';
 import { createTimeScale, type TimeScale } from '../scales/time.js';
-import type { CornerRadii, Scene, SceneNode, SceneStyle } from '../scene/types.js';
+import type { CornerRadii, NodeRef, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 
@@ -104,9 +110,24 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
 }
 
 type BuiltAxisScale =
-  | { readonly kind: 'band'; readonly scale: BandScale; readonly ticks: readonly string[] }
-  | { readonly kind: 'linear'; readonly scale: LinearScale; readonly ticks: readonly number[] }
-  | { readonly kind: 'time'; readonly scale: TimeScale; readonly ticks: readonly Date[] };
+  | {
+      readonly kind: 'band';
+      readonly scale: BandScale;
+      readonly ticks: readonly string[];
+      readonly format: CanonicalOptions['axes'][string]['format'];
+    }
+  | {
+      readonly kind: 'linear';
+      readonly scale: LinearScale;
+      readonly ticks: readonly number[];
+      readonly format: CanonicalOptions['axes'][string]['format'];
+    }
+  | {
+      readonly kind: 'time';
+      readonly scale: TimeScale;
+      readonly ticks: readonly Date[];
+      readonly format: CanonicalOptions['axes'][string]['format'];
+    };
 
 function resolveStyleColors(
   style: GraphicStyle | undefined,
@@ -293,7 +314,9 @@ export function compileScene(
         path: `axes.${id}.type`,
       });
     }
-    const resolved = resolveAxisTicks(inferred, options.axes[id], tickCount);
+    const cfg = options.axes[id];
+    const resolved = resolveAxisTicks(inferred, cfg, tickCount);
+    const format = resolveAxisFormat(resolved, cfg?.format, options.locale);
     if (resolved.kind === 'category') {
       // Reverse vertical category axes so first category appears at the top (standard horizontal bar chart).
       const bandRange: readonly [number, number] = isHoriz
@@ -303,14 +326,14 @@ export function compileScene(
         paddingInner: 0.28,
         paddingOuter: 0.14,
       });
-      return { kind: 'band', scale, ticks: scale.domain };
+      return { kind: 'band', scale, ticks: scale.domain, format };
     }
     if (resolved.kind === 'time') {
       const scale = createTimeScale(resolved.domain, range);
-      return { kind: 'time', scale, ticks: resolved.ticks };
+      return { kind: 'time', scale, ticks: resolved.ticks, format };
     }
     const scale = createLinearScale(resolved.domain, range);
-    return { kind: 'linear', scale, ticks: resolved.ticks };
+    return { kind: 'linear', scale, ticks: resolved.ticks, format };
   };
 
   for (const [id, inferred] of data.axes) {
@@ -338,7 +361,7 @@ export function compileScene(
       for (const tick of built.ticks) {
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
-        const label = formatValue(tick, cfg?.format, options.locale);
+        const label = formatValue(tick, built.format, options.locale);
         if (isHoriz) {
           if (showGrid) {
             gridNodes.push({
@@ -600,6 +623,10 @@ export function compileScene(
       const table = data.tables.get(s.id);
       if (!table || table.rows.length === 0) return;
       const states = resolveStates(s, seriesIdx);
+      const nodeRef = (i: number): NodeRef =>
+        table.keyed
+          ? { seriesId: s.id, dataIndex: i, key: table.keys[i]! }
+          : { seriesId: s.id, dataIndex: i };
 
       const seriesNodes: SceneNode[] = [];
 
@@ -669,7 +696,7 @@ export function compileScene(
             startAngle: angle,
             endAngle: angle + sweep,
             style: arcStyle,
-            ref: { seriesId: s.id, dataIndex: i },
+            ref: nodeRef(i),
           });
           angle += sweep;
         });
@@ -769,7 +796,7 @@ export function compileScene(
             height: round(rectH),
             ...(radius !== undefined && { radius }),
             style: barStyle,
-            ref: { seriesId: s.id, dataIndex: i },
+            ref: nodeRef(i),
           });
         });
       } else if (s.spec.type === 'line' && s.axis) {
@@ -957,7 +984,7 @@ export function compileScene(
               cy: round(pt.y),
               r: ptR,
               style: ptStyle,
-              ref: { seriesId: s.id, dataIndex: pt.dataIndex },
+              ref: nodeRef(pt.dataIndex),
             });
           }
         });

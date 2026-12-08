@@ -167,9 +167,10 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       scene = next;
       draw();
     },
-    resize(width: number, height: number) {
+    resize(width: number, height: number, nextDpr?: number) {
       live();
       if (!canvas || !ctx) return;
+      if (nextDpr !== undefined && nextDpr > 0) dpr = nextDpr;
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
       canvas.style.width = `${width}px`;

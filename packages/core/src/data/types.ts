@@ -8,6 +8,8 @@ export interface SeriesTable {
   readonly rows: readonly DataRow[];
   /** Stable datum identity per row (`row[dataKey]` or positional index). */
   readonly keys: readonly Key[];
+  /** True when `keys` originate from an explicit record `dataKey` rather than positional indices. */
+  readonly keyed?: boolean;
   /** Original datum per row for events and tooltip contexts. */
   readonly rawData: readonly unknown[];
 }

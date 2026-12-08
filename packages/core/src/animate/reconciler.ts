@@ -389,7 +389,12 @@ function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
 }
 
 function markKey(node: SceneNode): string | null {
-  if (node.ref) return `r:${node.ref.seriesId}:${node.ref.dataIndex}:${node.kind}`;
+  if (node.ref) {
+    if (node.ref.key !== undefined) {
+      return `k:${node.ref.seriesId}:${typeof node.ref.key}:${String(node.ref.key)}:${node.kind}`;
+    }
+    return `r:${node.ref.seriesId}:${node.ref.dataIndex}:${node.kind}`;
+  }
   if (node.id) return `i:${node.id}:${node.kind}`;
   return null;
 }
@@ -409,22 +414,26 @@ function reconcileSeriesGroup(
   origin: SeriesOrigin | undefined,
   initialMount: boolean,
 ): GroupNode {
-  const prevByKey = new Map<string, SceneNode>();
+  const prevQueues = new Map<string, SceneNode[]>();
+  const matchedPrev = new Set<SceneNode>();
   if (from) {
     for (const child of from.children) {
       const k = markKey(child);
-      if (k) prevByKey.set(k, child);
+      if (!k) continue;
+      const q = prevQueues.get(k);
+      if (q) q.push(child);
+      else prevQueues.set(k, [child]);
     }
   }
-  const used = new Set<string>();
   const children: SceneNode[] = [];
   let enterIdx = 0;
 
   for (const child of to.children) {
     const k = markKey(child);
-    const prev = k ? prevByKey.get(k) : undefined;
-    if (prev && k) {
-      used.add(k);
+    const q = k ? prevQueues.get(k) : undefined;
+    const prev = q && q.length > 0 ? q.shift() : undefined;
+    if (prev) {
+      matchedPrev.add(prev);
       children.push(updateNode(prev, child, phaseProgress(elapsedMs, update)));
     } else {
       const extraDelay = child.ref ? enterIdx++ * stagger : 0;
@@ -438,8 +447,7 @@ function reconcileSeriesGroup(
     const ep = phaseProgress(elapsedMs, exit);
     if (ep < 1) {
       for (const child of from.children) {
-        const k = markKey(child);
-        if (k && used.has(k)) continue;
+        if (matchedPrev.has(child)) continue;
         const out = exitNode(child, ep, origin);
         if (out) children.push(out);
       }
@@ -476,21 +484,23 @@ export function computeTransitionDuration(
     if (node.kind !== 'group' || !seriesIdFromGroup(node.id)) continue;
     seenSeries.add(node.id!);
     const prev = prevSeries.get(node.id!);
-    const prevKeys = new Set<string>();
+    const prevCounts = new Map<string, number>();
     if (prev) {
       for (const ch of prev.children) {
         const k = markKey(ch);
-        if (k) prevKeys.add(k);
+        if (k) prevCounts.set(k, (prevCounts.get(k) ?? 0) + 1);
       }
     }
     let enteringMarks = 0;
     let hasEntering = false;
     let hasUpdating = false;
-    const matched = new Set<string>();
+    let matchedCount = 0;
     for (const ch of node.children) {
       const k = markKey(ch);
-      if (k && prevKeys.has(k)) {
-        matched.add(k);
+      const rem = k ? (prevCounts.get(k) ?? 0) : 0;
+      if (k && rem > 0) {
+        prevCounts.set(k, rem - 1);
+        matchedCount++;
         hasUpdating = true;
       } else {
         hasEntering = true;
@@ -504,13 +514,7 @@ export function computeTransitionDuration(
     if (hasUpdating) {
       maxMs = Math.max(maxMs, update.delay + update.duration);
     }
-    if (
-      prev &&
-      prev.children.some((ch) => {
-        const k = markKey(ch);
-        return !k || !matched.has(k);
-      })
-    ) {
+    if (prev && matchedCount < prev.children.length) {
       maxMs = Math.max(maxMs, exit.delay + exit.duration);
     }
   }
