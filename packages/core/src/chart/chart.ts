@@ -496,6 +496,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.dpr = nextDpr;
     this.resizeAdapter();
     if (!sizeChanged) return;
+    this.baseScene = null;
     this.pointHitIndex = null;
     this.tooltipIndex = null;
     this.skipNextAnimation = true;
@@ -655,7 +656,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private hitTestWithAnchors(x: number, y: number, retainHover = false): HitResult | null {
     const hit = this.adapter.hitTest(x, y);
-    if (hit || !this.pointHitIndex || this.animator?.active) return hit;
+    if (hit || this.animator?.active) return hit;
     if (retainHover && this.hovered && this.baseScene) {
       const neutral = hitTest(this.baseScene, x, y);
       if (
@@ -665,7 +666,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         return neutral;
       }
     }
-    return findNearestPointHit(this.pointHitIndex, x, y);
+    return this.pointHitIndex ? findNearestPointHit(this.pointHitIndex, x, y) : null;
   }
 
   private handleClick(x: number, y: number, event?: Event): void {
@@ -680,6 +681,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.selectedKeys.clear();
         for (const tok of kept) this.selectedKeys.add(tok);
         this.selectionDirty = true;
+        this.baseScene = null;
         this.pointHitIndex = null;
         this.tooltipIndex = null;
         this.hovered = null;
@@ -1021,6 +1023,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = this.resolveDpr();
+    this.baseScene = null;
     this.pointHitIndex = null;
     this.tooltipIndex = null;
     this.skipNextAnimation = true;

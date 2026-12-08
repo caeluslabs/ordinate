@@ -356,4 +356,65 @@ describe('linkHitTestScene interaction-modified geometry (#43)', () => {
     expect(hitTest(target, 0, 0)).toBeNull();
     expect(hitTest(target, 24, 0)?.ref.dataIndex).toBe(0);
   });
+
+  it('matches fresh hit testing for deterministic randomized scene edits', () => {
+    let seed = 0x43;
+    const rand = (max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % max;
+    };
+    for (let trial = 0; trial < 32; trial++) {
+      const groups: GroupNode[] = Array.from({ length: 4 }, (_, g) => ({
+        kind: 'group',
+        children: Array.from({ length: trial % 2 === 0 ? 8 : 24 }, (_, i): CircleNode => ({
+          kind: 'circle',
+          cx: rand(100),
+          cy: rand(100),
+          r: rand(12) + 1,
+          ref: { seriesId: `s${g}`, dataIndex: i },
+        })),
+      }));
+      const source = scene(groups);
+      const edited: GroupNode[] = groups.map((group, g) => ({
+        ...group,
+        children: [
+          ...group.children.flatMap<SceneNode>((n) => {
+            if (n.kind !== 'circle') return [n];
+            const op = rand(5);
+            if (op === 0) return [];
+            if (op === 1) return [{ ...n, r: rand(16) + 1 }];
+            if (op === 2) return [{ ...n, cx: rand(100), cy: rand(100) }];
+            if (op === 3) return [{ ...n, style: { opacity: 0.3 } }];
+            return [n];
+          }),
+          {
+            kind: 'circle',
+            cx: 50,
+            cy: 50,
+            r: 5,
+            ref: { seriesId: `s${g}`, dataIndex: 100 },
+          },
+        ],
+      }));
+      // Every group inserts a transient mark at the same point; later groups win.
+      const target = scene(edited);
+      linkHitTestScene(target, source);
+      const fresh = cloneFresh(target);
+      expect(hitTest(target, 50, 50)?.ref).toEqual({ seriesId: 's3', dataIndex: 100 });
+      for (let i = 0; i < 128; i++) {
+        const x = rand(120) - 10;
+        const y = rand(120) - 10;
+        expect(hitTest(target, x, y)).toEqual(hitTest(fresh, x, y));
+      }
+      // Remove the topmost transient mark in the next independently linked frame.
+      const last = edited[3]!;
+      const next = scene([
+        ...edited.slice(0, 3),
+        { ...last, children: last.children.slice(0, -1) },
+      ]);
+      linkHitTestScene(next, source);
+      expect(hitTest(next, 50, 50)).toEqual(hitTest(cloneFresh(next), 50, 50));
+      expect(hitTest(next, 50, 50)?.ref).not.toEqual({ seriesId: 's3', dataIndex: 100 });
+    }
+  });
 });

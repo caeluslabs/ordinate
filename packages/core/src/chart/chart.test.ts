@@ -1785,8 +1785,11 @@ describe('Chart', () => {
     env.pointer!.onMove(mark.x + mark.width / 2, mark.y + mark.height / 2);
     env.pointer!.onClick(mark.x + mark.width / 2, mark.y + mark.height / 2);
     expect(clicks).toEqual([0]);
-    env.pointer!.onMove(mark.x - 4, mark.y - 4);
+    // A pending resize invalidates neutral geometry, so the old rounded corner cannot retain hover.
+    env.setSize(720, 360);
+    env.pointer!.onMove(x, y);
     expect(leaves).toEqual([0]);
+    await chart.flush();
     chart.dispose();
   });
 
@@ -1853,6 +1856,89 @@ describe('Chart', () => {
     if (settled?.kind !== 'circle') throw new Error('missing settled marker');
     expect(Math.abs(settled.cy - selected.cy)).toBeGreaterThan(20);
     expect(env.adapter.hitTest(settled.cx, settled.cy)?.ref.dataIndex).toBe(0);
+    chart.dispose();
+  });
+
+  it('rebuilds cached interaction overlays across legend, update and replace transitions', async () => {
+    const modReg = createRegistry();
+    modReg.use([line as never, canvas as never]);
+    const env = createFakeEnv(1000, 320);
+    const high = Array.from({ length: 80 }, (_, i) => [i, 80] as const);
+    const low = Array.from({ length: 80 }, (_, i) => [i, 20] as const);
+    const chart = new Chart<never, never, string>(
+      '#chart',
+      {
+        animation: false,
+        axes: { y: { min: 0, max: 100 } },
+        legend: { interactive: true },
+        interaction: { selection: 'single' },
+        series: [
+          { id: 'high', type: 'line', data: high, states: { hover: { stroke: '#ef4444' } } },
+          { id: 'low', type: 'line', data: low, states: { hover: { stroke: '#ef4444' } } },
+        ],
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const group = (id: string) =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === `series-${id}`,
+      );
+    const firstPoint = (id: string) => {
+      const point = group(id)?.children.find((n) => n.kind === 'circle' && n.ref?.dataIndex === 0);
+      if (point?.kind !== 'circle') throw new Error(`Missing point in ${id}`);
+      return point;
+    };
+    const compare = (x: number, y: number) => {
+      const fresh = { ...env.lastScene! };
+      expect(env.adapter.hitTest(x, y)).toEqual(hitTest(fresh, x, y));
+    };
+    await chart.flush();
+    const top = firstPoint('high');
+    env.pointer!.onMove(top.cx, top.cy);
+    env.pointer!.onClick(top.cx, top.cy);
+    await chart.flush();
+    expect(firstPoint('high').r).toBe(5);
+    compare(top.cx + 4.8, top.cy);
+
+    const legend = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'legend',
+    )!;
+    const item = legend.children[0] as GroupNode;
+    const swatch = item.children.find((n): n is RectNode => n.kind === 'rect')!;
+    env.pointer!.onClick(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
+    await chart.flush();
+    expect(group('high')).toBeUndefined();
+    compare(top.cx, top.cy);
+    expect(env.adapter.hitTest(top.cx, top.cy)).toBeNull();
+
+    const bottom = firstPoint('low');
+    env.pointer!.onMove(bottom.cx, bottom.cy);
+    await chart.flush();
+    expect(firstPoint('low').r).toBe(4.5);
+    compare(bottom.cx + 4, bottom.cy);
+    chart.update({ series: [{ id: 'low', data: low.map(([x]) => [x, 50] as const) }] });
+    await chart.flush();
+    expect(group('high')).toBeUndefined();
+    expect(env.adapter.hitTest(bottom.cx, bottom.cy)).toBeNull();
+    const moved = firstPoint('low');
+    env.pointer!.onMove(moved.cx, moved.cy);
+    await chart.flush();
+    compare(moved.cx + 4, moved.cy);
+
+    chart.replace({
+      type: 'line',
+      id: 'replacement',
+      data: high,
+      animation: false,
+      axes: { y: { min: 0, max: 100 } },
+    });
+    await chart.flush();
+    expect(group('low')).toBeUndefined();
+    expect(group('high')).toBeUndefined();
+    const replacement = firstPoint('replacement');
+    compare(replacement.cx, replacement.cy);
+    expect(env.adapter.hitTest(replacement.cx, replacement.cy)?.ref.seriesId).toBe('replacement');
     chart.dispose();
   });
 });
