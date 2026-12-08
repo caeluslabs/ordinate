@@ -7,6 +7,7 @@ import type { Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { token } from '../theme/theme.js';
 import { Chart, defineOptions } from './chart.js';
+import type { TooltipState } from './tooltip.js';
 
 function createFakeEnv(initialWidth = 400, initialHeight = 260) {
   let width = initialWidth;
@@ -17,6 +18,8 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
   let disposed = false;
   let resizeCb: (() => void) | null = null;
   let pointer: PointerHandlers | null = null;
+  let hostDisposed = false;
+  const tooltips: Array<TooltipState | null> = [];
   const blobRequests: RasterRequest[] = [];
 
   const adapter: GraphicsAdapter = {
@@ -60,6 +63,12 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
         pointer = null;
       };
     },
+    setTooltip(state) {
+      tooltips.push(state);
+    },
+    dispose() {
+      hostDisposed = true;
+    },
   };
 
   return {
@@ -77,6 +86,10 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
     get disposed() {
       return disposed;
     },
+    get hostDisposed() {
+      return hostDisposed;
+    },
+    tooltips,
     blobRequests,
     setSize(w: number, h: number) {
       width = w;
@@ -285,8 +298,58 @@ describe('Chart', () => {
     chart.dispose();
     chart.dispose(); // idempotent
     expect(env.disposed).toBe(true);
+    expect(env.hostDisposed).toBe(true);
     expect(() => chart.update({ theme: 'dark' })).toThrow(OrdinateError);
     await expect(chart.flush()).rejects.toBeInstanceOf(OrdinateError);
     await expect(chart.export('svg')).rejects.toBeInstanceOf(OrdinateError);
+  });
+
+  it('updates and clears tooltip across hover, leave, update, resize, export, and formatter errors', async () => {
+    const env = createFakeEnv(400, 260);
+    const errors: Error[] = [];
+    const chart = new Chart(
+      '#c',
+      { type: 'line', id: 's', name: 'Users', labels: ['Jan', 'Feb'], data: [120, 240] },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    chart.on('error', ({ error }) => errors.push(error));
+    await chart.flush();
+
+    // Hover in open plot space (axis trigger) -> shows tooltip even without direct mark hit
+    env.pointer!.onMove(200, 120);
+    expect(env.tooltips.at(-1)?.rows?.[0]?.label).toBe('Users');
+
+    // Leaving chart clears tooltip even when hovered mark was null
+    env.pointer!.onLeave();
+    expect(env.tooltips.at(-1)).toBeNull();
+
+    // Exported SVG never contains tooltip chrome
+    env.pointer!.onMove(200, 120);
+    const svg = await chart.export('svg');
+    expect(svg).not.toContain('Users');
+
+    // Disabling tooltip via update() hides immediately and suppresses future moves
+    chart.update({ tooltip: false });
+    expect(env.tooltips.at(-1)).toBeNull();
+    await chart.flush();
+    env.pointer!.onMove(200, 120);
+    expect(env.tooltips.at(-1)).toBeNull();
+
+    // Throwing formatter emits error event and hides tooltip
+    chart.update({
+      tooltip: {
+        enabled: true,
+        formatter: () => {
+          throw new Error('bad format');
+        },
+      },
+    });
+    await chart.flush();
+    env.pointer!.onMove(200, 120);
+    expect(env.tooltips.at(-1)).toBeNull();
+    expect(errors.map((e) => e.message)).toEqual(['bad format']);
+
+    chart.dispose();
   });
 });

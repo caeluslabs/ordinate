@@ -21,6 +21,7 @@ export * from './theme/theme.js';
 export * from './compile/compile-scene.js';
 export * from './scheduler/scheduler.js';
 export * from './chart/patch.js';
+export * from './chart/tooltip.js';
 export * from './chart/chart.js';
 export * from './scene/types.js';
 export * from './scene/to-svg.js';
