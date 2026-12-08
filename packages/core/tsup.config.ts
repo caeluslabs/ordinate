@@ -1,16 +1,29 @@
 import { defineConfig } from 'tsup';
 
-const shared = {
+const entries = {
+  index: 'src/index.ts',
+  core: 'src/entries/core.ts',
+  series: 'src/entries/series.ts',
+  components: 'src/entries/components.ts',
+  renderers: 'src/entries/renderers.ts',
+  all: 'src/entries/all.ts',
+  internal: 'src/internal.ts',
+} as const;
+
+const base = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
-  dts: true,
-  sourcemap: true,
   clean: false,
   target: 'es2022' as const,
 };
 
-// Separate entries keep `dist/index.d.{ts,cts}` and `dist/internal.d.{ts,cts}` standalone
-// without private hashed `.d.ts` chunks or ESM chunk indirection; `package.json` cleans `dist/`.
+// Emit JS with `splitting: true` so shared core classes (`Chart`, `OrdinateError`) keep runtime
+// identity across subpaths while unregistered compilers tree-shake cleanly, and generate each `.d.{ts,cts}`
+// independently so zero private hashed `.d.ts` chunks leak.
 export default defineConfig([
-  { ...shared, entry: { index: 'src/index.ts' } },
-  { ...shared, entry: { internal: 'src/internal.ts' } },
+  { ...base, splitting: true, dts: false, sourcemap: true, entry: { ...entries } },
+  ...Object.entries(entries).map(([name, path]) => ({
+    ...base,
+    dts: { only: true },
+    entry: { [name]: path },
+  })),
 ]);

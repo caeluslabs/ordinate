@@ -1,15 +1,18 @@
-// Zero-dependency built-artifact smoke test. Verifies:
-// 1. Package metadata files required for npm tarballs exist (README.md, LICENSE).
-// 2. Built `dist/index.{js,cjs}` expose the exact expected public runtime surface and match `.d.{ts,cts}`.
-// 3. Built `dist/index.d.{ts,cts}` do not leak internal-only types or private hashed chunk imports.
-// 4. Built `dist/internal.{js,cjs}` load cleanly in both ESM and CJS with core runtime exports.
+// Zero-dependency built-artifact smoke test + consumer tree-shaking verification. Verifies:
+// 1. Package metadata files required for npm tarballs exist (README.md, LICENSE, package.json).
+// 2. All public entries (`.`, `./core`, `./series`, `./components`, `./renderers`, `./all`) and `./internal`
+//    expose exact expected runtime exports in both ESM and CJS and match standalone `.d.{ts,cts}`.
+// 3. Public `.d.{ts,cts}` files never leak internal types or private hashed `.d.ts` chunks.
+// 4. Runtime class/error identity holds across `.`, `./core`, `./all`, and `./internal`.
+// 5. Real bundler tree-shaking (`@caelushq/ordinate/core` + `bar` + `canvas`) drops unused `line`/`pie`/tooltip/a11y/svg.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const coreDir = new URL('../packages/core/', import.meta.url);
-const require = createRequire(import.meta.url);
+const requireFromCore = createRequire(new URL('package.json', coreDir));
 
 for (const required of ['README.md', 'LICENSE', 'package.json']) {
   const target = new URL(required, coreDir);
@@ -36,7 +39,15 @@ function declaredValueExports(dts) {
   return [...names].sort();
 }
 
-const EXPECTED_PUBLIC_EXPORTS = ['Chart', 'OrdinateError', 'defineOptions', 'token'];
+const PUBLIC_ENTRIES = [
+  { name: 'index', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
+  { name: 'core', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
+  { name: 'all', exports: ['Chart', 'OrdinateError', 'all', 'defineOptions', 'token'] },
+  { name: 'series', exports: ['bar', 'line', 'pie'] },
+  { name: 'components', exports: ['a11y', 'annotations', 'axis', 'legend', 'title', 'tooltip'] },
+  { name: 'renderers', exports: ['canvas', 'svg'] },
+];
+
 const FORBIDDEN_INTERNAL_TYPES = [
   'ChartServices',
   'GraphicsAdapter',
@@ -44,40 +55,65 @@ const FORBIDDEN_INTERNAL_TYPES = [
   'ScheduleFn',
   'AriaHostState',
   'TooltipState',
+  'TooltipComponentDefinition',
+  'A11yComponentDefinition',
   'SceneNode',
+  'SeriesCompiler',
+  'Registry',
 ];
 
-const indexEsm = await import(new URL('dist/index.js', coreDir).href);
-const indexCjs = require(fileURLToPath(new URL('dist/index.cjs', coreDir)));
-const indexEsmKeys = Object.keys(indexEsm).sort();
-const indexCjsKeys = Object.keys(indexCjs).sort();
-assert.deepEqual(indexEsmKeys, EXPECTED_PUBLIC_EXPORTS, 'Unexpected ESM exports on dist/index.js');
-assert.deepEqual(indexCjsKeys, EXPECTED_PUBLIC_EXPORTS, 'Unexpected CJS exports on dist/index.cjs');
+const loadedEsm = {};
+const loadedCjs = {};
 
-for (const dtsFile of ['dist/index.d.ts', 'dist/index.d.cts']) {
-  const dts = readFileSync(new URL(dtsFile, coreDir), 'utf8');
-  const valueExports = declaredValueExports(dts);
+for (const entry of PUBLIC_ENTRIES) {
+  const esm = await import(new URL(`dist/${entry.name}.js`, coreDir).href);
+  const cjs = requireFromCore(fileURLToPath(new URL(`dist/${entry.name}.cjs`, coreDir)));
+  loadedEsm[entry.name] = esm;
+  loadedCjs[entry.name] = cjs;
+
   assert.deepEqual(
-    valueExports,
-    EXPECTED_PUBLIC_EXPORTS,
-    `${dtsFile} value exports must match built JS/CJS entry`,
+    Object.keys(esm).sort(),
+    entry.exports,
+    `Unexpected ESM exports on dist/${entry.name}.js`,
   );
-  assert.ok(
-    !/from\s+['"]\.\/ordinate-api\.d-/.test(dts),
-    `${dtsFile} imports private hashed chunk`,
+  assert.deepEqual(
+    Object.keys(cjs).sort(),
+    entry.exports,
+    `Unexpected CJS exports on dist/${entry.name}.cjs`,
   );
-  for (const leaked of FORBIDDEN_INTERNAL_TYPES) {
-    assert.ok(
-      !new RegExp(`\\b${leaked}\\b`).test(dts),
-      `${dtsFile} leaked internal type '${leaked}'`,
+
+  for (const ext of ['d.ts', 'd.cts']) {
+    const dtsFile = `dist/${entry.name}.${ext}`;
+    const dts = readFileSync(new URL(dtsFile, coreDir), 'utf8');
+    const valueExports = declaredValueExports(dts);
+    assert.deepEqual(
+      valueExports,
+      entry.exports,
+      `${dtsFile} value exports must match built JS/CJS entry`,
     );
+    assert.ok(
+      !/from\s+['"]\.\/[^'"]*\.d-/.test(dts),
+      `${dtsFile} imports private hashed DTS chunk`,
+    );
+    for (const leaked of FORBIDDEN_INTERNAL_TYPES) {
+      assert.ok(
+        !new RegExp(`\\b${leaked}\\b`).test(dts),
+        `${dtsFile} leaked internal type '${leaked}'`,
+      );
+    }
   }
 }
 
-// Exercise public runtime bindings in both ESM and CJS builds.
+// Verify runtime inheritance & Error identity across `.`, `./core`, and `./all`.
+assert.equal(Object.getPrototypeOf(loadedEsm.index.Chart), loadedEsm.core.Chart);
+assert.equal(Object.getPrototypeOf(loadedEsm.all.Chart), loadedEsm.core.Chart);
+assert.equal(loadedEsm.index.OrdinateError, loadedEsm.core.OrdinateError);
+assert.equal(loadedEsm.all.OrdinateError, loadedEsm.core.OrdinateError);
+
+// Exercise public runtime bindings in ESM & CJS for `.` (batteries-included) and `./core` (explicit).
 for (const [label, mod] of [
-  ['ESM', indexEsm],
-  ['CJS', indexCjs],
+  ['ESM', loadedEsm.index],
+  ['CJS', loadedCjs.index],
 ]) {
   assert.equal(mod.token('accent-1', 0.5), '$accent-1/50', `${label} token() failed`);
   const sample = { type: 'bar', data: [1, 2, 3] };
@@ -93,8 +129,14 @@ for (const [label, mod] of [
   );
 }
 
+assert.throws(
+  () => new loadedEsm.core.Chart('#missing', { type: 'bar', data: [1, 2, 3] }),
+  (thrown) => thrown instanceof loadedEsm.core.OrdinateError && thrown.code === 'unknown-type',
+  './core Chart without registered series should throw OrdinateError("unknown-type")',
+);
+
 const internalEsm = await import(new URL('dist/internal.js', coreDir).href);
-const internalCjs = require(fileURLToPath(new URL('dist/internal.cjs', coreDir)));
+const internalCjs = requireFromCore(fileURLToPath(new URL('dist/internal.cjs', coreDir)));
 for (const sym of [
   'Chart',
   'OrdinateError',
@@ -112,6 +154,64 @@ for (const sym of [
   assert.equal(typeof internalCjs[sym], 'function', `dist/internal.cjs missing '${sym}'`);
 }
 
+// Verify consumer bundle tree-shaking using esbuild resolved through tsup.
+const esbuild = createRequire(requireFromCore.resolve('tsup/package.json'))('esbuild');
+const corePath = fileURLToPath(coreDir);
+const buildVirtual = async (contents, minify) => {
+  const res = await esbuild.build({
+    stdin: { contents, resolveDir: corePath, sourcefile: 'consumer.mjs', loader: 'js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    minify,
+    treeShaking: true,
+    platform: 'browser',
+    logLevel: 'error',
+  });
+  return res.outputFiles[0].text;
+};
+
+const minCoreBarCode = await buildVirtual(
+  `
+  import { Chart } from '@caelushq/ordinate/core';
+  import { bar } from '@caelushq/ordinate/series';
+  import { canvas } from '@caelushq/ordinate/renderers';
+  Chart.use([bar, canvas]);
+  new Chart('#c', { type: 'bar', data: [1, 2, 3] });
+  `,
+  false,
+);
+assert.ok(minCoreBarCode.includes('var barSeriesCompiler'), 'bar compiler should be included');
+assert.ok(
+  minCoreBarCode.includes('function createCanvasAdapter'),
+  'canvas renderer should be included',
+);
+for (const excluded of [
+  'var lineSeriesCompiler',
+  'var pieSeriesCompiler',
+  'function buildTooltipIndex',
+  'function buildAriaModel',
+  'function toSvg',
+]) {
+  assert.ok(!minCoreBarCode.includes(excluded), `tree-shaken core+bar+canvas leaked ${excluded}`);
+}
+
+const minMinifiedBytes = gzipSync(
+  await buildVirtual(
+    `import { Chart } from '@caelushq/ordinate/core'; import { bar } from '@caelushq/ordinate/series'; import { canvas } from '@caelushq/ordinate/renderers'; Chart.use([bar, canvas]); export { Chart };`,
+    true,
+  ),
+  { level: 9 },
+).length;
+const fullMinifiedBytes = gzipSync(
+  await buildVirtual(`import { Chart } from '@caelushq/ordinate'; export { Chart };`, true),
+  { level: 9 },
+).length;
+assert.ok(
+  minMinifiedBytes < fullMinifiedBytes,
+  `Expected minimal core+bar+canvas (${minMinifiedBytes} B) < full root (${fullMinifiedBytes} B)`,
+);
+
 console.log(
-  `ok   dist smoke check: index (${indexEsmKeys.join(', ')}), internal (${Object.keys(internalEsm).length} ESM exports), README.md + LICENSE present`,
+  `ok   dist smoke check: 6 public entries + internal (${Object.keys(internalEsm).length} ESM exports), tree-shaken core+bar+canvas=${minMinifiedBytes} B vs full=${fullMinifiedBytes} B minified gzip`,
 );

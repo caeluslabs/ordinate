@@ -2,6 +2,7 @@ import type { AxisType, Key } from '../api/ordinate-api.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import { computeChartAdjustments } from './adjustments.js';
 import type { DataEngineResult, DataRow, InferredAxis, SeriesTable } from './types.js';
 
 const ISO_DATE_RE =
@@ -292,7 +293,11 @@ export function prepareData(
     addBinding(series.axis.y, 'y', series.spec.encode.y);
   }
 
-  const axes = new Map<string, InferredAxis>();
+  const categoryAndTimeAxes = new Map<string, InferredAxis>();
+  const linearAxes = new Map<string, InferredAxis>();
+  const numericAxisTypes = new Map<string, AxisType>();
+  const numericEntries: Array<{ axisId: string; type: AxisType; bindings: AxisBindingEntry[] }> =
+    [];
 
   for (const [axisId, bindings] of axisBindings) {
     const axisCfg = options.axes[axisId];
@@ -332,7 +337,7 @@ export function prepareData(
           categories.push(label);
         }
       }
-      axes.set(axisId, { id: axisId, type, categories });
+      categoryAndTimeAxes.set(axisId, { id: axisId, type, categories });
       continue;
     }
 
@@ -383,11 +388,22 @@ export function prepareData(
           path: `axes.${axisId}`,
         });
       }
-      axes.set(axisId, { id: axisId, type, timeDomain: [new Date(lo), new Date(hi)] });
+      categoryAndTimeAxes.set(axisId, {
+        id: axisId,
+        type,
+        timeDomain: [new Date(lo), new Date(hi)],
+      });
       continue;
     }
 
-    // Numeric domain ('linear' | 'log')
+    numericAxisTypes.set(axisId, type);
+    numericEntries.push({ axisId, type, bindings });
+  }
+
+  const adjustments = computeChartAdjustments(options, tables, numericAxisTypes, hiddenSeries);
+
+  for (const { axisId, type, bindings } of numericEntries) {
+    const axisCfg = options.axes[axisId];
     const hasVisible =
       hiddenSeries !== undefined &&
       hiddenSeries.size > 0 &&
@@ -429,14 +445,6 @@ export function prepareData(
       }
     };
 
-    // Group stacked value bindings so stacked extents sum positive and negative contributions.
-    const stackPos = new Map<string, Map<string, number>>();
-    const stackNeg = new Map<string, Map<string, number>>();
-    const fullStackPos = new Map<string, Map<string, number>>();
-    const fullStackNeg = new Map<string, Map<string, number>>();
-    let hasPercentStack = false;
-    let hasFullPercentStack = false;
-
     for (const b of bindings) {
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
@@ -444,73 +452,27 @@ export function prepareData(
       const horizontal = spec.type === 'bar' && spec.orientation === 'horizontal';
       const isValueChannel = horizontal ? b.channel === 'x' : b.channel === 'y';
       if (spec.type === 'bar' && isValueChannel) hasBarValueAxis = true;
+      if (spec.stack && isValueChannel) continue;
 
-      if (spec.stack && isValueChannel) {
-        const mode = spec.stackMode ?? 'normal';
-        if (mode === 'percent') {
-          for (const row of b.table.rows) {
-            const val = row[b.field];
-            if (val === null || val === undefined) continue;
-            const n = requireFiniteNumber(val);
-            if (n < 0) {
-              throw new OrdinateError(
-                'invalid-option',
-                `Percentage stack '${spec.stack}' requires non-negative values`,
-                { path: `axes.${axisId}` },
-              );
-            }
-          }
-          if (b.table.rows.length > 0) {
-            hasFullPercentStack = true;
-            if (active) hasPercentStack = true;
-          }
-          continue;
-        }
-        const catField = horizontal ? spec.encode.y : spec.encode.x;
-        const addStack = (
-          posRoot: Map<string, Map<string, number>>,
-          negRoot: Map<string, Map<string, number>>,
-          group: string,
-          n: number,
-        ) => {
-          const root = n >= 0 ? posRoot : negRoot;
-          let map = root.get(spec.stack!);
-          if (!map) {
-            map = new Map();
-            root.set(spec.stack!, map);
-          }
-          map.set(group, (map.get(group) ?? 0) + n);
-        };
-        for (const row of b.table.rows) {
-          const val = row[b.field];
-          if (val === null || val === undefined) continue;
-          const n = requireFiniteNumber(val);
-          const group = categoryLabel(row[catField]);
-          addStack(fullStackPos, fullStackNeg, group, n);
-          if (active) addStack(stackPos, stackNeg, group, n);
-        }
-      } else {
-        for (const row of b.table.rows) {
-          const val = row[b.field];
-          if (val === null || val === undefined) continue;
-          recordVal(requireFiniteNumber(val), active);
-        }
+      for (const row of b.table.rows) {
+        const val = row[b.field];
+        if (val === null || val === undefined) continue;
+        recordVal(requireFiniteNumber(val), active);
       }
     }
 
-    for (const map of [...fullStackPos.values(), ...fullStackNeg.values()]) {
-      for (const total of map.values()) recordVal(total, false);
-    }
-    for (const map of [...stackPos.values(), ...stackNeg.values()]) {
-      for (const total of map.values()) {
-        validateLog(total);
-        if (total < minVal) minVal = total;
-        if (total > maxVal) maxVal = total;
+    const stackExt = adjustments.stackAxisExtents.get(axisId);
+    if (stackExt) {
+      if (Number.isFinite(stackExt.fullMin) && stackExt.fullMin < fullMin)
+        fullMin = stackExt.fullMin;
+      if (Number.isFinite(stackExt.fullMax) && stackExt.fullMax > fullMax)
+        fullMax = stackExt.fullMax;
+      if (Number.isFinite(stackExt.visMin) && stackExt.visMin < minVal) minVal = stackExt.visMin;
+      if (Number.isFinite(stackExt.visMax) && stackExt.visMax > maxVal) maxVal = stackExt.visMax;
+      if (stackExt.hasFullPercent) {
+        recordVal(0, stackExt.hasPercent);
+        recordVal(100, stackExt.hasPercent);
       }
-    }
-    if (hasFullPercentStack) {
-      recordVal(0, hasPercentStack);
-      recordVal(100, hasPercentStack);
     }
     if (hasBarValueAxis && type === 'linear') {
       if (Number.isFinite(fullMin)) {
@@ -557,8 +519,15 @@ export function prepareData(
         path: `axes.${axisId}`,
       });
     }
-    axes.set(axisId, { id: axisId, type, domain: [lo, hi] });
+    linearAxes.set(axisId, { id: axisId, type, domain: [lo, hi] });
   }
 
-  return { tables, axes };
+  // Preserve original axisBindings encounter order across category/time/numeric axes.
+  const axes = new Map<string, InferredAxis>();
+  for (const axisId of axisBindings.keys()) {
+    const resolved = categoryAndTimeAxes.get(axisId) ?? linearAxes.get(axisId);
+    if (resolved) axes.set(axisId, resolved);
+  }
+
+  return { tables, axes, adjustments };
 }

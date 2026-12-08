@@ -1,9 +1,16 @@
 import type { Datum, TooltipContext } from '../api/ordinate-api.js';
+import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
-import { formatValue } from '../layout/layout.js';
+import { formatValue, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { HitResult } from '../scene/hit-test.js';
+import {
+  createGridIndex,
+  findNearestByCoord,
+  visitGridBox,
+  type GridIndex2D,
+} from '../scene/spatial-index.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
 
@@ -53,6 +60,7 @@ interface IndexedMark {
 
 interface AxisSlot {
   readonly coord: number;
+  readonly order: number;
   readonly title: string;
   readonly marks: readonly IndexedMark[];
 }
@@ -79,13 +87,90 @@ function seriesLabel(s: NormalizedSeries): string {
   return s.name ?? (s.explicitId ? s.id : '');
 }
 
-/** Pre-indexes data-linked marks from a committed `Scene` for fast DOM-free tooltip resolution. */
+function collectSceneAnchors(
+  scene: Scene,
+  seriesMeta: ReadonlyMap<string, { series: NormalizedSeries; order: number }>,
+  data: DataEngineResult,
+  theme: ResolvedTheme,
+): DatumAnchor[] {
+  const pieTotals = new Map<string, number>();
+  const collected: Array<{
+    seriesId: string;
+    dataIndex: number;
+    x: number;
+    y: number;
+    color: string;
+    kind: 'rect' | 'circle' | 'arc';
+  }> = [];
+
+  const visit = (node: SceneNode): void => {
+    if (node.kind === 'group') {
+      for (const child of node.children) visit(child);
+      return;
+    }
+    if (!node.ref) return;
+    if (node.kind !== 'rect' && node.kind !== 'circle' && node.kind !== 'arc') return;
+    const { seriesId, dataIndex } = node.ref;
+    const meta = seriesMeta.get(seriesId);
+    const table = data.tables.get(seriesId);
+    if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
+    const { series, order } = meta;
+    if (node.kind === 'arc' && series.spec.type === 'pie') {
+      const v = table.rows[dataIndex]?.[series.spec.encode.value];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + v);
+      }
+    }
+    const color = node.style?.fill ?? theme.palette[order % theme.palette.length] ?? '#6366f1';
+    collected.push({
+      seriesId,
+      dataIndex,
+      x: node.kind === 'rect' ? node.x + node.width / 2 : node.cx,
+      y: node.kind === 'rect' ? node.y + node.height / 2 : node.cy,
+      color,
+      kind: node.kind,
+    });
+  };
+  visit(scene.root);
+
+  const out: DatumAnchor[] = [];
+  for (const item of collected) {
+    const meta = seriesMeta.get(item.seriesId)!;
+    const table = data.tables.get(item.seriesId)!;
+    const { series } = meta;
+    const isPie = series.spec.type === 'pie';
+    const isHoriz = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
+    const valField = isPie
+      ? series.spec.encode.value
+      : isHoriz
+        ? series.spec.encode.x
+        : series.spec.encode.y;
+    const rawVal = table.rows[item.dataIndex]![valField];
+    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
+    const pieTotal = isPie ? (pieTotals.get(item.seriesId) ?? 0) : undefined;
+    out.push({
+      seriesId: item.seriesId,
+      dataIndex: item.dataIndex,
+      key: table.keys[item.dataIndex]!,
+      x: item.x,
+      y: item.y,
+      color: item.color,
+      kind: item.kind,
+      value,
+      ...(pieTotal !== undefined && { pieTotal }),
+    });
+  }
+  return out;
+}
+
+/** Pre-indexes full-resolution `DatumAnchor` entries (or fallback scene nodes) for fast tooltip lookup. */
 export function buildTooltipIndex(
   scene: Scene,
   options: CanonicalOptions,
   data: DataEngineResult,
   layout: ChartLayout,
   theme: ResolvedTheme,
+  anchors?: readonly DatumAnchor[],
 ): TooltipIndex {
   const tipTheme: TooltipTheme = {
     background: theme.background,
@@ -106,57 +191,27 @@ export function buildTooltipIndex(
       : options.tooltip.trigger;
 
   const seriesMeta = new Map<string, { series: NormalizedSeries; order: number }>();
-  const pieTotals = new Map<string, number>();
   options.series.forEach((series, order) => {
     seriesMeta.set(series.id, { series, order });
   });
-  // Sum only drawn pie arcs so share percentages stay accurate when slices are toggled off.
-  const sumArcs = (node: SceneNode): void => {
-    if (node.kind === 'group') {
-      for (const child of node.children) sumArcs(child);
-      return;
-    }
-    if (node.kind !== 'arc' || !node.ref) return;
-    const meta = seriesMeta.get(node.ref.seriesId);
-    const table = data.tables.get(node.ref.seriesId);
-    if (!meta || meta.series.spec.type !== 'pie' || !table) return;
-    const v = table.rows[node.ref.dataIndex]?.[meta.series.spec.encode.value];
-    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-      pieTotals.set(node.ref.seriesId, (pieTotals.get(node.ref.seriesId) ?? 0) + v);
-    }
-  };
-  sumArcs(scene.root);
+
+  const axisFormats = resolveAxisFormatMap(options, data);
 
   const byRef = new Map<string, IndexedMark>();
   const points: IndexedMark[] = [];
   const slotMap = new Map<string, { title: string; sum: number; marks: IndexedMark[] }>();
+  const sourceAnchors = anchors ?? collectSceneAnchors(scene, seriesMeta, data, theme);
 
-  const visit = (node: SceneNode): void => {
-    if (node.kind === 'group') {
-      for (const child of node.children) visit(child);
-      return;
-    }
-    if (!node.ref) return;
-    if (node.kind !== 'rect' && node.kind !== 'circle' && node.kind !== 'arc') return;
-    const { seriesId, dataIndex } = node.ref;
+  for (const anchor of sourceAnchors) {
+    const { seriesId, dataIndex, x: mx, y: my, color, kind, value, pieTotal } = anchor;
     const meta = seriesMeta.get(seriesId);
     const table = data.tables.get(seriesId);
-    if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
+    if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) continue;
     const { series, order } = meta;
     const rawRow = table.rows[dataIndex]!;
     const key = table.keys[dataIndex]!;
-    const color = node.style?.fill ?? theme.palette[order % theme.palette.length] ?? '#6366f1';
-    const mx = node.kind === 'rect' ? node.x + node.width / 2 : node.cx;
-    const my = node.kind === 'rect' ? node.y + node.height / 2 : node.cy;
     const isPie = series.spec.type === 'pie';
     const isHoriz = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
-    const valField = isPie
-      ? series.spec.encode.value
-      : isHoriz
-        ? series.spec.encode.x
-        : series.spec.encode.y;
-    const rawVal = rawRow[valField];
-    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
     const context: TooltipContext<AnyRow> = {
       seriesId,
       dataIndex,
@@ -165,75 +220,71 @@ export function buildTooltipIndex(
       value,
     };
 
-    let title: string | undefined;
-    let row: TooltipRow;
     if (isPie && series.spec.type === 'pie') {
       const sliceName = String(rawRow[series.spec.encode.name] ?? key);
-      const total = pieTotals.get(seriesId) ?? 0;
+      const total = pieTotal ?? 0;
       const numText = value === null ? '—' : formatValue(value, undefined, options.locale);
       const pctText =
         value !== null && total > 0 ? ` (${Number(((value / total) * 100).toFixed(1))}%)` : '';
-      if (series.name) title = series.name;
-      row = { label: sliceName, value: `${numText}${pctText}`, color };
-    } else {
-      const catField = isHoriz ? series.spec.encode.y : series.spec.encode.x;
-      const catAxisId = isHoriz ? series.axis?.y : series.axis?.x;
-      const valAxisId = isHoriz ? series.axis?.x : series.axis?.y;
-      const rawCat = rawRow[catField];
-      const catFmt = catAxisId ? options.axes[catAxisId]?.format : undefined;
-      const valFmt = valAxisId ? options.axes[valAxisId]?.format : undefined;
-      title = formatValue(rawCat, catFmt, options.locale);
-      const valText = value === null ? '—' : formatValue(value, valFmt, options.locale);
-      row = { label: seriesLabel(series), value: valText, color };
-
-      const ck = catKeyOf(rawCat);
-      const coord = horizontal ? my : mx;
-      const bucket = slotMap.get(ck);
-      const markForSlot: IndexedMark = {
+      const row: TooltipRow = { label: sliceName, value: `${numText}${pctText}`, color };
+      byRef.set(refKey(seriesId, dataIndex), {
         order,
         mx,
         my,
-        isPoint: node.kind === 'circle',
-        isPie: false,
-        title,
+        isPoint: false,
+        isPie: true,
+        ...(series.name !== undefined && { title: series.name }),
         row,
         context,
-      };
-      if (bucket) {
-        bucket.sum += coord;
-        bucket.marks.push(markForSlot);
-      } else {
-        slotMap.set(ck, { title, sum: coord, marks: [markForSlot] });
-      }
-      byRef.set(refKey(seriesId, dataIndex), markForSlot);
-      if (markForSlot.isPoint) points.push(markForSlot);
-      return;
+      });
+      continue;
     }
 
-    const mark: IndexedMark = {
+    const catField = isHoriz ? series.spec.encode.y : series.spec.encode.x;
+    const catAxisId = isHoriz ? series.axis?.y : series.axis?.x;
+    const valAxisId = isHoriz ? series.axis?.x : series.axis?.y;
+    const rawCat = rawRow[catField];
+    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
+    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
+    const title = formatValue(rawCat, catFmt, options.locale);
+    const valText = value === null ? '—' : formatValue(value, valFmt, options.locale);
+    const row: TooltipRow = { label: seriesLabel(series), value: valText, color };
+
+    const ck = catKeyOf(rawCat);
+    const coord = horizontal ? my : mx;
+    const bucket = slotMap.get(ck);
+    const markForSlot: IndexedMark = {
       order,
       mx,
       my,
-      isPoint: false,
-      isPie: true,
-      ...(title !== undefined && { title }),
+      isPoint: kind === 'circle',
+      isPie: false,
+      title,
       row,
       context,
     };
-    byRef.set(refKey(seriesId, dataIndex), mark);
-  };
-
-  visit(scene.root);
+    if (bucket) {
+      bucket.sum += coord;
+      bucket.marks.push(markForSlot);
+    } else {
+      slotMap.set(ck, { title, sum: coord, marks: [markForSlot] });
+    }
+    byRef.set(refKey(seriesId, dataIndex), markForSlot);
+    if (markForSlot.isPoint) points.push(markForSlot);
+  }
 
   const slots: AxisSlot[] = [];
+  let slotOrder = 0;
   for (const bucket of slotMap.values()) {
     bucket.marks.sort((a, b) => a.order - b.order);
     slots.push({
       coord: bucket.sum / bucket.marks.length,
+      order: slotOrder++,
       title: bucket.title,
       marks: bucket.marks,
     });
   }
+  slots.sort((a, b) => a.coord - b.coord || a.order - b.order);
 
   return {
     enabled: options.tooltip.enabled,
@@ -291,6 +342,72 @@ function finalizeTooltip(
   };
 }
 
+const pointGridCache = new WeakMap<TooltipIndex, GridIndex2D | null>();
+
+function findNearestPointMark(
+  index: TooltipIndex,
+  x: number,
+  y: number,
+  radius: number,
+): IndexedMark | undefined {
+  const { points } = index;
+  if (points.length === 0) return undefined;
+
+  let grid = pointGridCache.get(index);
+  if (grid === undefined) {
+    grid = createGridIndex(points.length, (i, out) => {
+      const pt = points[i]!;
+      out.minX = out.maxX = pt.mx;
+      out.minY = out.maxY = pt.my;
+      return true;
+    });
+    pointGridCache.set(index, grid);
+  }
+
+  let bestDist = radius;
+  let bestIdx = -1;
+  let best: IndexedMark | undefined;
+
+  if (!grid) {
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i]!;
+      const d = Math.hypot(x - pt.mx, y - pt.my);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = pt;
+      }
+    }
+    return best;
+  }
+
+  visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, (idx) => {
+    const pt = points[idx]!;
+    const d = Math.hypot(x - pt.mx, y - pt.my);
+    if (d < bestDist || (d === bestDist && idx > bestIdx)) {
+      bestDist = d;
+      bestIdx = idx;
+      best = pt;
+    }
+  });
+  return best;
+}
+
+/** Finds the nearest point anchor within `radius` px for markerless line hit fallback. */
+export function findNearestPointHit(
+  index: TooltipIndex,
+  x: number,
+  y: number,
+  radius = POINT_HIT_RADIUS,
+): HitResult | null {
+  const best = findNearestPointMark(index, x, y, radius);
+  if (!best) return null;
+  return {
+    ref: { seriesId: best.context.seriesId, dataIndex: best.context.dataIndex },
+    x: best.mx,
+    y: best.my,
+  };
+}
+
 /** Resolves the tooltip state for pointer `(x, y)` and optional shape hit result. */
 export function resolveTooltip(
   index: TooltipIndex,
@@ -315,16 +432,7 @@ export function resolveTooltip(
       return null;
     }
     const target = horizontal ? y : x;
-    let best = slots[0]!;
-    let bestDist = Math.abs(target - best.coord);
-    for (let i = 1; i < slots.length; i++) {
-      const s = slots[i]!;
-      const d = Math.abs(target - s.coord);
-      if (d < bestDist) {
-        best = s;
-        bestDist = d;
-      }
-    }
+    const best = findNearestByCoord(slots, target, (s) => s.order)!;
     const guide: TooltipGuide = horizontal
       ? { orientation: 'horizontal', x: plot.x, y: best.coord, length: plot.width }
       : { orientation: 'vertical', x: best.coord, y: plot.y, length: plot.height };
@@ -335,14 +443,7 @@ export function resolveTooltip(
 
   let mark = hit ? index.byRef.get(refKey(hit.ref.seriesId, hit.ref.dataIndex)) : undefined;
   if (!mark && index.points.length > 0) {
-    let bestDist = POINT_HIT_RADIUS;
-    for (const pt of index.points) {
-      const d = Math.hypot(x - pt.mx, y - pt.my);
-      if (d <= bestDist) {
-        bestDist = d;
-        mark = pt;
-      }
-    }
+    mark = findNearestPointMark(index, x, y, POINT_HIT_RADIUS);
   }
   if (!mark) return null;
   return finalizeTooltip(index, x, y, [mark], mark.title, undefined, onError);

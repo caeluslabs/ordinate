@@ -1,30 +1,5 @@
-// Public entry for `@caelushq/ordinate`.
-// Runtime bindings are statically typed against `./api/ordinate-api.d.ts` so any drift between
-// the implementation and the normative v0.4 contract fails `pnpm typecheck`, and internal-only
-// constructor parameters (such as `ChartServices`) never leak into public `.d.ts` files.
-import type {
-  Chart as ChartContract,
-  OrdinateError as OrdinateErrorContract,
-  defineOptions as defineOptionsContract,
-  token as tokenContract,
-} from './api/ordinate-api.js';
-import { Chart as InternalChart, defineOptions as internalDefineOptions } from './chart/chart.js';
-import { OrdinateError as InternalOrdinateError } from './diagnostics/errors.js';
-import { token as internalToken } from './theme/theme.js';
-
-export const Chart: typeof ChartContract = InternalChart;
-export type Chart<Row = never, A extends string = never, I extends string = string> = ChartContract<
-  Row,
-  A,
-  I
->;
-
-export const OrdinateError: typeof OrdinateErrorContract = InternalOrdinateError;
-export type OrdinateError = OrdinateErrorContract;
-
-export const defineOptions: typeof defineOptionsContract = internalDefineOptions;
-export const token: typeof tokenContract = internalToken;
-
+// Public entry for `@caelushq/ordinate` (batteries-included default export).
+export { Chart, OrdinateError, defineOptions, token } from './entries/all.js';
 export type {
   AnimationOptions,
   AnimationPhase,
@@ -61,8 +36,11 @@ export type {
   PieEncoding,
   PieSeriesOption,
   PieStyle,
+  Plugin,
   PointData,
   RasterExportOptions,
+  Registration,
+  RegistrationKind,
   ResetPatch,
   Selector,
   SeriesOption,
@@ -75,4 +53,5 @@ export type {
   TooltipContext,
   TooltipOptions,
   Unsubscribe,
+  Usable,
 } from './api/ordinate-api.js';

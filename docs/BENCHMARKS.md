@@ -1,0 +1,73 @@
+# Benchmarks & Baselines
+
+Reproducible CPU/memory and bundle-size benchmarks for `@caelushq/ordinate` run against built ESM artifacts (`packages/core/dist/internal.js`).
+
+## Command & Methodology
+
+```bash
+pnpm build && pnpm bench [--json] [--stress]
+pnpm size
+```
+
+- **Environment:** Node `v22.23.5` on `darwin/arm64` (Apple Silicon), `createApproximateMeasurer()`, plot size `800×400`, synthetic line series with `animation: false` and `states.hover` enabled.
+- **Methodology:** `scripts/bench.mjs` executes warm-up runs (`3` iterations for `1k`/`10k`, `1` for `100k`) before recording `15` measured iterations (`5` for `100k`, `30` for lookup microbenchmarks) and computing `p50` and `p95` latencies via `node:perf_hooks`, plus `process.memoryUsage().heapUsed`.
+- **`hoverCommit`:** Simulates alternating pointer moves over two data points (`dataIndex = 0` and `dataIndex = n/2`) followed by synchronous scheduler commit (`pointer.onMove` -> `runSync()`), including host hit-testing and recording draw traversal.
+- **`hitTestLookup` / `tooltipLookup`:** Isolated `hitTest(scene, x, y)` and `resolveTooltip(index, x, y, hit)` latency on a single-point hit vs. linear/indexed lookup.
+
+---
+
+## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
+
+- **Built ESM sizes (`pnpm size`):**
+  - `dist/index.js`: `51,896 B` gzip / `219,053 B` raw (budget `55,296 B`, `3,400 B` headroom)
+  - `dist/internal.js`: `52,243 B` gzip / `221,757 B` raw (budget `55,296 B`, `3,053 B` headroom)
+
+|    Points | `prepareData` p50/p95 | `layoutChart` p50/p95 | `compileScene` p50/p95 |      `hoverCommit` p50/p95 | `hitTestLookup` p50/p95 | `tooltipLookup` p50/p95 | Heap (MB) |
+| --------: | --------------------: | --------------------: | ---------------------: | -------------------------: | ----------------------: | ----------------------: | --------: |
+|   `1,000` |    `0.132 / 0.312 ms` |    `0.139 / 0.288 ms` |     `0.483 / 0.839 ms` |       `44.806 / 55.347 ms` |      `0.033 / 0.051 ms` |      `0.020 / 0.024 ms` |    `29.7` |
+|  `10,000` |    `1.176 / 1.582 ms` |    `0.138 / 0.151 ms` |     `2.221 / 3.077 ms` |     `459.527 / 493.360 ms` |      `0.081 / 0.083 ms` |      `0.007 / 0.192 ms` |    `34.4` |
+| `100,000` |    `6.825 / 6.848 ms` |    `0.146 / 0.184 ms` |   `33.569 / 48.887 ms` | `4,799.873 / 5,240.752 ms` |      `0.844 / 1.328 ms` |      `0.081 / 0.183 ms` |   `980.1` |
+
+_Observation:_ Every hover commit at `10k` points takes **`459.5 ms` p50 / `493.4 ms` p95** because `Chart.commit()` re-runs `compileScene`, `buildTooltipIndex`, and `buildAriaModel` (including per-datum `Intl.NumberFormat` formatting for every point) on every pointer hover state transition.
+
+---
+
+## Phase 1 (Issue `#32` — Cached Base Scene & `Dirty.INTERACTION`)
+
+- **Built ESM sizes (`pnpm size`):**
+  - `dist/index.js`: `52,989 B` gzip / `224,083 B` raw (budget `55,296 B`, `2,307 B` headroom)
+  - `dist/internal.js`: `53,303 B` gzip / `226,813 B` raw (budget `55,296 B`, `1,993 B` headroom)
+
+|    Points | Baseline `hoverCommit` p50/p95 | Phase 1 `hoverCommit` p50/p95 | Speedup (p50 / p95) | Heap (MB) |
+| --------: | -----------------------------: | ----------------------------: | ------------------: | --------: |
+|   `1,000` |           `44.806 / 55.347 ms` |            `0.094 / 0.248 ms` |       `477× / 223×` |    `14.1` |
+|  `10,000` |         `459.527 / 493.360 ms` |            `0.355 / 0.934 ms` |     `1,294× / 528×` |    `35.5` |
+| `100,000` |     `4,799.873 / 5,240.752 ms` |            `3.076 / 3.876 ms` |   `1,560× / 1,352×` |   `282.8` |
+
+---
+
+## Phase 2 (Issue `#36` — Uniform Grid & Sorted Binary Search Spatial Indexing)
+
+- **Built ESM sizes (`pnpm size`):**
+  - `dist/index.js`: `57,285 B` gzip / `241,804 B` raw (budget `58,368 B`, `1,083 B` headroom)
+  - `dist/internal.js`: `56,990 B` gzip / `243,041 B` raw (budget `57,344 B`, `354 B` headroom)
+
+|    Points | `hitTestLookup` (baseline -> `#36`) | `tooltipLookup` (baseline -> `#36`) |      `hoverCommit` (`#32` -> `#36`) |
+| --------: | ----------------------------------: | ----------------------------------: | ----------------------------------: |
+|   `1,000` | `0.033 / 0.051 -> 0.000 / 0.005 ms` | `0.020 / 0.024 -> 0.001 / 0.007 ms` | `0.094 / 0.248 -> 0.088 / 0.190 ms` |
+|  `10,000` | `0.081 / 0.083 -> 0.002 / 0.002 ms` | `0.007 / 0.192 -> 0.001 / 0.001 ms` | `0.355 / 0.934 -> 0.212 / 0.511 ms` |
+| `100,000` | `0.844 / 1.328 -> 0.003 / 0.011 ms` | `0.081 / 0.183 -> 0.001 / 0.001 ms` | `3.076 / 3.876 -> 2.028 / 2.236 ms` |
+
+---
+
+## Phase 3 (Issue `#37` — Adaptive Screen-Space Line Decimation & Marker Suppression)
+
+- **Built ESM sizes (`pnpm size`):**
+  - `dist/index.js`: `58,556 B` gzip / `247,622 B` raw (budget `59,392 B`, `836 B` headroom)
+  - `dist/internal.js`: `58,292 B` gzip / `248,859 B` raw (budget `59,392 B`, `1,100 B` headroom)
+
+|    Points | `compileScene` (`#36` -> `#37`) |      `hoverCommit` (`#36` -> `#37`) | Heap (`#36` -> `#37`) | Full-res `ariaItems` |
+| --------: | ------------------------------: | ----------------------------------: | --------------------: | -------------------: |
+|   `1,000` |       `0.572 -> 0.540 ms` (p50) | `0.088 / 0.190 -> 0.011 / 0.228 ms` |     `14.5 -> 11.8 MB` |              `1,000` |
+|  `10,000` |       `2.392 -> 2.033 ms` (p50) | `0.212 / 0.511 -> 0.008 / 0.094 ms` |     `76.0 -> 65.2 MB` |             `10,000` |
+| `100,000` |     `42.348 -> 25.283 ms` (p50) | `2.028 / 2.236 -> 0.014 / 0.092 ms` |   `409.9 -> 305.4 MB` |            `100,000` |

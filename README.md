@@ -22,6 +22,18 @@ new Chart('#chart', {
 });
 ```
 
+### Modular tree-shakable imports
+
+For minimal bundles, import from `@caelushq/ordinate/core` and register only the series, components, and renderers you use via `Chart.use(...)` (the package is `sideEffects: false`):
+
+```ts
+import { Chart } from '@caelushq/ordinate/core';
+import { bar } from '@caelushq/ordinate/series';
+import { canvas } from '@caelushq/ordinate/renderers';
+
+Chart.use([bar, canvas]);
+```
+
 The contract lives in [`packages/core/src/api`](packages/core/src/api) and is checked by `pnpm typecheck`. The reasoning is in [`docs/`](docs/design/architecture.md).
 
 ## Design in one paragraph
@@ -41,8 +53,9 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [x] Automated Chromium Playwright smoke suite (`e2e/playground.spec.ts`, CI `browser-smoke` job)
 - [x] `0.1.0` npm release ([`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate))
+- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [ ] Playground deployment
-- [ ] Post-`0.1.0`: Amendment A10 subpath split (`/core`, `/series`, `/components`, `/renderers`) + `Chart.use` before additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries
+- [ ] Post-`0.1.0`: additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
 
 ## Development
 

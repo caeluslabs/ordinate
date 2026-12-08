@@ -55,11 +55,12 @@ const EASINGS: readonly Easing[] = [
 const REDUCED_MOTIONS = ['system', 'always', 'never'] as const;
 const TOOLTIP_TRIGGERS = ['auto', 'item', 'axis'] as const;
 const SELECTIONS = ['none', 'single', 'multiple'] as const;
+const DECIMATIONS = ['auto', 'off'] as const;
 
 const FORBIDDEN_KEYS: Record<'bar' | 'line' | 'pie', readonly string[]> = {
-  bar: ['smooth', 'step', 'area', 'innerRadius', 'outerRadius'],
+  bar: ['smooth', 'step', 'area', 'decimation', 'innerRadius', 'outerRadius'],
   line: ['orientation', 'innerRadius', 'outerRadius'],
-  pie: ['axis', 'orientation', 'stack', 'stackMode', 'smooth', 'step', 'area'],
+  pie: ['axis', 'orientation', 'stack', 'stackMode', 'smooth', 'step', 'area', 'decimation'],
 };
 
 const SHORTHAND_SERIES_KEYS = [
@@ -79,6 +80,7 @@ const SHORTHAND_SERIES_KEYS = [
   'smooth',
   'step',
   'area',
+  'decimation',
   'innerRadius',
   'outerRadius',
 ] as const;
@@ -928,6 +930,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     if (stackMode !== undefined && stack === undefined) {
       fail('invalid-option', "'stackMode' requires 'stack' to be set", joinPath(path, 'stackMode'));
     }
+    const decimation =
+      type === 'line' && raw['decimation'] !== undefined
+        ? checkEnum(raw['decimation'], DECIMATIONS, 'decimation', joinPath(path, 'decimation'))
+        : undefined;
     const orientation =
       type === 'bar'
         ? raw['orientation'] === undefined
@@ -1188,6 +1194,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       states,
       axis,
       area,
+      ...(decimation !== undefined && { decimation }),
       source,
       spec,
       orientation,
@@ -1300,6 +1307,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       ...(s.states !== undefined && { states: s.states }),
       ...(s.axis !== undefined && { axis: s.axis }),
       ...(s.area !== undefined && { area: s.area }),
+      ...(s.decimation !== undefined && { decimation: s.decimation }),
       source: s.source,
       spec,
       composition: compose(spec),

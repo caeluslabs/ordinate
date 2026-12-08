@@ -1,4 +1,5 @@
 import type { AxisType, Key } from '../api/ordinate-api.js';
+import type { ChartAdjustments } from './adjustments.js';
 
 export type DataRow = Record<string, unknown>;
 
@@ -28,4 +29,5 @@ export interface InferredAxis {
 export interface DataEngineResult {
   readonly tables: ReadonlyMap<string, SeriesTable>;
   readonly axes: ReadonlyMap<string, InferredAxis>;
+  readonly adjustments?: ChartAdjustments;
 }

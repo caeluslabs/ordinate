@@ -222,6 +222,82 @@ describe('tooltip resolution', () => {
     expect(resolveTooltip(throwing.index, td.cx, td.cy, null, onError)).toBeNull();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }));
   });
+
+  it('resolves full-resolution tooltips from DatumAnchors even when visual circle markers are omitted (#35)', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      id: 's',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 40, 25],
+      tooltip: { trigger: 'item' },
+    });
+    const data = prepareData(opts);
+    const compiled = compileScene(opts, data, { width: 400, height: 240, measurer });
+    // Strip all visual circle markers from the scene while retaining compiled anchors
+    const markerlessScene = {
+      ...compiled.scene,
+      root: {
+        ...compiled.scene.root,
+        children: compiled.scene.root.children.map((n) =>
+          n.kind === 'group' && n.id === 'series-s'
+            ? { ...n, children: n.children.filter((c) => c.kind !== 'circle') }
+            : n,
+        ),
+      },
+    };
+    const index = buildTooltipIndex(
+      markerlessScene,
+      opts,
+      data,
+      compiled.layout,
+      compiled.theme,
+      compiled.anchors,
+    );
+    const a1 = compiled.anchors[1]!;
+    const tip = resolveTooltip(index, a1.x + 4, a1.y, null);
+    expect(tip?.title).toBe('Feb');
+    expect(tip?.rows?.[0]?.value).toBe('40');
+  });
+
+  it('resolves axis slots and item points cleanly across 150+ indexed entries', () => {
+    const points = Array.from({ length: 160 }, (_, i) => ({
+      x: i,
+      y: Math.sin(i * 0.2) * 30 + 50,
+    }));
+    const raw = {
+      series: [{ id: 's', type: 'line' as const, data: points, encode: { x: 'x', y: 'y' } }],
+      tooltip: { trigger: 'axis' as const },
+    };
+    const opts = normalizeOptions(raw);
+    const data = prepareData(opts);
+    const compiled = compileScene(opts, data, { width: 500, height: 240, measurer });
+    const axisIndex = buildTooltipIndex(
+      compiled.scene,
+      opts,
+      data,
+      compiled.layout,
+      compiled.theme,
+      compiled.anchors,
+    );
+    const midAnchor = compiled.anchors[80]!;
+    const axisTip = resolveTooltip(axisIndex, midAnchor.x + 0.1, midAnchor.y, null);
+    expect(axisTip?.title).toBe('80');
+
+    const itemOpts = normalizeOptions({
+      series: [{ id: 's', type: 'line' as const, data: points, encode: { x: 'x', y: 'y' } }],
+      tooltip: { trigger: 'item' as const },
+    });
+    const itemIndex = buildTooltipIndex(
+      compiled.scene,
+      itemOpts,
+      prepareData(itemOpts),
+      compiled.layout,
+      compiled.theme,
+      compiled.anchors,
+    );
+    const itemTip = resolveTooltip(itemIndex, midAnchor.x + 2, midAnchor.y - 2, null);
+    expect(itemTip?.title).toBe('80');
+  });
 });
 
 describe('clampTooltipPosition', () => {

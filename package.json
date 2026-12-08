@@ -17,6 +17,7 @@
     "release": "pnpm build && changeset publish",
     "size": "pnpm -r --if-present size",
     "check:dist": "node scripts/check-dist.mjs",
+    "bench": "node scripts/bench.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

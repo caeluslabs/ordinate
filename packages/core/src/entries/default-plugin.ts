@@ -1,0 +1,29 @@
+import type { Plugin, Usable } from '../api/ordinate-api.js';
+import type { Registry, Usable as InternalUsable } from '../registry/registry.js';
+import { a11y, annotations, axis, legend, title, tooltip } from './components.js';
+import { canvas, svg } from './renderers.js';
+import { bar, line, pie } from './series.js';
+
+export const BUILTIN_USABLES: readonly InternalUsable[] = [
+  bar as unknown as InternalUsable,
+  line as unknown as InternalUsable,
+  pie as unknown as InternalUsable,
+  tooltip as unknown as InternalUsable,
+  a11y as unknown as InternalUsable,
+  legend as unknown as InternalUsable,
+  axis as unknown as InternalUsable,
+  title as unknown as InternalUsable,
+  annotations as unknown as InternalUsable,
+  canvas as unknown as InternalUsable,
+  svg as unknown as InternalUsable,
+];
+
+/** Full built-in plugin registering all series compilers, UI components, and renderers. */
+export const allPlugin: Plugin = {
+  id: 'ordinate-all',
+  install(registry: Registry) {
+    registry.use(BUILTIN_USABLES);
+  },
+} as unknown as Plugin;
+
+export type BuiltinUsables = readonly Usable[];

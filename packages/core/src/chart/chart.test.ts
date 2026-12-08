@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HostEnvironment, KeyboardHandlers, PointerHandlers } from '../adapter/dom-host.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
 import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { BUILTIN_USABLES } from '../entries/default-plugin.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
@@ -109,6 +110,10 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
 }
 
 describe('Chart', () => {
+  beforeAll(() => {
+    Chart.use(BUILTIN_USABLES as never);
+  });
+
   it('mounts, renders via scheduler, and emits rendered on flush()', async () => {
     const env = createFakeEnv(480, 300);
     const onRendered = vi.fn();
@@ -1070,6 +1075,193 @@ describe('Chart', () => {
       }),
     ).toThrow(OrdinateError);
 
+    chart.dispose();
+  });
+
+  it('bypasses geometry/tooltip/ARIA rebuilds on hover/selection and preserves active animation (#32)', async () => {
+    const base = createFakeEnv(400, 260);
+    let now = 0;
+    let frameCb: ((ts: number) => void) | null = null;
+    const measureSpy = vi.fn(base.adapter.measurer.measure.bind(base.adapter.measurer));
+    const adapter: GraphicsAdapter = {
+      ...base.adapter,
+      measurer: { measure: measureSpy },
+    };
+    const host: HostEnvironment = {
+      ...base.host,
+      now: () => now,
+      requestFrame(cb) {
+        frameCb = cb;
+        return () => {
+          if (frameCb === cb) frameCb = null;
+        };
+      },
+    };
+
+    const chart = new Chart(
+      '#c',
+      {
+        title: 'Cached',
+        labels: ['Jan', 'Feb'],
+        interaction: { hover: true, selection: 'single' },
+        animation: { duration: 200, easing: 'linear' },
+        series: [
+          {
+            id: 'a',
+            type: 'bar',
+            data: [40, 80],
+            states: { hover: { fill: '#f97316' }, selected: { fill: '#0ea5e9' } },
+          },
+          { id: 'b', type: 'bar', data: [60, 30] },
+        ],
+      },
+      undefined,
+      { adapter, host },
+    );
+    const stepFrame = (ts: number) => {
+      now = ts;
+      const cb = frameCb!;
+      frameCb = null;
+      cb(ts);
+    };
+    await chart.flush();
+    stepFrame(100); // mid-animation (half height)
+
+    const seriesA = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!;
+    const bar0 = seriesA.children[0] as RectNode;
+    const midH = bar0.height;
+    measureSpy.mockClear();
+
+    // Clicking mid-animation applies selection state to active frame without restarting/cancelling animation
+    base.pointer!.onClick(bar0.x + bar0.width / 2, bar0.y + bar0.height / 2);
+    await chart.flush();
+    expect(measureSpy).not.toHaveBeenCalled();
+    expect(frameCb).not.toBeNull();
+    const afterSelectMid = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!.children[0] as RectNode;
+    expect(afterSelectMid.height).toBeCloseTo(midH);
+    expect(afterSelectMid.style?.fill).toBe('#0ea5e9');
+
+    // Finish animation cleanly
+    stepFrame(200);
+    expect(frameCb).toBeNull();
+    const settledAxes = base.lastScene!.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'axes',
+    );
+
+    // Hovering after animation preserves unaffected axes/bar identity and invokes zero measurements
+    const bar1 = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-a',
+    )!.children[1] as RectNode;
+    base.pointer!.onMove(bar1.x + bar1.width / 2, bar1.y + bar1.height / 2);
+    await chart.flush();
+    expect(measureSpy).not.toHaveBeenCalled();
+    expect(base.lastScene!.root.children.find((n) => n.kind === 'group' && n.id === 'axes')).toBe(
+      settledAxes,
+    );
+
+    // Theme update invalidates cached base scene and styles
+    chart.update({ theme: 'dark' });
+    await chart.flush();
+    expect(
+      base.lastScene!.root.children.find((n) => n.kind === 'group' && n.id === 'axes'),
+    ).not.toBe(settledAxes);
+    chart.dispose();
+  });
+
+  it('supports tooltip, ARIA navigation, hover, and click selection near line points via anchors', async () => {
+    const base = createFakeEnv(400, 260);
+    const ariaStates: Array<AriaHostState | null> = [];
+    let kb: KeyboardHandlers | null = null;
+    const host: HostEnvironment = {
+      ...base.host,
+      setAria(state) {
+        ariaStates.push(state);
+      },
+      bindKeyboard(handlers) {
+        kb = handlers;
+        return () => {
+          kb = null;
+        };
+      },
+    };
+    const clicks: number[] = [];
+    const enters: number[] = [];
+    const chart = new Chart(
+      '#chart',
+      {
+        labels: ['Jan', 'Feb', 'Mar'],
+        interaction: { hover: true, selection: 'single' },
+        tooltip: { trigger: 'item' },
+        aria: { keyboard: true, dataTable: true },
+        series: [{ id: 's0', type: 'line', data: [10, 30, 20] }],
+      },
+      undefined,
+      { adapter: base.adapter, host },
+    );
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    await chart.flush();
+
+    expect(ariaStates.at(-1)).toMatchObject({ role: 'region' });
+    kb!.onKey('ArrowRight', { preventDefault() {} } as unknown as Event);
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10 (1 of 3)');
+
+    // Offset pointer 10px away from circle center (radius 3.5 -> adapter.hitTest returns null, so anchor fallback handles it)
+    const seriesGroup = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s0',
+    )!;
+    const marker0 = seriesGroup.children.find(
+      (n) => n.kind === 'circle' && n.ref?.dataIndex === 0,
+    )!;
+    if (marker0.kind === 'circle') {
+      const x = marker0.cx + 10;
+      const y = marker0.cy;
+      expect(base.adapter.hitTest(x, y)).toBeNull();
+      base.pointer!.onMove(x, y);
+      await chart.flush();
+      base.pointer!.onClick(x, y);
+      await chart.flush();
+    }
+
+    expect(base.tooltips.at(-1)?.title).toBe('Jan');
+    expect(enters).toContain(0);
+    expect(clicks).toContain(0);
+    kb!.onKey('Home', { preventDefault() {} } as unknown as Event);
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10, selected (1 of 3)');
+    chart.dispose();
+  });
+
+  it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {
+    const env = createFakeEnv(320, 200);
+    const pts = Array.from({ length: 1200 }, (_, i) => [i, Math.sin(i * 0.1) * 20 + 40] as const);
+    const chart = new Chart('#chart', { type: 'line', id: 'dense', data: pts }, undefined, {
+      adapter: env.adapter,
+      host: env.host,
+    });
+    await chart.flush();
+
+    const liveGroup = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(liveGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(0);
+
+    const screenSvg = await chart.export('svg');
+    const fullSvg = await chart.export('svg', { fullResolution: true });
+    expect(fullSvg.length).toBeGreaterThan(screenSvg.length);
+    expect((fullSvg.match(/<circle /g) ?? []).length).toBe(1200);
+
+    await chart.export('png', { fullResolution: true, scale: 2 });
+    const req = env.blobRequests.at(-1)!;
+    expect(req.scale).toBe(2);
+    expect(req.scene).toBeDefined();
+    const fullGroup = req.scene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(fullGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(1200);
     chart.dispose();
   });
 });

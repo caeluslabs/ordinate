@@ -97,4 +97,34 @@ describe('buildAriaModel & toAriaHostState', () => {
     const longModel = buildAriaModel(longScene, longOpts, longData);
     expect(longModel.description).toContain('… and 4 more.');
   });
+
+  it('preserves full-resolution ARIA items, coordinates, and dataTable via DatumAnchors without markers (#35)', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      id: 's',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 40, 25],
+      aria: { keyboard: true, dataTable: true },
+    });
+    const data = prepareData(opts);
+    const compiled = compileScene(opts, data, { width: 400, height: 240, measurer });
+    const markerlessScene = {
+      ...compiled.scene,
+      root: {
+        ...compiled.scene.root,
+        children: compiled.scene.root.children.map((n) =>
+          n.kind === 'group' && n.id === 'series-s'
+            ? { ...n, children: n.children.filter((c) => c.kind !== 'circle') }
+            : n,
+        ),
+      },
+    };
+    const model = buildAriaModel(markerlessScene, opts, data, undefined, compiled.anchors);
+    expect(model.items.map((i) => ({ idx: i.dataIndex, ann: i.announcement }))).toEqual([
+      { idx: 0, ann: 'Jan: 10' },
+      { idx: 1, ann: 'Feb: 40' },
+      { idx: 2, ann: 'Mar: 25' },
+    ]);
+    expect(model.dataTable?.rows).toHaveLength(3);
+  });
 });

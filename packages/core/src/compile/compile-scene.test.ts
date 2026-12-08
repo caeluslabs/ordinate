@@ -12,8 +12,15 @@ import type {
   SceneNode,
   TextNode,
 } from '../scene/types.js';
+import { createRegistry } from '../registry/registry.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
-import { buildCurvePath, compileScene, markStateKey } from './compile-scene.js';
+import {
+  applyInteractionStates,
+  buildCurvePath,
+  compileScene,
+  createDefaultSeriesRegistry,
+  markStateKey,
+} from './compile-scene.js';
 
 const measurer = createApproximateMeasurer();
 
@@ -477,5 +484,117 @@ describe('compileScene', () => {
       (n) => n.kind === 'circle' && n.ref?.seriesId === 'l2' && n.style?.opacity === 0.2,
     );
     expect(dimmedCircle).toBeDefined();
+  });
+
+  it('applyInteractionStates preserves exact object identity (===) for unaffected nodes and groups (#32)', () => {
+    const opts = normalizeOptions({
+      title: 'Cached Base Scene',
+      labels: ['Q1', 'Q2'],
+      series: [
+        {
+          id: 'a',
+          type: 'bar',
+          data: [20, 60],
+          states: { hover: { fill: '#f97316' } },
+        },
+        {
+          id: 'b',
+          type: 'bar',
+          data: [30, 50],
+        },
+      ],
+    });
+    const compiled = compileScene(opts, prepareData(opts), { width: 400, height: 240, measurer });
+    expect(applyInteractionStates(compiled.scene, compiled.interactionMeta, undefined)).toBe(
+      compiled.scene,
+    );
+
+    const hovered = applyInteractionStates(compiled.scene, compiled.interactionMeta, {
+      hovered: { seriesId: 'a', dataIndex: 0 },
+    });
+    expect(hovered).not.toBe(compiled.scene);
+    for (let i = 0; i < compiled.scene.root.children.length; i++) {
+      const baseNode = compiled.scene.root.children[i]!;
+      const nextNode = hovered.root.children[i]!;
+      if (baseNode.kind === 'group' && baseNode.id === 'series-a') {
+        expect(nextNode).not.toBe(baseNode);
+        const nextGroup = nextNode as GroupNode;
+        expect(nextGroup.children[0]).not.toBe(baseNode.children[0]);
+        expect(nextGroup.children[1]).toBe(baseNode.children[1]);
+      } else {
+        expect(nextNode).toBe(baseNode);
+      }
+    }
+  });
+
+  it('dispatches series compilation through the registry and throws unknown-type when unregistered (#33)', () => {
+    const opts = normalizeOptions({ type: 'bar', labels: ['A', 'B'], data: [10, 20] });
+    const data = prepareData(opts);
+    const defaultReg = createDefaultSeriesRegistry();
+    expect(defaultReg.list('series')).toEqual(['bar', 'line', 'pie']);
+
+    const emptyReg = createRegistry();
+    expect(() =>
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: emptyReg }),
+    ).toThrowError(OrdinateError);
+    try {
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: emptyReg });
+    } catch (err) {
+      expect((err as OrdinateError).code).toBe('unknown-type');
+    }
+
+    const s1 = toSvg(compileScene(opts, data, { width: 320, height: 200, measurer }).scene);
+    const s2 = toSvg(
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: defaultReg }).scene,
+    );
+    expect(s1).toBe(s2);
+  });
+
+  it('decimates dense lines, suppresses static markers while keeping anchors, and renders active hover marker (#37)', () => {
+    const pts = Array.from({ length: 2000 }, (_, i) => [i, Math.sin(i * 0.05) * 40 + 50] as const);
+    const autoOpts = normalizeOptions({ type: 'line', id: 's', data: pts });
+    const autoData = prepareData(autoOpts);
+    const compiled = compileScene(autoOpts, autoData, { width: 320, height: 200, measurer });
+    const seriesGroup = compiled.scene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    expect(seriesGroup.kind).toBe('group');
+    if (seriesGroup.kind === 'group') {
+      const circles = seriesGroup.children.filter((c) => c.kind === 'circle');
+      const pathNode = seriesGroup.children.find((c) => c.kind === 'path');
+      expect(circles).toHaveLength(0);
+      expect(pathNode?.kind).toBe('path');
+      if (pathNode?.kind === 'path') {
+        expect(pathNode.d.split(' L ').length).toBeLessThan(800);
+      }
+    }
+    expect(compiled.anchors).toHaveLength(2000);
+
+    // Interaction overlay adds 1 transient active marker circle without full marker emission
+    const hoveredScene = applyInteractionStates(compiled.scene, compiled.interactionMeta, {
+      hovered: { seriesId: 's', dataIndex: 1000 },
+    });
+    const hoveredGroup = hoveredScene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    if (hoveredGroup.kind === 'group') {
+      const activeMarkers = hoveredGroup.children.filter((c) => c.kind === 'circle');
+      expect(activeMarkers).toHaveLength(1);
+      expect(activeMarkers[0]?.ref?.dataIndex).toBe(1000);
+    }
+
+    // decimation: 'off' or fullResolution emits all segments + markers
+    const offOpts = normalizeOptions({ type: 'line', id: 's', data: pts, decimation: 'off' });
+    const offCompiled = compileScene(offOpts, prepareData(offOpts), {
+      width: 320,
+      height: 200,
+      measurer,
+    });
+    const offGroup = offCompiled.scene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    if (offGroup.kind === 'group') {
+      expect(offGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(2000);
+    }
   });
 });
