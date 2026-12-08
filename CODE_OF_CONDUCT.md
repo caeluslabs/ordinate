@@ -2,4 +2,4 @@
 
 This project follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
 
-Report unacceptable behavior to the maintainers privately. <!-- TODO: add a contact address before launch -->
+Report unacceptable behavior privately to the maintainers at [gved.16@gmail.com](mailto:gved.16@gmail.com).

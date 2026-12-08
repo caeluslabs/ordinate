@@ -67,7 +67,6 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 ## Known gaps
 
 - **Animation identity on row reorder:** `reconciler.ts` matches marks by `(seriesId, dataIndex, kind)` rather than record `dataKey`, so reordered rows interpolate positionally.
-- **Placeholder contact address:** `CODE_OF_CONDUCT.md` has `<!-- TODO: add a contact address before launch -->` (requires a real monitored address before public launch).
 - **Release workflow paused:** `.github/workflows/release.yml` is triggered only via manual `workflow_dispatch` (full verification gates are now wired).
 - **npm org ownership:** Verify/claim the `@caeluslabs` scope on npmjs.com and configure `NPM_TOKEN` before publishing `0.1.0`.
 - **Missing external reference file:** `docs/design/api-reference.md` (referenced as external/optional in `AGENTS.md`) is not checked into this repository.
@@ -80,11 +79,10 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 ## Open items before `0.1.0`
 
-- **Code of Conduct contact address:** Supply a real monitored contact address in `CODE_OF_CONDUCT.md`.
-- **npm `@caeluslabs` org & `NPM_TOKEN`:** Confirm scope ownership on npmjs.com before publishing.
+- **npm `@caeluslabs` org & `NPM_TOKEN`:** Confirm scope ownership on npmjs.com and configure repository secret before publishing.
 - **`line` `encode.color` semantics (post-`0.1.0`):** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
 
 ## Next work (ordered)
 
-1. Fill in `CODE_OF_CONDUCT.md` contact address, verify `@caeluslabs` npm org + `NPM_TOKEN`, deploy playground demo, switch `release.yml` trigger if desired, and cut `0.1.0`.
+1. Verify/claim `@caeluslabs` npm org + `NPM_TOKEN`, merge PR into `main`, optionally deploy playground demo, and run `release.yml` to publish `0.1.0`.
 2. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caeluslabs/ordinate/server`), React (`@caeluslabs/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
