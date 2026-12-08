@@ -1,10 +1,13 @@
 # Testing
 
+For reproducible performance measurements and the frozen scene baseline, see
+[Core performance baselines](PERFORMANCE.md).
+
 Tests use **Vitest** (`pnpm test` runs `pnpm -r test`, which executes `vitest run` inside `packages/core`). All tests are pure Node tests with no browser dependency.
 
 ## Test layout & colocation
 
-Test files sit beside the modules they cover (`*.test.ts`). Currently **22 test files** (`162` tests):
+Test files sit beside the modules they cover (`*.test.ts`). Test files include:
 
 | Directory          | Test file(s)                                                        |
 | ------------------ | ------------------------------------------------------------------- |
