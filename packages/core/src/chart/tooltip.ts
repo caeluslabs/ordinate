@@ -4,13 +4,13 @@ import type { DataEngineResult } from '../data/types.js';
 import { formatValue, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import type { HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
   findNearestPointHit,
   POINT_HIT_RADIUS,
-  type HitResult,
   type PointHitIndex,
-} from '../scene/hit-test.js';
+} from '../scene/point-hit.js';
 import { findNearestByCoord } from '../scene/spatial-index.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';

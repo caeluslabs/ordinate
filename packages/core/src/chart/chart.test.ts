@@ -8,6 +8,7 @@ import { canvas } from '../entries/renderers.js';
 import { bar, line } from '../entries/series.js';
 import { createRegistry } from '../registry/registry.js';
 import { hitTest } from '../scene/hit-test.js';
+import * as spatialIndex from '../scene/spatial-index.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { token } from '../theme/theme.js';
@@ -1577,5 +1578,281 @@ describe('Chart', () => {
     legEnv.pointer!.onClick(hx, hy);
     expect(multiClicks).toEqual([]);
     multi.dispose();
+  });
+
+  it('preserves hit-test accuracy for expanded/selected markers without rebuilding base spatial grid (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([line as never, canvas as never]);
+
+    // 80 points across 800px width -> avgSpacing > 6px -> 80 visible circles (above SPATIAL_INDEX_THRESHOLD=64)
+    const env = createFakeEnv(800, 240);
+    const pts = Array.from({ length: 80 }, (_, i) => [i, 50] as const);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'line',
+        id: 'pts',
+        data: pts,
+        states: { hover: { stroke: '#ef4444' } },
+        interaction: { selection: 'single' },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const enters: number[] = [];
+    const leaves: number[] = [];
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    chart.on('pointerleave', (e) => leaves.push(e.dataIndex));
+    await chart.flush();
+
+    const getCircle0 = () => {
+      const grp = env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-pts',
+      )!;
+      return grp.children.find((c) => c.kind === 'circle' && c.ref?.dataIndex === 0)!;
+    };
+
+    const baseCircle = getCircle0();
+    expect(baseCircle.kind).toBe('circle');
+    if (baseCircle.kind !== 'circle') return;
+    expect(baseCircle.r).toBe(3.5);
+
+    const spy = vi.spyOn(spatialIndex, 'createGridIndex');
+    try {
+      // Base scene: 4px away from center misses shape hit (r=3.5)
+      expect(env.adapter.hitTest(baseCircle.cx + 4, baseCircle.cy)).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      // Hover marker 0 -> r expands to 4.5px
+      env.pointer!.onMove(baseCircle.cx, baseCircle.cy);
+      await chart.flush();
+      const hoveredCircle = getCircle0();
+      expect(hoveredCircle.kind === 'circle' && hoveredCircle.r).toBe(4.5);
+
+      // Shape hit at 4px now succeeds (no flicker/drop on enlarged marker)
+      expect(env.adapter.hitTest(baseCircle.cx + 4, baseCircle.cy)?.ref).toEqual({
+        seriesId: 'pts',
+        dataIndex: 0,
+      });
+
+      // Click selects marker 0 -> r expands to 5px
+      env.pointer!.onClick(baseCircle.cx, baseCircle.cy);
+      await chart.flush();
+      expect(env.adapter.hitTest(baseCircle.cx + 4.8, baseCircle.cy)?.ref).toEqual({
+        seriesId: 'pts',
+        dataIndex: 0,
+      });
+
+      // Zero full spatial-index rebuilds across hover + selection interaction commits
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      // Click background to deselect and leave -> marker shrinks back to 3.5px; 4px misses (no sticking)
+      // (Background click misses shape hit and lazily builds the 1-time point-anchor grid -> 2 calls total)
+      env.pointer!.onClick(5, 5);
+      env.pointer!.onLeave();
+      await chart.flush();
+      expect(env.adapter.hitTest(baseCircle.cx + 4, baseCircle.cy)).toBeNull();
+      env.pointer!.onClick(5, 5);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(enters).toEqual([0]);
+      expect(leaves).toEqual([0]);
+    } finally {
+      spy.mockRestore();
+      chart.dispose();
+    }
+  });
+
+  it('evaluates live animated geometry during active animation and links cleanly on completion (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([bar as never, canvas as never]);
+
+    let now = 0;
+    let pendingFrame: ((ts: number) => void) | null = null;
+    const base = createFakeEnv(600, 260);
+    const host: HostEnvironment = {
+      ...base.host,
+      now: () => now,
+      requestFrame(cb) {
+        pendingFrame = cb;
+        return () => {
+          pendingFrame = null;
+        };
+      },
+    };
+
+    const count = 70;
+    const labels = Array.from({ length: count }, (_, i) => `B${i}`);
+    const values = Array.from({ length: count }, () => 100);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'bar',
+        id: 'bars',
+        labels,
+        data: values,
+        animation: { duration: 200, easing: 'linear' },
+        states: { hover: { fill: '#ef4444' } },
+      },
+      undefined,
+      { registry: modReg, adapter: base.adapter, host },
+    );
+    await chart.flush();
+
+    const getBar0 = () => {
+      const grp = base.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-bars',
+      )!;
+      return grp.children.find((n): n is RectNode => n.kind === 'rect' && n.ref?.dataIndex === 0)!;
+    };
+
+    // Frame 0 (t=0): bar starts collapsed at baseline (height ~ 0)
+    const startBar = getBar0();
+    expect(startBar.height).toBeLessThan(2);
+
+    // Advance halfway (t=100ms): bar is ~half height
+    now = 100;
+    pendingFrame!(now);
+    const midBar = getBar0();
+    expect(midBar.height).toBeGreaterThan(20);
+    // Mid-bar hits inside its current animated bounds, and misses near the top of final target
+    expect(base.adapter.hitTest(midBar.x + midBar.width / 2, midBar.y + 4)?.ref).toEqual({
+      seriesId: 'bars',
+      dataIndex: 0,
+    });
+    expect(base.adapter.hitTest(midBar.x + midBar.width / 2, midBar.y - 20)).toBeNull();
+
+    // Complete animation (t=200ms): bar reaches full height
+    now = 200;
+    pendingFrame!(now);
+    const finalBar = getBar0();
+    expect(finalBar.height).toBeGreaterThan(midBar.height);
+    expect(base.adapter.hitTest(finalBar.x + finalBar.width / 2, finalBar.y + 4)?.ref).toEqual({
+      seriesId: 'bars',
+      dataIndex: 0,
+    });
+
+    // Hovering after animation completion stays accurate
+    const clicks: number[] = [];
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    base.pointer!.onMove(finalBar.x + finalBar.width / 2, finalBar.y + 4);
+    await chart.flush();
+    base.pointer!.onClick(finalBar.x + finalBar.width / 2, finalBar.y + 4);
+    expect(clicks).toEqual([0]);
+    chart.dispose();
+  });
+
+  it('retains rounded-bar hover without treating the invisible corner as a click (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([bar as never, canvas as never]);
+    const env = createFakeEnv(600, 260);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'bar',
+        id: 'bars',
+        data: [100, 100, 100],
+        animation: false,
+        states: { hover: { borderRadius: 12, fill: '#ef4444' } },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host: env.host },
+    );
+    const enters: number[] = [];
+    const leaves: number[] = [];
+    const clicks: number[] = [];
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    chart.on('pointerleave', (e) => leaves.push(e.dataIndex));
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    await chart.flush();
+
+    const group = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-bars',
+    )!;
+    const mark = group.children.find(
+      (n): n is RectNode => n.kind === 'rect' && n.ref?.dataIndex === 0,
+    )!;
+    const x = mark.x + 0.5;
+    const y = mark.y + 0.5;
+    for (let i = 0; i < 4; i++) {
+      env.pointer!.onMove(x, y);
+      await chart.flush();
+    }
+    expect(enters).toEqual([0]);
+    expect(leaves).toEqual([]);
+    expect(env.adapter.hitTest(x, y)).toBeNull();
+    env.pointer!.onClick(x, y);
+    expect(clicks).toEqual([]);
+    env.pointer!.onMove(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    env.pointer!.onClick(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    expect(clicks).toEqual([0]);
+    env.pointer!.onMove(mark.x - 4, mark.y - 4);
+    expect(leaves).toEqual([0]);
+    chart.dispose();
+  });
+
+  it('defers target-position transient markers until animation settles without losing selection (#43)', async () => {
+    const modReg = createRegistry();
+    modReg.use([line as never, canvas as never]);
+    let now = 0;
+    let pendingFrame: ((ts: number) => void) | null = null;
+    const env = createFakeEnv(600, 260);
+    const host: HostEnvironment = {
+      ...env.host,
+      now: () => now,
+      requestFrame(cb) {
+        pendingFrame = cb;
+        return () => {
+          pendingFrame = null;
+        };
+      },
+    };
+    const data = Array.from({ length: 200 }, (_, i) => [i, 25] as const);
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'line',
+        id: 'dense',
+        data,
+        axes: { y: { min: 0, max: 100 } },
+        smooth: true,
+        animation: false,
+        interaction: { selection: 'single' },
+      },
+      undefined,
+      { registry: modReg, adapter: env.adapter, host },
+    );
+    const group = () =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+    const marker = () => group().children.find((n) => n.kind === 'circle');
+    await chart.flush();
+    const path = group().children.find((n) => n.kind === 'path')!;
+    if (path.kind !== 'path') throw new Error('missing line path');
+    const coords = path.d.match(/[-\d.]+/g)!.map(Number);
+    expect(marker()).toBeUndefined();
+    env.pointer!.onClick(coords[0]!, coords[1]!);
+    await chart.flush();
+    const selected = marker();
+    expect(selected).toMatchObject({ ref: { seriesId: 'dense', dataIndex: 0 } });
+
+    chart.update({
+      data: data.map(([x]) => [x, 75] as const),
+      animation: { duration: 200, easing: 'linear' },
+    });
+    await chart.flush();
+    expect(marker()).toBeUndefined();
+    now = 100;
+    pendingFrame!(now);
+    expect(marker()).toBeUndefined();
+    now = 200;
+    pendingFrame!(now);
+    expect(marker()).toMatchObject({ ref: { seriesId: 'dense', dataIndex: 0 } });
+    if (selected?.kind !== 'circle') throw new Error('missing selected marker');
+    const settled = marker();
+    if (settled?.kind !== 'circle') throw new Error('missing settled marker');
+    expect(Math.abs(settled.cy - selected.cy)).toBeGreaterThan(20);
+    expect(env.adapter.hitTest(settled.cx, settled.cy)?.ref.dataIndex).toBe(0);
+    chart.dispose();
   });
 });

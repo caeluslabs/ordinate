@@ -43,13 +43,12 @@ import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
+import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
   findNearestPointHit,
-  linkHitTestScene,
-  type HitResult,
   type PointHitIndex,
-} from '../scene/hit-test.js';
+} from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
 import type { AriaModel, buildAriaModel, toAriaHostState } from './a11y.js';
@@ -249,7 +248,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           requestFrame: (cb) => this.host.requestFrame!(cb),
           now: () => this.host.now?.() ?? Date.now(),
           onFrame: (frame) => {
-            if (!this.disposed) this.adapter.render(this.applyCurrentInteraction(frame));
+            if (this.disposed) return;
+            const rendered = this.applyCurrentInteraction(frame);
+            if (!this.animator?.active && this.baseScene && frame === this.baseScene) {
+              this.scene = rendered;
+              if (rendered !== this.baseScene) linkHitTestScene(rendered, this.baseScene);
+            }
+            this.adapter.render(rendered);
           },
         })
       : null;
@@ -288,12 +293,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.host.devicePixelRatio > 0 ? this.host.devicePixelRatio : 1;
   }
 
+  private resizeAdapter(): void {
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+  }
+
   private handleDprChange(): void {
     if (this.disposed) return;
     const nextDpr = this.resolveDpr();
     if (nextDpr === this.dpr) return;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
   }
 
   private resolveSize(): { width: number; height: number } {
@@ -326,7 +335,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
   }
 
   private syncKeyboard(): void {
@@ -393,6 +402,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return applyInteractionStates(frame, meta, {
       hovered: this.hovered,
       ...(selected !== undefined && { selected }),
+      ...(this.animator?.active && frame === this.animator.currentScene && { animated: true }),
     });
   }
 
@@ -484,7 +494,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
     if (!sizeChanged) return;
     this.pointHitIndex = null;
     this.tooltipIndex = null;
@@ -498,7 +508,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const nextDpr = this.resolveDpr();
     if (nextDpr !== this.dpr) {
       this.dpr = nextDpr;
-      this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+      this.resizeAdapter();
     }
     if (flags & Dirty.DATA) {
       this.dataResult = prepareData(this.canonical, this.hiddenLegend);
@@ -565,6 +575,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     this.scene = this.applyCurrentInteraction(this.baseScene!);
+    if (!this.animator?.active && this.scene !== this.baseScene) {
+      linkHitTestScene(this.scene, this.baseScene!);
+    }
 
     if (!structural && (flags & Dirty.INTERACTION) !== 0 && this.animator?.active) {
       const activeFrame = this.animator.currentScene;
@@ -640,16 +653,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
-  private hitTestWithAnchors(x: number, y: number): HitResult | null {
-    if (!this.animator?.active && this.baseScene && this.scene && this.scene !== this.baseScene) {
-      linkHitTestScene(this.scene, this.baseScene);
-    }
+  private hitTestWithAnchors(x: number, y: number, retainHover = false): HitResult | null {
     const hit = this.adapter.hitTest(x, y);
-    if (hit) return hit;
-    if (this.pointHitIndex && !this.animator?.active) {
-      return findNearestPointHit(this.pointHitIndex, x, y);
+    if (hit || !this.pointHitIndex || this.animator?.active) return hit;
+    if (retainHover && this.hovered && this.baseScene) {
+      const neutral = hitTest(this.baseScene, x, y);
+      if (
+        neutral?.ref.seriesId === this.hovered.seriesId &&
+        neutral.ref.dataIndex === this.hovered.dataIndex
+      ) {
+        return neutral;
+      }
     }
-    return null;
+    return findNearestPointHit(this.pointHitIndex, x, y);
   }
 
   private handleClick(x: number, y: number, event?: Event): void {
@@ -736,7 +752,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     if (!this.canonical.interaction.hover) return;
-    const hit = this.hitTestWithAnchors(x, y);
+    const hit = this.hitTestWithAnchors(x, y, true);
     this.setHovered(
       hit ? { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex } : null,
       x,
@@ -873,25 +889,18 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
-  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
-  update(patch: ChartPatch<NoInfer<Row>, A>): this {
-    this.assertAlive();
-    const candidateRaw = applyChartPatch(this.rawOptions, patch);
+  private commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
     const candidateCanonical = normalizeOptions(candidateRaw);
     const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
     validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     this.validateCapabilities(candidateRaw, candidateCanonical);
     const fullData = prepareData(candidateCanonical);
-    const validIds = this.validLegendIds(candidateCanonical, fullData);
-    const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
+    const validIds = replacing ? undefined : this.validLegendIds(candidateCanonical, fullData);
+    const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds?.has(id)));
     const candidateData =
       nextHidden.size > 0 ? prepareData(candidateCanonical, nextHidden) : fullData;
 
     // Commit only after validation + data preparation succeed.
-    const patchObj = patch as Record<string, unknown>;
-    const onlyTheme = Object.keys(patchObj).every(
-      (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
-    );
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
     this.syncResizeObserver();
@@ -899,7 +908,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.syncAutoSize();
     this.hiddenLegend.clear();
     for (const id of nextHidden) this.hiddenLegend.add(id);
-    const nextSelected = this.pruneSelection(candidateCanonical, candidateData, nextHidden);
+    const nextSelected = replacing
+      ? []
+      : this.pruneSelection(candidateCanonical, candidateData, nextHidden);
     this.selectedKeys.clear();
     for (const tok of nextSelected) this.selectedKeys.add(tok);
     this.selectionDirty = true;
@@ -909,9 +920,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.pointHitIndex = null;
     this.tooltipIndex = null;
     this.dataResult = candidateData;
+    if (replacing) this.layout = null;
     this.hovered = null;
     this.focusedIndex = null;
     this.skipNextAnimation = false;
+    if (replacing) this.animator?.reset();
     this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(
@@ -920,39 +933,21 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
+  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
+  update(patch: ChartPatch<NoInfer<Row>, A>): this {
+    this.assertAlive();
+    const candidateRaw = applyChartPatch(this.rawOptions, patch);
+    const patchObj = patch as Record<string, unknown>;
+    const onlyTheme = Object.keys(patchObj).every(
+      (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
+    );
+    return this.commitOptions(candidateRaw, false, onlyTheme);
+  }
+
   /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
   replace(options: ChartOptions<Row, A, I>): this {
     this.assertAlive();
-    const candidateRaw = cloneOptionSnapshot(options as unknown as AnyRow);
-    const candidateCanonical = normalizeOptions(candidateRaw);
-    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
-    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
-    this.validateCapabilities(candidateRaw, candidateCanonical);
-    const candidateData = prepareData(candidateCanonical);
-
-    this.rawOptions = candidateRaw;
-    this.canonical = candidateCanonical;
-    this.syncResizeObserver();
-    this.syncKeyboard();
-    this.syncAutoSize();
-    this.hiddenLegend.clear();
-    this.selectedKeys.clear();
-    this.selectionDirty = true;
-    this.baseScene = null;
-    this.interactionMeta = null;
-    this.anchors = [];
-    this.pointHitIndex = null;
-    this.tooltipIndex = null;
-    this.dataResult = candidateData;
-    this.layout = null;
-    this.hovered = null;
-    this.focusedIndex = null;
-    this.skipNextAnimation = false;
-    this.animator?.reset();
-    this.clearLegendHover();
-    this.hideTooltip();
-    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
-    return this;
+    return this.commitOptions(cloneOptionSnapshot(options as unknown as AnyRow), true);
   }
 
   /** Returns a detached public-shape snapshot without materialized defaults or transient state. */
@@ -1030,7 +1025,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.tooltipIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
     return this;

@@ -29,6 +29,7 @@ export { Chart } from './entries/builtin-chart.js';
 export * from './scene/types.js';
 export * from './scene/to-svg.js';
 export * from './scene/hit-test.js';
+export * from './scene/point-hit.js';
 export * from './text/measurer.js';
 export * from './adapter/graphics-adapter.js';
 export * from './adapter/dom-host.js';

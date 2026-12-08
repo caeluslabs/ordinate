@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DatumAnchor } from '../compile/series-compiler.js';
-import { createPointHitIndex, findNearestPointHit, hitTest, POINT_HIT_RADIUS } from './hit-test.js';
-import type { Scene } from './types.js';
+import { hitTest, linkHitTestScene } from './hit-test.js';
+import { createPointHitIndex, findNearestPointHit, POINT_HIT_RADIUS } from './point-hit.js';
+import * as spatialIndex from './spatial-index.js';
+import type { CircleNode, GroupNode, RectNode, Scene, SceneNode } from './types.js';
 
 const scene = (children: Scene['root']['children']): Scene => ({
   width: 100,
@@ -168,5 +170,190 @@ describe('PointHitIndex and findNearestPointHit (#42)', () => {
       y: 100,
     });
     expect(findNearestPointHit(large, 150, 100 + POINT_HIT_RADIUS + 1)).toBeNull();
+  });
+});
+
+describe('linkHitTestScene interaction-modified geometry (#43)', () => {
+  const buildDenseCircles = (count = 80): CircleNode[] =>
+    Array.from({ length: count }, (_, i) => ({
+      kind: 'circle',
+      cx: 20 + (i % 10) * 20,
+      cy: 20 + Math.floor(i / 10) * 20,
+      r: 3.5,
+      ref: { seriesId: 's0', dataIndex: i },
+    }));
+
+  const cloneFresh = (s: Scene): Scene => ({
+    ...s,
+    root: { ...s.root, children: [...s.root.children] },
+  });
+
+  it('matches fresh hitTest for expanded and shrunk markers without rebuilding base grid', () => {
+    const baseCircles = buildDenseCircles(80);
+    const baseGroup: GroupNode = { kind: 'group', id: 'series-s0', children: baseCircles };
+    const baseScene = scene([baseGroup]);
+
+    const spy = vi.spyOn(spatialIndex, 'createGridIndex');
+    try {
+      // Prime base index once
+      expect(hitTest(baseScene, 20, 20)?.ref).toEqual({ seriesId: 's0', dataIndex: 0 });
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      // 1. Expand marker 0 from r=3.5 to r=4.5; query 4px from center
+      const expandedChildren = baseCircles.map((c, i) => (i === 0 ? { ...c, r: 4.5 } : c));
+      const expandedLinked = scene([{ ...baseGroup, children: expandedChildren }]);
+      const expandedFresh = cloneFresh(expandedLinked);
+
+      linkHitTestScene(expandedLinked, baseScene);
+      expect(hitTest(expandedLinked, 24, 20)).toEqual(hitTest(expandedFresh, 24, 20));
+      expect(hitTest(expandedLinked, 24, 20)?.ref).toEqual({ seriesId: 's0', dataIndex: 0 });
+
+      // 2. Shrink marker 0 from r=3.5 to r=2; query 3px from center (must miss, not stick)
+      const shrunkChildren = baseCircles.map((c, i) => (i === 0 ? { ...c, r: 2 } : c));
+      const shrunkLinked = scene([{ ...baseGroup, children: shrunkChildren }]);
+      const shrunkFresh = cloneFresh(shrunkLinked);
+
+      linkHitTestScene(shrunkLinked, baseScene);
+      expect(hitTest(shrunkLinked, 23, 20)).toEqual(hitTest(shrunkFresh, 23, 20));
+      expect(hitTest(shrunkLinked, 23, 20)).toBeNull();
+
+      // Base grid was built once; expandedFresh + shrunkFresh each built 1 fresh grid (total 3),
+      // while linked scenes added 0 full grid rebuilds.
+      expect(spy).toHaveBeenCalledTimes(3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('matches fresh hitTest for changed bar geometry (borderRadius and bounds)', () => {
+    const baseBars: RectNode[] = Array.from({ length: 80 }, (_, i) => ({
+      kind: 'rect',
+      x: 10 + (i % 10) * 30,
+      y: 10 + Math.floor(i / 10) * 30,
+      width: 24,
+      height: 24,
+      ref: { seriesId: 'bars', dataIndex: i },
+    }));
+    const baseGroup: GroupNode = { kind: 'group', id: 'series-bars', children: baseBars };
+    const baseScene = scene([baseGroup]);
+
+    expect(hitTest(baseScene, 11, 11)?.ref).toEqual({ seriesId: 'bars', dataIndex: 0 });
+
+    // Round bar 0 corners to radius 12 -> corner (11, 11) is now outside the rounded arc
+    const roundedLinked = scene([
+      {
+        ...baseGroup,
+        children: baseBars.map((b, i) => (i === 0 ? { ...b, radius: 12 } : b)),
+      },
+    ]);
+    const roundedFresh = cloneFresh(roundedLinked);
+    linkHitTestScene(roundedLinked, baseScene);
+
+    // Corner clipped by borderRadius misses in both linked and fresh
+    expect(hitTest(roundedLinked, 11, 11)).toBeNull();
+    expect(hitTest(roundedLinked, 11, 11)).toEqual(hitTest(roundedFresh, 11, 11));
+    // Center still hits
+    expect(hitTest(roundedLinked, 22, 22)?.ref).toEqual({ seriesId: 'bars', dataIndex: 0 });
+
+    // Expanded bar width hits outside original bounds in both linked and fresh
+    const widerLinked = scene([
+      {
+        ...baseGroup,
+        children: baseBars.map((b, i) => (i === 0 ? { ...b, width: 28 } : b)),
+      },
+    ]);
+    const widerFresh = cloneFresh(widerLinked);
+    linkHitTestScene(widerLinked, baseScene);
+    expect(hitTest(widerLinked, 36, 22)).toEqual(hitTest(widerFresh, 36, 22));
+    expect(hitTest(widerLinked, 36, 22)?.ref).toEqual({ seriesId: 'bars', dataIndex: 0 });
+  });
+
+  it('hits transient markers and preserves exact paint-order precedence across groups', () => {
+    const bars: RectNode[] = Array.from({ length: 80 }, (_, i) => ({
+      kind: 'rect',
+      x: 10 + (i % 10) * 20,
+      y: 10 + Math.floor(i / 10) * 20,
+      width: 16,
+      height: 16,
+      ref: { seriesId: 'bars', dataIndex: i },
+    }));
+    const barGroup: GroupNode = { kind: 'group', id: 'series-bars', children: bars };
+    const linePath: SceneNode = { kind: 'path', id: 'line-0', d: 'M 10 10 L 100 10' };
+
+    // Case A: markerless line group painted AFTER bars -> transient marker wins over bar 0
+    const lineAfterBase = scene([
+      barGroup,
+      { kind: 'group', id: 'series-line', children: [linePath] },
+    ]);
+    const transient: CircleNode = {
+      kind: 'circle',
+      id: 'active-marker-0',
+      cx: 18,
+      cy: 18,
+      r: 5,
+      ref: { seriesId: 'line', dataIndex: 0 },
+    };
+    const lineAfterLinked = scene([
+      barGroup,
+      { kind: 'group', id: 'series-line', children: [linePath, transient] },
+    ]);
+    const lineAfterFresh = cloneFresh(lineAfterLinked);
+    linkHitTestScene(lineAfterLinked, lineAfterBase);
+    expect(hitTest(lineAfterLinked, 18, 18)).toEqual(hitTest(lineAfterFresh, 18, 18));
+    expect(hitTest(lineAfterLinked, 18, 18)?.ref).toEqual({ seriesId: 'line', dataIndex: 0 });
+
+    // Case B: markerless line group painted BEFORE bars -> bar 0 wins over transient marker
+    const lineBeforeBase = scene([
+      { kind: 'group', id: 'series-line', children: [linePath] },
+      barGroup,
+    ]);
+    const lineBeforeLinked = scene([
+      { kind: 'group', id: 'series-line', children: [linePath, transient] },
+      barGroup,
+    ]);
+    const lineBeforeFresh = cloneFresh(lineBeforeLinked);
+    linkHitTestScene(lineBeforeLinked, lineBeforeBase);
+    expect(hitTest(lineBeforeLinked, 18, 18)).toEqual(hitTest(lineBeforeFresh, 18, 18));
+    expect(hitTest(lineBeforeLinked, 18, 18)?.ref).toEqual({ seriesId: 'bars', dataIndex: 0 });
+  });
+
+  it('returns updated stable keys and matches a fresh index for large overlays (#43)', () => {
+    const children = buildDenseCircles().map((n, i) => ({
+      ...n,
+      ref: { seriesId: 's0', dataIndex: i, key: `old-${i}` },
+    }));
+    const source = scene(children);
+    const target = scene(children.map((n, i) => ({ ...n, ref: { ...n.ref, key: `new-${i}` } })));
+    linkHitTestScene(target, source);
+    const fresh = cloneFresh(target);
+    for (let i = 0; i < children.length; i++) {
+      const { cx, cy } = children[i]!;
+      expect(hitTest(target, cx, cy)).toEqual(hitTest(fresh, cx, cy));
+      expect(hitTest(target, cx, cy)?.ref.key).toBe(`new-${i}`);
+    }
+  });
+
+  it('matches fresh hit testing with asymmetric oversized rounded corners (#43)', () => {
+    const bars: RectNode[] = Array.from({ length: 80 }, (_, i) => ({
+      kind: 'rect',
+      x: (i % 10) * 30,
+      y: Math.floor(i / 10) * 30,
+      width: 24,
+      height: 24,
+      ref: { seriesId: 'bars', dataIndex: i },
+    }));
+    const source = scene(bars);
+    const target = scene(
+      bars.map((bar, i) => (i === 0 ? { ...bar, radius: [48, 0, 24, 0] as const } : bar)),
+    );
+    linkHitTestScene(target, source);
+    const fresh = cloneFresh(target);
+    for (let x = 0; x <= 24; x++) {
+      for (let y = 0; y <= 24; y++) {
+        expect(hitTest(target, x, y)).toEqual(hitTest(fresh, x, y));
+      }
+    }
+    expect(hitTest(target, 0, 0)).toBeNull();
+    expect(hitTest(target, 24, 0)?.ref.dataIndex).toBe(0);
   });
 });
