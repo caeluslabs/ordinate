@@ -2,7 +2,7 @@
 
 1. `pnpm install`
 2. Make a change with tests. Logic above the graphics adapter is pure and is tested without a DOM.
-3. Run `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size`.
+3. Run `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm check:dist`.
 4. Run `pnpm changeset` for any user-facing change.
 
 ## The contract is the source of truth

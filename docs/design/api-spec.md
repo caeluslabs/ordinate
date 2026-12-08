@@ -1,5 +1,7 @@
 # Ordinate — Public API contract (v0.4 draft)
 
+> **Historical note:** Originally authored pre-implementation (references below to "no runtime implementation", the external scaffold's `options.ts`/`ADR 0002`, ZRender, and TS `5.8.3` are historical). ZRender was superseded by Ordinate's own Canvas adapter (`docs/decisions/renderer.md`, Amendment A1); package scope is now `@caeluslabs/ordinate` (`docs/decisions/package-name-and-size-budget.md`). For current implementation status see [`docs/STATUS.md`](../STATUS.md); `packages/core/src/api/ordinate-api.d.ts` and `v0.4-amendments.md` take precedence over this document.
+
 **Status:** API-first specification; no runtime implementation. The accompanying `ordinate-api.d.ts` is the normative initial type surface. Based on the uploaded scaffold's `options.ts` and ADR 0002, with the agreed shorthand, identity, axis binding and lifecycle refinements. The scaffold itself is unchanged.
 
 ## 1. Configuration

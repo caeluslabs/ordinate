@@ -12,7 +12,7 @@ Public API (shorthand | canonical | factories)      src/api                    �
             Layout engine  ← TextMeasurer           text ✓ · layout ✓
               Series geometry                       model ✓ compose, curve · compile ✓ (line, area, bar, pie)
                 Scene IR                            scene ✓ types, toSvg, hitTest
-                  Reconciler / animator             →
+                  Reconciler / animator             animate ✓ (easing, stagger, reduced motion)
                     Graphics adapter                adapter ✓ contract, Canvas
                       Canvas (own) ✓ | SVG live → | ZRender, WebGL (optional, later)
 
@@ -29,11 +29,12 @@ Everything above the adapter works on plain values and is tested without a brows
 - `design/v0.4-amendments.md`: every resolved conflict in the long reference.
 - `decisions/renderer.md`: Canvas-first, Scene IR, animation above the adapter.
 - `decisions/composition-taxonomy.md`: marks, coordinates, transforms versus adjustments, and the public-to-composition mapping.
-- `decisions/packaging-and-dependencies.md`: entry points, zero runtime dependencies, size budgets.
+- `decisions/packaging-and-dependencies.md` & `decisions/package-name-and-size-budget.md`: entry points, `@caeluslabs/ordinate` scope, zero runtime dependencies, size budgets.
 
 ## Known gaps
 
-- Rounded rects round all four corners. Charts.css-style bars need per-corner radii.
-- Only linear scales exist. Category/band, time and log come with the data engine.
-- No layout engine yet; the playground positions things by hand.
-- `renderer: 'svg'` (live) is not implemented and must be rejected, not faked.
+See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplemented features and deferred options. Current architecture-level gaps:
+
+- `axes.*.type: 'log'` is not implemented yet and is rejected with `OrdinateError('unsupported')`.
+- `renderer: 'svg'` (live) is not implemented yet and is rejected with `OrdinateError('unsupported')`, not faked.
+- `Chart.use` / Amendment A10 subpath entries (`/core`, `/series`, `/renderers`, `/server`, `/react`) are planned post-`0.1.0`.
