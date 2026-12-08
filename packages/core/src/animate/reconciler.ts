@@ -457,6 +457,16 @@ function reconcileSeriesGroup(
   return { ...to, children };
 }
 
+function indexSeriesGroups(scene: Scene | null): Map<string, GroupNode> {
+  const out = new Map<string, GroupNode>();
+  if (scene) {
+    for (const c of scene.root.children) {
+      if (c.kind === 'group' && seriesIdFromGroup(c.id)) out.set(c.id!, c);
+    }
+  }
+  return out;
+}
+
 /** Computes total transition duration (ms) across enter, update, exit, and per-series stagger. */
 export function computeTransitionDuration(
   from: Scene | null,
@@ -469,14 +479,9 @@ export function computeTransitionDuration(
   const stagger = config.stagger ?? 0;
   let maxMs = 0;
 
-  const prevSeries = new Map<string, GroupNode>();
-  if (from) {
-    for (const c of from.root.children) {
-      if (c.kind === 'group' && seriesIdFromGroup(c.id)) prevSeries.set(c.id!, c);
-    }
-    if (from.background !== to.background) {
-      maxMs = Math.max(maxMs, update.delay + update.duration);
-    }
+  const prevSeries = indexSeriesGroups(from);
+  if (from && from.background !== to.background) {
+    maxMs = Math.max(maxMs, update.delay + update.duration);
   }
 
   const seenSeries = new Set<string>();
@@ -546,12 +551,7 @@ export function reconcileScene(
   const stagger = config.stagger ?? 0;
   const initialMount = from === null;
 
-  const prevSeries = new Map<string, GroupNode>();
-  if (from) {
-    for (const c of from.root.children) {
-      if (c.kind === 'group' && seriesIdFromGroup(c.id)) prevSeries.set(c.id!, c);
-    }
-  }
+  const prevSeries = indexSeriesGroups(from);
 
   const up = phaseProgress(elapsedMs, update);
   const ep = phaseProgress(elapsedMs, exit);

@@ -293,12 +293,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.host.devicePixelRatio > 0 ? this.host.devicePixelRatio : 1;
   }
 
+  private resizeAdapter(): void {
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+  }
+
   private handleDprChange(): void {
     if (this.disposed) return;
     const nextDpr = this.resolveDpr();
     if (nextDpr === this.dpr) return;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
   }
 
   private resolveSize(): { width: number; height: number } {
@@ -331,7 +335,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
   }
 
   private syncKeyboard(): void {
@@ -490,7 +494,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.width = next.width;
     this.height = next.height;
     this.dpr = nextDpr;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
     if (!sizeChanged) return;
     this.pointHitIndex = null;
     this.tooltipIndex = null;
@@ -504,7 +508,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const nextDpr = this.resolveDpr();
     if (nextDpr !== this.dpr) {
       this.dpr = nextDpr;
-      this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+      this.resizeAdapter();
     }
     if (flags & Dirty.DATA) {
       this.dataResult = prepareData(this.canonical, this.hiddenLegend);
@@ -651,14 +655,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private hitTestWithAnchors(x: number, y: number, retainHover = false): HitResult | null {
     const hit = this.adapter.hitTest(x, y);
-    if (
-      retainHover &&
-      !hit &&
-      this.hovered &&
-      this.pointHitIndex &&
-      this.baseScene &&
-      !this.animator?.active
-    ) {
+    if (hit || !this.pointHitIndex || this.animator?.active) return hit;
+    if (retainHover && this.hovered && this.baseScene) {
       const neutral = hitTest(this.baseScene, x, y);
       if (
         neutral?.ref.seriesId === this.hovered.seriesId &&
@@ -667,10 +665,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         return neutral;
       }
     }
-    if (hit) return hit;
-    return this.pointHitIndex && !this.animator?.active
-      ? findNearestPointHit(this.pointHitIndex, x, y)
-      : null;
+    return findNearestPointHit(this.pointHitIndex, x, y);
   }
 
   private handleClick(x: number, y: number, event?: Event): void {
@@ -1051,7 +1046,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.tooltipIndex = null;
     this.skipNextAnimation = true;
     this.hideTooltip();
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    this.resizeAdapter();
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
     return this;
