@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Humans: see `README.md
 
 ## What this is
 
-**Ordinate** is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. The `Chart` class and end-to-end rendering pipeline exist on `ordinate/internal` (the public `ordinate` entry remains type-only until `0.1.0`). Do not assume anything not listed in `docs/STATUS.md`.
+**Ordinate** (`@caeluslabs/ordinate`) is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha** (not yet published to npm). The public `@caeluslabs/ordinate` entry (`src/index.ts`) exports `Chart`, `OrdinateError`, `defineOptions`, and `token` (plus v0.4 types); lower-level engine building blocks live on `@caeluslabs/ordinate/internal`. Do not assume anything not listed in `docs/STATUS.md`.
 
 Target API:
 
@@ -18,7 +18,7 @@ new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 20
 2. `docs/design/v0.4-amendments.md`: resolved decisions A1 to A14. Wins over the long reference.
 3. `docs/decisions/*.md`: renderer, composition taxonomy, packaging and dependencies.
 4. `docs/design/architecture.md` and `docs/design/api-spec.md`.
-5. `docs/design/api-reference.md` (the long v0.3 reference), if present: a target, not a commitment.
+5. `docs/design/api-reference.md` (the external long v0.3 reference, not checked into this repo), if present: a target, not a commitment.
 
 If something is unspecified or two sources disagree, stop and report it. Do not invent public API.
 
@@ -53,7 +53,7 @@ See [`docs/STATUS.md`](docs/STATUS.md) for the single source of truth on what is
 
 ```bash
 pnpm install
-pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size
+pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm check:dist
 pnpm format                          # fix formatting
 pnpm --filter playground dev         # visual check
 ```
@@ -68,7 +68,7 @@ All of the first line must pass before you report work as done.
 4. `src/api/**` is excluded from ESLint and Prettier on purpose. Keep it verbatim in style.
 5. **No DOM access** outside `src/adapter/` and `apps/`. Logic takes injected services (`TextMeasurer`, factories).
 6. **No import side effects** (package is `sideEffects: false`). Registries are instances, not globals.
-7. Do not raise `packages/core/size-budget.json` or edit accepted ADRs to fit your change. Add a new ADR that supersedes.
+7. **Accepted ADRs are immutable** — add a new ADR that supersedes instead of editing them (exception: additive rows in the mapping table of `docs/decisions/composition-taxonomy.md` under rule 8). Never raise `packages/core/size-budget.json` silently; raise it only in the PR that adds the feature, with the measured delta and rationale (see `docs/decisions/package-name-and-size-budget.md`).
 8. **New chart type = all of:** type in the contract, `check.ts` cases, recipe plus a row in the mapping table (`docs/decisions/composition-taxonomy.md`) tested in `model/model.test.ts`, unit tests, visual test, gallery example. Apply the `type` versus `preset` rule (amendment A5).
 
 ## Conventions
@@ -85,3 +85,4 @@ All of the first line must pass before you report work as done.
 - Small, reviewable commits. Write a short plan before large changes.
 - Design decisions go in a new ADR or the amendments file, not silently into code.
 - Report what you ran and what passed. Do not claim visual correctness without checking the playground.
+- Optional session continuity: `HANDOFF.md` is gitignored for local-only, unfinished multi-session WIP. Only create it when pausing mid-task; keep it concise, never duplicate `docs/STATUS.md`, `docs/LEARNINGS.md`, or `docs/tasks/`, and remove it once the work is committed.

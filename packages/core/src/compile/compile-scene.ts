@@ -2,14 +2,13 @@ import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { formatValue, layoutChart, pieLegendId } from '../layout/layout.js';
+import { formatValue, layoutChart, pieLegendId, resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { createBandScale, type BandScale } from '../scales/band.js';
 import { createLinearScale, type LinearScale } from '../scales/linear.js';
-import { niceDomain, niceTicks } from '../scales/ticks.js';
-import { createTimeScale, niceTimeDomain, timeTicks, type TimeScale } from '../scales/time.js';
+import { createTimeScale, type TimeScale } from '../scales/time.js';
 import type { CornerRadii, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
@@ -170,6 +169,18 @@ function barCornerRadii(
   return p1 < p0 ? [r, r, 0, 0] : [0, 0, r, r];
 }
 
+/** Stable key identifying a single compiled data mark for transient interaction states. */
+export const markStateKey = (seriesId: string, dataIndex: number): string =>
+  `${seriesId}:${dataIndex}`;
+
+/** Transient pointer/selection state applied via `series[].states` overrides during compilation. */
+export interface CompileInteractionState {
+  readonly hovered?: { readonly seriesId: string; readonly dataIndex: number } | null;
+  readonly selected?: ReadonlySet<string>;
+}
+
+const DEFAULT_DIMMED_OPACITY = 0.45;
+
 export interface CompileSceneConfig {
   readonly width: number;
   readonly height: number;
@@ -179,6 +190,8 @@ export interface CompileSceneConfig {
   readonly layout?: ChartLayout;
   /** Transient hidden legend item ids (`series.id` or `pieLegendId(...)`). */
   readonly hidden?: ReadonlySet<string>;
+  /** Transient hover/selection state for `series[].states` styling. */
+  readonly interaction?: CompileInteractionState;
 }
 
 export interface CompiledScene {
@@ -280,31 +293,24 @@ export function compileScene(
         path: `axes.${id}.type`,
       });
     }
-    if (inferred.type === 'category') {
-      const cats = inferred.categories ?? [];
+    const resolved = resolveAxisTicks(inferred, options.axes[id], tickCount);
+    if (resolved.kind === 'category') {
       // Reverse vertical category axes so first category appears at the top (standard horizontal bar chart).
       const bandRange: readonly [number, number] = isHoriz
         ? [plot.x, plot.x + plot.width]
         : [plot.y, plot.y + plot.height];
-      const scale = createBandScale(cats, bandRange, { paddingInner: 0.28, paddingOuter: 0.14 });
+      const scale = createBandScale(resolved.ticks, bandRange, {
+        paddingInner: 0.28,
+        paddingOuter: 0.14,
+      });
       return { kind: 'band', scale, ticks: scale.domain };
     }
-    if (inferred.type === 'time') {
-      const [d0, d1] = inferred.timeDomain ?? [new Date(0), new Date(0)];
-      const cfg = options.axes[id];
-      const [n0, n1] = niceTimeDomain(d0, d1, tickCount);
-      const lo = cfg?.min instanceof Date ? cfg.min : n0;
-      const hi = cfg?.max instanceof Date ? cfg.max : n1;
-      const scale = createTimeScale([lo, hi], range);
-      return { kind: 'time', scale, ticks: timeTicks(lo, hi, tickCount) };
+    if (resolved.kind === 'time') {
+      const scale = createTimeScale(resolved.domain, range);
+      return { kind: 'time', scale, ticks: resolved.ticks };
     }
-    const [d0, d1] = inferred.domain ?? [0, 1];
-    const cfg = options.axes[id];
-    const [n0, n1] = niceDomain(d0, d1, tickCount);
-    const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
-    const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
-    const scale = createLinearScale([lo, hi], range);
-    return { kind: 'linear', scale, ticks: niceTicks(lo, hi, tickCount) };
+    const scale = createLinearScale(resolved.domain, range);
+    return { kind: 'linear', scale, ticks: resolved.ticks };
   };
 
   for (const [id, inferred] of data.axes) {
@@ -322,10 +328,7 @@ export function compileScene(
       const cfg = options.axes[id];
       const pos = axisLayout.position;
       const isHoriz = pos === 'top' || pos === 'bottom';
-      const showGrid =
-        cfg?.grid === undefined
-          ? id === 'y' || (!isHoriz && built.kind === 'linear' && id === 'y')
-          : cfg.grid !== false;
+      const showGrid = cfg?.grid === undefined ? id === 'y' : cfg.grid !== false;
       const customGridStyle =
         typeof cfg?.grid === 'object' && cfg.grid.style
           ? resolveStyleColors(cfg.grid.style, theme, `axes.${id}.grid.style`)
@@ -539,6 +542,54 @@ export function compileScene(
 
     const seriesColors: string[] = [];
     const colorByLegendId = new Map<string, string>();
+    const hoveredRef = config.interaction?.hovered ?? null;
+    const selectedSet = config.interaction?.selected;
+    const hasSelection = (selectedSet?.size ?? 0) > 0;
+    const hasActiveState = hoveredRef !== null || hasSelection;
+    const stateRadius = (style: NormalizedSeries['style'] | undefined): number | undefined =>
+      style && 'borderRadius' in style ? style.borderRadius : undefined;
+    const resolveStates = (s: NormalizedSeries, idx: number) => ({
+      hover: s.states?.hover
+        ? resolveStyleColors(s.states.hover, theme, `series[${idx}].states.hover`)
+        : undefined,
+      selected: s.states?.selected
+        ? resolveStyleColors(s.states.selected, theme, `series[${idx}].states.selected`)
+        : undefined,
+      dimmed: s.states?.dimmed
+        ? resolveStyleColors(s.states.dimmed, theme, `series[${idx}].states.dimmed`)
+        : undefined,
+      hoverRadius: stateRadius(s.states?.hover),
+      selectedRadius: stateRadius(s.states?.selected),
+      dimmedRadius: stateRadius(s.states?.dimmed),
+    });
+    const applyMarkState = (
+      base: SceneStyle,
+      states: ReturnType<typeof resolveStates>,
+      isHovered: boolean,
+      isSelected: boolean,
+      lineStroke = false,
+    ): SceneStyle => {
+      if (!hasActiveState) return base;
+      if (!isHovered && !isSelected) {
+        if (states.dimmed) return { ...base, ...states.dimmed };
+        if (hasSelection) {
+          return { ...base, opacity: round((base.opacity ?? 1) * DEFAULT_DIMMED_OPACITY) };
+        }
+        return base;
+      }
+      let out = base;
+      if (isSelected) {
+        out = states.selected
+          ? { ...out, ...states.selected }
+          : lineStroke
+            ? { ...out, strokeWidth: Math.max(3, (out.strokeWidth ?? 2) + 1) }
+            : { ...out, stroke: textColor, strokeWidth: Math.max(2, (out.strokeWidth ?? 0) + 1) };
+      }
+      if (isHovered && states.hover) {
+        out = { ...out, ...states.hover };
+      }
+      return out;
+    };
 
     options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
       const baseColor = s.color
@@ -548,12 +599,12 @@ export function compileScene(
       colorByLegendId.set(s.id, baseColor);
       const table = data.tables.get(s.id);
       if (!table || table.rows.length === 0) return;
+      const states = resolveStates(s, seriesIdx);
 
       const seriesNodes: SceneNode[] = [];
 
       if (s.composition.coordinate.type === 'polar' && s.spec.type === 'pie') {
         const valField = s.spec.encode.value;
-        const nameField = s.spec.encode.name;
         const colorField = s.spec.encode.color;
         let total = 0;
         let visibleSlices = 0;
@@ -581,6 +632,13 @@ export function compileScene(
         const maxR = Math.max(0, Math.min(plot.width, plot.height) / 2 - 4);
         const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR);
         const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, 0);
+        if (maxR > 0 && innerR >= outerR) {
+          throw new OrdinateError(
+            'invalid-option',
+            'Resolved pie innerRadius must be less than outerRadius',
+            { path: `series[${seriesIdx}].innerRadius` },
+          );
+        }
         const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
 
         let angle = 0;
@@ -589,6 +647,19 @@ export function compileScene(
           const v = row[valField];
           if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
           const sweep = (v / total) * TAU;
+          const isHovered = hoveredRef?.seriesId === s.id && hoveredRef.dataIndex === i;
+          const isSelected = selectedSet?.has(markStateKey(s.id, i)) === true;
+          const arcStyle = applyMarkState(
+            {
+              fill: sliceColors[i] ?? paletteColor(i),
+              stroke: theme.background,
+              strokeWidth: visibleSlices > 1 ? 2 : 0,
+              ...explicitStyle,
+            },
+            states,
+            isHovered,
+            isSelected,
+          );
           seriesNodes.push({
             kind: 'arc',
             cx: round(cx),
@@ -597,15 +668,9 @@ export function compileScene(
             outerRadius: round(outerR),
             startAngle: angle,
             endAngle: angle + sweep,
-            style: {
-              fill: sliceColors[i] ?? paletteColor(i),
-              stroke: theme.background,
-              strokeWidth: visibleSlices > 1 ? 2 : 0,
-              ...explicitStyle,
-            },
+            style: arcStyle,
             ref: { seriesId: s.id, dataIndex: i },
           });
-          void nameField;
           angle += sweep;
         });
       } else if (hidden?.has(s.id)) {
@@ -677,7 +742,24 @@ export function compileScene(
               : v < 0
                 ? stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
                 : false);
-          const radius = isOuter ? barCornerRadii(borderRadius, horiz, p0, p1) : undefined;
+          const isHovered = hoveredRef?.seriesId === s.id && hoveredRef.dataIndex === i;
+          const isSelected = selectedSet?.has(markStateKey(s.id, i)) === true;
+          const activeRadius = !hasActiveState
+            ? borderRadius
+            : !isHovered && !isSelected
+              ? (states.dimmedRadius ?? borderRadius)
+              : isHovered && states.hoverRadius !== undefined
+                ? states.hoverRadius
+                : isSelected && states.selectedRadius !== undefined
+                  ? states.selectedRadius
+                  : borderRadius;
+          const radius = isOuter ? barCornerRadii(activeRadius, horiz, p0, p1) : undefined;
+          const barStyle = applyMarkState(
+            { fill, ...explicitStyle },
+            states,
+            isHovered,
+            isSelected,
+          );
 
           seriesNodes.push({
             kind: 'rect',
@@ -686,7 +768,7 @@ export function compileScene(
             width: round(rectW),
             height: round(rectH),
             ...(radius !== undefined && { radius }),
-            style: { fill, ...explicitStyle },
+            style: barStyle,
             ref: { seriesId: s.id, dataIndex: i },
           });
         });
@@ -753,6 +835,43 @@ export function compileScene(
         const explicitAreaStyle = s.area?.style
           ? resolveStyleColors(s.area.style, theme, `series[${seriesIdx}].area.style`)
           : {};
+        const seriesHovered = hoveredRef?.seriesId === s.id;
+        let seriesSelected = false;
+        if (selectedSet) {
+          const prefix = `${s.id}:`;
+          for (const k of selectedSet) {
+            if (k.startsWith(prefix)) {
+              seriesSelected = true;
+              break;
+            }
+          }
+        }
+        const linePathStyle = applyMarkState(
+          { stroke: strokeColor, strokeWidth: 2, ...explicitLineStyle },
+          states,
+          seriesHovered,
+          seriesSelected,
+          true,
+        );
+        const baseAreaStyle: SceneStyle = {
+          fill: strokeColor,
+          opacity: 0.15,
+          ...explicitAreaStyle,
+        };
+        const areaPathStyle: SceneStyle =
+          hasActiveState && !seriesHovered && !seriesSelected
+            ? states.dimmed?.opacity !== undefined
+              ? {
+                  ...baseAreaStyle,
+                  opacity: round((baseAreaStyle.opacity ?? 0.15) * states.dimmed.opacity),
+                }
+              : hasSelection
+                ? {
+                    ...baseAreaStyle,
+                    opacity: round((baseAreaStyle.opacity ?? 0.15) * DEFAULT_DIMMED_OPACITY),
+                  }
+                : baseAreaStyle
+            : baseAreaStyle;
 
         segments.forEach((seg, segIdx) => {
           const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
@@ -766,7 +885,7 @@ export function compileScene(
               kind: 'path',
               id: `area-${segIdx}`,
               d: `${topD} ${bottomD} Z`,
-              style: { fill: strokeColor, opacity: 0.15, ...explicitAreaStyle },
+              style: areaPathStyle,
             });
           }
           if (seg.length > 1) {
@@ -774,16 +893,70 @@ export function compileScene(
               kind: 'path',
               id: `line-${segIdx}`,
               d: topD,
-              style: { stroke: strokeColor, strokeWidth: 2, ...explicitLineStyle },
+              style: linePathStyle,
             });
           }
           for (const pt of seg) {
+            const isHovered =
+              hoveredRef?.seriesId === s.id && hoveredRef.dataIndex === pt.dataIndex;
+            const isSelected = selectedSet?.has(markStateKey(s.id, pt.dataIndex)) === true;
+            const ptBaseR = seg.length === 1 ? 4 : 3.5;
+            const ptR = isSelected
+              ? ptBaseR + 1.5
+              : isHovered && states.hover
+                ? ptBaseR + 1
+                : ptBaseR;
+            let ptStyle: SceneStyle = {
+              fill: strokeColor,
+              stroke: theme.background,
+              strokeWidth: 1.5,
+            };
+            if (hasActiveState) {
+              if (!isHovered && !isSelected) {
+                if (states.dimmed) {
+                  ptStyle = {
+                    ...ptStyle,
+                    ...(states.dimmed.stroke !== undefined && { fill: states.dimmed.stroke }),
+                    ...(states.dimmed.opacity !== undefined && { opacity: states.dimmed.opacity }),
+                  };
+                } else if (hasSelection) {
+                  ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
+                }
+              } else {
+                if (isSelected) {
+                  ptStyle = states.selected
+                    ? {
+                        ...ptStyle,
+                        ...(states.selected.stroke !== undefined && {
+                          fill: states.selected.stroke,
+                        }),
+                        ...(states.selected.strokeWidth !== undefined && {
+                          strokeWidth: states.selected.strokeWidth,
+                        }),
+                        ...(states.selected.opacity !== undefined && {
+                          opacity: states.selected.opacity,
+                        }),
+                      }
+                    : { ...ptStyle, stroke: textColor, strokeWidth: 2 };
+                }
+                if (isHovered && states.hover) {
+                  ptStyle = {
+                    ...ptStyle,
+                    ...(states.hover.stroke !== undefined && { fill: states.hover.stroke }),
+                    ...(states.hover.strokeWidth !== undefined && {
+                      strokeWidth: states.hover.strokeWidth,
+                    }),
+                    ...(states.hover.opacity !== undefined && { opacity: states.hover.opacity }),
+                  };
+                }
+              }
+            }
             seriesNodes.push({
               kind: 'circle',
               cx: round(pt.x),
               cy: round(pt.y),
-              r: seg.length === 1 ? 4 : 3.5,
-              style: { fill: strokeColor, stroke: theme.background, strokeWidth: 1.5 },
+              r: ptR,
+              style: ptStyle,
               ref: { seriesId: s.id, dataIndex: pt.dataIndex },
             });
           }
@@ -801,7 +974,7 @@ export function compileScene(
       const isPie = options.series.some((s) => s.spec.type === 'pie');
       const labelToColor = new Map<string, string>();
       options.series.forEach((s, idx) => {
-        const label = s.name ?? (s.explicitId ? s.id : s.id);
+        const label = s.name ?? s.id;
         labelToColor.set(label, seriesColors[idx] ?? paletteColor(idx));
       });
       layout.legend.items.forEach((item, i) => {

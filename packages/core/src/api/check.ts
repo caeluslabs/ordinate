@@ -1,4 +1,4 @@
-import { Chart, defineOptions, token } from './ordinate-api.js';
+import { Chart, OrdinateError, defineOptions, token, type ErrorCode } from './ordinate-api.js';
 const data = [{month:'Jan', revenue:100, margin:.4}];
 new Chart('#c', {type:'bar', labels:['Jan'], data:[100]});
 new Chart('#c', {type:'bar', data, encode:{x:'month',y:'revenue'}});
@@ -66,3 +66,8 @@ new Chart('#c', { type: 'line', data: [1], step: 'start' });
 new Chart('#c', { type: 'bar', data: [1], grid: true });
 // @ts-expect-error off() was removed; on() returns the unsubscribe function
 c.off('click', () => {});
+const err = new OrdinateError('invalid-option', 'bad', { path: 'axes.y.min' });
+const code: ErrorCode = err.code;
+void code;
+// @ts-expect-error unknown error code
+new OrdinateError('not-a-code', 'bad');

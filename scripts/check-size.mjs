@@ -9,9 +9,14 @@ const budgets = JSON.parse(
 let failed = false;
 for (const [file, limitBytes] of Object.entries(budgets)) {
   const path = new URL(`../packages/core/${file}`, import.meta.url);
-  const size = gzipSync(readFileSync(path), { level: 9 }).length;
+  const raw = readFileSync(path);
+  const size = gzipSync(raw, { level: 9 }).length;
+  const headroom = limitBytes - size;
   const ok = size <= limitBytes;
   failed ||= !ok;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip (budget ${limitBytes} B)`);
+  const delta = headroom >= 0 ? `${headroom} B headroom` : `${-headroom} B over`;
+  console.log(
+    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw (budget ${limitBytes} B, ${delta})`,
+  );
 }
 process.exit(failed ? 1 : 0);

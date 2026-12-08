@@ -1,4 +1,4 @@
-import { Chart, defineOptions, token, type ChartOptions } from 'ordinate/internal';
+import { Chart, defineOptions, token, type ChartOptions } from '@caeluslabs/ordinate';
 
 const WIDTH = 440;
 const HEIGHT = 280;
@@ -114,11 +114,13 @@ const demos: DemoCard[] = [
   },
   {
     slug: 'grouped-bars',
-    heading: 'Grouped Bars (automatic dodge)',
+    heading: 'Grouped Bars (automatic dodge + selection & states)',
     options: () =>
       ({
         title: 'Quarterly comparison',
         labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+        interaction: { hover: true, selection: 'multiple' },
+        aria: { keyboard: true, dataTable: true },
         series: [
           {
             id: 'y2025',
@@ -126,6 +128,10 @@ const demos: DemoCard[] = [
             type: 'bar',
             data: [85, 110, 96, 140],
             style: { borderRadius: 4 },
+            states: {
+              hover: { opacity: 1, stroke: token('text'), strokeWidth: 1.5 },
+              dimmed: { opacity: 0.35 },
+            },
           },
           {
             id: 'y2026',
@@ -133,6 +139,10 @@ const demos: DemoCard[] = [
             type: 'bar',
             data: [105, 132, 128, 175],
             style: { borderRadius: 4 },
+            states: {
+              hover: { opacity: 1, stroke: token('text'), strokeWidth: 1.5 },
+              dimmed: { opacity: 0.35 },
+            },
           },
         ],
         theme: currentTheme(),
@@ -140,13 +150,15 @@ const demos: DemoCard[] = [
   },
   {
     slug: 'donut-devices',
-    heading: 'Donut Chart (polar arc composition)',
+    heading: 'Donut Chart (polar arc + single selection)',
     options: () =>
       ({
         title: 'Traffic by device',
         type: 'pie',
         id: 'devices',
         innerRadius: '58%',
+        interaction: { hover: true, selection: 'single' },
+        aria: { keyboard: true, dataTable: true },
         data: [
           { name: 'Desktop', value: 48 },
           { name: 'Mobile', value: 36 },

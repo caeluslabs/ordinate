@@ -4,7 +4,13 @@ import tseslint from 'typescript-eslint';
 export default [
   {
     // src/api is the normative contract (declarations + compile-only checks): keep it verbatim.
-    ignores: ['**/dist/**', '**/node_modules/**', 'packages/core/src/api/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      'packages/core/src/api/**',
+      'test-results/**',
+      'playwright-report/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

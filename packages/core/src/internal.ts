@@ -1,6 +1,6 @@
-// UNSTABLE: `ordinate/internal` exposes the building blocks the engine is made of, for the
-// playground, tests and advanced experiments. No semver guarantees until promoted into the
-// public API (see docs/decisions/packaging-and-dependencies.md).
+// UNSTABLE: `@caeluslabs/ordinate/internal` exposes the building blocks the engine is made of, for
+// the playground, tests and advanced experiments. No semver guarantees until promoted into the
+// public API (see docs/decisions/package-name-and-size-budget.md).
 export * from './diagnostics/errors.js';
 export * from './diagnostics/suggest.js';
 export * from './registry/registry.js';
@@ -21,6 +21,7 @@ export * from './theme/theme.js';
 export * from './compile/compile-scene.js';
 export * from './animate/reconciler.js';
 export * from './scheduler/scheduler.js';
+export * from './chart/a11y.js';
 export * from './chart/patch.js';
 export * from './chart/tooltip.js';
 export * from './chart/chart.js';

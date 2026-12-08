@@ -296,6 +296,24 @@ export function prepareData(
     const type = inferScaleType(allValues, axisCfg?.type);
 
     if (type === 'category') {
+      if (axisCfg?.min !== undefined) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Category axis '${axisId}' does not support 'min'`,
+          {
+            path: `axes.${axisId}.min`,
+          },
+        );
+      }
+      if (axisCfg?.max !== undefined) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Category axis '${axisId}' does not support 'max'`,
+          {
+            path: `axes.${axisId}.max`,
+          },
+        );
+      }
       const seen = new Set<string>();
       const categories: string[] = [];
       for (const val of allValues) {

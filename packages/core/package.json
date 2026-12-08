@@ -1,5 +1,5 @@
 {
-  "name": "ordinate",
+  "name": "@caeluslabs/ordinate",
   "version": "0.0.0",
   "description": "A TypeScript library for interactive charts on the web.",
   "license": "MIT",
@@ -41,7 +41,7 @@
     "url": "git+https://github.com/caeluslabs/ordinate.git"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsup",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "size": "node ../../scripts/check-size.mjs"

@@ -36,7 +36,7 @@ export interface AreaEncoding<Row> extends CommonChannels<Row> {
   y2?: Field<Row>;
 }
 export interface ArcEncoding<Row> extends CommonChannels<Row> {
-  /** Value that becomes the angular extent (after normalize + angular stack). */
+  /** Value that becomes the angular extent (via polar percent stack adjustment). */
   angle: Field<Row>;
   radius?: Field<Row>;
 }
@@ -90,7 +90,7 @@ export type Coordinate =
       closed?: boolean;
     };
 
-/** Row -> row operations. Dataset-level ones (filter, aggregate, ...) join as the data engine lands. */
+/** Row -> row operations. Dataset-level ones (filter, aggregate, ...) are deferred post-0.1.0. */
 export type DataTransform<Row> =
   | { type: 'sort'; by: Field<Row>; order?: 'asc' | 'desc' }
   | { type: 'bin'; field: Field<Row>; thresholds?: number | readonly number[] }

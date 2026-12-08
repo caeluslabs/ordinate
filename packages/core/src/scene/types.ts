@@ -1,6 +1,6 @@
 /**
  * Scene IR: a plain-data, renderer-independent description of what to draw.
- * The visualization engine produces it; adapters (ZRender, SVG string) consume it.
+ * The visualization engine produces it; graphics adapters (Canvas) and SVG replay (`toSvg`) consume it.
  * Colors are already-resolved CSS colors (theme tokens are resolved before this stage).
  * Angles are radians, 0 at 12 o'clock, increasing clockwise.
  */

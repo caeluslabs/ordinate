@@ -21,7 +21,7 @@ import type {
   SvgExportOptions,
   Unsubscribe,
 } from '../api/ordinate-api.js';
-import { compileScene } from '../compile/compile-scene.js';
+import { compileScene, markStateKey } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
@@ -35,6 +35,7 @@ import type { HitResult } from '../scene/hit-test.js';
 import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
+import { buildAriaModel, toAriaHostState, type AriaModel } from './a11y.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
 import { buildTooltipIndex, resolveTooltip, type TooltipIndex } from './tooltip.js';
 
@@ -67,6 +68,42 @@ export interface ChartServices {
 const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
 const RASTER_FORMATS = new Set<string>(['png', 'jpeg', 'webp']);
 
+function validateStyleTokens(
+  style: { readonly fill?: string | undefined; readonly stroke?: string | undefined } | undefined,
+  tokens: Readonly<Record<string, string>>,
+  path: string,
+): void {
+  if (!style) return;
+  if (style.fill !== undefined) resolveColor(style.fill, tokens, `${path}.fill`);
+  if (style.stroke !== undefined) resolveColor(style.stroke, tokens, `${path}.stroke`);
+}
+
+/** Eagerly resolves all option color tokens so constructor/update/replace fail synchronously & atomically. */
+function validateCanonicalTokens(
+  options: CanonicalOptions,
+  tokens: Readonly<Record<string, string>>,
+): void {
+  for (const [id, cfg] of Object.entries(options.axes)) {
+    if (typeof cfg.grid === 'object' && cfg.grid.style) {
+      validateStyleTokens(cfg.grid.style, tokens, `axes.${id}.grid.style`);
+    }
+  }
+  options.series.forEach((s, i) => {
+    const p = `series[${i}]`;
+    if (s.color !== undefined) resolveColor(s.color, tokens, `${p}.color`);
+    validateStyleTokens(s.style, tokens, `${p}.style`);
+    if (s.area?.style) validateStyleTokens(s.area.style, tokens, `${p}.area.style`);
+    if (s.states) {
+      validateStyleTokens(s.states.hover, tokens, `${p}.states.hover`);
+      validateStyleTokens(s.states.selected, tokens, `${p}.states.selected`);
+      validateStyleTokens(s.states.dimmed, tokens, `${p}.states.dimmed`);
+    }
+  });
+}
+
+const selectionToken = (seriesId: string, key: Key): string =>
+  `${seriesId}\0${typeof key}:${String(key)}`;
+
 interface ListenerEntry {
   readonly event: string;
   readonly selector?: { readonly series: string; readonly key?: Key };
@@ -85,6 +122,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private layout: ChartLayout | null = null;
   private scene: Scene | null = null;
   private tooltipIndex: TooltipIndex | null = null;
+  private ariaModel: AriaModel | null = null;
   private readonly initCfg: NormalizedInit;
   private readonly adapter: GraphicsAdapter;
   private readonly host: HostEnvironment;
@@ -92,9 +130,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private readonly animator: Animator | null;
   private readonly listeners = new Set<ListenerEntry>();
   private readonly teardowns: Array<() => void> = [];
+  private stopResize: (() => void) | null = null;
+  private stopKeyboard: (() => void) | null = null;
   private width: number;
   private height: number;
   private hovered: { seriesId: string; dataIndex: number } | null = null;
+  private focusedIndex: number | null = null;
+  private readonly selectedKeys = new Set<string>();
   private readonly hiddenLegend = new Set<string>();
   private legendHovered = false;
   private skipNextAnimation = false;
@@ -121,7 +163,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.initCfg = normalizeInit(init);
     this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     this.canonical = normalizeOptions(this.rawOptions);
-    resolveTheme(this.canonical.theme, this.canonical.palette);
+    const resolvedTheme = resolveTheme(this.canonical.theme, this.canonical.palette);
+    validateCanonicalTokens(this.canonical, resolvedTheme.tokens);
     this.dataResult = prepareData(this.canonical);
 
     this.host = services.host ?? createBrowserHost(container);
@@ -153,11 +196,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       onError: (error) => this.emit('error', { error }),
     });
 
-    if (
-      this.canonical.responsive.enabled &&
-      (this.initCfg.width === 'auto' || this.initCfg.height === 'auto')
-    ) {
-      this.teardowns.push(this.host.observeResize(() => this.handleHostResize()));
+    this.syncResizeObserver();
+    this.syncKeyboard();
+    if (this.host.onFontsReady) {
+      this.teardowns.push(this.host.onFontsReady(() => this.handleFontsLoaded()));
     }
 
     this.teardowns.push(
@@ -185,6 +227,131 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return { width: Math.max(0, width), height: Math.max(0, height) };
   }
 
+  private syncResizeObserver(): void {
+    const want =
+      this.canonical.responsive.enabled &&
+      (this.initCfg.width === 'auto' || this.initCfg.height === 'auto');
+    if (want && !this.stopResize) {
+      this.stopResize = this.host.observeResize(() => this.handleHostResize());
+    } else if (!want && this.stopResize) {
+      this.stopResize();
+      this.stopResize = null;
+    }
+  }
+
+  private syncAutoSize(): void {
+    if (this.initCfg.width !== 'auto' && this.initCfg.height !== 'auto') return;
+    const next = this.resolveSize();
+    if (next.width === this.width && next.height === this.height) return;
+    this.width = next.width;
+    this.height = next.height;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
+  }
+
+  private syncKeyboard(): void {
+    const want = this.canonical.aria.enabled && this.canonical.aria.keyboard;
+    if (want && !this.stopKeyboard && this.host.bindKeyboard) {
+      this.stopKeyboard = this.host.bindKeyboard({
+        onKey: (key, event) => this.handleKeyDown(key, event),
+        onBlur: (event) => this.handleBlur(event),
+      });
+    } else if (!want && this.stopKeyboard) {
+      this.stopKeyboard();
+      this.stopKeyboard = null;
+    }
+  }
+
+  private handleFontsLoaded(): void {
+    if (this.disposed) return;
+    const m = this.adapter.measurer as { clear?: () => void };
+    m.clear?.();
+    this.skipNextAnimation = true;
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+  }
+
+  private hasHoverVisualState(): boolean {
+    return this.canonical.series.some(
+      (s) => s.states?.hover !== undefined || s.states?.dimmed !== undefined,
+    );
+  }
+
+  private isDatumSelected(seriesId: string, key: Key): boolean {
+    return this.selectedKeys.has(selectionToken(seriesId, key));
+  }
+
+  private resolveSelectedMarks(): Set<string> | undefined {
+    if (this.selectedKeys.size === 0) return undefined;
+    const out = new Set<string>();
+    for (const s of this.canonical.series) {
+      if (s.spec.type !== 'pie' && this.hiddenLegend.has(s.id)) continue;
+      const table = this.dataResult.tables.get(s.id);
+      if (!table) continue;
+      for (let i = 0; i < table.keys.length; i++) {
+        const key = table.keys[i]!;
+        if (s.spec.type === 'pie' && this.hiddenLegend.has(pieLegendId(s.id, key))) continue;
+        if (this.selectedKeys.has(selectionToken(s.id, key))) {
+          out.add(markStateKey(s.id, i));
+        }
+      }
+    }
+    return out.size > 0 ? out : undefined;
+  }
+
+  private pruneSelection(
+    options: CanonicalOptions,
+    data: DataEngineResult,
+    hidden: ReadonlySet<string>,
+  ): Set<string> {
+    if (options.interaction.selection === 'none' || this.selectedKeys.size === 0) {
+      return new Set();
+    }
+    const valid = new Set<string>();
+    for (const s of options.series) {
+      if (s.spec.type !== 'pie' && hidden.has(s.id)) continue;
+      const table = data.tables.get(s.id);
+      if (!table) continue;
+      for (let i = 0; i < table.keys.length; i++) {
+        const key = table.keys[i]!;
+        if (s.spec.type === 'pie' && hidden.has(pieLegendId(s.id, key))) continue;
+        valid.add(selectionToken(s.id, key));
+      }
+    }
+    const kept = [...this.selectedKeys].filter((tok) => valid.has(tok));
+    if (options.interaction.selection === 'single' && kept.length > 1) {
+      return new Set([kept[kept.length - 1]!]);
+    }
+    return new Set(kept);
+  }
+
+  private toggleSelection(seriesId: string, dataIndex: number): boolean {
+    const mode = this.canonical.interaction.selection;
+    if (mode === 'none') return false;
+    const key = this.dataResult.tables.get(seriesId)?.keys[dataIndex];
+    if (key === undefined) return false;
+    const tok = selectionToken(seriesId, key);
+    if (mode === 'single') {
+      if (this.selectedKeys.size === 1 && this.selectedKeys.has(tok)) {
+        this.selectedKeys.clear();
+      } else {
+        this.selectedKeys.clear();
+        this.selectedKeys.add(tok);
+      }
+    } else if (this.selectedKeys.has(tok)) {
+      this.selectedKeys.delete(tok);
+    } else {
+      this.selectedKeys.add(tok);
+    }
+    return true;
+  }
+
+  private syncAriaHost(): void {
+    this.host.setAria?.(
+      toAriaHostState(this.ariaModel, this.focusedIndex, (sid, key) =>
+        this.isDatumSelected(sid, key),
+      ),
+    );
+  }
+
   private handleHostResize(): void {
     if (this.disposed) return;
     const next = this.resolveSize();
@@ -209,12 +376,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         measurer: this.adapter.measurer,
       });
     }
+    const selectedMarks = this.resolveSelectedMarks();
     const compiled = compileScene(this.canonical, this.dataResult, {
       width: this.width,
       height: this.height,
       measurer: this.adapter.measurer,
       layout: this.layout,
       ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
+      ...((this.hovered !== null || selectedMarks !== undefined) && {
+        interaction: {
+          hovered: this.hovered,
+          ...(selectedMarks !== undefined && { selected: selectedMarks }),
+        },
+      }),
     });
     this.scene = compiled.scene;
     this.tooltipIndex = buildTooltipIndex(
@@ -224,6 +398,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.layout,
       compiled.theme,
     );
+    this.ariaModel = buildAriaModel(this.scene, this.canonical, this.dataResult, this.hiddenLegend);
+    if (
+      this.focusedIndex !== null &&
+      (!this.ariaModel.enabled ||
+        !this.ariaModel.keyboard ||
+        this.focusedIndex >= this.ariaModel.items.length)
+    ) {
+      this.focusedIndex = null;
+    }
+    this.syncAriaHost();
     const immediate =
       this.skipNextAnimation ||
       !shouldAnimate(this.canonical.animation, this.host.prefersReducedMotion?.() ?? false);
@@ -293,54 +477,87 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         const id = item.id ?? item.label;
         if (this.hiddenLegend.has(id)) this.hiddenLegend.delete(id);
         else this.hiddenLegend.add(id);
+        const kept = this.pruneSelection(this.canonical, this.dataResult, this.hiddenLegend);
+        this.selectedKeys.clear();
+        for (const tok of kept) this.selectedKeys.add(tok);
         this.hovered = null;
+        this.focusedIndex = null;
         this.hideTooltip();
         this.scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
         return;
       }
     }
     const hit = this.adapter.hitTest(x, y);
-    if (!hit) return;
+    if (!hit) {
+      if (this.selectedKeys.size > 0) {
+        this.selectedKeys.clear();
+        this.skipNextAnimation = true;
+        this.syncAriaHost();
+        this.scheduler.invalidate(Dirty.STYLE | Dirty.RENDER);
+      }
+      return;
+    }
+    if (this.toggleSelection(hit.ref.seriesId, hit.ref.dataIndex)) {
+      this.skipNextAnimation = true;
+      this.syncAriaHost();
+      this.scheduler.invalidate(Dirty.STYLE | Dirty.RENDER);
+    }
     const payload = this.buildDataEvent(hit, event);
     if (payload) this.emit('click', payload);
   }
 
+  private setHovered(
+    next: { seriesId: string; dataIndex: number } | null,
+    x: number,
+    y: number,
+    event?: Event,
+  ): void {
+    const prev = this.hovered;
+    const same =
+      next !== null &&
+      prev !== null &&
+      next.seriesId === prev.seriesId &&
+      next.dataIndex === prev.dataIndex;
+    if (same || (next === null && prev === null)) return;
+    if (prev) {
+      const leave = this.buildDataEvent({ ref: prev, x, y }, event);
+      if (leave) this.emit('pointerleave', leave);
+    }
+    this.hovered = next;
+    if (next) {
+      const enter = this.buildDataEvent({ ref: next, x, y }, event);
+      if (enter) this.emit('pointerenter', enter);
+    }
+    if (this.hasHoverVisualState()) {
+      this.skipNextAnimation = true;
+      this.scheduler.invalidate(Dirty.STYLE | Dirty.RENDER);
+    }
+  }
+
   private handlePointerMove(x: number, y: number, event?: Event): void {
     if (this.disposed) return;
+    if (this.focusedIndex !== null) {
+      this.focusedIndex = null;
+      this.syncAriaHost();
+    }
     const onLegend = this.canonical.legend.interactive && hitTestLegend(this.layout, x, y) !== null;
     if (onLegend !== this.legendHovered) {
       this.legendHovered = onLegend;
       this.host.setCursor?.(onLegend ? 'pointer' : this.hovered ? 'pointer' : '');
     }
     if (onLegend) {
-      if (this.hovered) {
-        const leave = this.buildDataEvent({ ref: this.hovered, x, y }, event);
-        if (leave) this.emit('pointerleave', leave);
-        this.hovered = null;
-      }
+      this.setHovered(null, x, y, event);
       this.hideTooltip();
       return;
     }
     if (!this.canonical.interaction.hover) return;
     const hit = this.adapter.hitTest(x, y);
-    const prev = this.hovered;
-    const same =
-      hit !== null &&
-      prev !== null &&
-      hit.ref.seriesId === prev.seriesId &&
-      hit.ref.dataIndex === prev.dataIndex;
-    if (!same) {
-      if (prev) {
-        const leave = this.buildDataEvent({ ref: prev, x, y }, event);
-        if (leave) this.emit('pointerleave', leave);
-        this.hovered = null;
-      }
-      if (hit) {
-        this.hovered = { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex };
-        const enter = this.buildDataEvent(hit, event);
-        if (enter) this.emit('pointerenter', enter);
-      }
-    }
+    this.setHovered(
+      hit ? { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex } : null,
+      x,
+      y,
+      event,
+    );
     if (this.tooltipIndex) {
       this.host.setTooltip?.(
         resolveTooltip(this.tooltipIndex, x, y, hit, (error) => this.emit('error', { error })),
@@ -352,11 +569,95 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (this.disposed) return;
     this.clearLegendHover();
     this.hideTooltip();
-    if (!this.hovered) return;
-    const prev = this.hovered;
-    this.hovered = null;
-    const leave = this.buildDataEvent({ ref: prev, x: 0, y: 0 }, event);
-    if (leave) this.emit('pointerleave', leave);
+    this.setHovered(null, 0, 0, event);
+  }
+
+  private focusAriaItem(index: number, event?: Event): void {
+    const item = this.ariaModel?.items[index];
+    if (!item) return;
+    this.focusedIndex = index;
+    const ref = { seriesId: item.seriesId, dataIndex: item.dataIndex };
+    if (this.canonical.interaction.hover) {
+      this.setHovered(ref, item.x, item.y, event);
+    }
+    if (this.tooltipIndex) {
+      this.host.setTooltip?.(
+        resolveTooltip(this.tooltipIndex, item.x, item.y, { ref, x: item.x, y: item.y }, (error) =>
+          this.emit('error', { error }),
+        ),
+      );
+    }
+    this.syncAriaHost();
+  }
+
+  private handleKeyDown(key: string, event?: Event): void {
+    if (this.disposed || !this.ariaModel?.enabled || !this.ariaModel.keyboard) return;
+    const items = this.ariaModel.items;
+    if (
+      key === 'ArrowRight' ||
+      key === 'ArrowDown' ||
+      key === 'ArrowLeft' ||
+      key === 'ArrowUp' ||
+      key === 'Home' ||
+      key === 'End'
+    ) {
+      if (items.length === 0) return;
+      event?.preventDefault?.();
+      const cur = this.focusedIndex;
+      const next =
+        key === 'Home'
+          ? 0
+          : key === 'End'
+            ? items.length - 1
+            : key === 'ArrowRight' || key === 'ArrowDown'
+              ? cur === null
+                ? 0
+                : (cur + 1) % items.length
+              : cur === null
+                ? items.length - 1
+                : (cur - 1 + items.length) % items.length;
+      this.focusAriaItem(next, event);
+      return;
+    }
+    if (key === 'Enter' || key === ' ') {
+      if (this.focusedIndex === null) return;
+      const item = items[this.focusedIndex];
+      if (!item) return;
+      event?.preventDefault?.();
+      if (this.toggleSelection(item.seriesId, item.dataIndex)) {
+        this.skipNextAnimation = true;
+        this.scheduler.invalidate(Dirty.STYLE | Dirty.RENDER);
+      }
+      const payload = this.buildDataEvent(
+        { ref: { seriesId: item.seriesId, dataIndex: item.dataIndex }, x: item.x, y: item.y },
+        event,
+      );
+      if (payload) this.emit('click', payload);
+      this.syncAriaHost();
+      return;
+    }
+    if (key === 'Escape') {
+      const hadSelection = this.selectedKeys.size > 0;
+      const hadFocus = this.focusedIndex !== null;
+      this.focusedIndex = null;
+      this.hideTooltip();
+      this.setHovered(null, 0, 0, event);
+      if (hadSelection) {
+        this.selectedKeys.clear();
+        this.skipNextAnimation = true;
+        this.scheduler.invalidate(Dirty.STYLE | Dirty.RENDER);
+      }
+      if (hadFocus || hadSelection) this.syncAriaHost();
+    }
+  }
+
+  private handleBlur(event?: Event): void {
+    if (this.disposed) return;
+    const hadFocus = this.focusedIndex !== null;
+    this.focusedIndex = null;
+    this.hideTooltip();
+    this.setHovered(null, 0, 0, event);
+    if (hadFocus) this.syncAriaHost();
   }
 
   private emit<E extends keyof EventMap<Row>>(event: E, payload: EventMap<Row>[E]): void {
@@ -380,7 +681,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.assertAlive();
     const candidateRaw = applyChartPatch(this.rawOptions, patch);
     const candidateCanonical = normalizeOptions(candidateRaw);
-    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     const fullData = prepareData(candidateCanonical);
     const validIds = this.validLegendIds(candidateCanonical, fullData);
     const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
@@ -394,10 +696,17 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.syncResizeObserver();
+    this.syncKeyboard();
+    this.syncAutoSize();
     this.hiddenLegend.clear();
     for (const id of nextHidden) this.hiddenLegend.add(id);
+    const nextSelected = this.pruneSelection(candidateCanonical, candidateData, nextHidden);
+    this.selectedKeys.clear();
+    for (const tok of nextSelected) this.selectedKeys.add(tok);
     this.dataResult = candidateData;
     this.hovered = null;
+    this.focusedIndex = null;
     this.skipNextAnimation = false;
     this.clearLegendHover();
     this.hideTooltip();
@@ -412,15 +721,21 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.assertAlive();
     const candidateRaw = cloneOptionSnapshot(options as unknown as AnyRow);
     const candidateCanonical = normalizeOptions(candidateRaw);
-    resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     const candidateData = prepareData(candidateCanonical);
 
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.syncResizeObserver();
+    this.syncKeyboard();
+    this.syncAutoSize();
     this.hiddenLegend.clear();
+    this.selectedKeys.clear();
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
+    this.focusedIndex = null;
     this.skipNextAnimation = false;
     this.animator?.reset();
     this.clearLegendHover();
@@ -573,16 +888,24 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.disposed = true;
     this.animator?.cancel();
     this.scheduler.dispose();
+    this.stopResize?.();
+    this.stopResize = null;
+    this.stopKeyboard?.();
+    this.stopKeyboard = null;
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
     this.hiddenLegend.clear();
+    this.selectedKeys.clear();
     this.clearLegendHover();
     this.hideTooltip();
+    this.host.setAria?.(null);
     this.host.dispose?.();
     this.adapter.dispose();
     this.scene = null;
     this.layout = null;
     this.tooltipIndex = null;
+    this.ariaModel = null;
     this.hovered = null;
+    this.focusedIndex = null;
   }
 }

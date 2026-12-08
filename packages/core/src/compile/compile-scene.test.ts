@@ -3,6 +3,7 @@ import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
+import { toSvg } from '../scene/to-svg.js';
 import type {
   ArcNode,
   GroupNode,
@@ -12,7 +13,7 @@ import type {
   TextNode,
 } from '../scene/types.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
-import { buildCurvePath, compileScene } from './compile-scene.js';
+import { buildCurvePath, compileScene, markStateKey } from './compile-scene.js';
 
 const measurer = createApproximateMeasurer();
 
@@ -321,13 +322,160 @@ describe('compileScene', () => {
   });
 
   it('rejects log axis scale with unsupported error rather than falling back to linear', () => {
-    const opts = normalizeOptions({
-      type: 'line',
-      data: [1, 10, 100],
-      axes: { y: { type: 'log' } },
-    });
+    const base = normalizeOptions({ type: 'line', data: [1, 10, 100] });
+    const opts = { ...base, axes: { ...base.axes, y: { type: 'log' as const } } };
     expect(() =>
       compileScene(opts, prepareData(opts), { width: 300, height: 200, measurer }),
     ).toThrow(OrdinateError);
+  });
+
+  it('rejects mixed-unit pie innerRadius >= outerRadius after resolving pixel radii', () => {
+    const opts = normalizeOptions({
+      type: 'pie',
+      innerRadius: 90,
+      outerRadius: '50%',
+      data: [{ name: 'A', value: 10 }],
+    });
+    expect(() =>
+      compileScene(opts, prepareData(opts), { width: 200, height: 200, measurer }),
+    ).toThrow(OrdinateError);
+  });
+
+  it('produces deterministic golden SVG structure for bar, area line, and donut compositions', () => {
+    const render = (input: unknown): string => {
+      const opts = normalizeOptions(input);
+      return toSvg(
+        compileScene(opts, prepareData(opts), { width: 320, height: 200, measurer }).scene,
+      );
+    };
+
+    const barInput = {
+      title: 'Sales',
+      type: 'bar',
+      labels: ['Jan', 'Feb'],
+      data: [100, 200],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'USD' } },
+    };
+    const barSvg = render(barInput);
+    expect(barSvg).toBe(render(barInput));
+    expect(barSvg).toMatch(
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="320" height="200"/,
+    );
+    expect(barSvg).toContain('dominant-baseline="alphabetic"');
+    expect(barSvg).toContain('transform="rotate(-90 ');
+    expect(barSvg).not.toContain('dominant-baseline="central"');
+
+    const lineSvg = render({
+      type: 'line',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 30, 20],
+      smooth: true,
+      area: true,
+    });
+    expect(lineSvg).toContain(' C ');
+    expect(lineSvg).toContain('opacity="0.15"');
+    expect((lineSvg.match(/<circle /g) ?? []).length).toBe(3);
+
+    const donutSvg = render({
+      type: 'pie',
+      innerRadius: '50%',
+      data: [
+        { name: 'Desktop', value: 60 },
+        { name: 'Mobile', value: 40 },
+      ],
+    });
+    expect((donutSvg.match(/fill-rule="evenodd"/g) ?? []).length).toBe(2);
+    expect(donutSvg).toContain('>Desktop</text>');
+    expect(donutSvg).toContain('>Mobile</text>');
+  });
+
+  it('applies series states (hover, selected, dimmed) across bar, line, and pie with precedence hover > selected > base', () => {
+    const barOpts = normalizeOptions({
+      type: 'bar',
+      id: 'b',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 20, 30],
+      color: '#6366f1',
+      style: { borderRadius: 2 },
+      states: {
+        hover: { fill: '$accent-2', borderRadius: 8 },
+        selected: { stroke: '#111111', strokeWidth: 3, fill: '#f59e0b' },
+        dimmed: { opacity: 0.25 },
+      },
+    });
+    const barScene = compileScene(barOpts, prepareData(barOpts), {
+      width: 320,
+      height: 200,
+      measurer,
+      interaction: {
+        hovered: { seriesId: 'b', dataIndex: 1 },
+        selected: new Set([markStateKey('b', 0), markStateKey('b', 1)]),
+      },
+    }).scene;
+    const rects = flatten(barScene.root).filter((n): n is RectNode => n.kind === 'rect' && !!n.ref);
+    expect(rects).toHaveLength(3);
+    // Bar 0: selected only
+    expect(rects[0]?.style).toMatchObject({ fill: '#f59e0b', stroke: '#111111', strokeWidth: 3 });
+    // Bar 1: both selected and hovered -> hover overrides fill & borderRadius, keeps selected stroke
+    expect(rects[1]?.style).toMatchObject({ fill: '#14b8a6', stroke: '#111111', strokeWidth: 3 });
+    expect(rects[1]?.radius).toEqual([8, 8, 0, 0]);
+    // Bar 2: neither -> dimmed
+    expect(rects[2]?.style?.opacity).toBe(0.25);
+
+    // Default selection visuals (without explicit states) highlight selected and dim siblings
+    const pieOpts = normalizeOptions({
+      type: 'pie',
+      id: 'p',
+      data: [
+        { name: 'A', value: 60 },
+        { name: 'B', value: 40 },
+      ],
+    });
+    const pieScene = compileScene(pieOpts, prepareData(pieOpts), {
+      width: 240,
+      height: 240,
+      measurer,
+      interaction: { selected: new Set([markStateKey('p', 0)]) },
+    }).scene;
+    const arcs = flatten(pieScene.root).filter((n): n is ArcNode => n.kind === 'arc');
+    expect(arcs[0]?.style?.strokeWidth).toBeGreaterThanOrEqual(2);
+    expect(arcs[1]?.style?.opacity).toBeCloseTo(0.45, 2);
+
+    // Line states dim unselected sibling series and emphasize hovered/selected points
+    const lineOpts = normalizeOptions({
+      labels: ['Jan', 'Feb'],
+      series: [
+        {
+          id: 'l1',
+          type: 'line',
+          data: [10, 20],
+          area: true,
+          states: { hover: { strokeWidth: 4 } },
+        },
+        {
+          id: 'l2',
+          type: 'line',
+          data: [15, 25],
+          area: true,
+          states: { dimmed: { opacity: 0.2 } },
+        },
+      ],
+    });
+    const lineScene = compileScene(lineOpts, prepareData(lineOpts), {
+      width: 320,
+      height: 200,
+      measurer,
+      interaction: { hovered: { seriesId: 'l1', dataIndex: 1 } },
+    }).scene;
+    const allNodes = flatten(lineScene.root);
+    const l1Path = allNodes.find(
+      (n) => n.kind === 'path' && n.id === 'line-0' && n.style?.strokeWidth === 4,
+    );
+    expect(l1Path).toBeDefined();
+    const dimmedCircle = allNodes.find(
+      (n) => n.kind === 'circle' && n.ref?.seriesId === 'l2' && n.style?.opacity === 0.2,
+    );
+    expect(dimmedCircle).toBeDefined();
   });
 });
