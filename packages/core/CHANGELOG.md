@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.1
+
+### Patch Changes
+
+- 6810f14: Decouple markerless line hit testing from optional tooltip component registration by moving full-resolution point-anchor indexing into core hit testing (`createPointHitIndex` / `findNearestPointHit`).
+
 ## 0.2.0
 
 ### Minor Changes
