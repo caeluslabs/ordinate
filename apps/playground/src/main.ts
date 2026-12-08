@@ -129,7 +129,7 @@ const demos: DemoCard[] = [
             data: [85, 110, 96, 140],
             style: { borderRadius: 4 },
             states: {
-              hover: { opacity: 1, stroke: token('text'), strokeWidth: 1.5 },
+              hover: { borderRadius: 12, opacity: 1, stroke: token('text'), strokeWidth: 1.5 },
               dimmed: { opacity: 0.35 },
             },
           },

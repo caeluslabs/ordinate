@@ -71,3 +71,21 @@ _Observation:_ Every hover commit at `10k` points takes **`459.5 ms` p50 / `493.
 |   `1,000` |       `0.572 -> 0.540 ms` (p50) | `0.088 / 0.190 -> 0.011 / 0.228 ms` |     `14.5 -> 11.8 MB` |              `1,000` |
 |  `10,000` |       `2.392 -> 2.033 ms` (p50) | `0.212 / 0.511 -> 0.008 / 0.094 ms` |     `76.0 -> 65.2 MB` |             `10,000` |
 | `100,000` |     `42.348 -> 25.283 ms` (p50) | `2.028 / 2.236 -> 0.014 / 0.092 ms` |   `409.9 -> 305.4 MB` |            `100,000` |
+
+## Interaction geometry overlay benchmark (follow-up to #43)
+
+Run after building the package:
+
+```bash
+pnpm build
+node scripts/bench-hit-test.mjs
+```
+
+The benchmark uses synthetic scenes with 10k and 100k circle marks, and reports p50/p95 wall-clock timings for:
+
+- base grid construction including the first query;
+- style-only linking and geometry overlay linking with 1, 64, 1k and 10k changed marks;
+- first overlay query (including lazy grid creation where applicable);
+- batches of 1,000 cached hit-test queries.
+
+Scene allocation and setup are outside each timed interval. The script performs three warmups and 15 measured iterations per operation. Results are informational, not timing-based CI assertions; compare runs on the same hardware and runtime. The previous neutral-scene lookup baseline above does not measure overlay linking.

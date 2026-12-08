@@ -337,4 +337,40 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
     await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
   });
+
+  test('retains hover at a rounded bar corner without accepting a click there (#43)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = page.locator('.card').nth(2);
+    await card.scrollIntoViewIfNeeded();
+    const host = card.locator('.stage-layer').first();
+    const view = card.locator('[data-action="view"]');
+    await view.click();
+    const svg = card.locator('svg');
+    const firstBar = svg.locator('path[fill]:not([fill="none"])').first();
+    const svgBox = (await svg.boundingBox())!;
+    const bar = (await firstBar.boundingBox())!;
+    await view.click();
+    const hostBox = (await host.boundingBox())!;
+    const x = hostBox.x + bar.x - svgBox.x + 3;
+    const y = hostBox.y + bar.y - svgBox.y + 1.5;
+    const readout = page.locator('#readout');
+    await page.mouse.move(x, y);
+    await expect(readout).toContainText('Hover: series=y2025, index=0');
+    // Let the hover render settle before probing the now-invisible corner.
+    await page.waitForTimeout(80);
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.move(x + (i % 2) * 0.25, y);
+      await page.waitForTimeout(40);
+      await expect(readout).toContainText('Hover: series=y2025, index=0');
+    }
+    await page.mouse.click(x, y);
+    await expect(readout).toContainText('Hover: series=y2025, index=0');
+    await page.mouse.click(
+      hostBox.x + bar.x - svgBox.x + bar.width / 2,
+      hostBox.y + bar.y - svgBox.y + bar.height / 2,
+    );
+    await expect(readout).toContainText('Clicked: series=y2025');
+  });
 });

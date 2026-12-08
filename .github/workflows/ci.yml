@@ -22,6 +22,7 @@ jobs:
       - run: pnpm build
       - run: pnpm size
       - run: pnpm check:dist
+      - run: node scripts/bench-hit-test.mjs
 
   browser-smoke:
     runs-on: ubuntu-latest
