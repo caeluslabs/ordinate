@@ -278,4 +278,138 @@ describe('createAnimator', () => {
     expect(anim.active).toBe(false);
     expect(frames.at(-1)).toBe(s2);
   });
+
+  it('reconciles keyed marks across reordering, insertion, removal, value updates, and type-distinct keys (#28)', () => {
+    const origins = new Map<string, SeriesOrigin>([['s', { horiz: false, basePx: 100 }]]);
+    const keyedScene = (
+      items: ReadonlyArray<{ key: string | number; x: number; h: number }>,
+    ): Scene => ({
+      width: 200,
+      height: 100,
+      root: {
+        kind: 'group',
+        children: [
+          {
+            kind: 'group',
+            id: 'series-s',
+            children: items.map((it, idx) => ({
+              kind: 'rect' as const,
+              x: it.x,
+              y: 100 - it.h,
+              width: 20,
+              height: it.h,
+              style: { fill: '#3b82f6' },
+              ref: { seriesId: 's', dataIndex: idx, key: it.key },
+            })),
+          },
+        ],
+      },
+    });
+
+    // Pure reorder: A (h=10) at x=10, B (h=90) at x=60 -> B at x=10, A at x=60
+    const before = keyedScene([
+      { key: 'A', x: 10, h: 10 },
+      { key: 'B', x: 60, h: 90 },
+    ]);
+    const reordered = keyedScene([
+      { key: 'B', x: 10, h: 90 },
+      { key: 'A', x: 60, h: 10 },
+    ]);
+    const mid = reconcileScene(
+      before,
+      reordered,
+      100,
+      baseAnim({ duration: 200, easing: 'linear' }),
+      origins,
+      origins,
+    );
+    const midRects = (mid.root.children[0] as GroupNode).children as RectNode[];
+    // B moves x 60 -> 10 (mid 35) while keeping height 90 and updated dataIndex 0
+    expect(midRects[0]).toMatchObject({
+      x: 35,
+      y: 10,
+      height: 90,
+      ref: { seriesId: 's', dataIndex: 0, key: 'B' },
+    });
+    // A moves x 10 -> 60 (mid 35) while keeping height 10 and updated dataIndex 1
+    expect(midRects[1]).toMatchObject({
+      x: 35,
+      y: 90,
+      height: 10,
+      ref: { seriesId: 's', dataIndex: 1, key: 'A' },
+    });
+
+    // Simultaneous reorder + value change (A: 10 -> 50), insertion (C: 80), removal (B: 90)
+    const mixed = keyedScene([
+      { key: 'C', x: 10, h: 80 },
+      { key: 'A', x: 60, h: 50 },
+    ]);
+    expect(computeTransitionDuration(before, mixed, baseAnim({ duration: 200 }))).toBe(200);
+    const mixedMid = reconcileScene(
+      before,
+      mixed,
+      100,
+      baseAnim({ duration: 200, easing: 'linear' }),
+      origins,
+      origins,
+    );
+    const mixedChildren = (mixedMid.root.children[0] as GroupNode).children as RectNode[];
+    expect(mixedChildren).toHaveLength(3);
+    // C enters from baseline (height 0 -> 80 => 40 at t=0.5)
+    expect(mixedChildren[0]).toMatchObject({
+      x: 10,
+      height: 40,
+      ref: { seriesId: 's', dataIndex: 0, key: 'C' },
+    });
+    // A updates position (10 -> 60 => 35) AND value (10 -> 50 => 30)
+    expect(mixedChildren[1]).toMatchObject({
+      x: 35,
+      height: 30,
+      ref: { seriesId: 's', dataIndex: 1, key: 'A' },
+    });
+    // B exits toward baseline (90 -> 0 => 45) with ref stripped
+    expect(mixedChildren[2]?.height).toBeCloseTo(45);
+    expect(mixedChildren[2]?.ref).toBeUndefined();
+
+    // Numeric key 1 and string key '1' do not collide; raw duplicate keys consume 1-to-1 FIFO
+    const distinctBefore = keyedScene([
+      { key: 1, x: 10, h: 20 },
+      { key: '1', x: 60, h: 80 },
+    ]);
+    const distinctAfter = keyedScene([
+      { key: '1', x: 10, h: 80 },
+      { key: 1, x: 60, h: 20 },
+    ]);
+    const distinctMid = (
+      reconcileScene(
+        distinctBefore,
+        distinctAfter,
+        100,
+        baseAnim({ duration: 200, easing: 'linear' }),
+        origins,
+        origins,
+      ).root.children[0] as GroupNode
+    ).children as RectNode[];
+    expect(distinctMid[0]?.height).toBe(80);
+    expect(distinctMid[1]?.height).toBe(20);
+
+    const dupFrom = keyedScene([
+      { key: 'dup', x: 10, h: 20 },
+      { key: 'dup', x: 60, h: 80 },
+    ]);
+    const dupTo = keyedScene([{ key: 'dup', x: 10, h: 20 }]);
+    const dupMid = (
+      reconcileScene(
+        dupFrom,
+        dupTo,
+        100,
+        baseAnim({ duration: 200, easing: 'linear' }),
+        origins,
+        origins,
+      ).root.children[0] as GroupNode
+    ).children as RectNode[];
+    expect(dupMid).toHaveLength(2); // 1 matched update + 1 exiting duplicate
+    expect(dupMid[0]?.height).toBe(20);
+    expect(dupMid[1]?.ref).toBeUndefined();
+  });
 });

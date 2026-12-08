@@ -32,7 +32,7 @@ export interface GraphicsAdapter {
   mount(container: HTMLElement, init: AdapterInit): void;
   /** Draw the committed scene. Synchronous; scheduling is the caller's job. */
   render(scene: Scene): void;
-  resize(width: number, height: number): void;
+  resize(width: number, height: number, devicePixelRatio?: number): void;
   hitTest(x: number, y: number): HitResult | null;
   /** Rasterize the committed final scene. Rejects rather than returning a different format. */
   toBlob(request: RasterRequest): Promise<Blob>;

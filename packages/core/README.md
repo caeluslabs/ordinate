@@ -2,7 +2,13 @@
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate` (not yet published to npm). Unstable engine internals live on `@caelushq/ordinate/internal`.
+> **Status: 0.x alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
+
+## Install
+
+```bash
+npm install @caelushq/ordinate
+```
 
 ## Usage
 

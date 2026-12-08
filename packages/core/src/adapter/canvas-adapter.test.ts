@@ -255,6 +255,13 @@ describe('createCanvasAdapter', () => {
     adapter.resize(300, 150);
     expect(canvas).toMatchObject({ width: 600, height: 300 });
     expect(env.calls.filter((c) => c.startsWith('clearRect'))).toHaveLength(2); // render + redraw on resize
+
+    // Updating DPR without changing CSS dimensions updates backing buffer, transform, and redraws (#27)
+    adapter.resize(300, 150, 3);
+    expect(canvas).toMatchObject({ width: 900, height: 450 });
+    expect(canvas?.style).toMatchObject({ width: '300px', height: '150px' });
+    expect(env.calls).toContain('setTransform(3,0,0,3,0,0)');
+    expect(env.calls.filter((c) => c.startsWith('clearRect'))).toHaveLength(3);
   });
 
   it('refuses a second mount and uses a fallback density for invalid input', () => {

@@ -163,11 +163,13 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
   let baseRows: DataRow[];
   let keys: Key[];
   let rawData: readonly unknown[];
+  let keyed = false;
 
   switch (source.kind) {
     case 'records': {
       baseRows = source.rows.map((r) => ({ ...r }));
-      keys = source.dataKey
+      keyed = source.dataKey !== undefined;
+      keys = keyed
         ? source.rows.map((r) => r[source.dataKey!] as Key)
         : source.rows.map((_, i) => i);
       rawData = source.rows;
@@ -199,7 +201,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
 
   const transforms = series.composition.transforms;
   if (!transforms?.length) {
-    return { seriesId: series.id, rows: baseRows, keys, rawData };
+    return { seriesId: series.id, rows: baseRows, keys, ...(keyed && { keyed: true }), rawData };
   }
 
   // Track original row index across row-preserving transforms (e.g. sort) so keys & rawData stay aligned.
@@ -220,7 +222,13 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
       delete (copy as Record<symbol, unknown>)[ROW_INDEX];
       return copy;
     });
-    return { seriesId: series.id, rows: cleanRows, keys: alignedKeys, rawData: alignedRaw };
+    return {
+      seriesId: series.id,
+      rows: cleanRows,
+      keys: alignedKeys,
+      ...(keyed && { keyed: true }),
+      rawData: alignedRaw,
+    };
   }
 
   return {

@@ -1,3 +1,5 @@
+import type { Key } from '../api/ordinate-api.js';
+
 /**
  * Scene IR: a plain-data, renderer-independent description of what to draw.
  * The visualization engine produces it; graphics adapters (Canvas) and SVG replay (`toSvg`) consume it.
@@ -12,10 +14,12 @@ export interface SceneStyle {
   readonly lineDash?: readonly number[];
 }
 
-/** Links a drawn node back to data, for hit testing and scoped events. */
+/** Links a drawn node back to data, for hit testing, scoped events, and keyed mark reconciliation. */
 export interface NodeRef {
   readonly seriesId: string;
   readonly dataIndex: number;
+  /** Stable datum identity when `dataKey` is configured; omitted for positional/unkeyed data. */
+  readonly key?: Key;
 }
 
 interface NodeBase {

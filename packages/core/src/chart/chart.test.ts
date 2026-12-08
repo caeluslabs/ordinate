@@ -877,4 +877,199 @@ describe('Chart', () => {
     chart.dispose();
     expect(triggerFonts).toBeNull();
   });
+
+  it('refreshes Canvas backing DPR on observeDpr and resize(), respects explicit overrides, and cleans up (#27)', async () => {
+    const makeDprEnv = (initialDpr = 1) => {
+      const base = createFakeEnv(400, 240);
+      let dpr = initialDpr;
+      let dprCb: (() => void) | null = null;
+      const resizes: Array<{ w: number; h: number; dpr: number | undefined }> = [];
+      const adapter: GraphicsAdapter = {
+        ...base.adapter,
+        resize(w, h, nextDpr) {
+          resizes.push({ w, h, dpr: nextDpr });
+          base.adapter.resize(w, h, nextDpr);
+        },
+      };
+      const host: HostEnvironment = {
+        ...base.host,
+        get devicePixelRatio() {
+          return dpr;
+        },
+        observeDpr(cb) {
+          dprCb = cb;
+          return () => {
+            dprCb = null;
+          };
+        },
+      };
+      return {
+        base,
+        adapter,
+        host,
+        resizes,
+        setDpr(next: number, notify = true) {
+          dpr = next;
+          if (notify) dprCb?.();
+        },
+        hasDprListener: () => dprCb !== null,
+      };
+    };
+
+    const env = makeDprEnv(1);
+    const chart = new Chart(
+      '#c',
+      { type: 'bar', id: 's', labels: ['A', 'B'], data: [10, 20] },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    await chart.flush();
+    expect(env.base.mountedInit?.devicePixelRatio).toBe(1);
+    expect(env.hasDprListener()).toBe(true);
+
+    // Automatic DPR increase 1 -> 2 and decrease 2 -> 1.25 without container resizing
+    env.setDpr(2, true);
+    expect(env.resizes.at(-1)).toEqual({ w: 400, h: 240, dpr: 2 });
+    env.setDpr(1.25, true);
+    expect(env.resizes.at(-1)).toEqual({ w: 400, h: 240, dpr: 1.25 });
+
+    // Silent DPR change picked up by explicit chart.resize() (Issue #27 reproduction)
+    env.setDpr(3, false);
+    chart.resize();
+    await chart.flush();
+    expect(env.resizes.at(-1)).toEqual({ w: 400, h: 240, dpr: 3 });
+
+    // CSS-coordinate hit testing stays aligned with logical 400x240 scene
+    const rect = env.base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s',
+    )!.children[0] as RectNode;
+    const clicks: number[] = [];
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    env.adapter.hitTest(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    expect(
+      env.adapter.hitTest(rect.x + rect.width / 2, rect.y + rect.height / 2)?.ref.dataIndex,
+    ).toBe(0);
+
+    chart.dispose();
+    expect(env.hasDprListener()).toBe(false);
+
+    // Explicit devicePixelRatio override ignores host DPR changes
+    const fixedEnv = makeDprEnv(1);
+    const fixed = new Chart(
+      '#c',
+      { type: 'bar', data: [10, 20] },
+      { devicePixelRatio: 2 },
+      { adapter: fixedEnv.adapter, host: fixedEnv.host },
+    );
+    await fixed.flush();
+    expect(fixedEnv.base.mountedInit?.devicePixelRatio).toBe(2);
+    expect(fixedEnv.hasDprListener()).toBe(false);
+    fixedEnv.setDpr(3, false);
+    fixed.resize();
+    await fixed.flush();
+    expect(fixedEnv.resizes.at(-1)).toEqual({ w: 400, h: 240, dpr: 2 });
+    fixed.dispose();
+  });
+
+  it('animates keyed record reordering by dataKey without morphing bar heights and preserves event indices (#28)', async () => {
+    const base = createFakeEnv(400, 260);
+    let now = 0;
+    let frameCb: ((ts: number) => void) | null = null;
+    const frames: Scene[] = [];
+    const adapter: GraphicsAdapter = {
+      ...base.adapter,
+      render(s) {
+        frames.push(s);
+        base.adapter.render(s);
+      },
+    };
+    const host: HostEnvironment = {
+      ...base.host,
+      now: () => now,
+      requestFrame(cb) {
+        frameCb = cb;
+        return () => {
+          if (frameCb === cb) frameCb = null;
+        };
+      },
+    };
+
+    const chart = new Chart(
+      '#c',
+      {
+        dataKey: 'id',
+        data: [
+          { id: 'A', label: 'Alpha', value: 10 },
+          { id: 'B', label: 'Beta', value: 90 },
+        ],
+        animation: { duration: 200, easing: 'linear' },
+        series: [{ id: 'bars', type: 'bar', encode: { x: 'label', y: 'value' } }],
+      },
+      undefined,
+      { adapter, host },
+    );
+    await chart.flush();
+    now = 200;
+    frameCb!(200);
+
+    const settledRects = (s: Scene) =>
+      s.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === 'series-bars')!
+        .children as RectNode[];
+    const initial = settledRects(frames.at(-1)!);
+    const hA = initial[0]!.height;
+    const hB = initial[1]!.height;
+    expect(hB).toBeGreaterThan(hA * 4);
+
+    // Reverse records without changing values -> mid-transition heights stay constant
+    chart.update({
+      data: [
+        { id: 'B', label: 'Beta', value: 90 },
+        { id: 'A', label: 'Alpha', value: 10 },
+      ],
+    });
+    await chart.flush();
+    now = 300; // 100ms into 200ms update
+    frameCb!(300);
+    const mid = settledRects(frames.at(-1)!);
+    expect(mid[0]!.height).toBeCloseTo(hB, 3);
+    expect(mid[1]!.height).toBeCloseTo(hA, 3);
+
+    now = 400; // finish update
+    frameCb!(400);
+    const final = settledRects(frames.at(-1)!);
+    expect(final[0]!.ref).toEqual({ seriesId: 'bars', dataIndex: 0, key: 'B' });
+    expect(final[1]!.ref).toEqual({ seriesId: 'bars', dataIndex: 1, key: 'A' });
+
+    // Hit testing and click payload report updated positional dataIndex (0 for 'B', 1 for 'A')
+    const events: Array<{ dataIndex: number; key: string | number }> = [];
+    chart.on('click', (e) => events.push({ dataIndex: e.dataIndex, key: e.key }));
+    const hitB = adapter.hitTest(
+      final[0]!.x + final[0]!.width / 2,
+      final[0]!.y + final[0]!.height / 2,
+    );
+    expect(hitB?.ref).toEqual({ seriesId: 'bars', dataIndex: 0, key: 'B' });
+
+    // Duplicate or missing dataKey in update() throws atomically without corrupting chart state
+    expect(() =>
+      chart.update({
+        data: [
+          { id: 'A', label: 'Alpha', value: 10 },
+          { id: 'A', label: 'Dup', value: 20 },
+        ],
+      }),
+    ).toThrow(OrdinateError);
+    expect(() =>
+      chart.update({
+        data: [
+          { label: 'MissingId', value: 10 } as unknown as {
+            id: string;
+            label: string;
+            value: number;
+          },
+        ],
+      }),
+    ).toThrow(OrdinateError);
+
+    chart.dispose();
+  });
 });

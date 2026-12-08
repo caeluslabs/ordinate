@@ -265,4 +265,76 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.keyboard.press('Escape');
     await expect(live).toHaveText('');
   });
+
+  test('refreshes Canvas backing resolution across DPR decreases and increases while preserving CSS hit testing (#27)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    const barCard = page.locator('.card').nth(2);
+    const barHost = barCard.locator('.stage-layer').first();
+    const [b0x, b0y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 0);
+
+    const readCanvasMetrics = () =>
+      barCard.locator('canvas').evaluate((node) => {
+        const c = node as HTMLCanvasElement;
+        const ctx = c.getContext('2d')!;
+        const data = ctx.getImageData(0, 0, c.width, c.height).data;
+        const colors = new Set<number>();
+        for (let i = 0; i < data.length; i += 64) {
+          colors.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+          if (colors.size > 10) break;
+        }
+        return {
+          dpr: window.devicePixelRatio,
+          width: c.width,
+          height: c.height,
+          cssWidth: c.style.width,
+          cssHeight: c.style.height,
+          distinctColors: colors.size,
+        };
+      });
+
+    expect(await readCanvasMetrics()).toMatchObject({
+      dpr: 2,
+      width: 880,
+      height: 560,
+      cssWidth: '440px',
+      cssHeight: '280px',
+    });
+
+    const cdp = await page.context().newCDPSession(page);
+
+    // Decrease DPR 2 -> 1 without changing the 440x280 chart container dimensions
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1124,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await expect
+      .poll(readCanvasMetrics)
+      .toMatchObject({ dpr: 1, width: 440, height: 280, cssWidth: '440px', cssHeight: '280px' });
+    expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+
+    // Increase DPR 1 -> 3 without changing the 440x280 chart container dimensions
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1128,
+      height: 900,
+      deviceScaleFactor: 3,
+      mobile: false,
+    });
+    await expect
+      .poll(readCanvasMetrics)
+      .toMatchObject({ dpr: 3, width: 1320, height: 840, cssWidth: '440px', cssHeight: '280px' });
+    expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+
+    // CSS-coordinate hit testing remains accurate at 3x DPR
+    const barBox = (await barHost.boundingBox())!;
+    expect(barBox.width).toBe(440);
+    expect(barBox.height).toBe(280);
+    await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
+    await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
+  });
 });

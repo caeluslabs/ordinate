@@ -134,6 +134,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private stopKeyboard: (() => void) | null = null;
   private width: number;
   private height: number;
+  private dpr: number;
   private hovered: { seriesId: string; dataIndex: number } | null = null;
   private focusedIndex: number | null = null;
   private readonly selectedKeys = new Set<string>();
@@ -173,12 +174,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const size = this.resolveSize();
     this.width = size.width;
     this.height = size.height;
+    this.dpr = this.resolveDpr();
 
     this.adapter.mount(this.host.element, {
       renderer: this.initCfg.renderer,
       width: Math.max(1, this.width),
       height: Math.max(1, this.height),
-      devicePixelRatio: this.initCfg.devicePixelRatio ?? this.host.devicePixelRatio,
+      devicePixelRatio: this.dpr,
     });
 
     this.animator = this.host.requestFrame
@@ -198,6 +200,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.syncResizeObserver();
     this.syncKeyboard();
+    if (this.initCfg.devicePixelRatio === undefined && this.host.observeDpr) {
+      this.teardowns.push(this.host.observeDpr(() => this.handleDprChange()));
+    }
     if (this.host.onFontsReady) {
       this.teardowns.push(this.host.onFontsReady(() => this.handleFontsLoaded()));
     }
@@ -215,6 +220,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private assertAlive(): void {
     if (this.disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+  }
+
+  private resolveDpr(): number {
+    if (this.initCfg.devicePixelRatio !== undefined) return this.initCfg.devicePixelRatio;
+    return this.host.devicePixelRatio > 0 ? this.host.devicePixelRatio : 1;
+  }
+
+  private handleDprChange(): void {
+    if (this.disposed) return;
+    const nextDpr = this.resolveDpr();
+    if (nextDpr === this.dpr) return;
+    this.dpr = nextDpr;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
   }
 
   private resolveSize(): { width: number; height: number } {
@@ -240,12 +258,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private syncAutoSize(): void {
-    if (this.initCfg.width !== 'auto' && this.initCfg.height !== 'auto') return;
-    const next = this.resolveSize();
-    if (next.width === this.width && next.height === this.height) return;
+    const nextDpr = this.resolveDpr();
+    const autoSize = this.initCfg.width === 'auto' || this.initCfg.height === 'auto';
+    const next = autoSize ? this.resolveSize() : { width: this.width, height: this.height };
+    if (next.width === this.width && next.height === this.height && nextDpr === this.dpr) return;
     this.width = next.width;
     this.height = next.height;
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
+    this.dpr = nextDpr;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
   }
 
   private syncKeyboard(): void {
@@ -355,17 +375,26 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private handleHostResize(): void {
     if (this.disposed) return;
     const next = this.resolveSize();
-    if (next.width === this.width && next.height === this.height) return;
+    const nextDpr = this.resolveDpr();
+    const sizeChanged = next.width !== this.width || next.height !== this.height;
+    if (!sizeChanged && nextDpr === this.dpr) return;
     this.width = next.width;
     this.height = next.height;
+    this.dpr = nextDpr;
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    if (!sizeChanged) return;
     this.skipNextAnimation = true;
     this.hideTooltip();
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
   }
 
   private commit(flags: number, revision: number): void {
+    const nextDpr = this.resolveDpr();
+    if (nextDpr !== this.dpr) {
+      this.dpr = nextDpr;
+      this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
+    }
     if (flags & Dirty.DATA) {
       this.dataResult = prepareData(this.canonical, this.hiddenLegend);
     }
@@ -814,9 +843,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const next = this.resolveSize();
     this.width = next.width;
     this.height = next.height;
+    this.dpr = this.resolveDpr();
     this.skipNextAnimation = true;
     this.hideTooltip();
-    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
+    this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height), this.dpr);
     this.emit('resize', { width: this.width, height: this.height });
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
     return this;

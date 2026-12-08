@@ -42,6 +42,7 @@ export interface HostEnvironment {
   readonly devicePixelRatio: number;
   measure(fallbackAspectRatio?: number, minHeight?: number): { width: number; height: number };
   observeResize(callback: () => void): () => void;
+  observeDpr?(callback: () => void): () => void;
   bindPointer(handlers: PointerHandlers): () => void;
   bindKeyboard?(handlers: KeyboardHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
@@ -154,6 +155,52 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       const ro = new ResizeObserver(() => callback());
       ro.observe(el);
       return () => ro.disconnect();
+    },
+    observeDpr(callback) {
+      if (typeof window === 'undefined') return () => {};
+      const readDpr = (): number => (window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
+      let current = readDpr();
+      let mql: MediaQueryList | null = null;
+      let dpRo: ResizeObserver | null = null;
+      let active = true;
+      const detachMql = (): void => {
+        if (mql) {
+          mql.removeEventListener?.('change', check);
+          mql = null;
+        }
+      };
+      const armMql = (): void => {
+        detachMql();
+        if (!active || typeof window.matchMedia !== 'function') return;
+        mql = window.matchMedia(`(resolution: ${current}dppx)`);
+        mql.addEventListener?.('change', check);
+      };
+      function check(): void {
+        if (!active) return;
+        const next = readDpr();
+        if (next === current) return;
+        current = next;
+        armMql();
+        callback();
+      }
+      armMql();
+      window.addEventListener?.('resize', check);
+      if (typeof ResizeObserver !== 'undefined') {
+        try {
+          dpRo = new ResizeObserver(check);
+          dpRo.observe(el, { box: 'device-pixel-content-box' });
+        } catch {
+          dpRo?.disconnect();
+          dpRo = null;
+        }
+      }
+      return () => {
+        active = false;
+        detachMql();
+        dpRo?.disconnect();
+        dpRo = null;
+        window.removeEventListener?.('resize', check);
+      };
     },
     bindPointer(handlers) {
       const handleClick = (e: MouseEvent) => {

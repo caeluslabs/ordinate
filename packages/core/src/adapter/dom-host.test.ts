@@ -356,4 +356,65 @@ describe('createBrowserHost', () => {
     expect(el.attrs['tabindex']).toBeUndefined();
     expect(el.attrs['aria-label']).toBe('Pre-existing');
   });
+
+  it('re-arms resolution media queries across DPR increases and decreases and cleans up on unbind (#27)', () => {
+    const mqlListeners = new Map<string, Set<() => void>>();
+    const winListeners = new Set<() => void>();
+    const fakeWin = {
+      devicePixelRatio: 1,
+      matchMedia(query: string) {
+        let set = mqlListeners.get(query);
+        if (!set) {
+          set = new Set();
+          mqlListeners.set(query, set);
+        }
+        const target = set;
+        return {
+          matches: query === `(resolution: ${fakeWin.devicePixelRatio}dppx)`,
+          addEventListener(_type: string, fn: () => void) {
+            target.add(fn);
+          },
+          removeEventListener(_type: string, fn: () => void) {
+            target.delete(fn);
+          },
+        };
+      },
+      addEventListener(_type: string, fn: () => void) {
+        winListeners.add(fn);
+      },
+      removeEventListener(_type: string, fn: () => void) {
+        winListeners.delete(fn);
+      },
+    };
+    vi.stubGlobal('window', fakeWin);
+
+    const host = createBrowserHost(makeFakeElement() as unknown as HTMLElement);
+    const onDpr = vi.fn();
+    const unbind = host.observeDpr!(onDpr);
+    expect(mqlListeners.get('(resolution: 1dppx)')?.size).toBe(1);
+
+    // Increase 1 -> 2 via matchMedia change + duplicate window resize (deduplicated)
+    fakeWin.devicePixelRatio = 2;
+    for (const fn of [...(mqlListeners.get('(resolution: 1dppx)') ?? [])]) fn();
+    for (const fn of [...winListeners]) fn();
+    expect(onDpr).toHaveBeenCalledTimes(1);
+    expect(mqlListeners.get('(resolution: 1dppx)')?.size).toBe(0);
+    expect(mqlListeners.get('(resolution: 2dppx)')?.size).toBe(1);
+
+    // Further increase 2 -> 3
+    fakeWin.devicePixelRatio = 3;
+    for (const fn of [...(mqlListeners.get('(resolution: 2dppx)') ?? [])]) fn();
+    expect(onDpr).toHaveBeenCalledTimes(2);
+    expect(mqlListeners.get('(resolution: 3dppx)')?.size).toBe(1);
+
+    // Decrease 3 -> 1.5
+    fakeWin.devicePixelRatio = 1.5;
+    for (const fn of [...(mqlListeners.get('(resolution: 3dppx)') ?? [])]) fn();
+    expect(onDpr).toHaveBeenCalledTimes(3);
+    expect(mqlListeners.get('(resolution: 1.5dppx)')?.size).toBe(1);
+
+    unbind();
+    expect(mqlListeners.get('(resolution: 1.5dppx)')?.size).toBe(0);
+    expect(winListeners.size).toBe(0);
+  });
 });

@@ -4,7 +4,7 @@ Tests use **Vitest** (`pnpm test` runs `pnpm -r test`, which executes `vitest ru
 
 ## Test layout & colocation
 
-Test files sit beside the modules they cover (`*.test.ts`). Currently **22 test files** (`157` tests):
+Test files sit beside the modules they cover (`*.test.ts`). Currently **22 test files** (`162` tests):
 
 | Directory          | Test file(s)                                                        |
 | ------------------ | ------------------------------------------------------------------- |
@@ -42,7 +42,7 @@ Compile-time contract tests live in `packages/core/src/api/check.ts` and are che
 - **Chart controller:** Inject `ChartServices` (`{ adapter, host, schedule }`) as the 4th constructor argument in tests (see `createFakeEnv()` in `src/chart/chart.test.ts`). Omit `host.requestFrame` for synchronous commits; provide deterministic `requestFrame`, `now`, and `prefersReducedMotion` stubs to step animations frame by frame without timers.
 - **SVG & hit testing:** `toSvg(scene)` returns deterministic XML strings; `hitTest(scene, x, y)` runs pure geometry checks over `Scene` data.
 - **Browser host unit tests:** `createBrowserHost` in `src/adapter/dom-host.ts` is covered in Node via stubbed DOM objects in `src/adapter/dom-host.test.ts` (selector lookup, `ResizeObserver`, pointer coordinate translation, XSS-safe `setTooltip` forbidding `innerHTML`, cursor restoration, `requestAnimationFrame`, `matchMedia`, `dispose()`).
-- **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **5 Chromium smoke tests** against the built `apps/playground` (importing the public `@caelushq/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the `browser-smoke` job in `.github/workflows/ci.yml`.
+- **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **6 Chromium smoke tests** against the built `apps/playground` (importing the public `@caelushq/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the `browser-smoke` job in `.github/workflows/ci.yml`.
 - **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, and validates `dist/internal.{js,cjs}`.
 
 ## Visual tests today
