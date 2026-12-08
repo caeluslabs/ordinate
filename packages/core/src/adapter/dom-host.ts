@@ -18,6 +18,7 @@ export interface HostEnvironment {
   observeResize(callback: () => void): () => void;
   bindPointer(handlers: PointerHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
+  setCursor?(cursor: string): void;
   dispose?(): void;
 }
 
@@ -41,6 +42,7 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
   let tipEl: HTMLDivElement | null = null;
   let guideEl: HTMLDivElement | null = null;
   let prevPosition: string | null = null;
+  let prevCursor: string | null = null;
 
   const ensureOverlay = (): { tip: HTMLDivElement; guide: HTMLDivElement } => {
     const doc = el.ownerDocument;
@@ -186,6 +188,10 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       );
       tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
     },
+    setCursor(cursor) {
+      prevCursor ??= el.style.cursor;
+      el.style.cursor = cursor;
+    },
     dispose() {
       tipEl?.remove();
       guideEl?.remove();
@@ -194,6 +200,10 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       if (prevPosition !== null) {
         el.style.position = prevPosition;
         prevPosition = null;
+      }
+      if (prevCursor !== null) {
+        el.style.cursor = prevCursor;
+        prevCursor = null;
       }
     },
   };

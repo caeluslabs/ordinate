@@ -260,7 +260,10 @@ interface AxisBindingEntry {
  * materializes all series tables, infers axis scale types, and computes axis domains
  * (including bar zero-baseline, stacked extents, and explicit min/max bounds).
  */
-export function prepareData(options: CanonicalOptions): DataEngineResult {
+export function prepareData(
+  options: CanonicalOptions,
+  hiddenSeries?: ReadonlySet<string>,
+): DataEngineResult {
   const tables = new Map<string, SeriesTable>();
   const axisBindings = new Map<string, AxisBindingEntry[]>();
 
@@ -308,16 +311,27 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
     }
 
     if (type === 'time') {
+      const hasVisible =
+        hiddenSeries !== undefined &&
+        hiddenSeries.size > 0 &&
+        bindings.some((b) => !hiddenSeries.has(b.series.id));
       let minMs = Infinity;
       let maxMs = -Infinity;
+      let fullMinMs = Infinity;
+      let fullMaxMs = -Infinity;
       const allowIso = axisCfg?.type === 'time';
       for (const b of bindings) {
+        const active = !hasVisible || !hiddenSeries.has(b.series.id);
         for (let i = 0; i < b.table.rows.length; i++) {
           const val = b.table.rows[i]?.[b.field];
           if (val === null || val === undefined) continue;
           const ms = toTimestamp(val, allowIso, `axes.${axisId}`);
-          if (ms < minMs) minMs = ms;
-          if (ms > maxMs) maxMs = ms;
+          if (ms < fullMinMs) fullMinMs = ms;
+          if (ms > fullMaxMs) fullMaxMs = ms;
+          if (active) {
+            if (ms < minMs) minMs = ms;
+            if (ms > maxMs) maxMs = ms;
+          }
         }
       }
       const cfgMin =
@@ -328,8 +342,16 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
         axisCfg?.max !== undefined
           ? toTimestamp(axisCfg.max, true, `axes.${axisId}.max`)
           : undefined;
-      const lo = cfgMin ?? (Number.isFinite(minMs) ? minMs : 0);
-      const hi = cfgMax ?? (Number.isFinite(maxMs) ? maxMs : lo);
+      let lo =
+        cfgMin ?? (Number.isFinite(minMs) ? minMs : Number.isFinite(fullMinMs) ? fullMinMs : 0);
+      let hi =
+        cfgMax ?? (Number.isFinite(maxMs) ? maxMs : Number.isFinite(fullMaxMs) ? fullMaxMs : lo);
+      if (hasVisible && lo > hi) {
+        if (cfgMin !== undefined && cfgMax === undefined && Number.isFinite(fullMaxMs))
+          hi = fullMaxMs;
+        if (cfgMax !== undefined && cfgMin === undefined && Number.isFinite(fullMinMs))
+          lo = fullMinMs;
+      }
       if (lo > hi) {
         throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
           path: `axes.${axisId}`,
@@ -340,8 +362,14 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
     }
 
     // Numeric domain ('linear' | 'log')
+    const hasVisible =
+      hiddenSeries !== undefined &&
+      hiddenSeries.size > 0 &&
+      bindings.some((b) => !hiddenSeries.has(b.series.id));
     let minVal = Infinity;
     let maxVal = -Infinity;
+    let fullMin = Infinity;
+    let fullMax = -Infinity;
     let hasBarValueAxis = false;
 
     const requireFiniteNumber = (val: unknown): number => {
@@ -355,28 +383,38 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
       return val;
     };
 
-    const recordVal = (n: number) => {
+    const validateLog = (n: number) => {
       if (type === 'log' && n <= 0) {
         throw new OrdinateError(
           'invalid-option',
           `Log axis '${axisId}' requires strictly positive values`,
-          {
-            path: `axes.${axisId}`,
-          },
+          { path: `axes.${axisId}` },
         );
       }
-      if (n < minVal) minVal = n;
-      if (n > maxVal) maxVal = n;
+    };
+
+    const recordVal = (n: number, active: boolean) => {
+      validateLog(n);
+      if (n < fullMin) fullMin = n;
+      if (n > fullMax) fullMax = n;
+      if (active) {
+        if (n < minVal) minVal = n;
+        if (n > maxVal) maxVal = n;
+      }
     };
 
     // Group stacked value bindings so stacked extents sum positive and negative contributions.
     const stackPos = new Map<string, Map<string, number>>();
     const stackNeg = new Map<string, Map<string, number>>();
+    const fullStackPos = new Map<string, Map<string, number>>();
+    const fullStackNeg = new Map<string, Map<string, number>>();
     let hasPercentStack = false;
+    let hasFullPercentStack = false;
 
     for (const b of bindings) {
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
+      const active = !hasVisible || !hiddenSeries.has(b.series.id);
       const horizontal = spec.type === 'bar' && spec.orientation === 'horizontal';
       const isValueChannel = horizontal ? b.channel === 'x' : b.channel === 'y';
       if (spec.type === 'bar' && isValueChannel) hasBarValueAxis = true;
@@ -396,48 +434,67 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
               );
             }
           }
-          if (b.table.rows.length > 0) hasPercentStack = true;
+          if (b.table.rows.length > 0) {
+            hasFullPercentStack = true;
+            if (active) hasPercentStack = true;
+          }
           continue;
         }
         const catField = horizontal ? spec.encode.y : spec.encode.x;
-        let posMap = stackPos.get(spec.stack);
-        let negMap = stackNeg.get(spec.stack);
-        if (!posMap || !negMap) {
-          posMap = new Map();
-          negMap = new Map();
-          stackPos.set(spec.stack, posMap);
-          stackNeg.set(spec.stack, negMap);
-        }
+        const addStack = (
+          posRoot: Map<string, Map<string, number>>,
+          negRoot: Map<string, Map<string, number>>,
+          group: string,
+          n: number,
+        ) => {
+          const root = n >= 0 ? posRoot : negRoot;
+          let map = root.get(spec.stack!);
+          if (!map) {
+            map = new Map();
+            root.set(spec.stack!, map);
+          }
+          map.set(group, (map.get(group) ?? 0) + n);
+        };
         for (const row of b.table.rows) {
           const val = row[b.field];
           if (val === null || val === undefined) continue;
           const n = requireFiniteNumber(val);
           const group = categoryLabel(row[catField]);
-          if (n >= 0) posMap.set(group, (posMap.get(group) ?? 0) + n);
-          else negMap.set(group, (negMap.get(group) ?? 0) + n);
+          addStack(fullStackPos, fullStackNeg, group, n);
+          if (active) addStack(stackPos, stackNeg, group, n);
         }
       } else {
         for (const row of b.table.rows) {
           const val = row[b.field];
           if (val === null || val === undefined) continue;
-          recordVal(requireFiniteNumber(val));
+          recordVal(requireFiniteNumber(val), active);
         }
       }
     }
 
-    for (const posMap of stackPos.values()) {
-      for (const total of posMap.values()) recordVal(total);
+    for (const map of [...fullStackPos.values(), ...fullStackNeg.values()]) {
+      for (const total of map.values()) recordVal(total, false);
     }
-    for (const negMap of stackNeg.values()) {
-      for (const total of negMap.values()) recordVal(total);
+    for (const map of [...stackPos.values(), ...stackNeg.values()]) {
+      for (const total of map.values()) {
+        validateLog(total);
+        if (total < minVal) minVal = total;
+        if (total > maxVal) maxVal = total;
+      }
     }
-    if (hasPercentStack) {
-      recordVal(0);
-      recordVal(100);
+    if (hasFullPercentStack) {
+      recordVal(0, hasPercentStack);
+      recordVal(100, hasPercentStack);
     }
-    if (hasBarValueAxis && type === 'linear' && Number.isFinite(minVal)) {
-      if (minVal > 0) minVal = 0;
-      if (maxVal < 0) maxVal = 0;
+    if (hasBarValueAxis && type === 'linear') {
+      if (Number.isFinite(fullMin)) {
+        if (fullMin > 0) fullMin = 0;
+        if (fullMax < 0) fullMax = 0;
+      }
+      if (Number.isFinite(minVal)) {
+        if (minVal > 0) minVal = 0;
+        if (maxVal < 0) maxVal = 0;
+      }
     }
 
     const checkNumericBound = (
@@ -463,8 +520,12 @@ export function prepareData(options: CanonicalOptions): DataEngineResult {
     };
     const cfgMin = checkNumericBound(axisCfg?.min, 'min');
     const cfgMax = checkNumericBound(axisCfg?.max, 'max');
-    const lo = cfgMin ?? (Number.isFinite(minVal) ? minVal : 0);
-    const hi = cfgMax ?? (Number.isFinite(maxVal) ? maxVal : lo);
+    let lo = cfgMin ?? (Number.isFinite(minVal) ? minVal : Number.isFinite(fullMin) ? fullMin : 0);
+    let hi = cfgMax ?? (Number.isFinite(maxVal) ? maxVal : Number.isFinite(fullMax) ? fullMax : lo);
+    if (hasVisible && lo > hi) {
+      if (cfgMin !== undefined && cfgMax === undefined && Number.isFinite(fullMax)) hi = fullMax;
+      if (cfgMax !== undefined && cfgMin === undefined && Number.isFinite(fullMin)) lo = fullMin;
+    }
     if (lo > hi) {
       throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
         path: `axes.${axisId}`,

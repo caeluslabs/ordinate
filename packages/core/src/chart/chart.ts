@@ -25,7 +25,7 @@ import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
-import { layoutChart } from '../layout/layout.js';
+import { hitTestLegend, layoutChart, pieLegendId } from '../layout/layout.js';
 import type { ChartLayout } from '../layout/types.js';
 import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
@@ -93,6 +93,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private width: number;
   private height: number;
   private hovered: { seriesId: string; dataIndex: number } | null = null;
+  private readonly hiddenLegend = new Set<string>();
+  private legendHovered = false;
   private disposed = false;
 
   constructor(
@@ -184,7 +186,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private commit(flags: number, revision: number): void {
     if (flags & Dirty.DATA) {
-      this.dataResult = prepareData(this.canonical);
+      this.dataResult = prepareData(this.canonical, this.hiddenLegend);
     }
     if (flags & (Dirty.DATA | Dirty.LAYOUT) || !this.layout) {
       this.layout = layoutChart(this.canonical, this.dataResult, {
@@ -198,6 +200,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       height: this.height,
       measurer: this.adapter.measurer,
       layout: this.layout,
+      ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
     });
     this.scene = compiled.scene;
     this.tooltipIndex = buildTooltipIndex(
@@ -213,6 +216,26 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private hideTooltip(): void {
     this.host.setTooltip?.(null);
+  }
+
+  private clearLegendHover(): void {
+    if (!this.legendHovered) return;
+    this.legendHovered = false;
+    this.host.setCursor?.('');
+  }
+
+  private validLegendIds(options: CanonicalOptions, data: DataEngineResult): Set<string> {
+    const ids = new Set<string>();
+    for (const s of options.series) {
+      if (s.spec.type === 'pie') {
+        const table = data.tables.get(s.id);
+        const rows = table?.rows ?? [];
+        for (let i = 0; i < rows.length; i++) ids.add(pieLegendId(s.id, table?.keys[i] ?? i));
+      } else {
+        ids.add(s.id);
+      }
+    }
+    return ids;
   }
 
   private buildDataEvent(hit: HitResult, event?: Event): DataEvent<Row> | null {
@@ -242,6 +265,18 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private handleClick(x: number, y: number, event?: Event): void {
     if (this.disposed) return;
+    if (this.canonical.legend.interactive) {
+      const item = hitTestLegend(this.layout, x, y);
+      if (item) {
+        const id = item.id ?? item.label;
+        if (this.hiddenLegend.has(id)) this.hiddenLegend.delete(id);
+        else this.hiddenLegend.add(id);
+        this.hovered = null;
+        this.hideTooltip();
+        this.scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
+        return;
+      }
+    }
     const hit = this.adapter.hitTest(x, y);
     if (!hit) return;
     const payload = this.buildDataEvent(hit, event);
@@ -249,7 +284,22 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private handlePointerMove(x: number, y: number, event?: Event): void {
-    if (this.disposed || !this.canonical.interaction.hover) return;
+    if (this.disposed) return;
+    const onLegend = this.canonical.legend.interactive && hitTestLegend(this.layout, x, y) !== null;
+    if (onLegend !== this.legendHovered) {
+      this.legendHovered = onLegend;
+      this.host.setCursor?.(onLegend ? 'pointer' : this.hovered ? 'pointer' : '');
+    }
+    if (onLegend) {
+      if (this.hovered) {
+        const leave = this.buildDataEvent({ ref: this.hovered, x, y }, event);
+        if (leave) this.emit('pointerleave', leave);
+        this.hovered = null;
+      }
+      this.hideTooltip();
+      return;
+    }
+    if (!this.canonical.interaction.hover) return;
     const hit = this.adapter.hitTest(x, y);
     const prev = this.hovered;
     const same =
@@ -278,6 +328,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private handlePointerLeave(event?: Event): void {
     if (this.disposed) return;
+    this.clearLegendHover();
     this.hideTooltip();
     if (!this.hovered) return;
     const prev = this.hovered;
@@ -308,7 +359,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const candidateRaw = applyChartPatch(this.rawOptions, patch);
     const candidateCanonical = normalizeOptions(candidateRaw);
     resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
-    const candidateData = prepareData(candidateCanonical);
+    const fullData = prepareData(candidateCanonical);
+    const validIds = this.validLegendIds(candidateCanonical, fullData);
+    const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
+    const candidateData =
+      nextHidden.size > 0 ? prepareData(candidateCanonical, nextHidden) : fullData;
 
     // Commit only after validation + data preparation succeed.
     const patchObj = patch as Record<string, unknown>;
@@ -317,8 +372,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.hiddenLegend.clear();
+    for (const id of nextHidden) this.hiddenLegend.add(id);
     this.dataResult = candidateData;
     this.hovered = null;
+    this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(
       onlyTheme ? Dirty.STYLE | Dirty.RENDER : Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER,
@@ -336,9 +394,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.rawOptions = candidateRaw;
     this.canonical = candidateCanonical;
+    this.hiddenLegend.clear();
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
+    this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
     return this;
@@ -487,6 +547,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.scheduler.dispose();
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
+    this.hiddenLegend.clear();
+    this.clearLegendHover();
     this.hideTooltip();
     this.host.dispose?.();
     this.adapter.dispose();

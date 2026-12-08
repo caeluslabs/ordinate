@@ -44,6 +44,32 @@ function alignX(box: Rect, align: 'left' | 'center' | 'right'): number {
   return box.x;
 }
 
+/** Stable legend identifier for a pie/donut slice row. */
+export const pieLegendId = (seriesId: string, key: string | number): string =>
+  `slice:${seriesId}:${String(key)}`;
+
+/** Returns the legend item under `(x, y)` (with small pointer padding), or `null`. */
+export function hitTestLegend(
+  layout: ChartLayout | null,
+  x: number,
+  y: number,
+  pad = 2,
+): LegendItemLayout | null {
+  const items = layout?.legend?.items;
+  if (!items) return null;
+  for (const item of items) {
+    if (
+      x >= item.x - pad &&
+      x <= item.x + item.width + pad &&
+      y >= item.y - pad &&
+      y <= item.y + item.height + pad
+    ) {
+      return item;
+    }
+  }
+  return null;
+}
+
 function layoutLegend(
   input: LayoutLegendInput,
   box: { left: number; top: number; right: number; bottom: number },
@@ -51,9 +77,11 @@ function layoutLegend(
   measurer: TextMeasurer,
 ): LegendLayout | undefined {
   if (input.items.length === 0) return undefined;
-  const measured = input.items.map((label) => {
+  const measured = input.items.map((label, i) => {
     const size = measurer.measure(label, font);
+    const id = input.ids?.[i];
     return {
+      ...(id !== undefined && { id }),
       label,
       width: SWATCH_SIZE + SWATCH_GAP + size.width,
       height: Math.max(SWATCH_SIZE, size.height),
@@ -95,6 +123,7 @@ function layoutLegend(
       let curX = box.left;
       for (const item of r.items) {
         placed.push({
+          ...(item.id !== undefined && { id: item.id }),
           label: item.label,
           x: curX,
           y: curY,
@@ -124,7 +153,14 @@ function layoutLegend(
   const placed: LegendItemLayout[] = [];
   let curY = box.top;
   for (const item of measured) {
-    placed.push({ label: item.label, x: x0, y: curY, width: item.width, height: item.height });
+    placed.push({
+      ...(item.id !== undefined && { id: item.id }),
+      label: item.label,
+      x: x0,
+      y: curY,
+      width: item.width,
+      height: item.height,
+    });
     curY += item.height + LEGEND_ROW_GAP;
   }
   return {
@@ -377,20 +413,22 @@ export function layoutChart(
   if (options.legend.enabled !== false) {
     const pieSeries = options.series.find((s) => s.spec.type === 'pie');
     let items: string[] = [];
+    let ids: string[] = [];
     if (pieSeries && pieSeries.spec.type === 'pie') {
       const table = data.tables.get(pieSeries.id);
       const nameField = pieSeries.spec.encode.name;
-      items = (table?.rows ?? []).map((r) => String(r[nameField] ?? ''));
+      const rows = table?.rows ?? [];
+      items = rows.map((r) => String(r[nameField] ?? ''));
+      ids = rows.map((_, i) => pieLegendId(pieSeries.id, table?.keys[i] ?? i));
     } else {
-      const named = options.series
-        .map((s) => s.name ?? (s.explicitId ? s.id : undefined))
-        .filter((n): n is string => n !== undefined);
-      if (options.legend.enabled === true || named.length > 1) {
-        items = named.length > 0 ? named : options.series.map((s) => s.id);
+      const namedCount = options.series.filter((s) => s.name !== undefined || s.explicitId).length;
+      if (options.legend.enabled === true || namedCount > 1) {
+        items = options.series.map((s) => s.name ?? s.id);
+        ids = options.series.map((s) => s.id);
       }
     }
     if (items.length > 0) {
-      legend = { position: options.legend.position, items };
+      legend = { position: options.legend.position, items, ids };
     }
   }
 

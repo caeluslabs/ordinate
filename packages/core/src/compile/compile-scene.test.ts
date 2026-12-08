@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
-import type { GroupNode, PathNode, RectNode, SceneNode, TextNode } from '../scene/types.js';
+import type {
+  ArcNode,
+  GroupNode,
+  PathNode,
+  RectNode,
+  SceneNode,
+  TextNode,
+} from '../scene/types.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
 import { buildCurvePath, compileScene } from './compile-scene.js';
 
@@ -229,6 +237,87 @@ describe('compileScene', () => {
       Math.round((compiled.layout.axes.get('y2')!.titlePos!.x - offset) * 100) / 100,
     );
     expect(rightTitle.y).toBe(Math.round(compiled.layout.axes.get('y2')!.titlePos!.y * 100) / 100);
+  });
+
+  it('skips hidden series/slices, preserves colors, promotes stacked caps, expands dodged bars, and dims legend items', () => {
+    // Stacked: hiding top series promotes base series to rounded top & dims legend entry with strikethrough
+    const stacked = normalizeOptions({
+      labels: ['Q1'],
+      series: [
+        { id: 'a', name: 'Base', type: 'bar', stack: 's', data: [40], style: { borderRadius: 4 } },
+        { id: 'b', name: 'Top', type: 'bar', stack: 's', data: [60], style: { borderRadius: 4 } },
+      ],
+    });
+    const hiddenTop = new Set(['b']);
+    const sData = prepareData(stacked, hiddenTop);
+    expect(sData.axes.get('y')?.domain).toEqual([0, 40]);
+    const sScene = compileScene(stacked, sData, {
+      width: 300,
+      height: 200,
+      measurer,
+      hidden: hiddenTop,
+    }).scene;
+    const sRects = flatten(sScene.root).filter(
+      (n): n is RectNode => n.kind === 'rect' && n.ref !== undefined,
+    );
+    expect(sRects).toHaveLength(1);
+    expect(sRects[0]?.ref?.seriesId).toBe('a');
+    expect(sRects[0]?.radius).toEqual([4, 4, 0, 0]);
+    const legendGroup = sScene.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'legend',
+    )!;
+    const dimItem = legendGroup.children[1] as GroupNode;
+    expect(dimItem.style?.opacity).toBe(0.4);
+    expect(dimItem.children.some((c) => c.kind === 'path')).toBe(true); // strikethrough
+
+    // Dodged: hiding first bar widens remaining bar while preserving its original color
+    const dodged = normalizeOptions({
+      labels: ['Q1'],
+      series: [
+        { id: 'y25', name: '2025', type: 'bar', data: [80] },
+        { id: 'y26', name: '2026', type: 'bar', data: [100] },
+      ],
+    });
+    const fullDodge = flatten(
+      compileScene(dodged, prepareData(dodged), { width: 300, height: 200, measurer }).scene.root,
+    ).filter((n): n is RectNode => n.kind === 'rect' && n.ref?.seriesId === 'y26')[0]!;
+    const soloDodge = flatten(
+      compileScene(dodged, prepareData(dodged, new Set(['y25'])), {
+        width: 300,
+        height: 200,
+        measurer,
+        hidden: new Set(['y25']),
+      }).scene.root,
+    ).filter((n): n is RectNode => n.kind === 'rect' && n.ref?.seriesId === 'y26')[0]!;
+    expect(soloDodge.width).toBeGreaterThan(fullDodge.width);
+    expect(soloDodge.style?.fill).toBe(fullDodge.style?.fill);
+
+    // Pie: hiding slice 0 & 2 leaves slice 1 as a seamless 2π ring with its original palette color
+    const pie = normalizeOptions({
+      type: 'pie',
+      id: 'dev',
+      data: [
+        { name: 'Desktop', value: 50 },
+        { name: 'Mobile', value: 30 },
+        { name: 'Tablet', value: 20 },
+      ],
+    });
+    const pData = prepareData(pie);
+    const fullArcs = flatten(
+      compileScene(pie, pData, { width: 300, height: 260, measurer }).scene.root,
+    ).filter((n): n is ArcNode => n.kind === 'arc');
+    const soloArcs = flatten(
+      compileScene(pie, pData, {
+        width: 300,
+        height: 260,
+        measurer,
+        hidden: new Set([pieLegendId('dev', 0), pieLegendId('dev', 2)]),
+      }).scene.root,
+    ).filter((n): n is ArcNode => n.kind === 'arc');
+    expect(soloArcs).toHaveLength(1);
+    expect(soloArcs[0]!.endAngle - soloArcs[0]!.startAngle).toBeCloseTo(Math.PI * 2, 6);
+    expect(soloArcs[0]!.style?.strokeWidth).toBe(0);
+    expect(soloArcs[0]!.style?.fill).toBe(fullArcs[1]!.style?.fill);
   });
 
   it('rejects log axis scale with unsupported error rather than falling back to linear', () => {

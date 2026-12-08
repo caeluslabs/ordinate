@@ -109,17 +109,23 @@ export function buildTooltipIndex(
   const pieTotals = new Map<string, number>();
   options.series.forEach((series, order) => {
     seriesMeta.set(series.id, { series, order });
-    if (series.spec.type === 'pie') {
-      const table = data.tables.get(series.id);
-      const valField = series.spec.encode.value;
-      let total = 0;
-      for (const r of table?.rows ?? []) {
-        const v = r[valField];
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
-      }
-      pieTotals.set(series.id, total);
-    }
   });
+  // Sum only drawn pie arcs so share percentages stay accurate when slices are toggled off.
+  const sumArcs = (node: SceneNode): void => {
+    if (node.kind === 'group') {
+      for (const child of node.children) sumArcs(child);
+      return;
+    }
+    if (node.kind !== 'arc' || !node.ref) return;
+    const meta = seriesMeta.get(node.ref.seriesId);
+    const table = data.tables.get(node.ref.seriesId);
+    if (!meta || meta.series.spec.type !== 'pie' || !table) return;
+    const v = table.rows[node.ref.dataIndex]?.[meta.series.spec.encode.value];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      pieTotals.set(node.ref.seriesId, (pieTotals.get(node.ref.seriesId) ?? 0) + v);
+    }
+  };
+  sumArcs(scene.root);
 
   const byRef = new Map<string, IndexedMark>();
   const points: IndexedMark[] = [];
