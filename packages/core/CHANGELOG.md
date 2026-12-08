@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.3
+
+### Patch Changes
+
+- d73fe1c: Decouple rounded-bar hover retention from the optional point lookup, while invalidating neutral geometry on resize and legend visibility changes.
+
 ## 0.2.2
 
 ### Patch Changes
