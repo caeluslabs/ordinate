@@ -1,6 +1,7 @@
 import type { Key } from '../api/ordinate-api.js';
+import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
-import { formatValue, pieLegendId } from '../layout/layout.js';
+import { formatValue, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 
@@ -84,6 +85,18 @@ function indexMarkAnchors(root: SceneNode): Map<string, { x: number; y: number }
   return anchors;
 }
 
+function indexAnchors(
+  root: SceneNode,
+  anchors?: readonly DatumAnchor[],
+): Map<string, { x: number; y: number }> {
+  if (anchors) {
+    const map = new Map<string, { x: number; y: number }>();
+    for (const a of anchors) map.set(refKey(a.seriesId, a.dataIndex), { x: a.x, y: a.y });
+    return map;
+  }
+  return indexMarkAnchors(root);
+}
+
 /**
  * Pure, DOM-free accessibility descriptor builder. Produces semantic label/description,
  * ordered keyboard-navigable datum descriptors, and an optional tabular `dataTable`.
@@ -93,6 +106,7 @@ export function buildAriaModel(
   options: CanonicalOptions,
   data: DataEngineResult,
   hidden?: ReadonlySet<string>,
+  anchors?: readonly DatumAnchor[],
 ): AriaModel {
   if (!options.aria.enabled) {
     return { enabled: false, keyboard: false, label: '', description: '', items: [] };
@@ -105,7 +119,8 @@ export function buildAriaModel(
       : options.title.text
     : kind;
 
-  const anchors = indexMarkAnchors(scene.root);
+  const anchorMap = indexAnchors(scene.root, anchors);
+  const axisFormats = resolveAxisFormatMap(options, data);
   const multiSeries = options.series.length > 1;
   const items: AriaDataItem[] = [];
   const tableRows: string[][] = [];
@@ -134,7 +149,7 @@ export function buildAriaModel(
       for (let i = 0; i < table.rows.length; i++) {
         const key = table.keys[i] ?? i;
         if (hidden?.has(pieLegendId(s.id, key))) continue;
-        const anchor = anchors.get(refKey(s.id, i));
+        const anchor = anchorMap.get(refKey(s.id, i));
         if (!anchor) continue;
         const row = table.rows[i]!;
         const v = row[valField];
@@ -165,12 +180,12 @@ export function buildAriaModel(
     const valField = horiz ? s.spec.encode.x : s.spec.encode.y;
     const catAxisId = horiz ? s.axis?.y : s.axis?.x;
     const valAxisId = horiz ? s.axis?.x : s.axis?.y;
-    const catFmt = catAxisId ? options.axes[catAxisId]?.format : undefined;
-    const valFmt = valAxisId ? options.axes[valAxisId]?.format : undefined;
+    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
+    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
     let added = false;
 
     for (let i = 0; i < table.rows.length; i++) {
-      const anchor = anchors.get(refKey(s.id, i));
+      const anchor = anchorMap.get(refKey(s.id, i));
       if (!anchor) continue;
       const row = table.rows[i]!;
       const rawVal = row[valField];

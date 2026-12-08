@@ -550,3 +550,19 @@ export function layoutChart(
     config.measurer,
   );
 }
+
+/** Resolves effective value formatters for all inferred axes (used by tooltip and a11y). */
+export function resolveAxisFormatMap(
+  options: CanonicalOptions,
+  data: DataEngineResult,
+): Map<string, Format | undefined> {
+  const formats = new Map<string, Format | undefined>();
+  for (const [id, inferred] of data.axes) {
+    const cfg = options.axes[id];
+    formats.set(
+      id,
+      resolveAxisFormat(resolveAxisTicks(inferred, cfg, 5), cfg?.format, options.locale),
+    );
+  }
+  return formats;
+}

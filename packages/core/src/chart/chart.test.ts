@@ -1166,4 +1166,67 @@ describe('Chart', () => {
     ).not.toBe(settledAxes);
     chart.dispose();
   });
+
+  it('supports tooltip, ARIA navigation, hover, and click selection near line points via anchors', async () => {
+    const base = createFakeEnv(400, 260);
+    const ariaStates: Array<AriaHostState | null> = [];
+    let kb: KeyboardHandlers | null = null;
+    const host: HostEnvironment = {
+      ...base.host,
+      setAria(state) {
+        ariaStates.push(state);
+      },
+      bindKeyboard(handlers) {
+        kb = handlers;
+        return () => {
+          kb = null;
+        };
+      },
+    };
+    const clicks: number[] = [];
+    const enters: number[] = [];
+    const chart = new Chart(
+      '#chart',
+      {
+        labels: ['Jan', 'Feb', 'Mar'],
+        interaction: { hover: true, selection: 'single' },
+        tooltip: { trigger: 'item' },
+        aria: { keyboard: true, dataTable: true },
+        series: [{ id: 's0', type: 'line', data: [10, 30, 20] }],
+      },
+      undefined,
+      { adapter: base.adapter, host },
+    );
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    await chart.flush();
+
+    expect(ariaStates.at(-1)).toMatchObject({ role: 'region' });
+    kb!.onKey('ArrowRight', { preventDefault() {} } as unknown as Event);
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10 (1 of 3)');
+
+    // Offset pointer 10px away from circle center (radius 3.5 -> adapter.hitTest returns null, so anchor fallback handles it)
+    const seriesGroup = base.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s0',
+    )!;
+    const marker0 = seriesGroup.children.find(
+      (n) => n.kind === 'circle' && n.ref?.dataIndex === 0,
+    )!;
+    if (marker0.kind === 'circle') {
+      const x = marker0.cx + 10;
+      const y = marker0.cy;
+      expect(base.adapter.hitTest(x, y)).toBeNull();
+      base.pointer!.onMove(x, y);
+      await chart.flush();
+      base.pointer!.onClick(x, y);
+      await chart.flush();
+    }
+
+    expect(base.tooltips.at(-1)?.title).toBe('Jan');
+    expect(enters).toContain(0);
+    expect(clicks).toContain(0);
+    kb!.onKey('Home', { preventDefault() {} } as unknown as Event);
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10, selected (1 of 3)');
+    chart.dispose();
+  });
 });

@@ -5,6 +5,7 @@ import {
   resolveStyleColors,
   round,
   TAU,
+  type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
@@ -37,7 +38,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       paletteColor,
     } = ctx;
     if (s.composition.coordinate.type !== 'polar' || s.spec.type !== 'pie') {
-      return { nodes: [] };
+      return { nodes: [], anchors: [] };
     }
 
     const valField = s.spec.encode.value;
@@ -63,7 +64,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
         visibleSlices++;
       }
     });
-    if (total <= 0) return { nodes: [], legendColors };
+    if (total <= 0) return { nodes: [], anchors: [], legendColors };
 
     const cx = plot.x + plot.width / 2;
     const cy = plot.y + plot.height / 2;
@@ -80,33 +81,54 @@ export const pieSeriesCompiler: SeriesCompiler = {
     const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
 
     const nodes: SceneNode[] = [];
+    const anchors: DatumAnchor[] = [];
+    const rCx = round(cx);
+    const rCy = round(cy);
+    const rInner = round(innerR);
+    const rOuter = round(outerR);
+    const midR = (rInner + rOuter) / 2;
     let angle = 0;
     table.rows.forEach((row, i) => {
       if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) return;
       const v = row[valField];
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
       const sweep = (v / total) * TAU;
+      const mid = angle + sweep / 2;
+      const color = sliceColors[i] ?? paletteColor(i);
+      const fill = explicitStyle.fill ?? color;
       nodes.push({
         kind: 'arc',
-        cx: round(cx),
-        cy: round(cy),
-        innerRadius: round(innerR),
-        outerRadius: round(outerR),
+        cx: rCx,
+        cy: rCy,
+        innerRadius: rInner,
+        outerRadius: rOuter,
         startAngle: angle,
         endAngle: angle + sweep,
         style: {
-          fill: sliceColors[i] ?? paletteColor(i),
+          fill: color,
           stroke: theme.background,
           strokeWidth: visibleSlices > 1 ? 2 : 0,
           ...explicitStyle,
         },
         ref: nodeRef(i),
       });
+      anchors.push({
+        seriesId: s.id,
+        dataIndex: i,
+        key: table.keys[i]!,
+        x: rCx + midR * Math.sin(mid),
+        y: rCy - midR * Math.cos(mid),
+        color: fill,
+        kind: 'arc',
+        value: v,
+        pieTotal: total,
+      });
       angle += sweep;
     });
 
     return {
       nodes,
+      anchors,
       meta: { seriesId: s.id, type: 'pie', states },
       legendColors,
     };

@@ -4,6 +4,7 @@ import {
   mapCoord,
   resolveStyleColors,
   round,
+  type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
@@ -37,18 +38,18 @@ export const barSeriesCompiler: SeriesCompiler = {
       encodeColor,
       adjustments,
     } = ctx;
-    if (hidden?.has(s.id) || s.spec.type !== 'bar' || !s.axis) return { nodes: [] };
+    if (hidden?.has(s.id) || s.spec.type !== 'bar' || !s.axis) return { nodes: [], anchors: [] };
 
     const barSpec = s.spec;
     const xBuilt = scales.get(s.axis.x);
     const yBuilt = scales.get(s.axis.y);
-    if (!xBuilt || !yBuilt) return { nodes: [] };
+    if (!xBuilt || !yBuilt) return { nodes: [], anchors: [] };
 
     const horiz =
       s.composition.coordinate.type === 'cartesian' && s.composition.coordinate.transpose === true;
     const catBuilt = horiz ? yBuilt : xBuilt;
     const valBuilt = horiz ? xBuilt : yBuilt;
-    if (valBuilt.kind !== 'linear') return { nodes: [] };
+    if (valBuilt.kind !== 'linear') return { nodes: [], anchors: [] };
 
     const catField = horiz ? barSpec.encode.y : barSpec.encode.x;
     const valField = horiz ? barSpec.encode.x : barSpec.encode.y;
@@ -71,6 +72,7 @@ export const barSeriesCompiler: SeriesCompiler = {
 
     const outerBarMasks = new Map<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>();
     const nodes: SceneNode[] = [];
+    const anchors: DatumAnchor[] = [];
 
     table.rows.forEach((row, i) => {
       const v = row[valField];
@@ -96,10 +98,10 @@ export const barSeriesCompiler: SeriesCompiler = {
       const p0 = valBuilt.scale(startV);
       const p1 = valBuilt.scale(endV);
       const fill = encodeColor(row, barSpec.encode.color, baseColor);
-      const rectX = horiz ? Math.min(p0, p1) : pos;
-      const rectY = horiz ? pos : Math.min(p0, p1);
-      const rectW = horiz ? Math.abs(p1 - p0) : barThickness;
-      const rectH = horiz ? barThickness : Math.abs(p1 - p0);
+      const rx = round(horiz ? Math.min(p0, p1) : pos);
+      const ry = round(horiz ? pos : Math.min(p0, p1));
+      const rw = round(horiz ? Math.abs(p1 - p0) : barThickness);
+      const rh = round(horiz ? barThickness : Math.abs(p1 - p0));
       const isOuter =
         !barSpec.stack ||
         (v > 0
@@ -114,21 +116,33 @@ export const barSeriesCompiler: SeriesCompiler = {
         );
       }
       const radius = isOuter ? barCornerRadii(borderRadius, horiz, p0, p1) : undefined;
+      const style = { fill, ...explicitStyle };
 
       nodes.push({
         kind: 'rect',
-        x: round(rectX),
-        y: round(rectY),
-        width: round(rectW),
-        height: round(rectH),
+        x: rx,
+        y: ry,
+        width: rw,
+        height: rh,
         ...(radius !== undefined && { radius }),
-        style: { fill, ...explicitStyle },
+        style,
         ref: nodeRef(i),
+      });
+      anchors.push({
+        seriesId: s.id,
+        dataIndex: i,
+        key: table.keys[i]!,
+        x: rx + rw / 2,
+        y: ry + rh / 2,
+        color: style.fill ?? fill,
+        kind: 'rect',
+        value: v,
       });
     });
 
     return {
       nodes,
+      anchors,
       origin,
       meta: {
         seriesId: s.id,

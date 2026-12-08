@@ -222,6 +222,42 @@ describe('tooltip resolution', () => {
     expect(resolveTooltip(throwing.index, td.cx, td.cy, null, onError)).toBeNull();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }));
   });
+
+  it('resolves full-resolution tooltips from DatumAnchors even when visual circle markers are omitted (#35)', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      id: 's',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [10, 40, 25],
+      tooltip: { trigger: 'item' },
+    });
+    const data = prepareData(opts);
+    const compiled = compileScene(opts, data, { width: 400, height: 240, measurer });
+    // Strip all visual circle markers from the scene while retaining compiled anchors
+    const markerlessScene = {
+      ...compiled.scene,
+      root: {
+        ...compiled.scene.root,
+        children: compiled.scene.root.children.map((n) =>
+          n.kind === 'group' && n.id === 'series-s'
+            ? { ...n, children: n.children.filter((c) => c.kind !== 'circle') }
+            : n,
+        ),
+      },
+    };
+    const index = buildTooltipIndex(
+      markerlessScene,
+      opts,
+      data,
+      compiled.layout,
+      compiled.theme,
+      compiled.anchors,
+    );
+    const a1 = compiled.anchors[1]!;
+    const tip = resolveTooltip(index, a1.x + 4, a1.y, null);
+    expect(tip?.title).toBe('Feb');
+    expect(tip?.rows?.[0]?.value).toBe('40');
+  });
 });
 
 describe('clampTooltipPosition', () => {

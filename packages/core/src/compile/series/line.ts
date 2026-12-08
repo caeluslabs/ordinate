@@ -4,6 +4,7 @@ import {
   mapCoord,
   resolveStyleColors,
   round,
+  type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
@@ -110,12 +111,12 @@ export const lineSeriesCompiler: SeriesCompiler = {
       nodeRef,
       adjustments,
     } = ctx;
-    if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [] };
+    if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [], anchors: [] };
 
     const lineSpec = s.spec;
     const xBuilt = scales.get(s.axis.x);
     const yBuilt = scales.get(s.axis.y);
-    if (!xBuilt || !yBuilt) return { nodes: [] };
+    if (!xBuilt || !yBuilt) return { nodes: [], anchors: [] };
 
     const lineMark = s.composition.marks.find((m) => m.type === 'line');
     const curve: Curve =
@@ -129,7 +130,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const baseYPx = yBuilt.kind === 'linear' ? yBuilt.scale(baseYVal) : plot.y + plot.height;
     const origin = { horiz: false, basePx: round(baseYPx) };
 
-    type SegPoint = { x: number; y: number; y0: number; dataIndex: number };
+    type SegPoint = { x: number; y: number; y0: number; dataIndex: number; value: number };
     const segments: SegPoint[][] = [];
     let current: SegPoint[] = [];
 
@@ -160,7 +161,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       }
       const py = mapCoord(yBuilt, y1Val);
       if (py === undefined) return;
-      current.push({ x: px, y: py, y0: y0Px, dataIndex: i });
+      current.push({ x: px, y: py, y0: y0Px, dataIndex: i, value: rawY });
     });
     if (current.length > 0) segments.push(current);
 
@@ -181,6 +182,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     };
 
     const nodes: SceneNode[] = [];
+    const anchors: DatumAnchor[] = [];
     segments.forEach((seg, segIdx) => {
       const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
       const topD = buildCurvePath(topPts, curve);
@@ -206,19 +208,32 @@ export const lineSeriesCompiler: SeriesCompiler = {
         strokeWidth: 1.5,
       };
       for (const pt of seg) {
+        const rx = round(pt.x);
+        const ry = round(pt.y);
         nodes.push({
           kind: 'circle',
-          cx: round(pt.x),
-          cy: round(pt.y),
+          cx: rx,
+          cy: ry,
           r: ptBaseR,
           style: ptBaseStyle,
           ref: nodeRef(pt.dataIndex),
+        });
+        anchors.push({
+          seriesId: s.id,
+          dataIndex: pt.dataIndex,
+          key: table.keys[pt.dataIndex]!,
+          x: rx,
+          y: ry,
+          color: strokeColor,
+          kind: 'circle',
+          value: pt.value,
         });
       }
     });
 
     return {
       nodes,
+      anchors,
       origin,
       meta: {
         seriesId: s.id,

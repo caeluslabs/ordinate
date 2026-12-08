@@ -31,6 +31,7 @@ import {
   compileScene,
   markStateKey,
   type CompiledInteractionMeta,
+  type DatumAnchor,
 } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
@@ -47,7 +48,12 @@ import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
 import { buildAriaModel, toAriaHostState, type AriaModel } from './a11y.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
-import { buildTooltipIndex, resolveTooltip, type TooltipIndex } from './tooltip.js';
+import {
+  buildTooltipIndex,
+  findNearestPointHit,
+  resolveTooltip,
+  type TooltipIndex,
+} from './tooltip.js';
 
 export type { ChartOptions } from '../api/ordinate-api.js';
 
@@ -132,6 +138,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private layout: ChartLayout | null = null;
   private baseScene: Scene | null = null;
   private interactionMeta: CompiledInteractionMeta | null = null;
+  private anchors: readonly DatumAnchor[] = [];
   private origins: ReadonlyMap<string, SeriesOrigin> = new Map();
   private cachedSelectedMarks: Set<string> | undefined = undefined;
   private selectionDirty = true;
@@ -453,6 +460,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       });
       this.baseScene = compiled.scene;
       this.interactionMeta = compiled.interactionMeta;
+      this.anchors = compiled.anchors;
       this.origins = compiled.origins;
       this.tooltipIndex = buildTooltipIndex(
         this.baseScene,
@@ -460,12 +468,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.dataResult,
         this.layout,
         compiled.theme,
+        this.anchors,
       );
       this.ariaModel = buildAriaModel(
         this.baseScene,
         this.canonical,
         this.dataResult,
         this.hiddenLegend,
+        this.anchors,
       );
       if (
         this.focusedIndex !== null &&
@@ -554,6 +564,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
+  private hitTestWithAnchors(x: number, y: number): HitResult | null {
+    const hit = this.adapter.hitTest(x, y);
+    if (hit) return hit;
+    if (this.tooltipIndex && !this.animator?.active) {
+      return findNearestPointHit(this.tooltipIndex, x, y);
+    }
+    return null;
+  }
+
   private handleClick(x: number, y: number, event?: Event): void {
     if (this.disposed) return;
     if (this.canonical.legend.interactive) {
@@ -573,7 +592,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         return;
       }
     }
-    const hit = this.adapter.hitTest(x, y);
+    const hit = this.hitTestWithAnchors(x, y);
     if (!hit) {
       if (this.selectedKeys.size > 0) {
         this.selectedKeys.clear();
@@ -636,7 +655,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     if (!this.canonical.interaction.hover) return;
-    const hit = this.adapter.hitTest(x, y);
+    const hit = this.hitTestWithAnchors(x, y);
     this.setHovered(
       hit ? { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex } : null,
       x,
@@ -792,6 +811,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.selectionDirty = true;
     this.baseScene = null;
     this.interactionMeta = null;
+    this.anchors = [];
     this.dataResult = candidateData;
     this.hovered = null;
     this.focusedIndex = null;
@@ -823,6 +843,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.selectionDirty = true;
     this.baseScene = null;
     this.interactionMeta = null;
+    this.anchors = [];
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
@@ -995,6 +1016,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.adapter.dispose();
     this.baseScene = null;
     this.interactionMeta = null;
+    this.anchors = [];
     this.cachedSelectedMarks = undefined;
     this.scene = null;
     this.layout = null;

@@ -9,10 +9,10 @@ Update this file in the same commit as any feature or fix.
 
 Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). Minified gzip is ~`37.4 KB` (playground production bundle including demo app + full library is `38.09 KB` gzip), so real downstream headroom is larger than the unminified budget figure — however, because every chart type (`bar`, `line`/`area`, `pie`), tooltip, ARIA/a11y, and the animation reconciler currently ship in the single root entry, **Amendment A10 subpath splitting (`/core`, `/series`, `/components`, `/renderers`) must land before `scatter` or other chart families**.
 
-| Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
-| ------------------ | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`    |  `52,989 B` | `224,083 B` | `55,296 B` | `2,307 B` |
-| `dist/internal.js` |  `53,303 B` | `226,813 B` | `55,296 B` | `1,993 B` |
+| Entry              | Actual gzip |  Actual raw |     Budget | Headroom |
+| ------------------ | ----------: | ----------: | ---------: | -------: |
+| `dist/index.js`    |  `55,346 B` | `234,242 B` | `56,320 B` |  `974 B` |
+| `dist/internal.js` |  `55,039 B` | `235,459 B` | `55,296 B` |  `257 B` |
 
 ## Implemented
 
@@ -35,6 +35,7 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
 - **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`, `INTERACTION`), microtask batching, `flush()` revision barrier, `dispose()`.
+- **Decoupled full-resolution datum anchors (`src/compile/series-compiler.ts`, `src/chart/{tooltip,a11y,chart}.ts`):** Series compilers emit full-resolution `DatumAnchor` records independently of rendered shapes; `buildTooltipIndex`, `buildAriaModel`, and `Chart` markerless point hit fallbacks consume cached anchors with scene-scan fallback when omitted.
 - **Tooltip (`src/chart/tooltip.ts`, wired in `src/chart/chart.ts` & `src/adapter/dom-host.ts`):**
   - Pure resolver (`buildTooltipIndex`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
   - DOM overlay (`setTooltip` in `dom-host.ts`) renders a floating card and dashed crosshair via `textContent` and style properties (no `innerHTML`); covered by stubbed DOM unit tests in `dom-host.test.ts` (real browser rendering remains manual until Playwright smoke tests land).

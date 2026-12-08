@@ -26,6 +26,7 @@ import {
   round,
   type BuiltAxisScale,
   type CompiledInteractionMeta,
+  type DatumAnchor,
   type ResolvedSeriesStates,
   type SeriesCompiler,
   type SeriesInteractionMeta,
@@ -38,6 +39,7 @@ export { buildCurvePath } from './series/line.js';
 export type {
   BuiltAxisScale,
   CompiledInteractionMeta,
+  DatumAnchor,
   ResolvedSeriesStates,
   SeriesCompiler,
   SeriesCompilerContext,
@@ -91,6 +93,7 @@ export interface CompiledScene {
   readonly theme: ResolvedTheme;
   readonly origins: ReadonlyMap<string, SeriesOrigin>;
   readonly interactionMeta: CompiledInteractionMeta;
+  readonly anchors: readonly DatumAnchor[];
 }
 
 /**
@@ -121,6 +124,7 @@ export function compileScene(
   const nodes: SceneNode[] = [];
   const origins = new Map<string, SeriesOrigin>();
   const seriesMeta = new Map<string, SeriesInteractionMeta>();
+  const anchors: DatumAnchor[] = [];
   // Resolve vertical centering to an explicit alphabetic baseline once per font so Canvas 2D
   // and SVG (plus standalone SVG viewers) place every label at the exact same y coordinate.
   const baselineOffsets = new Map<string, number>();
@@ -427,6 +431,7 @@ export function compileScene(
 
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
+      if (result.anchors.length > 0) anchors.push(...result.anchors);
       if (result.legendColors) {
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }
@@ -500,7 +505,7 @@ export function compileScene(
   };
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
-  return { scene, layout, theme, origins, interactionMeta };
+  return { scene, layout, theme, origins, interactionMeta, anchors };
 }
 
 function applyMarkStateStyle(

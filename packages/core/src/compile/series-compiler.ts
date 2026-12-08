@@ -1,5 +1,5 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
-import type { Format, GraphicStyle } from '../api/ordinate-api.js';
+import type { Format, GraphicStyle, Key } from '../api/ordinate-api.js';
 import type { ChartAdjustments } from '../data/adjustments.js';
 import type { DataRow, SeriesTable } from '../data/types.js';
 import type { Rect } from '../layout/types.js';
@@ -72,8 +72,21 @@ export interface SeriesCompilerContext {
   readonly adjustments: ChartAdjustments;
 }
 
+export interface DatumAnchor {
+  readonly seriesId: string;
+  readonly dataIndex: number;
+  readonly key: Key;
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+  readonly kind: 'rect' | 'circle' | 'arc';
+  readonly value: number | null;
+  readonly pieTotal?: number;
+}
+
 export interface SeriesCompilerResult {
   readonly nodes: readonly SceneNode[];
+  readonly anchors: readonly DatumAnchor[];
   readonly origin?: SeriesOrigin;
   readonly meta?: SeriesInteractionMeta;
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;
