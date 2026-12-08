@@ -12,11 +12,13 @@ import type {
   SceneNode,
   TextNode,
 } from '../scene/types.js';
+import { createRegistry } from '../registry/registry.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
 import {
   applyInteractionStates,
   buildCurvePath,
   compileScene,
+  createDefaultSeriesRegistry,
   markStateKey,
 } from './compile-scene.js';
 
@@ -523,5 +525,28 @@ describe('compileScene', () => {
         expect(nextNode).toBe(baseNode);
       }
     }
+  });
+
+  it('dispatches series compilation through the registry and throws unknown-type when unregistered (#33)', () => {
+    const opts = normalizeOptions({ type: 'bar', labels: ['A', 'B'], data: [10, 20] });
+    const data = prepareData(opts);
+    const defaultReg = createDefaultSeriesRegistry();
+    expect(defaultReg.list('series')).toEqual(['bar', 'line', 'pie']);
+
+    const emptyReg = createRegistry();
+    expect(() =>
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: emptyReg }),
+    ).toThrowError(OrdinateError);
+    try {
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: emptyReg });
+    } catch (err) {
+      expect((err as OrdinateError).code).toBe('unknown-type');
+    }
+
+    const s1 = toSvg(compileScene(opts, data, { width: 320, height: 200, measurer }).scene);
+    const s2 = toSvg(
+      compileScene(opts, data, { width: 320, height: 200, measurer, registry: defaultReg }).scene,
+    );
+    expect(s1).toBe(s2);
   });
 });

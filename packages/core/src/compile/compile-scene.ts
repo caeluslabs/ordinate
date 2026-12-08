@@ -1,20 +1,13 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
-import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import {
-  formatValue,
-  layoutChart,
-  pieLegendId,
-  resolveAxisFormat,
-  resolveAxisTicks,
-} from '../layout/layout.js';
+import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
-import type { Curve } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
-import { createBandScale, type BandScale } from '../scales/band.js';
-import { createLinearScale, type LinearScale } from '../scales/linear.js';
-import { createTimeScale, type TimeScale } from '../scales/time.js';
+import { createRegistry, type Registry } from '../registry/registry.js';
+import { createBandScale } from '../scales/band.js';
+import { createLinearScale } from '../scales/linear.js';
+import { createTimeScale } from '../scales/time.js';
 import type {
   CornerRadii,
   GroupNode,
@@ -25,177 +18,44 @@ import type {
 } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
+import {
+  categoryKey,
+  mapCoord,
+  resolveStyleColors,
+  round,
+  type BuiltAxisScale,
+  type CompiledInteractionMeta,
+  type ResolvedSeriesStates,
+  type SeriesCompiler,
+  type SeriesInteractionMeta,
+} from './series-compiler.js';
+import { barSeriesCompiler } from './series/bar.js';
+import { lineSeriesCompiler } from './series/line.js';
+import { pieSeriesCompiler } from './series/pie.js';
+
+export { buildCurvePath } from './series/line.js';
+export type {
+  BuiltAxisScale,
+  CompiledInteractionMeta,
+  ResolvedSeriesStates,
+  SeriesCompiler,
+  SeriesCompilerContext,
+  SeriesCompilerResult,
+  SeriesInteractionMeta,
+} from './series-compiler.js';
 
 const FONT = 'Inter, system-ui, sans-serif';
-const TAU = Math.PI * 2;
-const round = (n: number): number => Math.round(n * 100) / 100;
 
-type AnyPoint = readonly [number, number];
-
-/** Builds an SVG path string from points using the resolved composition `Curve` (Amendment A8). */
-export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): string {
-  const n = points.length;
-  if (n === 0) return '';
-  const p0 = points[0]!;
-  if (n === 1) return `M ${round(p0[0])} ${round(p0[1])}`;
-
-  const parts = [`M ${round(p0[0])} ${round(p0[1])}`];
-
-  if (curve === 'linear') {
-    for (let i = 1; i < n; i++) parts.push(`L ${round(points[i]![0])} ${round(points[i]![1])}`);
-    return parts.join(' ');
-  }
-
-  if (curve === 'step' || curve === 'stepBefore' || curve === 'stepAfter') {
-    for (let i = 1; i < n; i++) {
-      const [x0, y0] = points[i - 1]!;
-      const [x1, y1] = points[i]!;
-      if (curve === 'stepBefore') {
-        parts.push(`L ${round(x0)} ${round(y1)} L ${round(x1)} ${round(y1)}`);
-      } else if (curve === 'stepAfter') {
-        parts.push(`L ${round(x1)} ${round(y0)} L ${round(x1)} ${round(y1)}`);
-      } else {
-        const xm = (x0 + x1) / 2;
-        parts.push(
-          `L ${round(xm)} ${round(y0)} L ${round(xm)} ${round(y1)} L ${round(x1)} ${round(y1)}`,
-        );
-      }
-    }
-    return parts.join(' ');
-  }
-
-  if (curve === 'monotone') {
-    // Fritsch-Carlson monotone cubic Hermite interpolation (never overshoots data).
-    const dx: number[] = [];
-    const slope: number[] = [];
-    for (let i = 0; i < n - 1; i++) {
-      const h = points[i + 1]![0] - points[i]![0];
-      dx.push(h);
-      slope.push(h === 0 ? 0 : (points[i + 1]![1] - points[i]![1]) / h);
-    }
-    const tangents: number[] = new Array<number>(n).fill(0);
-    tangents[0] = slope[0]!;
-    tangents[n - 1] = slope[n - 2]!;
-    for (let i = 1; i < n - 1; i++) {
-      const s0 = slope[i - 1]!;
-      const s1 = slope[i]!;
-      if (s0 * s1 <= 0) {
-        tangents[i] = 0;
-      } else {
-        const w1 = 2 * dx[i]! + dx[i - 1]!;
-        const w2 = dx[i]! + 2 * dx[i - 1]!;
-        tangents[i] = (w1 + w2) / (w1 / s0 + w2 / s1);
-      }
-    }
-    for (let i = 0; i < n - 1; i++) {
-      const [x0, y0] = points[i]!;
-      const [x1, y1] = points[i + 1]!;
-      const h = (x1 - x0) / 3;
-      parts.push(
-        `C ${round(x0 + h)} ${round(y0 + tangents[i]! * h)} ${round(x1 - h)} ${round(y1 - tangents[i + 1]! * h)} ${round(x1)} ${round(y1)}`,
-      );
-    }
-    return parts.join(' ');
-  }
-
-  // Smooth bezier factor (0..1]
-  const t = curve.smoothing * 0.5;
-  for (let i = 0; i < n - 1; i++) {
-    const prev = points[Math.max(0, i - 1)]!;
-    const curr = points[i]!;
-    const next = points[i + 1]!;
-    const after = points[Math.min(n - 1, i + 2)]!;
-    const cp1x = curr[0] + (next[0] - prev[0]) * (t / 3);
-    const cp1y = curr[1] + (next[1] - prev[1]) * (t / 3);
-    const cp2x = next[0] - (after[0] - curr[0]) * (t / 3);
-    const cp2y = next[1] - (after[1] - curr[1]) * (t / 3);
-    parts.push(
-      `C ${round(cp1x)} ${round(cp1y)} ${round(cp2x)} ${round(cp2y)} ${round(next[0])} ${round(next[1])}`,
-    );
-  }
-  return parts.join(' ');
-}
-
-type BuiltAxisScale =
-  | {
-      readonly kind: 'band';
-      readonly scale: BandScale;
-      readonly ticks: readonly string[];
-      readonly format: CanonicalOptions['axes'][string]['format'];
-    }
-  | {
-      readonly kind: 'linear';
-      readonly scale: LinearScale;
-      readonly ticks: readonly number[];
-      readonly format: CanonicalOptions['axes'][string]['format'];
-    }
-  | {
-      readonly kind: 'time';
-      readonly scale: TimeScale;
-      readonly ticks: readonly Date[];
-      readonly format: CanonicalOptions['axes'][string]['format'];
-    };
-
-function resolveStyleColors(
-  style: GraphicStyle | undefined,
-  theme: ResolvedTheme,
-  path: string,
-): SceneStyle {
-  if (!style) return {};
-  return {
-    ...(style.fill !== undefined && {
-      fill: resolveColor(style.fill, theme.tokens, `${path}.fill`),
-    }),
-    ...(style.stroke !== undefined && {
-      stroke: resolveColor(style.stroke, theme.tokens, `${path}.stroke`),
-    }),
-    ...(style.strokeWidth !== undefined && { strokeWidth: style.strokeWidth }),
-    ...(style.opacity !== undefined && { opacity: style.opacity }),
-    ...(style.lineDash !== undefined && { lineDash: style.lineDash }),
-  };
-}
-
-function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefined {
-  if (raw === null || raw === undefined) return undefined;
-  if (built.kind === 'band') {
-    const key = raw instanceof Date ? raw.toISOString() : String(raw);
-    return built.scale.center(key);
-  }
-  if (built.kind === 'time') {
-    const ms =
-      raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(String(raw));
-    return Number.isFinite(ms) ? built.scale(ms) : undefined;
-  }
-  return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
-}
-
-function resolveRadiusPx(
-  spec: number | `${number}%` | undefined,
-  maxR: number,
-  fallback: number,
-): number {
-  if (spec === undefined) return fallback;
-  if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
-  return (parseFloat(spec) / 100) * maxR;
+/** Creates an isolated default series registry containing the built-in `bar`, `line`, and `pie` compilers. */
+export function createDefaultSeriesRegistry(): Registry {
+  const registry = createRegistry();
+  registry.register({ kind: 'series', id: 'bar', definition: barSeriesCompiler });
+  registry.register({ kind: 'series', id: 'line', definition: lineSeriesCompiler });
+  registry.register({ kind: 'series', id: 'pie', definition: pieSeriesCompiler });
+  return registry;
 }
 
 const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
-
-function categoryKey(val: unknown): string {
-  return val instanceof Date ? val.toISOString() : String(val);
-}
-
-/** Rounds only the leading outer corners of a bar based on physical orientation and direction. */
-function barCornerRadii(
-  r: number | undefined,
-  horiz: boolean,
-  p0: number,
-  p1: number,
-): CornerRadii | undefined {
-  if (r === undefined || r <= 0 || p0 === p1) return undefined;
-  if (horiz) return p1 > p0 ? [0, r, r, 0] : [r, 0, 0, r];
-  return p1 < p0 ? [r, r, 0, 0] : [0, 0, r, r];
-}
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
 export const markStateKey = (seriesId: string, dataIndex: number): string =>
@@ -209,29 +69,6 @@ export interface CompileInteractionState {
 
 const DEFAULT_DIMMED_OPACITY = 0.45;
 
-export interface ResolvedSeriesStates {
-  readonly hover?: SceneStyle;
-  readonly selected?: SceneStyle;
-  readonly dimmed?: SceneStyle;
-  readonly hoverRadius?: number;
-  readonly selectedRadius?: number;
-  readonly dimmedRadius?: number;
-}
-
-export interface SeriesInteractionMeta {
-  readonly seriesId: string;
-  readonly type: 'bar' | 'line' | 'pie';
-  readonly states: ResolvedSeriesStates;
-  readonly borderRadius?: number;
-  readonly outerBarMasks?: ReadonlyMap<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>;
-  readonly baseAreaOpacity?: number;
-}
-
-export interface CompiledInteractionMeta {
-  readonly textColor: string;
-  readonly series: ReadonlyMap<string, SeriesInteractionMeta>;
-}
-
 export interface CompileSceneConfig {
   readonly width: number;
   readonly height: number;
@@ -243,6 +80,8 @@ export interface CompileSceneConfig {
   readonly hidden?: ReadonlySet<string>;
   /** Transient hover/selection state for `series[].states` styling. */
   readonly interaction?: CompileInteractionState;
+  /** Optional custom series compiler registry; defaults to built-in bar/line/pie compilers. */
+  readonly registry?: Registry;
 }
 
 export interface CompiledScene {
@@ -619,6 +458,8 @@ export function compileScene(
       };
     };
 
+    const registry = config.registry ?? createDefaultSeriesRegistry();
+
     options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
       const baseColor = s.color
         ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
@@ -633,297 +474,33 @@ export function compileScene(
           ? { seriesId: s.id, dataIndex: i, key: table.keys[i]! }
           : { seriesId: s.id, dataIndex: i };
 
-      const seriesNodes: SceneNode[] = [];
+      const compiler = registry.require<SeriesCompiler>('series', s.type);
+      const result = compiler.compile({
+        series: s,
+        seriesIndex: seriesIdx,
+        table,
+        baseColor,
+        states,
+        theme,
+        plot,
+        scales,
+        ...(hidden !== undefined && { hidden }),
+        nodeRef,
+        encodeColor: encodeColorFor,
+        paletteColor,
+        dodgeLists,
+        stackOuterPos,
+        stackOuterNeg,
+        nextStackRange,
+      });
 
-      if (s.composition.coordinate.type === 'polar' && s.spec.type === 'pie') {
-        const valField = s.spec.encode.value;
-        const colorField = s.spec.encode.color;
-        let total = 0;
-        let visibleSlices = 0;
-        const sliceColors: string[] = [];
-        table.rows.forEach((r, i) => {
-          const sliceId = pieLegendId(s.id, table.keys[i] ?? i);
-          const sc = colorField
-            ? encodeColorFor(r, colorField, paletteColor(i))
-            : s.color
-              ? baseColor
-              : paletteColor(i);
-          sliceColors.push(sc);
-          colorByLegendId.set(sliceId, sc);
-          if (hidden?.has(sliceId)) return;
-          const v = r[valField];
-          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-            total += v;
-            visibleSlices++;
-          }
-        });
-        if (total <= 0) return; // all-zero or all-hidden pie produces an empty state
-
-        const cx = plot.x + plot.width / 2;
-        const cy = plot.y + plot.height / 2;
-        const maxR = Math.max(0, Math.min(plot.width, plot.height) / 2 - 4);
-        const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR);
-        const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, 0);
-        if (maxR > 0 && innerR >= outerR) {
-          throw new OrdinateError(
-            'invalid-option',
-            'Resolved pie innerRadius must be less than outerRadius',
-            { path: `series[${seriesIdx}].innerRadius` },
-          );
-        }
-        const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
-
-        let angle = 0;
-        table.rows.forEach((row, i) => {
-          if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) return;
-          const v = row[valField];
-          if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
-          const sweep = (v / total) * TAU;
-          seriesNodes.push({
-            kind: 'arc',
-            cx: round(cx),
-            cy: round(cy),
-            innerRadius: round(innerR),
-            outerRadius: round(outerR),
-            startAngle: angle,
-            endAngle: angle + sweep,
-            style: {
-              fill: sliceColors[i] ?? paletteColor(i),
-              stroke: theme.background,
-              strokeWidth: visibleSlices > 1 ? 2 : 0,
-              ...explicitStyle,
-            },
-            ref: nodeRef(i),
-          });
-          angle += sweep;
-        });
-        seriesMeta.set(s.id, { seriesId: s.id, type: 'pie', states });
-      } else if (hidden?.has(s.id)) {
-        return;
-      } else if (s.spec.type === 'bar' && s.axis) {
-        const barSpec = s.spec;
-        const xBuilt = scales.get(s.axis.x);
-        const yBuilt = scales.get(s.axis.y);
-        if (!xBuilt || !yBuilt) return;
-        const horiz =
-          s.composition.coordinate.type === 'cartesian' &&
-          s.composition.coordinate.transpose === true;
-        const catBuilt = horiz ? yBuilt : xBuilt;
-        const valBuilt = horiz ? xBuilt : yBuilt;
-        if (valBuilt.kind !== 'linear') return;
-        const catField = horiz ? barSpec.encode.y : barSpec.encode.x;
-        const valField = horiz ? barSpec.encode.x : barSpec.encode.y;
-        const dodgeKey = `${barSpec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
-        const dodgePeers = !barSpec.stack ? (dodgeLists.get(dodgeKey) ?? [s.id]) : [s.id];
-        const dodgeIdx = dodgePeers.indexOf(s.id);
-        const dodgeCount = Math.max(1, dodgePeers.length);
-
-        const rawBand =
-          catBuilt.kind === 'band'
-            ? catBuilt.scale.bandwidth
-            : Math.max(
-                4,
-                ((horiz ? plot.height : plot.width) / Math.max(1, table.rows.length)) * 0.65,
-              );
-        const slotGap = dodgeCount > 1 ? 2 : 0;
-        const barThickness = Math.max(1, (rawBand - slotGap * (dodgeCount - 1)) / dodgeCount);
-        const explicitStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
-        const borderRadius =
-          s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
-        const baseVal = Math.min(Math.max(0, valBuilt.scale.domain[0]), valBuilt.scale.domain[1]);
-        origins.set(s.id, { horiz, basePx: round(valBuilt.scale(baseVal)) });
-
-        const outerBarMasks = new Map<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>();
-        table.rows.forEach((row, i) => {
-          const v = row[valField];
-          if (typeof v !== 'number' || !Number.isFinite(v)) return;
-          const g = categoryKey(row[catField]);
-          let startV = baseVal;
-          let endV = v;
-          if (s.spec.type === 'bar' && s.spec.stack) {
-            const range = nextStackRange(s.spec.stack, s.spec.stackMode ?? 'normal', g, v);
-            if (!range) return;
-            [startV, endV] = range;
-          }
-          const cStart =
-            catBuilt.kind === 'band'
-              ? catBuilt.scale(g)
-              : (() => {
-                  const center = mapCoord(catBuilt, row[catField]);
-                  return center === undefined ? undefined : center - rawBand / 2;
-                })();
-          if (cStart === undefined) return;
-          const pos = cStart + dodgeIdx * (barThickness + slotGap);
-          const p0 = valBuilt.scale(startV);
-          const p1 = valBuilt.scale(endV);
-          const fill = encodeColorFor(row, barSpec.encode.color, baseColor);
-          const rectX = horiz ? Math.min(p0, p1) : pos;
-          const rectY = horiz ? pos : Math.min(p0, p1);
-          const rectW = horiz ? Math.abs(p1 - p0) : barThickness;
-          const rectH = horiz ? barThickness : Math.abs(p1 - p0);
-          const isOuter =
-            !barSpec.stack ||
-            (v > 0
-              ? stackOuterPos.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
-              : v < 0
-                ? stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
-                : false);
-          if (isOuter && p0 !== p1) {
-            outerBarMasks.set(
-              i,
-              horiz
-                ? p1 > p0
-                  ? [0, 1, 1, 0]
-                  : [1, 0, 0, 1]
-                : p1 < p0
-                  ? [1, 1, 0, 0]
-                  : [0, 0, 1, 1],
-            );
-          }
-          const radius = isOuter ? barCornerRadii(borderRadius, horiz, p0, p1) : undefined;
-
-          seriesNodes.push({
-            kind: 'rect',
-            x: round(rectX),
-            y: round(rectY),
-            width: round(rectW),
-            height: round(rectH),
-            ...(radius !== undefined && { radius }),
-            style: { fill, ...explicitStyle },
-            ref: nodeRef(i),
-          });
-        });
-        seriesMeta.set(s.id, {
-          seriesId: s.id,
-          type: 'bar',
-          states,
-          ...(borderRadius !== undefined && { borderRadius }),
-          ...(outerBarMasks.size > 0 && { outerBarMasks }),
-        });
-      } else if (s.spec.type === 'line' && s.axis) {
-        const lineSpec = s.spec;
-        const xBuilt = scales.get(s.axis.x);
-        const yBuilt = scales.get(s.axis.y);
-        if (!xBuilt || !yBuilt) return;
-        const lineMark = s.composition.marks.find((m) => m.type === 'line');
-        const curve: Curve =
-          lineMark && 'curve' in lineMark && lineMark.curve ? lineMark.curve : 'linear';
-        const areaMark = s.composition.marks.find((m) => m.type === 'area');
-
-        const baseYVal =
-          yBuilt.kind === 'linear'
-            ? Math.min(Math.max(0, yBuilt.scale.domain[0]), yBuilt.scale.domain[1])
-            : 0;
-        const baseYPx = yBuilt.kind === 'linear' ? yBuilt.scale(baseYVal) : plot.y + plot.height;
-        origins.set(s.id, { horiz: false, basePx: round(baseYPx) });
-
-        // Split into contiguous non-null segments for gap handling.
-        type SegPoint = { x: number; y: number; y0: number; dataIndex: number };
-        const segments: SegPoint[][] = [];
-        let current: SegPoint[] = [];
-
-        table.rows.forEach((row, i) => {
-          const rawX = row[lineSpec.encode.x];
-          const rawY = row[lineSpec.encode.y];
-          const px = mapCoord(xBuilt, rawX);
-          if (px === undefined || typeof rawY !== 'number' || !Number.isFinite(rawY)) {
-            if (current.length > 0) {
-              segments.push(current);
-              current = [];
-            }
-            return;
-          }
-          let y0Px = baseYPx;
-          let y1Val = rawY;
-          if (lineSpec.stack && yBuilt.kind === 'linear') {
-            const range = nextStackRange(
-              lineSpec.stack,
-              lineSpec.stackMode ?? 'normal',
-              categoryKey(rawX),
-              rawY,
-            );
-            if (!range) {
-              if (current.length > 0) {
-                segments.push(current);
-                current = [];
-              }
-              return;
-            }
-            y0Px = yBuilt.scale(range[0]);
-            y1Val = range[1];
-          }
-          const py = mapCoord(yBuilt, y1Val);
-          if (py === undefined) return;
-          current.push({ x: px, y: py, y0: y0Px, dataIndex: i });
-        });
-        if (current.length > 0) segments.push(current);
-
-        const explicitLineStyle = resolveStyleColors(s.style, theme, `series[${seriesIdx}].style`);
-        const strokeColor = explicitLineStyle.stroke ?? baseColor;
-        const explicitAreaStyle = s.area?.style
-          ? resolveStyleColors(s.area.style, theme, `series[${seriesIdx}].area.style`)
-          : {};
-        const baseLineStyle: SceneStyle = {
-          stroke: strokeColor,
-          strokeWidth: 2,
-          ...explicitLineStyle,
-        };
-        const baseAreaStyle: SceneStyle = {
-          fill: strokeColor,
-          opacity: 0.15,
-          ...explicitAreaStyle,
-        };
-
-        segments.forEach((seg, segIdx) => {
-          const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
-          const topD = buildCurvePath(topPts, curve);
-          if (areaMark && seg.length > 1) {
-            const bottomPts: AnyPoint[] = [...seg].reverse().map((pt) => [pt.x, pt.y0]);
-            const revCurve: Curve =
-              curve === 'stepBefore' ? 'stepAfter' : curve === 'stepAfter' ? 'stepBefore' : curve;
-            const bottomD = buildCurvePath(bottomPts, revCurve).replace(/^M/, 'L');
-            seriesNodes.push({
-              kind: 'path',
-              id: `area-${segIdx}`,
-              d: `${topD} ${bottomD} Z`,
-              style: baseAreaStyle,
-            });
-          }
-          if (seg.length > 1) {
-            seriesNodes.push({
-              kind: 'path',
-              id: `line-${segIdx}`,
-              d: topD,
-              style: baseLineStyle,
-            });
-          }
-          const ptBaseR = seg.length === 1 ? 4 : 3.5;
-          const ptBaseStyle: SceneStyle = {
-            fill: strokeColor,
-            stroke: theme.background,
-            strokeWidth: 1.5,
-          };
-          for (const pt of seg) {
-            seriesNodes.push({
-              kind: 'circle',
-              cx: round(pt.x),
-              cy: round(pt.y),
-              r: ptBaseR,
-              style: ptBaseStyle,
-              ref: nodeRef(pt.dataIndex),
-            });
-          }
-        });
-        seriesMeta.set(s.id, {
-          seriesId: s.id,
-          type: 'line',
-          states,
-          baseAreaOpacity: baseAreaStyle.opacity ?? 0.15,
-        });
+      if (result.origin) origins.set(s.id, result.origin);
+      if (result.meta) seriesMeta.set(s.id, result.meta);
+      if (result.legendColors) {
+        for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }
-
-      if (seriesNodes.length > 0) {
-        nodes.push({ kind: 'group', id: `series-${s.id}`, children: seriesNodes });
+      if (result.nodes.length > 0) {
+        nodes.push({ kind: 'group', id: `series-${s.id}`, children: result.nodes });
       }
     });
 
