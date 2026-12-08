@@ -5,6 +5,12 @@ import { formatValue, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { HitResult } from '../scene/hit-test.js';
+import {
+  createGridIndex,
+  findNearestByCoord,
+  visitGridBox,
+  type GridIndex2D,
+} from '../scene/spatial-index.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
 
@@ -54,6 +60,7 @@ interface IndexedMark {
 
 interface AxisSlot {
   readonly coord: number;
+  readonly order: number;
   readonly title: string;
   readonly marks: readonly IndexedMark[];
 }
@@ -267,14 +274,17 @@ export function buildTooltipIndex(
   }
 
   const slots: AxisSlot[] = [];
+  let slotOrder = 0;
   for (const bucket of slotMap.values()) {
     bucket.marks.sort((a, b) => a.order - b.order);
     slots.push({
       coord: bucket.sum / bucket.marks.length,
+      order: slotOrder++,
       title: bucket.title,
       marks: bucket.marks,
     });
   }
+  slots.sort((a, b) => a.coord - b.coord || a.order - b.order);
 
   return {
     enabled: options.tooltip.enabled,
@@ -332,6 +342,56 @@ function finalizeTooltip(
   };
 }
 
+const pointGridCache = new WeakMap<TooltipIndex, GridIndex2D | null>();
+
+function findNearestPointMark(
+  index: TooltipIndex,
+  x: number,
+  y: number,
+  radius: number,
+): IndexedMark | undefined {
+  const { points } = index;
+  if (points.length === 0) return undefined;
+
+  let grid = pointGridCache.get(index);
+  if (grid === undefined) {
+    grid = createGridIndex(points.length, (i, out) => {
+      const pt = points[i]!;
+      out.minX = out.maxX = pt.mx;
+      out.minY = out.maxY = pt.my;
+      return true;
+    });
+    pointGridCache.set(index, grid);
+  }
+
+  let bestDist = radius;
+  let bestIdx = -1;
+  let best: IndexedMark | undefined;
+
+  if (!grid) {
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i]!;
+      const d = Math.hypot(x - pt.mx, y - pt.my);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = pt;
+      }
+    }
+    return best;
+  }
+
+  visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, (idx) => {
+    const pt = points[idx]!;
+    const d = Math.hypot(x - pt.mx, y - pt.my);
+    if (d < bestDist || (d === bestDist && idx > bestIdx)) {
+      bestDist = d;
+      bestIdx = idx;
+      best = pt;
+    }
+  });
+  return best;
+}
+
 /** Finds the nearest point anchor within `radius` px for markerless line hit fallback. */
 export function findNearestPointHit(
   index: TooltipIndex,
@@ -339,16 +399,7 @@ export function findNearestPointHit(
   y: number,
   radius = POINT_HIT_RADIUS,
 ): HitResult | null {
-  if (index.points.length === 0) return null;
-  let bestDist = radius;
-  let best: IndexedMark | undefined;
-  for (const pt of index.points) {
-    const d = Math.hypot(x - pt.mx, y - pt.my);
-    if (d <= bestDist) {
-      bestDist = d;
-      best = pt;
-    }
-  }
+  const best = findNearestPointMark(index, x, y, radius);
   if (!best) return null;
   return {
     ref: { seriesId: best.context.seriesId, dataIndex: best.context.dataIndex },
@@ -381,16 +432,7 @@ export function resolveTooltip(
       return null;
     }
     const target = horizontal ? y : x;
-    let best = slots[0]!;
-    let bestDist = Math.abs(target - best.coord);
-    for (let i = 1; i < slots.length; i++) {
-      const s = slots[i]!;
-      const d = Math.abs(target - s.coord);
-      if (d < bestDist) {
-        best = s;
-        bestDist = d;
-      }
-    }
+    const best = findNearestByCoord(slots, target, (s) => s.order)!;
     const guide: TooltipGuide = horizontal
       ? { orientation: 'horizontal', x: plot.x, y: best.coord, length: plot.width }
       : { orientation: 'vertical', x: best.coord, y: plot.y, length: plot.height };
@@ -401,14 +443,7 @@ export function resolveTooltip(
 
   let mark = hit ? index.byRef.get(refKey(hit.ref.seriesId, hit.ref.dataIndex)) : undefined;
   if (!mark && index.points.length > 0) {
-    let bestDist = POINT_HIT_RADIUS;
-    for (const pt of index.points) {
-      const d = Math.hypot(x - pt.mx, y - pt.my);
-      if (d <= bestDist) {
-        bestDist = d;
-        mark = pt;
-      }
-    }
+    mark = findNearestPointMark(index, x, y, POINT_HIT_RADIUS);
   }
   if (!mark) return null;
   return finalizeTooltip(index, x, y, [mark], mark.title, undefined, onError);

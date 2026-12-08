@@ -42,7 +42,7 @@ import type { ChartLayout } from '../layout/types.js';
 import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
-import type { HitResult } from '../scene/hit-test.js';
+import { linkHitTestScene, type HitResult } from '../scene/hit-test.js';
 import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
@@ -565,6 +565,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private hitTestWithAnchors(x: number, y: number): HitResult | null {
+    if (!this.animator?.active && this.baseScene && this.scene && this.scene !== this.baseScene) {
+      linkHitTestScene(this.scene, this.baseScene);
+    }
     const hit = this.adapter.hitTest(x, y);
     if (hit) return hit;
     if (this.tooltipIndex && !this.animator?.active) {

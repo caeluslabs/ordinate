@@ -9,10 +9,10 @@ Update this file in the same commit as any feature or fix.
 
 Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). Minified gzip is ~`37.4 KB` (playground production bundle including demo app + full library is `38.09 KB` gzip), so real downstream headroom is larger than the unminified budget figure — however, because every chart type (`bar`, `line`/`area`, `pie`), tooltip, ARIA/a11y, and the animation reconciler currently ship in the single root entry, **Amendment A10 subpath splitting (`/core`, `/series`, `/components`, `/renderers`) must land before `scatter` or other chart families**.
 
-| Entry              | Actual gzip |  Actual raw |     Budget | Headroom |
-| ------------------ | ----------: | ----------: | ---------: | -------: |
-| `dist/index.js`    |  `55,346 B` | `234,242 B` | `56,320 B` |  `974 B` |
-| `dist/internal.js` |  `55,039 B` | `235,459 B` | `55,296 B` |  `257 B` |
+| Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
+| ------------------ | ----------: | ----------: | ---------: | --------: |
+| `dist/index.js`    |  `57,285 B` | `241,804 B` | `58,368 B` | `1,083 B` |
+| `dist/internal.js` |  `56,990 B` | `243,041 B` | `57,344 B` |   `354 B` |
 
 ## Implemented
 
@@ -27,7 +27,7 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Text measurement (`src/text/`):** `TextMeasurer` interface, `fontToCss`, `createApproximateMeasurer`, `withCache`, and `createCanvasMeasurer` (sets `textBaseline = 'alphabetic'` and forwards finite `actualBoundingBoxAscent` / `actualBoundingBoxDescent` when provided).
 - **Layout (`src/layout/`):** Pure box layout (`computeLayout`, `layoutChart`), shared `resolveAxisTicks` (applying explicit `min`/`max` overrides over nice bounds), adaptive `resolveAxisFormat` + `formatValue` (preserving distinct labels for tiny values `< 1e-4` and fine decimal steps while formatting extreme large magnitudes `>= 1e9` in locale-aware scientific notation with `0` kept as `'0'`), stable legend item IDs (`pieLegendId`), and `hitTestLegend`.
 - **Theme (`src/theme/`):** Built-in `light` and `dark` themes, inline theme overrides extending `light`, `token()`, `resolveColor` (`$token[/0..100]`) with missing-token and cycle checks.
-- **Scene IR & SVG replay (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping), and geometry `hitTest`.
+- **Scene IR, SVG replay & spatial indexing (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping), lazy uniform-grid 2D spatial indexing (`spatial-index.ts`, threshold `64` items) and `WeakMap`-cached `hitTest` / `linkHitTestScene` (preserving topmost paint-order winner with `0` hover rebuilds; `0.003 ms` p50 at 100k shapes).
 - **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,line,pie}.ts`):** Compiles **three registered series compilers**:
   - `bar` (vertical, horizontal, dodged, stacked normal & percent, outer-only per-corner `borderRadius`, stacked cap promotion).
   - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area).
