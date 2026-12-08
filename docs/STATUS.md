@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** `chore/scope-caelushq` (pre-alpha, `@caelushq/ordinate` v`0.0.0`, unpublished).
+**Verified against:** `ci/fix-release-workflow` (pre-alpha, `@caelushq/ordinate` v`0.0.0`, unpublished).
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
@@ -67,8 +67,6 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 ## Known gaps
 
 - **Animation identity on row reorder:** `reconciler.ts` matches marks by `(seriesId, dataIndex, kind)` rather than record `dataKey`, so reordered rows interpolate positionally.
-- **Release workflow paused:** `.github/workflows/release.yml` is triggered only via manual `workflow_dispatch` (full verification gates are now wired).
-- **Release secret:** Configure `NPM_TOKEN` (granular read/write token with 2FA bypass on the `@caelushq` npm org) in GitHub Actions secrets before publishing `0.1.0`.
 - **Missing external reference file:** `docs/design/api-reference.md` (referenced as external/optional in `AGENTS.md`) is not checked into this repository.
 
 ## Resolved decisions (recent)
@@ -80,10 +78,10 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 ## Open items before `0.1.0`
 
-- **GitHub Actions `NPM_TOKEN`:** Add a granular npm token for `@caelushq` to repository secrets before running `.github/workflows/release.yml`.
+- **Merge `chore: version packages` PR:** Merge the automated Changesets release PR to publish `@caelushq/ordinate@0.1.0` to npm.
 - **`line` `encode.color` semantics (post-`0.1.0`):** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
 
 ## Next work (ordered)
 
-1. Merge `@caelushq/ordinate` scope PR into `main`, configure `NPM_TOKEN` for `@caelushq`, optionally deploy playground demo, and run `release.yml` to publish `0.1.0`.
+1. Merge release-workflow update PR and Changesets `chore: version packages` PR into `main` to publish `@caelushq/ordinate@0.1.0` automatically, and optionally deploy playground demo.
 2. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caelushq/ordinate/server`), React (`@caelushq/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
