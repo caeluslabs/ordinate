@@ -2,7 +2,7 @@
 
 A TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** The API is specified and compile-checked, and the rendering engine's building blocks exist. There is no `Chart` class yet, so nothing is installable. See [Status](#status).
+> **Status: pre-alpha.** The API is specified and compile-checked, and `Chart` plus the rendering pipeline exist on the unstable `ordinate/internal` entry. The public `ordinate` entry is currently type-only, and nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Planned API
 
@@ -24,17 +24,25 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 
 ## Status
 
+Full, verified status lives in [`docs/STATUS.md`](docs/STATUS.md) (the public `ordinate` entry is currently **type-only**; runtime exports live on unstable `ordinate/internal`).
+
 - [x] API contract v0.4 with compile-time acceptance tests
 - [x] Composition model and the bar, line and pie recipes
-- [x] Scene IR, SVG replay, hit testing
-- [x] Canvas adapter with pixel-density scaling and export
-- [x] Linear scale, nice ticks and domains
-- [x] Registry, diagnostics with "did you mean", text measurement
+- [x] Scene IR (including per-corner rounded rects and rotated text), SVG replay, hit testing
+- [x] Canvas adapter with pixel-density scaling, browser host, and SVG/raster export
+- [x] Linear, category/band, and time scales with nice ticks and domains
+- [x] Registry (instance-based; not yet wired to `Chart.use`), diagnostics with "did you mean", text measurement
 - [x] Option validation and normalization
-- [x] Data engine, category/band and time scales
-- [x] Layout engine
-- [x] `Chart` class, scheduler, theme tokens, and scene compiler (line, area, bar, pie) in `ordinate/internal`
-- [ ] Tooltip, animation reconciler, public `ordinate` runtime export (`0.1.0`)
+- [x] Data engine (`sort`, `bin`, `normalize`, `cumulative`, axis inference, hidden-series rescaling)
+- [x] Layout engine (box layout, rotated vertical axis title positions, legend hit-testing)
+- [x] `Chart` class, scheduler, theme tokens, and scene compiler (`bar`, `line`/`area`, `pie`/donut) in `ordinate/internal`
+- [x] Interactive tooltip (pure resolver tested headlessly; DOM overlay untested in automated browser suite)
+- [x] Interactive legend toggling for series and pie slices
+- [x] Scene IR reconciler and animator (7 easings, per-phase timing, stagger, reduced motion)
+- [ ] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection`
+- [ ] Accessibility (`aria`) & automatic web-font reload invalidation (`document.fonts.ready`)
+- [ ] Public `ordinate` runtime export (`src/index.ts`), playground deployment, and `0.1.0` release
+- [ ] Log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries, additional chart families
 
 ## Development
 

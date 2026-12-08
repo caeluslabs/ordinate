@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Humans: see `README.md
 
 ## What this is
 
-**Ordinate** is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. The `Chart` class and end-to-end rendering pipeline now exist on `ordinate/internal` (the public `ordinate` entry remains type-only until tooltip and animation polish land for `0.1.0`). Do not assume anything not listed under "What exists".
+**Ordinate** is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. The `Chart` class and end-to-end rendering pipeline exist on `ordinate/internal` (the public `ordinate` entry remains type-only until `0.1.0`). Do not assume anything not listed in `docs/STATUS.md`.
 
 Target API:
 
@@ -35,11 +35,19 @@ SVG output = toSvg(Scene)
 - **The Canvas adapter only draws scenes.** Animation lives above it (reconciler produces a Scene per frame). SVG export replays the scene.
 - **Shorthand and canonical options normalize into one model.** Never create two code paths.
 
-## What exists
+## Status
 
-`src/api` (contract), `normalize` (validation and canonical normalization), `data` (materialization, transforms, axis inference), `layout` (box layout using `TextMeasurer`), `theme` (`light`/`dark` palettes, `$token[/0..100]` resolver, `token()`), `compile` (`compileScene`, `buildCurvePath` for line/area/bar/pie + legend + axes + annotations), `scheduler` (dirty flags, microtask batching, `flush()` barrier), `chart` (`Chart`, `defineOptions`, atomic `update()` patcher), `model` (composition types, `compose`, `resolveCurve`), `scene` (types, `toSvg`, `hitTest`), `adapter` (contract, Canvas adapter, `dom-host`), `scales` (linear, band/category, time, nice ticks and domains), `text` (measurers), `registry`, `diagnostics` (`OrdinateError`, `didYouMean`), and `apps/playground` (live `new Chart()` demos on Canvas + SVG replay + PNG export).
+See [`docs/STATUS.md`](docs/STATUS.md) for the single source of truth on what is implemented, not implemented, known gaps, open decisions, bundle sizes, and ordered next work. Update it in the same commit as any feature or fix.
 
-**Not yet:** log scale, per-corner rounded bar rects, interactive tooltip, interactive legend toggling, reconciler/animator, public `ordinate` runtime export, live SVG renderer, React.
+## Docs index
+
+- [`docs/STATUS.md`](docs/STATUS.md) — current implementation status, gaps, bundle sizes, open decisions, next work
+- [`docs/guides/adding-a-chart-type.md`](docs/guides/adding-a-chart-type.md) — step-by-step recipe for hard rule 8 and A5 `type` vs `preset`
+- [`docs/tasks/README.md`](docs/tasks/README.md) — task brief workflow, template, and example task
+- [`docs/decisions/README.md`](docs/decisions/README.md) — ADR index, template, and superseding rule
+- [`docs/LEARNINGS.md`](docs/LEARNINGS.md) — one-line lessons for easy-to-miss conventions
+- [`docs/GLOSSARY.md`](docs/GLOSSARY.md) — short definitions of internal terms
+- [`docs/TESTING.md`](docs/TESTING.md) — Vitest colocation, fake canvas recorder, headless testing, playground checks
 
 ## Commands
 
@@ -71,16 +79,6 @@ All of the first line must pass before you report work as done.
 - Scene colors are already-resolved CSS colors; `$accent-1` style tokens resolve before the scene is built.
 - Angles are radians, 0 at 12 o'clock, increasing clockwise. Encoding channels `x` and `y` are always physical, even for horizontal bars.
 - Add a changeset (`pnpm changeset`) for user-facing changes.
-
-## Known gaps
-
-Rounded rects round all four corners (per-corner radii needed for top-rounded bars). Log scale is not implemented yet (linear, band/category, and time scales exist). `renderer: 'svg'` live mode is unimplemented and must be rejected with an `unsupported` error.
-
-## Next work, in order
-
-1. Tooltip, interactive legend toggling, per-corner rounded rects, and rotated vertical axis titles.
-2. Reconciler/animator (interpolated Scene IR per frame with easing & reduced-motion support).
-3. Promote `Chart`, `defineOptions`, and `token` to the public `ordinate` entry (`src/index.ts`), deploy playground demo, and cut `0.1.0`.
 
 ## Working agreements
 
