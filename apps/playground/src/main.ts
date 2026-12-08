@@ -1,4 +1,4 @@
-import { Chart, defineOptions, token, type ChartOptions } from '@caeluslabs/ordinate';
+import { Chart, defineOptions, token, type ChartOptions } from '@caelushq/ordinate';
 
 const WIDTH = 440;
 const HEIGHT = 280;

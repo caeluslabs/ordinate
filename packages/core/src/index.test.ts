@@ -24,7 +24,7 @@ function _assertPublicContract(): void {
 }
 void _assertPublicContract;
 
-describe('public entry (@caeluslabs/ordinate)', () => {
+describe('public entry (@caelushq/ordinate)', () => {
   it('exports runtime Chart, OrdinateError, defineOptions, and token matching internal identity', () => {
     expect(Chart).toBe(InternalChart);
     expect(OrdinateError).toBe(InternalOrdinateError);

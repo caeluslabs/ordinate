@@ -5,10 +5,10 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   resolve: {
     alias: {
-      '@caeluslabs/ordinate/internal': fileURLToPath(
+      '@caelushq/ordinate/internal': fileURLToPath(
         new URL('../../packages/core/src/internal.ts', import.meta.url),
       ),
-      '@caeluslabs/ordinate': fileURLToPath(
+      '@caelushq/ordinate': fileURLToPath(
         new URL('../../packages/core/src/index.ts', import.meta.url),
       ),
     },

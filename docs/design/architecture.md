@@ -29,7 +29,7 @@ Everything above the adapter works on plain values and is tested without a brows
 - `design/v0.4-amendments.md`: every resolved conflict in the long reference.
 - `decisions/renderer.md`: Canvas-first, Scene IR, animation above the adapter.
 - `decisions/composition-taxonomy.md`: marks, coordinates, transforms versus adjustments, and the public-to-composition mapping.
-- `decisions/packaging-and-dependencies.md` & `decisions/package-name-and-size-budget.md`: entry points, `@caeluslabs/ordinate` scope, zero runtime dependencies, size budgets.
+- `decisions/packaging-and-dependencies.md`, `decisions/package-name-and-size-budget.md` & `decisions/package-scope-caelushq.md`: entry points, `@caelushq/ordinate` scope, zero runtime dependencies, size budgets.
 
 ## Known gaps
 

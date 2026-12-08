@@ -1,13 +1,13 @@
-# @caeluslabs/ordinate
+# @caelushq/ordinate
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caeluslabs/ordinate` (not yet published to npm). Unstable engine internals live on `@caeluslabs/ordinate/internal`.
+> **Status: pre-alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate` (not yet published to npm). Unstable engine internals live on `@caelushq/ordinate/internal`.
 
 ## Usage
 
 ```ts
-import { Chart } from '@caeluslabs/ordinate';
+import { Chart } from '@caelushq/ordinate';
 
 new Chart('#chart', {
   type: 'bar',
