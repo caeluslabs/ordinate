@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Humans: see `README.md
 
 ## What this is
 
-**Ordinate** (`@caeluslabs/ordinate`) is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha**. The `Chart` class and end-to-end rendering pipeline exist on `@caeluslabs/ordinate/internal` (the public `@caeluslabs/ordinate` entry remains type-only until `0.1.0`). Do not assume anything not listed in `docs/STATUS.md`.
+**Ordinate** (`@caeluslabs/ordinate`) is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **pre-alpha** (not yet published to npm). The public `@caeluslabs/ordinate` entry (`src/index.ts`) exports `Chart`, `OrdinateError`, `defineOptions`, and `token` (plus v0.4 types); lower-level engine building blocks live on `@caeluslabs/ordinate/internal`. Do not assume anything not listed in `docs/STATUS.md`.
 
 Target API:
 

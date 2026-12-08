@@ -4,10 +4,11 @@ Tests use **Vitest** (`pnpm test` runs `pnpm -r test`, which executes `vitest ru
 
 ## Test layout & colocation
 
-Test files sit beside the modules they cover (`*.test.ts`). Currently **21 test files** (`156` tests):
+Test files sit beside the modules they cover (`*.test.ts`). Currently **22 test files** (`157` tests):
 
 | Directory          | Test file(s)                                                        |
 | ------------------ | ------------------------------------------------------------------- |
+| `src/`             | `index.test.ts`                                                     |
 | `src/adapter/`     | `canvas-adapter.test.ts`, `dom-host.test.ts`                        |
 | `src/animate/`     | `reconciler.test.ts`                                                |
 | `src/chart/`       | `a11y.test.ts`, `chart.test.ts`, `patch.test.ts`, `tooltip.test.ts` |
@@ -41,7 +42,7 @@ Compile-time contract tests live in `packages/core/src/api/check.ts` and are che
 - **Chart controller:** Inject `ChartServices` (`{ adapter, host, schedule }`) as the 4th constructor argument in tests (see `createFakeEnv()` in `src/chart/chart.test.ts`). Omit `host.requestFrame` for synchronous commits; provide deterministic `requestFrame`, `now`, and `prefersReducedMotion` stubs to step animations frame by frame without timers.
 - **SVG & hit testing:** `toSvg(scene)` returns deterministic XML strings; `hitTest(scene, x, y)` runs pure geometry checks over `Scene` data.
 - **Browser host tests:** `createBrowserHost` in `src/adapter/dom-host.ts` is covered in Node via stubbed DOM objects in `src/adapter/dom-host.test.ts` (selector lookup, `ResizeObserver`, pointer coordinate translation, XSS-safe `setTooltip` forbidding `innerHTML`, cursor restoration, `requestAnimationFrame`, `matchMedia`, `dispose()`). Real Chromium execution is still pending a Playwright smoke suite.
-- **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, checks that `dist/index.d.{ts,cts}` advertise no runtime value exports missing from `dist/index.{js,cjs}`, and loads `dist/internal.{js,cjs}` in both ESM and CJS.
+- **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, and validates `dist/internal.{js,cjs}`.
 
 ## Visual tests today
 

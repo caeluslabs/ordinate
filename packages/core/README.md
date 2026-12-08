@@ -2,9 +2,9 @@
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** The public `@caeluslabs/ordinate` entry is currently type-only. Experimental runtime exports live on the unstable `@caeluslabs/ordinate/internal` subpath until `0.1.0`.
+> **Status: pre-alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caeluslabs/ordinate` (not yet published to npm). Unstable engine internals live on `@caeluslabs/ordinate/internal`.
 
-## Planned API (`0.1.0`)
+## Usage
 
 ```ts
 import { Chart } from '@caeluslabs/ordinate';

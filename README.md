@@ -2,9 +2,9 @@
 
 A TypeScript library for interactive charts on the web.
 
-> **Status: pre-alpha.** The API is specified and compile-checked, and `Chart` plus the rendering pipeline exist on the unstable `@caeluslabs/ordinate/internal` entry. The public `@caeluslabs/ordinate` entry is currently type-only, and nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **Status: pre-alpha.** The public `@caeluslabs/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caeluslabs/ordinate/internal`. Nothing is published to npm yet. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
-## Planned API
+## API
 
 ```ts
 import { Chart } from '@caeluslabs/ordinate';
@@ -24,15 +24,16 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 
 ## Status
 
-Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caeluslabs/ordinate` entry is currently **type-only**; unstable runtime exports live on `@caeluslabs/ordinate/internal`.
+Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caeluslabs/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 contract types; unstable engine building blocks remain on `@caeluslabs/ordinate/internal`.
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
+- [x] Public `@caeluslabs/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
 - [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
-- [ ] Public `@caeluslabs/ordinate` runtime export (`src/index.ts`), browser smoke suite, and `0.1.0` release
+- [ ] Live browser smoke suite (Playwright), playground deployment, and `0.1.0` npm release
 - [ ] Post-`0.1.0`: log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries, additional chart families
 
 ## Development

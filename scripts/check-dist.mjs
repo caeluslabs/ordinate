@@ -1,7 +1,8 @@
 // Zero-dependency built-artifact smoke test. Verifies:
 // 1. Package metadata files required for npm tarballs exist (README.md, LICENSE).
-// 2. Built `dist/index.d.{ts,cts}` never advertise runtime value exports absent from `dist/index.{js,cjs}`.
-// 3. Built `dist/internal.{js,cjs}` load cleanly in both ESM and CJS with matching core runtime exports.
+// 2. Built `dist/index.{js,cjs}` expose the exact expected public runtime surface and match `.d.{ts,cts}`.
+// 3. Built `dist/index.d.{ts,cts}` do not leak internal-only types or private hashed chunk imports.
+// 4. Built `dist/internal.{js,cjs}` load cleanly in both ESM and CJS with core runtime exports.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -35,29 +36,60 @@ function declaredValueExports(dts) {
   return [...names].sort();
 }
 
+const EXPECTED_PUBLIC_EXPORTS = ['Chart', 'OrdinateError', 'defineOptions', 'token'];
+const FORBIDDEN_INTERNAL_TYPES = [
+  'ChartServices',
+  'GraphicsAdapter',
+  'HostEnvironment',
+  'ScheduleFn',
+  'AriaHostState',
+  'TooltipState',
+  'SceneNode',
+];
+
 const indexEsm = await import(new URL('dist/index.js', coreDir).href);
 const indexCjs = require(fileURLToPath(new URL('dist/index.cjs', coreDir)));
 const indexEsmKeys = Object.keys(indexEsm).sort();
 const indexCjsKeys = Object.keys(indexCjs).sort();
-assert.deepEqual(
-  indexEsmKeys,
-  indexCjsKeys,
-  `ESM/CJS export mismatch on index entry: ${indexEsmKeys.join(',')} vs ${indexCjsKeys.join(',')}`,
-);
+assert.deepEqual(indexEsmKeys, EXPECTED_PUBLIC_EXPORTS, 'Unexpected ESM exports on dist/index.js');
+assert.deepEqual(indexCjsKeys, EXPECTED_PUBLIC_EXPORTS, 'Unexpected CJS exports on dist/index.cjs');
 
 for (const dtsFile of ['dist/index.d.ts', 'dist/index.d.cts']) {
   const dts = readFileSync(new URL(dtsFile, coreDir), 'utf8');
   const valueExports = declaredValueExports(dts);
-  for (const name of valueExports) {
-    assert.ok(
-      name in indexEsm && name in indexCjs,
-      `${dtsFile} exports runtime value '${name}', which is missing from built JS/CJS entry`,
-    );
-  }
-  // Ensure pre-alpha type-only contract does not leak private hashed chunk imports.
+  assert.deepEqual(
+    valueExports,
+    EXPECTED_PUBLIC_EXPORTS,
+    `${dtsFile} value exports must match built JS/CJS entry`,
+  );
   assert.ok(
     !/from\s+['"]\.\/ordinate-api\.d-/.test(dts),
     `${dtsFile} imports private hashed chunk`,
+  );
+  for (const leaked of FORBIDDEN_INTERNAL_TYPES) {
+    assert.ok(
+      !new RegExp(`\\b${leaked}\\b`).test(dts),
+      `${dtsFile} leaked internal type '${leaked}'`,
+    );
+  }
+}
+
+// Exercise public runtime bindings in both ESM and CJS builds.
+for (const [label, mod] of [
+  ['ESM', indexEsm],
+  ['CJS', indexCjs],
+]) {
+  assert.equal(mod.token('accent-1', 0.5), '$accent-1/50', `${label} token() failed`);
+  const sample = { type: 'bar', data: [1, 2, 3] };
+  assert.equal(mod.defineOptions(sample), sample, `${label} defineOptions() failed`);
+  const err = new mod.OrdinateError('invalid-option', 'bad', { path: 'axes.y.min' });
+  assert.ok(err instanceof Error && err instanceof mod.OrdinateError);
+  assert.equal(err.code, 'invalid-option');
+  assert.equal(err.path, 'axes.y.min');
+  assert.throws(
+    () => new mod.Chart('#missing', sample),
+    (thrown) => thrown instanceof mod.OrdinateError && thrown.code === 'unsupported',
+    `${label} Chart selector in Node should throw OrdinateError('unsupported')`,
   );
 }
 
@@ -81,5 +113,5 @@ for (const sym of [
 }
 
 console.log(
-  `ok   dist smoke check: index (${indexEsmKeys.length} value exports), internal (${Object.keys(internalEsm).length} ESM exports), README.md + LICENSE present`,
+  `ok   dist smoke check: index (${indexEsmKeys.join(', ')}), internal (${Object.keys(internalEsm).length} ESM exports), README.md + LICENSE present`,
 );

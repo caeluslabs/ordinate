@@ -2,19 +2,21 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** `docs/agent-guidance` (pre-alpha, `@caeluslabs/ordinate` v`0.0.0`).
-**Public entry (`@caeluslabs/ordinate` / `packages/core/src/index.ts`):** **Type-only** (`export type` aliases; `scripts/check-dist.mjs` verifies zero leaked value exports in bundled `dist/index.d.{ts,cts}`). All runtime exports currently live on the unstable `@caeluslabs/ordinate/internal` entry (`packages/core/src/internal.ts`).
+**Verified against:** `docs/agent-guidance` (pre-alpha, `@caeluslabs/ordinate` v`0.0.0`, unpublished).
+**Public entry (`@caeluslabs/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caeluslabs/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
 
-Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)):
+Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). For reference, `dist/index.js` minified via `esbuild` is `111,280 B` raw / `36,605 B` gzip.
 
 | Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
 | ------------------ | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`    |      `53 B` |      `33 B` |    `200 B` |   `147 B` |
+| `dist/index.js`    |  `50,661 B` | `213,506 B` | `55,296 B` | `4,635 B` |
 | `dist/internal.js` |  `51,008 B` | `216,189 B` | `55,296 B` | `4,288 B` |
 
 ## Implemented
+
+- **Public runtime entry (`src/index.ts`):** Exports `Chart`, `OrdinateError`, `defineOptions`, and `token` statically typed against `src/api/ordinate-api.d.ts` (so any contract drift fails `pnpm typecheck`, `instanceof` matches `@caeluslabs/ordinate/internal`, and internal `ChartServices` stays hidden). Verified in `src/index.test.ts` and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
 - **Diagnostics (`src/diagnostics/`):** `OrdinateError` with stable `ErrorCode` (imported from `src/api/ordinate-api.ts`) and option `path`, plus `didYouMean` / `unknownMessage` suggestions.
@@ -45,12 +47,11 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Chart controller (`src/chart/chart.ts`, `patch.ts`):** `Chart`, `defineOptions`, synchronous atomic `update()` (including eager `$token` validation across `series[].states`, dynamic `ResizeObserver` & keyboard listener sync, and shorthand `null`-reset patching tested in `patch.test.ts`), `replace()`, `getOption()`, scoped `on()` returning idempotent unsubscribe (no `off()`), `resize()`, `flush()`, `export('svg' | 'png' | 'jpeg' | 'webp')`, `dispose()`.
 - **Canvas adapter & host (`src/adapter/`):** `GraphicsAdapter` contract, `createCanvasAdapter` / `drawScene` (DPR scaling, `roundRect` + `arcTo` fallback, rotated text, raster export), `createBrowserHost` (DOM isolation, inline cursor restoration on `setCursor('')` and `dispose()`). Both `canvas-adapter.ts` and `dom-host.ts` have headless unit tests (`canvas-adapter.test.ts`, `dom-host.test.ts`).
 - **Registry (`src/registry/`):** Instance-based `createRegistry()` supporting `register`, `has`, `get`, `require`, `list`, `use` (not yet wired to `Chart.use`).
-- **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies ESM/CJS/DTS parity and tarball files; `.github/workflows/release.yml` runs full verification before publishing.
-- **Playground (`apps/playground/`):** Private Vite app with 4 `new Chart()` demos (Line + Area, Dual-Axis Business Performance, Grouped Bars, Donut), Canvas/SVG view toggle, SVG download, and `2×`/`4×`/`6×` PNG export. Manual visual check only.
+- **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball (`639.7 kB` packed / `2.8 MB` unpacked incl. external `.map` files with `sourcesContent`); separate non-racing `tsup` entries keep `dist/index.d.{ts,cts}` (`11.8 KB`) standalone without private hashed chunks; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies exact public ESM/CJS/DTS exports, exercises runtime bindings, checks for internal type leaks, and validates `dist/internal.{js,cjs}`; `.github/workflows/release.yml` runs full verification before publishing.
+- **Playground (`apps/playground/`):** Private Vite app importing from the public `@caeluslabs/ordinate` entry with 4 `new Chart()` demos (Line + Area with curve toggle, Dual-Axis Business Performance, Grouped Bars with multi-selection/states/`aria.dataTable`, Donut with single-selection/`aria.dataTable`), Canvas/SVG view toggle, SVG download, and `2×`/`4×`/`6×` PNG export. Manual visual check only.
 
 ## Not implemented
 
-- **Public runtime entry (`src/index.ts`):** `Chart`, `defineOptions`, `token`, and `OrdinateError` are not yet exported as values from `@caeluslabs/ordinate` (keep public `Chart` constructor to the 3-arg contract signature without leaking `ChartServices`).
 - **Log scale (`axes.*.type: 'log'`):** Explicitly rejected with `OrdinateError('unsupported')` eagerly in `normalizeOptions` (and defensively in `compileScene`).
 - **Live SVG renderer (`renderer: 'svg'`):** Explicitly rejected with `OrdinateError('unsupported')` in `normalizeInit`.
 - **Zoom & pan (`zoom`):** Explicitly rejected with `OrdinateError('unsupported')`.
@@ -85,7 +86,6 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 ## Next work (ordered)
 
-1. Promote `Chart` (3-arg public signature without leaking `ChartServices`), `defineOptions`, `token`, and `OrdinateError` to `src/index.ts`; set an explicit `dist/index.js` budget in `packages/core/size-budget.json` (and review CJS/ESM code sharing and sourcemap inclusion).
-2. Add a minimal Playwright smoke job in CI covering `apps/playground` (real Canvas 2D, tooltips, legend toggling, selection/states, keyboard ARIA, curve toggle, `prefers-reduced-motion`).
-3. Fill in `CODE_OF_CONDUCT.md` contact address, verify `@caeluslabs` npm org + `NPM_TOKEN`, deploy playground demo, switch `release.yml` if desired, and cut `0.1.0`.
-4. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caeluslabs/ordinate/server`), React (`@caeluslabs/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
+1. Run live visual verification of `apps/playground` in a browser and add a minimal Playwright smoke job in CI (real Canvas 2D, tooltips, legend toggling, selection/states, keyboard ARIA, curve toggle, `prefers-reduced-motion`).
+2. Fill in `CODE_OF_CONDUCT.md` contact address, verify `@caeluslabs` npm org + `NPM_TOKEN`, deploy playground demo, switch `release.yml` trigger if desired, and cut `0.1.0`.
+3. **Post-`0.1.0`:** log scale, live SVG adapter (`renderer: 'svg'`), zoom/pan, `PieStyle.borderRadius`, `line` `encode.color`, `dataKey`-based reconciliation across row reorders, SSR (`@caeluslabs/ordinate/server`), React (`@caeluslabs/ordinate/react`), A10 subpath splitting, additional chart families (`scatter`, etc.), and pixel-diff visual regression.
