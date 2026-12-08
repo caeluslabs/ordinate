@@ -1,6 +1,7 @@
 import { createCanvasAdapter } from '../adapter/canvas-adapter.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
+import { createAnimator, shouldAnimate, type Animator } from '../animate/reconciler.js';
 import type {
   ChartOptions,
   ChartPatch,
@@ -88,6 +89,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private readonly adapter: GraphicsAdapter;
   private readonly host: HostEnvironment;
   private readonly scheduler: Scheduler;
+  private readonly animator: Animator | null;
   private readonly listeners = new Set<ListenerEntry>();
   private readonly teardowns: Array<() => void> = [];
   private width: number;
@@ -95,6 +97,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private hovered: { seriesId: string; dataIndex: number } | null = null;
   private readonly hiddenLegend = new Set<string>();
   private legendHovered = false;
+  private skipNextAnimation = false;
   private disposed = false;
 
   constructor(
@@ -134,6 +137,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       height: Math.max(1, this.height),
       devicePixelRatio: this.initCfg.devicePixelRatio ?? this.host.devicePixelRatio,
     });
+
+    this.animator = this.host.requestFrame
+      ? createAnimator({
+          requestFrame: (cb) => this.host.requestFrame!(cb),
+          now: () => this.host.now?.() ?? Date.now(),
+          onFrame: (frame) => {
+            if (!this.disposed) this.adapter.render(frame);
+          },
+        })
+      : null;
 
     this.scheduler = createScheduler((flags, rev) => this.commit(flags, rev), {
       ...(services.schedule !== undefined && { schedule: services.schedule }),
@@ -178,6 +191,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (next.width === this.width && next.height === this.height) return;
     this.width = next.width;
     this.height = next.height;
+    this.skipNextAnimation = true;
     this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
     this.emit('resize', { width: this.width, height: this.height });
@@ -210,7 +224,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.layout,
       compiled.theme,
     );
-    this.adapter.render(this.scene);
+    const immediate =
+      this.skipNextAnimation ||
+      !shouldAnimate(this.canonical.animation, this.host.prefersReducedMotion?.() ?? false);
+    this.skipNextAnimation = false;
+    if (this.animator) {
+      this.animator.start(this.scene, this.canonical.animation, compiled.origins, immediate);
+    } else {
+      this.adapter.render(this.scene);
+    }
     this.emit('rendered', { revision });
   }
 
@@ -376,6 +398,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     for (const id of nextHidden) this.hiddenLegend.add(id);
     this.dataResult = candidateData;
     this.hovered = null;
+    this.skipNextAnimation = false;
     this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(
@@ -398,6 +421,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.dataResult = candidateData;
     this.layout = null;
     this.hovered = null;
+    this.skipNextAnimation = false;
+    this.animator?.reset();
     this.clearLegendHover();
     this.hideTooltip();
     this.scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
@@ -474,6 +499,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const next = this.resolveSize();
     this.width = next.width;
     this.height = next.height;
+    this.skipNextAnimation = true;
     this.hideTooltip();
     this.adapter.resize(Math.max(1, this.width), Math.max(1, this.height));
     this.emit('resize', { width: this.width, height: this.height });
@@ -536,6 +562,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       scale,
       ...(bg !== undefined && { background: bg }),
       ...(options.quality !== undefined && { quality: options.quality }),
+      ...(this.animator?.active && { scene: this.scene }),
     });
   }
 
@@ -544,6 +571,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (this.disposed) return;
     this.emit('dispose', { type: 'dispose' });
     this.disposed = true;
+    this.animator?.cancel();
     this.scheduler.dispose();
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();

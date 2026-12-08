@@ -467,4 +467,96 @@ describe('Chart', () => {
 
     chart.dispose();
   });
+
+  it('animates frames with rAF, exports target scene mid-flight, respects reducedMotion, skips animation on resize, and cancels on dispose()', async () => {
+    const env = createFakeEnv(400, 260);
+    let clock = 0;
+    let reduced = false;
+    let pendingFrame: ((ts: number) => void) | null = null;
+    const cancelSpy = vi.fn();
+    const animatedHost: HostEnvironment = {
+      ...env.host,
+      now: () => clock,
+      prefersReducedMotion: () => reduced,
+      requestFrame: (cb) => {
+        pendingFrame = cb;
+        return () => {
+          cancelSpy();
+          if (pendingFrame === cb) pendingFrame = null;
+        };
+      },
+    };
+
+    const barHeight = (s: Scene): number => {
+      const grp = s.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-b',
+      )!;
+      return (grp.children[0] as RectNode).height;
+    };
+
+    const chart = new Chart(
+      '#c',
+      {
+        type: 'bar',
+        id: 'b',
+        labels: ['Jan'],
+        data: [100],
+        animation: { duration: 200, easing: 'linear' },
+      },
+      undefined,
+      { adapter: env.adapter, host: animatedHost },
+    );
+
+    const tick = (t: number): void => {
+      clock = t;
+      const fn = pendingFrame;
+      pendingFrame = null;
+      fn?.(t);
+    };
+
+    // flush() resolves immediately on commit without waiting for animation completion (api-spec.md §3)
+    await chart.flush();
+    expect(pendingFrame).not.toBeNull();
+    expect(barHeight(env.lastScene!)).toBe(0);
+
+    // Mid-flight export('png') and export('svg') must export the FINAL target scene, not height 0!
+    tick(100);
+    const midH = barHeight(env.lastScene!);
+    expect(midH).toBeGreaterThan(0);
+
+    await chart.export('png', { scale: 2 });
+    const exportedTarget = env.blobRequests[0]!.scene!;
+    expect(exportedTarget).toBeDefined();
+    expect(barHeight(exportedTarget)).toBeCloseTo(midH * 2, 1);
+
+    const svg = await chart.export('svg');
+    expect(svg).toContain(
+      `height="${String(Math.round(barHeight(exportedTarget) * 1000) / 1000)}"`,
+    );
+
+    // Finish enter animation
+    tick(200);
+    expect(pendingFrame).toBeNull();
+    expect(barHeight(env.lastScene!)).toBeCloseTo(barHeight(exportedTarget), 1);
+
+    // Resize snaps immediately without starting a frame loop
+    env.setSize(500, 300);
+    await chart.flush();
+    expect(pendingFrame).toBeNull();
+
+    // System reduced motion skips animation unless reducedMotion: 'never'
+    reduced = true;
+    chart.update({ data: [200] });
+    await chart.flush();
+    expect(pendingFrame).toBeNull();
+
+    chart.update({ data: [50], animation: { duration: 200, reducedMotion: 'never' } });
+    await chart.flush();
+    expect(pendingFrame).not.toBeNull();
+
+    // dispose() cancels pending animation frame
+    chart.dispose();
+    expect(cancelSpy).toHaveBeenCalled();
+    expect(pendingFrame).toBeNull();
+  });
 });
