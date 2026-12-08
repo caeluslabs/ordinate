@@ -138,6 +138,7 @@ export type LineSeriesOption<Row, A extends string = string, I extends string = 
   SeriesBase<I, LineStyle> & CartesianSource<Row> & CurveOption & {
     type: 'line'; axis?: AxisBinding<A>;
     area?: boolean | { style?: GraphicStyle }; stack?: string; stackMode?: 'normal' | 'percent';
+    decimation?: 'auto' | 'off';
     orientation?: never; innerRadius?: never;
   };
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
@@ -198,6 +199,7 @@ type SeriesFields<Row, A extends string> = {
   encode?: Partial<CartesianEncoding<Row> & PieEncoding<Row>>;
   axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
+  decimation?: 'auto' | 'off';
   area?: boolean | { style?: GraphicStyle };
   innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
 };
@@ -211,8 +213,8 @@ export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>
   labels?: readonly Category[] | null | undefined;
   series?: readonly SeriesPatch<Row, A>[] | undefined;
 };
-export interface RasterExportOptions { scale?: number; background?: Color; quality?: number; }
-export interface SvgExportOptions { background?: Color; }
+export interface RasterExportOptions { scale?: number; background?: Color; quality?: number; fullResolution?: boolean; }
+export interface SvgExportOptions { background?: Color; fullResolution?: boolean; }
 export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
   constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);
   constructor(container: string | HTMLElement, options: ShorthandOptions<Row, A, I> & InferData<Row>, init?: InitOptions);

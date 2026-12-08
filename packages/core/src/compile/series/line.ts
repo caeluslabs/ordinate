@@ -1,5 +1,6 @@
 import type { Curve } from '../../model/composition.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
+import { decimatePoints } from '../decimate.js';
 import {
   mapCoord,
   resolveStyleColors,
@@ -183,11 +184,33 @@ export const lineSeriesCompiler: SeriesCompiler = {
 
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
-    segments.forEach((seg, segIdx) => {
-      const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
+    let totalPoints = 0;
+    for (const seg of segments) totalPoints += seg.length;
+
+    const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
+    let anyDecimated = false;
+    const drawSegments = segments.map((seg) => {
+      if (!allowDecimate || seg.length <= 2) return seg;
+      const segSpan = Math.max(
+        1,
+        Math.min(plot.width, Math.abs(seg[seg.length - 1]!.x - seg[0]!.x)),
+      );
+      const res = decimatePoints(seg, segSpan);
+      if (res.decimated) anyDecimated = true;
+      return res.points;
+    });
+
+    const avgSpacing = totalPoints > 1 ? plot.width / (totalPoints - 1) : plot.width;
+    const suppressMarkers = allowDecimate && (anyDecimated || avgSpacing < 6);
+    const markerlessAnchors = suppressMarkers
+      ? new Map<number, { readonly x: number; readonly y: number }>()
+      : undefined;
+
+    drawSegments.forEach((drawSeg, segIdx) => {
+      const topPts: AnyPoint[] = drawSeg.map((pt) => [pt.x, pt.y]);
       const topD = buildCurvePath(topPts, curve);
-      if (areaMark && seg.length > 1) {
-        const bottomPts: AnyPoint[] = [...seg].reverse().map((pt) => [pt.x, pt.y0]);
+      if (areaMark && drawSeg.length > 1) {
+        const bottomPts: AnyPoint[] = [...drawSeg].reverse().map((pt) => [pt.x, pt.y0]);
         const revCurve: Curve =
           curve === 'stepBefore' ? 'stepAfter' : curve === 'stepAfter' ? 'stepBefore' : curve;
         const bottomD = buildCurvePath(bottomPts, revCurve).replace(/^M/, 'L');
@@ -198,26 +221,33 @@ export const lineSeriesCompiler: SeriesCompiler = {
           style: baseAreaStyle,
         });
       }
-      if (seg.length > 1) {
+      if (drawSeg.length > 1) {
         nodes.push({ kind: 'path', id: `line-${segIdx}`, d: topD, style: baseLineStyle });
       }
+    });
+
+    const ptBaseStyle: SceneStyle = {
+      fill: strokeColor,
+      stroke: theme.background,
+      strokeWidth: 1.5,
+    };
+    for (const seg of segments) {
       const ptBaseR = seg.length === 1 ? 4 : 3.5;
-      const ptBaseStyle: SceneStyle = {
-        fill: strokeColor,
-        stroke: theme.background,
-        strokeWidth: 1.5,
-      };
       for (const pt of seg) {
         const rx = round(pt.x);
         const ry = round(pt.y);
-        nodes.push({
-          kind: 'circle',
-          cx: rx,
-          cy: ry,
-          r: ptBaseR,
-          style: ptBaseStyle,
-          ref: nodeRef(pt.dataIndex),
-        });
+        if (!suppressMarkers) {
+          nodes.push({
+            kind: 'circle',
+            cx: rx,
+            cy: ry,
+            r: ptBaseR,
+            style: ptBaseStyle,
+            ref: nodeRef(pt.dataIndex),
+          });
+        } else {
+          markerlessAnchors!.set(pt.dataIndex, { x: rx, y: ry });
+        }
         anchors.push({
           seriesId: s.id,
           dataIndex: pt.dataIndex,
@@ -229,7 +259,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
           value: pt.value,
         });
       }
-    });
+    }
 
     return {
       nodes,
@@ -240,6 +270,11 @@ export const lineSeriesCompiler: SeriesCompiler = {
         type: 'line',
         states,
         baseAreaOpacity: baseAreaStyle.opacity ?? 0.15,
+        ...(markerlessAnchors !== undefined && {
+          markerlessAnchors,
+          baseLineStroke: strokeColor,
+          backgroundColor: theme.background,
+        }),
       },
     };
   },

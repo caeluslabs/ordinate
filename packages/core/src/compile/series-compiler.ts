@@ -49,6 +49,9 @@ export interface SeriesInteractionMeta {
   readonly borderRadius?: number;
   readonly outerBarMasks?: ReadonlyMap<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>;
   readonly baseAreaOpacity?: number;
+  readonly baseLineStroke?: string;
+  readonly backgroundColor?: string;
+  readonly markerlessAnchors?: ReadonlyMap<number, { readonly x: number; readonly y: number }>;
 }
 
 export interface CompiledInteractionMeta {
@@ -70,6 +73,7 @@ export interface SeriesCompilerContext {
   readonly encodeColor: (row: DataRow, field: string | undefined, fallback: string) => string;
   readonly paletteColor: (index: number) => string;
   readonly adjustments: ChartAdjustments;
+  readonly fullResolution?: boolean;
 }
 
 export interface DatumAnchor {

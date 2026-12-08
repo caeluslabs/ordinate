@@ -685,5 +685,22 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
         }),
       { code: 'invalid-option', path: 'axes.y.format' },
     );
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 2], decimation: 'lttb' as never }),
+      { code: 'invalid-option', path: 'decimation' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          series: [{ type: 'bar', data: [1, 2], decimation: 'off' as never }],
+        }),
+      {
+        code: 'invalid-option',
+        path: 'series[0].decimation',
+      },
+    );
+    expect(
+      normalizeOptions({ type: 'line', data: [1, 2], decimation: 'off' }).series[0].decimation,
+    ).toBe('off');
   });
 });

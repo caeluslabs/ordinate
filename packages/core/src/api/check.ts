@@ -71,3 +71,12 @@ const code: ErrorCode = err.code;
 void code;
 // @ts-expect-error unknown error code
 new OrdinateError('not-a-code', 'bad');
+
+new Chart('#c', { type: 'line', data: [1, 2, 3], decimation: 'off' });
+c.update({ series: [{ id: 'margin', decimation: 'auto' }] });
+void c.export('svg', { fullResolution: true });
+void c.export('png', { fullResolution: true, scale: 2 });
+// @ts-expect-error unknown decimation mode
+new Chart('#c', { type: 'line', data: [1, 2], decimation: 'lttb' });
+// @ts-expect-error decimation belongs to line series only
+new Chart('#c', { type: 'bar', data: [1, 2], decimation: 'off' });

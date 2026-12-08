@@ -347,11 +347,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.cachedSelectedMarks;
   }
 
-  private applyCurrentInteraction(frame: Scene): Scene {
-    if (!this.interactionMeta) return frame;
+  private applyCurrentInteraction(frame: Scene, meta = this.interactionMeta): Scene {
+    if (!meta) return frame;
     const selected = this.getSelectedMarks();
     if (this.hovered === null && selected === undefined) return frame;
-    return applyInteractionStates(frame, this.interactionMeta, {
+    return applyInteractionStates(frame, meta, {
       hovered: this.hovered,
       ...(selected !== undefined && { selected }),
     });
@@ -970,8 +970,27 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           )
         : undefined;
 
+    if (options.fullResolution !== undefined && typeof options.fullResolution !== 'boolean') {
+      throw new OrdinateError('invalid-option', 'Export fullResolution must be a boolean', {
+        path: 'export.fullResolution',
+      });
+    }
+
+    let exportScene = this.scene;
+    if (options.fullResolution && this.layout) {
+      const compiled = compileScene(this.canonical, this.dataResult, {
+        width: this.width,
+        height: this.height,
+        measurer: this.adapter.measurer,
+        layout: this.layout,
+        ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
+        fullResolution: true,
+      });
+      exportScene = this.applyCurrentInteraction(compiled.scene, compiled.interactionMeta);
+    }
+
     if (format === 'svg') {
-      const target = bg !== undefined ? { ...this.scene, background: bg } : this.scene;
+      const target = bg !== undefined ? { ...exportScene, background: bg } : exportScene;
       return toSvg(target);
     }
 
@@ -993,7 +1012,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       scale,
       ...(bg !== undefined && { background: bg }),
       ...(options.quality !== undefined && { quality: options.quality }),
-      ...(this.animator?.active && { scene: this.scene }),
+      ...((this.animator?.active || options.fullResolution) && { scene: exportScene }),
     });
   }
 

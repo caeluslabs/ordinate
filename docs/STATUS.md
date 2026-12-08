@@ -11,8 +11,8 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 
 | Entry              | Actual gzip |  Actual raw |     Budget |  Headroom |
 | ------------------ | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`    |  `57,285 B` | `241,804 B` | `58,368 B` | `1,083 B` |
-| `dist/internal.js` |  `56,990 B` | `243,041 B` | `57,344 B` |   `354 B` |
+| `dist/index.js`    |  `58,556 B` | `247,622 B` | `59,392 B` |   `836 B` |
+| `dist/internal.js` |  `58,292 B` | `248,859 B` | `59,392 B` | `1,100 B` |
 
 ## Implemented
 
@@ -30,7 +30,7 @@ Measured as gzip level 9 of unminified ESM outputs (`scripts/check-size.mjs` aga
 - **Scene IR, SVG replay & spatial indexing (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping), lazy uniform-grid 2D spatial indexing (`spatial-index.ts`, threshold `64` items) and `WeakMap`-cached `hitTest` / `linkHitTestScene` (preserving topmost paint-order winner with `0` hover rebuilds; `0.003 ms` p50 at 100k shapes).
 - **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,line,pie}.ts`):** Compiles **three registered series compilers**:
   - `bar` (vertical, horizontal, dodged, stacked normal & percent, outer-only per-corner `borderRadius`, stacked cap promotion).
-  - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area).
+  - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area, `decimation: 'auto' | 'off'` min-max screen-space bucketing in `src/compile/decimate.ts`, adaptive marker suppression below `6px` spacing with active hover/selection overlay and `export(..., { fullResolution: true })` un-decimated SVG/raster output).
   - `pie` (and donut via `innerRadius` / `outerRadius` with resolved mixed-unit guard, all-zero / all-hidden empty state).
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.

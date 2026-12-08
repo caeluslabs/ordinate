@@ -85,6 +85,8 @@ export interface CompileSceneConfig {
   readonly interaction?: CompileInteractionState;
   /** Optional custom series compiler registry; defaults to built-in bar/line/pie compilers. */
   readonly registry?: Registry;
+  /** Bypass adaptive screen-space decimation and marker suppression (used for high-res exports). */
+  readonly fullResolution?: boolean;
 }
 
 export interface CompiledScene {
@@ -427,6 +429,7 @@ export function compileScene(
         encodeColor: encodeColorFor,
         paletteColor,
         adjustments,
+        ...(config.fullResolution !== undefined && { fullResolution: config.fullResolution }),
       });
 
       if (result.origin) origins.set(s.id, result.origin);
@@ -538,6 +541,52 @@ function applyMarkStateStyle(
   return out;
 }
 
+function applyPointMarkerStyle(
+  baseStyle: SceneStyle,
+  baseR: number,
+  states: ResolvedSeriesStates,
+  textColor: string,
+  hasSelection: boolean,
+  isHovered: boolean,
+  isSelected: boolean,
+): { readonly r: number; readonly style: SceneStyle } {
+  const nextR = isSelected ? baseR + 1.5 : isHovered && states.hover ? baseR + 1 : baseR;
+  let ptStyle = baseStyle;
+  if (!isHovered && !isSelected) {
+    if (states.dimmed) {
+      ptStyle = {
+        ...ptStyle,
+        ...(states.dimmed.stroke !== undefined && { fill: states.dimmed.stroke }),
+        ...(states.dimmed.opacity !== undefined && { opacity: states.dimmed.opacity }),
+      };
+    } else if (hasSelection) {
+      ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
+    }
+    return { r: nextR, style: ptStyle };
+  }
+  if (isSelected) {
+    ptStyle = states.selected
+      ? {
+          ...ptStyle,
+          ...(states.selected.stroke !== undefined && { fill: states.selected.stroke }),
+          ...(states.selected.strokeWidth !== undefined && {
+            strokeWidth: states.selected.strokeWidth,
+          }),
+          ...(states.selected.opacity !== undefined && { opacity: states.selected.opacity }),
+        }
+      : { ...ptStyle, stroke: textColor, strokeWidth: 2 };
+  }
+  if (isHovered && states.hover) {
+    ptStyle = {
+      ...ptStyle,
+      ...(states.hover.stroke !== undefined && { fill: states.hover.stroke }),
+      ...(states.hover.strokeWidth !== undefined && { strokeWidth: states.hover.strokeWidth }),
+      ...(states.hover.opacity !== undefined && { opacity: states.hover.opacity }),
+    };
+  }
+  return { r: nextR, style: ptStyle };
+}
+
 /**
  * Pure, DOM-free interaction pass over a cached neutral base `Scene`.
  * Retains exact object identity (`===`) for all unaffected groups and nodes so hover and selection
@@ -610,51 +659,18 @@ export function applyInteractionStates(
         if (child.kind === 'circle' && child.ref) {
           const isHovered = seriesHovered && hoveredRef!.dataIndex === child.ref.dataIndex;
           const isSelected = selectedSet?.has(markStateKey(seriesId, child.ref.dataIndex)) === true;
-          const nextR = isSelected
-            ? child.r + 1.5
-            : isHovered && states.hover
-              ? child.r + 1
-              : child.r;
-          let ptStyle = child.style ?? {};
-          if (!isHovered && !isSelected) {
-            if (states.dimmed) {
-              ptStyle = {
-                ...ptStyle,
-                ...(states.dimmed.stroke !== undefined && { fill: states.dimmed.stroke }),
-                ...(states.dimmed.opacity !== undefined && { opacity: states.dimmed.opacity }),
-              };
-            } else if (hasSelection) {
-              ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
-            }
-          } else {
-            if (isSelected) {
-              ptStyle = states.selected
-                ? {
-                    ...ptStyle,
-                    ...(states.selected.stroke !== undefined && { fill: states.selected.stroke }),
-                    ...(states.selected.strokeWidth !== undefined && {
-                      strokeWidth: states.selected.strokeWidth,
-                    }),
-                    ...(states.selected.opacity !== undefined && {
-                      opacity: states.selected.opacity,
-                    }),
-                  }
-                : { ...ptStyle, stroke: meta.textColor, strokeWidth: 2 };
-            }
-            if (isHovered && states.hover) {
-              ptStyle = {
-                ...ptStyle,
-                ...(states.hover.stroke !== undefined && { fill: states.hover.stroke }),
-                ...(states.hover.strokeWidth !== undefined && {
-                  strokeWidth: states.hover.strokeWidth,
-                }),
-                ...(states.hover.opacity !== undefined && { opacity: states.hover.opacity }),
-              };
-            }
-          }
-          if (nextR === child.r && ptStyle === child.style) return child;
+          const next = applyPointMarkerStyle(
+            child.style ?? {},
+            child.r,
+            states,
+            meta.textColor,
+            hasSelection,
+            isHovered,
+            isSelected,
+          );
+          if (next.r === child.r && next.style === child.style) return child;
           groupChanged = true;
-          return { ...child, r: nextR, style: ptStyle };
+          return { ...child, r: next.r, style: next.style };
         }
         return child;
       }
@@ -710,9 +726,57 @@ export function applyInteractionStates(
       return { ...child, style: nextStyle };
     });
 
+    let outChildren = nextChildren;
+    if (sMeta.type === 'line' && sMeta.markerlessAnchors && (seriesHovered || seriesSelected)) {
+      const activeIndices = new Set<number>();
+      if (seriesHovered && hoveredRef) activeIndices.add(hoveredRef.dataIndex);
+      if (selectedSet) {
+        const prefix = `${seriesId}:`;
+        for (const k of selectedSet) {
+          if (k.startsWith(prefix)) activeIndices.add(Number(k.slice(prefix.length)));
+        }
+      }
+      if (activeIndices.size > 0) {
+        const basePtStyle: SceneStyle = {
+          fill: sMeta.baseLineStroke ?? meta.textColor,
+          stroke: sMeta.backgroundColor ?? '#ffffff',
+          strokeWidth: 1.5,
+        };
+        const extras: SceneNode[] = [];
+        for (const di of activeIndices) {
+          const anchor = sMeta.markerlessAnchors.get(di);
+          if (!anchor) continue;
+          const isHovered = seriesHovered && hoveredRef?.dataIndex === di;
+          const isSelected = selectedSet?.has(markStateKey(seriesId, di)) === true;
+          const next = applyPointMarkerStyle(
+            basePtStyle,
+            3.5,
+            states,
+            meta.textColor,
+            hasSelection,
+            isHovered,
+            isSelected,
+          );
+          extras.push({
+            kind: 'circle',
+            id: `active-marker-${di}`,
+            cx: anchor.x,
+            cy: anchor.y,
+            r: next.r,
+            style: next.style,
+            ref: { seriesId, dataIndex: di },
+          });
+        }
+        if (extras.length > 0) {
+          outChildren = [...nextChildren, ...extras];
+          groupChanged = true;
+        }
+      }
+    }
+
     if (!groupChanged) return topNode;
     rootChanged = true;
-    return { ...(topNode as GroupNode), children: nextChildren };
+    return { ...(topNode as GroupNode), children: outChildren };
   });
 
   if (!rootChanged) return baseScene;

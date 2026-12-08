@@ -1229,4 +1229,34 @@ describe('Chart', () => {
     expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10, selected (1 of 3)');
     chart.dispose();
   });
+
+  it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {
+    const env = createFakeEnv(320, 200);
+    const pts = Array.from({ length: 1200 }, (_, i) => [i, Math.sin(i * 0.1) * 20 + 40] as const);
+    const chart = new Chart('#chart', { type: 'line', id: 'dense', data: pts }, undefined, {
+      adapter: env.adapter,
+      host: env.host,
+    });
+    await chart.flush();
+
+    const liveGroup = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(liveGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(0);
+
+    const screenSvg = await chart.export('svg');
+    const fullSvg = await chart.export('svg', { fullResolution: true });
+    expect(fullSvg.length).toBeGreaterThan(screenSvg.length);
+    expect((fullSvg.match(/<circle /g) ?? []).length).toBe(1200);
+
+    await chart.export('png', { fullResolution: true, scale: 2 });
+    const req = env.blobRequests.at(-1)!;
+    expect(req.scale).toBe(2);
+    expect(req.scene).toBeDefined();
+    const fullGroup = req.scene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    expect(fullGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(1200);
+    chart.dispose();
+  });
 });

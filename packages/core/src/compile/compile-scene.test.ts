@@ -549,4 +549,52 @@ describe('compileScene', () => {
     );
     expect(s1).toBe(s2);
   });
+
+  it('decimates dense lines, suppresses static markers while keeping anchors, and renders active hover marker (#37)', () => {
+    const pts = Array.from({ length: 2000 }, (_, i) => [i, Math.sin(i * 0.05) * 40 + 50] as const);
+    const autoOpts = normalizeOptions({ type: 'line', id: 's', data: pts });
+    const autoData = prepareData(autoOpts);
+    const compiled = compileScene(autoOpts, autoData, { width: 320, height: 200, measurer });
+    const seriesGroup = compiled.scene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    expect(seriesGroup.kind).toBe('group');
+    if (seriesGroup.kind === 'group') {
+      const circles = seriesGroup.children.filter((c) => c.kind === 'circle');
+      const pathNode = seriesGroup.children.find((c) => c.kind === 'path');
+      expect(circles).toHaveLength(0);
+      expect(pathNode?.kind).toBe('path');
+      if (pathNode?.kind === 'path') {
+        expect(pathNode.d.split(' L ').length).toBeLessThan(800);
+      }
+    }
+    expect(compiled.anchors).toHaveLength(2000);
+
+    // Interaction overlay adds 1 transient active marker circle without full marker emission
+    const hoveredScene = applyInteractionStates(compiled.scene, compiled.interactionMeta, {
+      hovered: { seriesId: 's', dataIndex: 1000 },
+    });
+    const hoveredGroup = hoveredScene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    if (hoveredGroup.kind === 'group') {
+      const activeMarkers = hoveredGroup.children.filter((c) => c.kind === 'circle');
+      expect(activeMarkers).toHaveLength(1);
+      expect(activeMarkers[0]?.ref?.dataIndex).toBe(1000);
+    }
+
+    // decimation: 'off' or fullResolution emits all segments + markers
+    const offOpts = normalizeOptions({ type: 'line', id: 's', data: pts, decimation: 'off' });
+    const offCompiled = compileScene(offOpts, prepareData(offOpts), {
+      width: 320,
+      height: 200,
+      measurer,
+    });
+    const offGroup = offCompiled.scene.root.children.find(
+      (n) => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    if (offGroup.kind === 'group') {
+      expect(offGroup.children.filter((c) => c.kind === 'circle')).toHaveLength(2000);
+    }
+  });
 });

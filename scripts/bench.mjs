@@ -189,12 +189,21 @@ function benchSize(n) {
     iters,
   );
   const compiled = compileScene(opts, prepared, { width: 800, height: 400, measurer, layout });
-  const tipIndex = buildTooltipIndex(compiled.scene, opts, prepared, layout, compiled.theme);
-  const aria = buildAriaModel(compiled.scene, opts, prepared);
+  const tipIndex = buildTooltipIndex(
+    compiled.scene,
+    opts,
+    prepared,
+    layout,
+    compiled.theme,
+    compiled.anchors,
+  );
+  const aria = buildAriaModel(compiled.scene, opts, prepared, undefined, compiled.anchors);
 
+  const pt0 = compiled.anchors[0];
+  const ptMid = compiled.anchors[Math.floor(n / 2)];
   const tooltipTiming = measureRuns(
     () => {
-      resolveTooltip(tipIndex, 400, 200, null);
+      resolveTooltip(tipIndex, ptMid ? ptMid.x : 400, ptMid ? ptMid.y : 200, null);
     },
     warmup,
     Math.max(iters, 30),
@@ -202,24 +211,9 @@ function benchSize(n) {
 
   const benchChart = makeBenchChart(n);
   const initialScene = benchChart.getScene();
-  const findPoint = (dataIndex) => {
-    const visit = (node) => {
-      if (node.kind === 'circle' && node.ref?.dataIndex === dataIndex) return node;
-      if (node.kind === 'group') {
-        for (const c of node.children) {
-          const found = visit(c);
-          if (found) return found;
-        }
-      }
-      return null;
-    };
-    return initialScene ? visit(initialScene.root) : null;
-  };
-  const ptA = findPoint(0);
-  const ptB = findPoint(Math.floor(n / 2));
   const hitTestTiming = measureRuns(
     () => {
-      if (ptB) hitTest(initialScene, ptB.cx, ptB.cy);
+      if (initialScene && ptMid) hitTest(initialScene, ptMid.x, ptMid.y);
     },
     warmup,
     Math.max(iters, 20),
@@ -227,8 +221,8 @@ function benchSize(n) {
   let toggle = 0;
   const hoverTiming = measureRuns(
     () => {
-      const pt = toggle++ % 2 === 0 ? ptA : ptB;
-      benchChart.pointer.onMove(pt ? pt.cx : 250, pt ? pt.cy : 200);
+      const pt = toggle++ % 2 === 0 ? pt0 : ptMid;
+      benchChart.pointer.onMove(pt ? pt.x : 250, pt ? pt.y : 200);
       benchChart.runSync();
     },
     warmup,

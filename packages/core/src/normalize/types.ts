@@ -116,6 +116,7 @@ export interface NormalizedSeries {
   };
   readonly axis?: { readonly x: string; readonly y: string };
   readonly area?: { readonly enabled: boolean; readonly style?: GraphicStyle };
+  readonly decimation?: 'auto' | 'off';
   readonly source: NormalizedDataSource;
   readonly spec: SeriesSpec;
   readonly composition: Composition<AnyRow>;
