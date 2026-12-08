@@ -323,9 +323,7 @@ describe('linkHitTestScene interaction-modified geometry (#43)', () => {
       ref: { seriesId: 's0', dataIndex: i, key: `old-${i}` },
     }));
     const source = scene(children);
-    const target = scene(
-      children.map((n, i) => ({ ...n, ref: { ...n.ref, key: `new-${i}` } })),
-    );
+    const target = scene(children.map((n, i) => ({ ...n, ref: { ...n.ref, key: `new-${i}` } })));
     linkHitTestScene(target, source);
     const fresh = cloneFresh(target);
     for (let i = 0; i < children.length; i++) {
