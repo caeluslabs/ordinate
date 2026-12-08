@@ -26,7 +26,7 @@ void _assertPublicContract;
 
 describe('public entry (@caelushq/ordinate)', () => {
   it('exports runtime Chart, OrdinateError, defineOptions, and token matching internal identity', () => {
-    expect(Chart).toBe(InternalChart);
+    expect(Object.getPrototypeOf(Chart)).toBe(InternalChart);
     expect(OrdinateError).toBe(InternalOrdinateError);
 
     expect(token('accent-1')).toBe('$accent-1');

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HostEnvironment, PointerHandlers } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import { buildAriaModel } from '../chart/a11y.js';
-import { Chart } from '../chart/chart.js';
+import { Chart } from '../entries/builtin-chart.js';
 import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
 import { prepareData } from '../data/engine.js';
 import { pieLegendId } from '../layout/layout.js';

@@ -1,4 +1,4 @@
-import { Chart, OrdinateError, defineOptions, token, type ErrorCode } from './ordinate-api.js';
+import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type Usable } from './ordinate-api.js';
 const data = [{month:'Jan', revenue:100, margin:.4}];
 new Chart('#c', {type:'bar', labels:['Jan'], data:[100]});
 new Chart('#c', {type:'bar', data, encode:{x:'month',y:'revenue'}});
@@ -80,3 +80,14 @@ void c.export('png', { fullResolution: true, scale: 2 });
 new Chart('#c', { type: 'line', data: [1, 2], decimation: 'lttb' });
 // @ts-expect-error decimation belongs to line series only
 new Chart('#c', { type: 'bar', data: [1, 2], decimation: 'off' });
+
+declare const reg: Registration;
+declare const plug: Plugin;
+declare const usable: Usable;
+Chart.use(reg);
+Chart.use(plug);
+Chart.use([reg, plug, usable]);
+// @ts-expect-error Chart.use rejects non-Registration/Plugin values
+Chart.use('not-a-plugin');
+// @ts-expect-error Chart.use rejects plain objects without kind/install
+Chart.use({ id: 'incomplete' });

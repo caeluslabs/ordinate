@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HostEnvironment, KeyboardHandlers, PointerHandlers } from '../adapter/dom-host.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
 import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { BUILTIN_USABLES } from '../entries/default-plugin.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
@@ -109,6 +110,10 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
 }
 
 describe('Chart', () => {
+  beforeAll(() => {
+    Chart.use(BUILTIN_USABLES as never);
+  });
+
   it('mounts, renders via scheduler, and emits rendered on flush()', async () => {
     const env = createFakeEnv(480, 300);
     const onRendered = vi.fn();

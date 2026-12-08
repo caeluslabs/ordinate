@@ -22,6 +22,18 @@ new Chart('#chart', {
 });
 ```
 
+### Modular subpath imports
+
+For minimal bundles (`sideEffects: false`), register only what you use via `@caelushq/ordinate/core` + `Chart.use(...)`:
+
+```ts
+import { Chart } from '@caelushq/ordinate/core';
+import { bar } from '@caelushq/ordinate/series';
+import { canvas } from '@caelushq/ordinate/renderers';
+
+Chart.use([bar, canvas]);
+```
+
 ## Documentation
 
 See the [repository README](https://github.com/caeluslabs/ordinate#readme) and [`docs/STATUS.md`](https://github.com/caeluslabs/ordinate/blob/main/docs/STATUS.md) for current implementation status, architecture, and design records.

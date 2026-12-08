@@ -1,4 +1,3 @@
-import { createCanvasAdapter } from '../adapter/canvas-adapter.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import {
@@ -25,14 +24,15 @@ import type {
   ShorthandOptions,
   SvgExportOptions,
   Unsubscribe,
+  Usable as PublicUsable,
 } from '../api/ordinate-api.js';
 import {
   applyInteractionStates,
-  compileScene,
+  compileSceneCore,
   markStateKey,
   type CompiledInteractionMeta,
   type DatumAnchor,
-} from '../compile/compile-scene.js';
+} from '../compile/compile-scene-core.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
@@ -41,19 +41,30 @@ import { hitTestLegend, layoutChart, pieLegendId } from '../layout/layout.js';
 import type { ChartLayout } from '../layout/types.js';
 import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
+import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
 import { linkHitTestScene, type HitResult } from '../scene/hit-test.js';
-import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme } from '../theme/theme.js';
-import { buildAriaModel, toAriaHostState, type AriaModel } from './a11y.js';
+import type { AriaModel, buildAriaModel, toAriaHostState } from './a11y.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
-import {
+import type {
   buildTooltipIndex,
   findNearestPointHit,
   resolveTooltip,
-  type TooltipIndex,
+  TooltipIndex,
 } from './tooltip.js';
+
+interface TooltipComponentDefinition {
+  readonly buildTooltipIndex: typeof buildTooltipIndex;
+  readonly findNearestPointHit: typeof findNearestPointHit;
+  readonly resolveTooltip: typeof resolveTooltip;
+}
+
+interface A11yComponentDefinition {
+  readonly buildAriaModel: typeof buildAriaModel;
+  readonly toAriaHostState: typeof toAriaHostState;
+}
 
 export type { ChartOptions } from '../api/ordinate-api.js';
 
@@ -79,6 +90,7 @@ export interface ChartServices {
   readonly adapter?: GraphicsAdapter;
   readonly host?: HostEnvironment;
   readonly schedule?: ScheduleFn;
+  readonly registry?: Registry;
 }
 
 const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
@@ -132,6 +144,17 @@ interface ListenerEntry {
  * scoped events, resize observation, and SVG / raster export.
  */
 export class Chart<Row = never, const A extends string = never, const I extends string = string> {
+  private static readonly sharedCheck = createRegistry();
+  private static readonly registeredUsables: Usable[] = [];
+
+  /** Registers chart types, components, renderers, or plugins for subsequently created charts. */
+  static use(items: PublicUsable | readonly PublicUsable[]): void {
+    const internal = items as Usable | readonly Usable[];
+    Chart.sharedCheck.use(internal);
+    const list = Array.isArray(internal) ? internal : [internal];
+    for (const item of list) Chart.registeredUsables.push(item as Usable);
+  }
+
   private rawOptions: AnyRow;
   private canonical: CanonicalOptions;
   private dataResult: DataEngineResult;
@@ -145,6 +168,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private scene: Scene | null = null;
   private tooltipIndex: TooltipIndex | null = null;
   private ariaModel: AriaModel | null = null;
+  private readonly registry: Registry;
+  private readonly customRegistry: boolean;
+  private registeredSynced = 0;
   private readonly initCfg: NormalizedInit;
   private readonly adapter: GraphicsAdapter;
   private readonly host: HostEnvironment;
@@ -183,15 +209,27 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     init?: InitOptions,
     services: ChartServices = {},
   ) {
+    this.customRegistry = services.registry !== undefined;
+    this.registry = services.registry ?? createRegistry();
+    if (!this.customRegistry) {
+      const defaults = this.defaultUsables();
+      if (defaults.length > 0) this.registry.use(defaults);
+      this.syncGlobalUsables();
+    }
+
     this.initCfg = normalizeInit(init);
     this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     this.canonical = normalizeOptions(this.rawOptions);
     const resolvedTheme = resolveTheme(this.canonical.theme, this.canonical.palette);
     validateCanonicalTokens(this.canonical, resolvedTheme.tokens);
+    this.validateCapabilities(this.rawOptions, this.canonical);
     this.dataResult = prepareData(this.canonical);
 
+    const adapterFactory = services.adapter
+      ? undefined
+      : this.registry.require<() => GraphicsAdapter>('renderer', this.initCfg.renderer);
     this.host = services.host ?? createBrowserHost(container);
-    this.adapter = services.adapter ?? createCanvasAdapter();
+    this.adapter = services.adapter ?? adapterFactory!();
 
     const size = this.resolveSize();
     this.width = size.width;
@@ -404,9 +442,33 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return true;
   }
 
+  protected defaultUsables(): readonly Usable[] {
+    return [];
+  }
+
+  private syncGlobalUsables(): void {
+    if (this.customRegistry) return;
+    while (this.registeredSynced < Chart.registeredUsables.length) {
+      this.registry.use(Chart.registeredUsables[this.registeredSynced++]!);
+    }
+  }
+
+  private validateCapabilities(raw: AnyRow, canonical: CanonicalOptions): void {
+    this.syncGlobalUsables();
+    for (const s of canonical.series) this.registry.require('series', s.type);
+    if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
+      this.registry.require('component', 'tooltip');
+    }
+    if (raw['aria'] !== undefined && canonical.aria.enabled) {
+      this.registry.require('component', 'a11y');
+    }
+  }
+
   private syncAriaHost(): void {
+    const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
+    if (!a11yComp || !this.ariaModel) return;
     this.host.setAria?.(
-      toAriaHostState(this.ariaModel, this.focusedIndex, (sid, key) =>
+      a11yComp.toAriaHostState(this.ariaModel, this.focusedIndex, (sid, key) =>
         this.isDatumSelected(sid, key),
       ),
     );
@@ -451,35 +513,44 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       !this.baseScene ||
       !this.interactionMeta;
     if (structural) {
-      const compiled = compileScene(this.canonical, this.dataResult, {
+      this.syncGlobalUsables();
+      const compiled = compileSceneCore(this.canonical, this.dataResult, {
         width: this.width,
         height: this.height,
         measurer: this.adapter.measurer,
         layout: this.layout,
+        registry: this.registry,
         ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
       });
       this.baseScene = compiled.scene;
       this.interactionMeta = compiled.interactionMeta;
       this.anchors = compiled.anchors;
       this.origins = compiled.origins;
-      this.tooltipIndex = buildTooltipIndex(
-        this.baseScene,
-        this.canonical,
-        this.dataResult,
-        this.layout,
-        compiled.theme,
-        this.anchors,
-      );
-      this.ariaModel = buildAriaModel(
-        this.baseScene,
-        this.canonical,
-        this.dataResult,
-        this.hiddenLegend,
-        this.anchors,
-      );
+      const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
+      this.tooltipIndex = tipComp
+        ? tipComp.buildTooltipIndex(
+            this.baseScene,
+            this.canonical,
+            this.dataResult,
+            this.layout,
+            compiled.theme,
+            this.anchors,
+          )
+        : null;
+      const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
+      this.ariaModel = a11yComp
+        ? a11yComp.buildAriaModel(
+            this.baseScene,
+            this.canonical,
+            this.dataResult,
+            this.hiddenLegend,
+            this.anchors,
+          )
+        : null;
       if (
         this.focusedIndex !== null &&
-        (!this.ariaModel.enabled ||
+        (!this.ariaModel ||
+          !this.ariaModel.enabled ||
           !this.ariaModel.keyboard ||
           this.focusedIndex >= this.ariaModel.items.length)
       ) {
@@ -571,7 +642,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const hit = this.adapter.hitTest(x, y);
     if (hit) return hit;
     if (this.tooltipIndex && !this.animator?.active) {
-      return findNearestPointHit(this.tooltipIndex, x, y);
+      const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
+      return tipComp?.findNearestPointHit(this.tooltipIndex, x, y) ?? null;
     }
     return null;
   }
@@ -665,9 +737,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       y,
       event,
     );
-    if (this.tooltipIndex) {
+    const tipComp = this.tooltipIndex
+      ? this.registry.get<TooltipComponentDefinition>('component', 'tooltip')
+      : undefined;
+    if (tipComp && this.tooltipIndex) {
       this.host.setTooltip?.(
-        resolveTooltip(this.tooltipIndex, x, y, hit, (error) => this.emit('error', { error })),
+        tipComp.resolveTooltip(this.tooltipIndex, x, y, hit, (error) =>
+          this.emit('error', { error }),
+        ),
       );
     }
   }
@@ -687,10 +764,17 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (this.canonical.interaction.hover) {
       this.setHovered(ref, item.x, item.y, event);
     }
-    if (this.tooltipIndex) {
+    const tipComp = this.tooltipIndex
+      ? this.registry.get<TooltipComponentDefinition>('component', 'tooltip')
+      : undefined;
+    if (tipComp && this.tooltipIndex) {
       this.host.setTooltip?.(
-        resolveTooltip(this.tooltipIndex, item.x, item.y, { ref, x: item.x, y: item.y }, (error) =>
-          this.emit('error', { error }),
+        tipComp.resolveTooltip(
+          this.tooltipIndex,
+          item.x,
+          item.y,
+          { ref, x: item.x, y: item.y },
+          (error) => this.emit('error', { error }),
         ),
       );
     }
@@ -790,6 +874,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const candidateCanonical = normalizeOptions(candidateRaw);
     const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
     validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
+    this.validateCapabilities(candidateRaw, candidateCanonical);
     const fullData = prepareData(candidateCanonical);
     const validIds = this.validLegendIds(candidateCanonical, fullData);
     const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds.has(id)));
@@ -834,6 +919,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const candidateCanonical = normalizeOptions(candidateRaw);
     const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
     validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
+    this.validateCapabilities(candidateRaw, candidateCanonical);
     const candidateData = prepareData(candidateCanonical);
 
     this.rawOptions = candidateRaw;
@@ -978,11 +1064,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     let exportScene = this.scene;
     if (options.fullResolution && this.layout) {
-      const compiled = compileScene(this.canonical, this.dataResult, {
+      this.syncGlobalUsables();
+      const compiled = compileSceneCore(this.canonical, this.dataResult, {
         width: this.width,
         height: this.height,
         measurer: this.adapter.measurer,
         layout: this.layout,
+        registry: this.registry,
         ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
         fullResolution: true,
       });
@@ -990,8 +1078,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     if (format === 'svg') {
+      const renderSvg = this.registry.require<(scene: Scene) => string>('renderer', 'svg');
       const target = bg !== undefined ? { ...exportScene, background: bg } : exportScene;
-      return toSvg(target);
+      return renderSvg(target);
     }
 
     const scale = options.scale ?? 1;

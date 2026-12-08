@@ -22,6 +22,56 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.ts",
+        "default": "./dist/core.js"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      }
+    },
+    "./series": {
+      "import": {
+        "types": "./dist/series.d.ts",
+        "default": "./dist/series.js"
+      },
+      "require": {
+        "types": "./dist/series.d.cts",
+        "default": "./dist/series.cjs"
+      }
+    },
+    "./components": {
+      "import": {
+        "types": "./dist/components.d.ts",
+        "default": "./dist/components.js"
+      },
+      "require": {
+        "types": "./dist/components.d.cts",
+        "default": "./dist/components.cjs"
+      }
+    },
+    "./renderers": {
+      "import": {
+        "types": "./dist/renderers.d.ts",
+        "default": "./dist/renderers.js"
+      },
+      "require": {
+        "types": "./dist/renderers.d.cts",
+        "default": "./dist/renderers.cjs"
+      }
+    },
+    "./all": {
+      "import": {
+        "types": "./dist/all.d.ts",
+        "default": "./dist/all.js"
+      },
+      "require": {
+        "types": "./dist/all.d.cts",
+        "default": "./dist/all.cjs"
+      }
+    },
     "./internal": {
       "import": {
         "types": "./dist/internal.d.ts",

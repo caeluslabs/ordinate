@@ -9,6 +9,20 @@
  *    `smooth: true` = monotone cubic (no overshoot); `smooth: number` = bezier smoothing 0..1.
  *  - No `chart.off()`: `on()` returns the unsubscribe function.
  */
+export type RegistrationKind =
+  | 'series' | 'component' | 'renderer' | 'theme'
+  | 'transform' | 'adjustment' | 'coordinate' | 'scale' | 'layout' | 'preset';
+export interface Registration {
+  readonly kind: RegistrationKind;
+  readonly id: string;
+  readonly definition: unknown;
+}
+export interface Plugin {
+  readonly id: string;
+  install(registry: never): void;
+}
+export type Usable = Registration | Plugin;
+
 export type ErrorCode =
   | 'invalid-option' | 'unknown-type' | 'unknown-field' | 'duplicate-id'
   | 'invalid-binding' | 'unsupported' | 'not-rendered' | 'disposed' | 'render-failed';
@@ -216,6 +230,7 @@ export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>
 export interface RasterExportOptions { scale?: number; background?: Color; quality?: number; fullResolution?: boolean; }
 export interface SvgExportOptions { background?: Color; fullResolution?: boolean; }
 export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
+  static use(items: Usable | readonly Usable[]): void;
   constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);
   constructor(container: string | HTMLElement, options: ShorthandOptions<Row, A, I> & InferData<Row>, init?: InitOptions);
   update(patch: ChartPatch<NoInfer<Row>, A>): this;
