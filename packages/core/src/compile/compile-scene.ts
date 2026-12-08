@@ -1,3 +1,4 @@
+import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { GraphicStyle } from '../api/ordinate-api.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
@@ -184,6 +185,7 @@ export interface CompiledScene {
   readonly scene: Scene;
   readonly layout: ChartLayout;
   readonly theme: ResolvedTheme;
+  readonly origins: ReadonlyMap<string, SeriesOrigin>;
 }
 
 /**
@@ -212,6 +214,7 @@ export function compileScene(
   const borderColor = theme.tokens['border'] ?? '#e2e8f0';
 
   const nodes: SceneNode[] = [];
+  const origins = new Map<string, SeriesOrigin>();
   // Resolve vertical centering to an explicit alphabetic baseline once per font so Canvas 2D
   // and SVG (plus standalone SVG viewers) place every label at the exact same y coordinate.
   const baselineOffsets = new Map<string, number>();
@@ -638,6 +641,7 @@ export function compileScene(
         const borderRadius =
           s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
         const baseVal = Math.min(Math.max(0, valBuilt.scale.domain[0]), valBuilt.scale.domain[1]);
+        origins.set(s.id, { horiz, basePx: round(valBuilt.scale(baseVal)) });
 
         table.rows.forEach((row, i) => {
           const v = row[valField];
@@ -701,6 +705,7 @@ export function compileScene(
             ? Math.min(Math.max(0, yBuilt.scale.domain[0]), yBuilt.scale.domain[1])
             : 0;
         const baseYPx = yBuilt.kind === 'linear' ? yBuilt.scale(baseYVal) : plot.y + plot.height;
+        origins.set(s.id, { horiz: false, basePx: round(baseYPx) });
 
         // Split into contiguous non-null segments for gap handling.
         type SegPoint = { x: number; y: number; y0: number; dataIndex: number };
@@ -749,7 +754,7 @@ export function compileScene(
           ? resolveStyleColors(s.area.style, theme, `series[${seriesIdx}].area.style`)
           : {};
 
-        for (const seg of segments) {
+        segments.forEach((seg, segIdx) => {
           const topPts: AnyPoint[] = seg.map((pt) => [pt.x, pt.y]);
           const topD = buildCurvePath(topPts, curve);
           if (areaMark && seg.length > 1) {
@@ -759,6 +764,7 @@ export function compileScene(
             const bottomD = buildCurvePath(bottomPts, revCurve).replace(/^M/, 'L');
             seriesNodes.push({
               kind: 'path',
+              id: `area-${segIdx}`,
               d: `${topD} ${bottomD} Z`,
               style: { fill: strokeColor, opacity: 0.15, ...explicitAreaStyle },
             });
@@ -766,6 +772,7 @@ export function compileScene(
           if (seg.length > 1) {
             seriesNodes.push({
               kind: 'path',
+              id: `line-${segIdx}`,
               d: topD,
               style: { stroke: strokeColor, strokeWidth: 2, ...explicitLineStyle },
             });
@@ -780,7 +787,7 @@ export function compileScene(
               ref: { seriesId: s.id, dataIndex: pt.dataIndex },
             });
           }
-        }
+        });
       }
 
       if (seriesNodes.length > 0) {
@@ -851,5 +858,5 @@ export function compileScene(
     background: theme.background,
     root: { kind: 'group', children: nodes },
   };
-  return { scene, layout, theme };
+  return { scene, layout, theme, origins };
 }

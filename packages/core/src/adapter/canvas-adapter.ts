@@ -181,17 +181,18 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
     toBlob(request: RasterRequest) {
       if (disposed)
         return Promise.reject(new OrdinateError('disposed', 'The chart has been disposed'));
-      if (!scene) {
+      const source = request.scene ?? scene;
+      if (!source) {
         return Promise.reject(new OrdinateError('not-rendered', 'Nothing has been rendered yet'));
       }
       const out = doc().createElement('canvas');
-      out.width = Math.max(1, Math.round(scene.width * request.scale));
-      out.height = Math.max(1, Math.round(scene.height * request.scale));
+      out.width = Math.max(1, Math.round(source.width * request.scale));
+      out.height = Math.max(1, Math.round(source.height * request.scale));
       const outCtx = context2d(out);
       outCtx.scale(request.scale, request.scale);
       drawScene(
         outCtx,
-        request.background === undefined ? scene : { ...scene, background: request.background },
+        request.background === undefined ? source : { ...source, background: request.background },
         options,
       );
       const mime = `image/${request.format}`;

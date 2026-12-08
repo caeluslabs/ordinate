@@ -19,6 +19,7 @@ export * from './layout/types.js';
 export * from './layout/layout.js';
 export * from './theme/theme.js';
 export * from './compile/compile-scene.js';
+export * from './animate/reconciler.js';
 export * from './scheduler/scheduler.js';
 export * from './chart/patch.js';
 export * from './chart/tooltip.js';

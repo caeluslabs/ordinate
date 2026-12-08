@@ -1,3 +1,4 @@
+import type { FrameRequestFn } from '../animate/reconciler.js';
 import { clampTooltipPosition, type TooltipState } from '../chart/tooltip.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 
@@ -19,6 +20,10 @@ export interface HostEnvironment {
   bindPointer(handlers: PointerHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
   setCursor?(cursor: string): void;
+  /** Optional animation frame scheduler; omitted in headless/SSR hosts for immediate rendering. */
+  requestFrame?: FrameRequestFn;
+  now?(): number;
+  prefersReducedMotion?(): boolean;
   dispose?(): void;
 }
 
@@ -192,6 +197,18 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       prevCursor ??= el.style.cursor;
       el.style.cursor = cursor;
     },
+    ...(typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function' && {
+        requestFrame(cb) {
+          const id = window.requestAnimationFrame(cb);
+          return () => window.cancelAnimationFrame(id);
+        },
+      }),
+    now: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
+    prefersReducedMotion: () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     dispose() {
       tipEl?.remove();
       guideEl?.remove();

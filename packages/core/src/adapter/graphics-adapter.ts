@@ -14,6 +14,8 @@ export interface RasterRequest {
   readonly scale: number;
   readonly background?: string;
   readonly quality?: number;
+  /** Optional target scene override so exports during animation never rasterize a mid-frame. */
+  readonly scene?: Scene;
 }
 
 /**
