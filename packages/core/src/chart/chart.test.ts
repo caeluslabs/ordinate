@@ -1387,7 +1387,7 @@ describe('Chart', () => {
     expect(env.pointer).toBeNull();
   });
 
-it('preserves keyed markerless selection and invalidates shared lookup across update (#42)', async () => {
+  it('preserves keyed markerless selection and invalidates shared lookup across update (#42)', async () => {
     const env = createFakeEnv(420, 260);
     const data = Array.from({ length: 400 }, (_, i) => ({
       id: `point-${i}`,
