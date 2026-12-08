@@ -1,4 +1,5 @@
 import type { FrameRequestFn } from '../animate/reconciler.js';
+import type { AriaDataTable, AriaHostState } from '../chart/a11y.js';
 import { clampTooltipPosition, type TooltipState } from '../chart/tooltip.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 
@@ -8,9 +9,33 @@ export interface PointerHandlers {
   onLeave(event?: Event): void;
 }
 
+export interface KeyboardHandlers {
+  onKey(key: string, event?: Event): void;
+  onBlur(event?: Event): void;
+}
+
+interface FontFaceSetLike {
+  readonly status?: string;
+  readonly ready?: Promise<unknown>;
+  addEventListener?(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
+}
+
+const ARIA_ATTRS = [
+  'role',
+  'aria-roledescription',
+  'aria-label',
+  'aria-description',
+  'tabindex',
+] as const;
+
+const SR_ONLY_CSS =
+  'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;' +
+  'clip:rect(0,0,0,0);white-space:nowrap;border:0;';
+
 /**
- * Isolates all browser DOM access (selector lookup, sizing, ResizeObserver, pointer events)
- * inside `src/adapter/` so `Chart` and everything above it stay DOM-free and headless-testable.
+ * Isolates all browser DOM access (selector lookup, sizing, ResizeObserver, pointer/keyboard events,
+ * ARIA overlays, font loading) inside `src/adapter/` so `Chart` and everything above it stay DOM-free.
  */
 export interface HostEnvironment {
   readonly element: HTMLElement;
@@ -18,8 +43,11 @@ export interface HostEnvironment {
   measure(fallbackAspectRatio?: number, minHeight?: number): { width: number; height: number };
   observeResize(callback: () => void): () => void;
   bindPointer(handlers: PointerHandlers): () => void;
+  bindKeyboard?(handlers: KeyboardHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
+  setAria?(state: AriaHostState | null): void;
   setCursor?(cursor: string): void;
+  onFontsReady?(callback: () => void): () => void;
   /** Optional animation frame scheduler; omitted in headless/SSR hosts for immediate rendering. */
   requestFrame?: FrameRequestFn;
   now?(): number;
@@ -46,17 +74,40 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
   const el = element;
   let tipEl: HTMLDivElement | null = null;
   let guideEl: HTMLDivElement | null = null;
+  let liveEl: HTMLDivElement | null = null;
+  let tableEl: HTMLTableElement | null = null;
+  let lastTableRef: AriaDataTable | undefined;
+  let prevAriaAttrs: Map<string, string | null> | null = null;
   let prevPosition: string | null = null;
   let prevCursor: string | null = null;
 
-  const ensureOverlay = (): { tip: HTMLDivElement; guide: HTMLDivElement } => {
-    const doc = el.ownerDocument;
+  const ensureRelativePosition = (): void => {
     if (prevPosition === null && typeof window !== 'undefined') {
       if (window.getComputedStyle(el).position === 'static') {
         prevPosition = el.style.position;
         el.style.position = 'relative';
       }
     }
+  };
+
+  const restoreAria = (): void => {
+    liveEl?.remove();
+    tableEl?.remove();
+    liveEl = null;
+    tableEl = null;
+    lastTableRef = undefined;
+    if (prevAriaAttrs) {
+      for (const [attr, prev] of prevAriaAttrs) {
+        if (prev === null) el.removeAttribute(attr);
+        else el.setAttribute(attr, prev);
+      }
+      prevAriaAttrs = null;
+    }
+  };
+
+  const ensureOverlay = (): { tip: HTMLDivElement; guide: HTMLDivElement } => {
+    const doc = el.ownerDocument;
+    ensureRelativePosition();
     if (!guideEl) {
       guideEl = doc.createElement('div');
       guideEl.setAttribute('aria-hidden', 'true');
@@ -121,6 +172,119 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
         el.removeEventListener('click', handleClick);
         el.removeEventListener('pointermove', handleMove);
         el.removeEventListener('pointerleave', handleLeave);
+      };
+    },
+    bindKeyboard(handlers) {
+      const handleKey = (e: KeyboardEvent) => handlers.onKey(e.key, e);
+      const handleBlur = (e: FocusEvent) => handlers.onBlur(e);
+      el.addEventListener('keydown', handleKey);
+      el.addEventListener('blur', handleBlur);
+      return () => {
+        el.removeEventListener('keydown', handleKey);
+        el.removeEventListener('blur', handleBlur);
+      };
+    },
+    setAria(state) {
+      if (!state) {
+        restoreAria();
+        return;
+      }
+      if (!prevAriaAttrs) {
+        prevAriaAttrs = new Map();
+        for (const attr of ARIA_ATTRS) prevAriaAttrs.set(attr, el.getAttribute(attr));
+      }
+      el.setAttribute('role', state.role);
+      el.setAttribute('aria-roledescription', state.roleDescription);
+      el.setAttribute('aria-label', state.label);
+      if (state.description) el.setAttribute('aria-description', state.description);
+      else el.removeAttribute('aria-description');
+      if (state.focusable) {
+        el.setAttribute('tabindex', '0');
+      } else {
+        const origTab = prevAriaAttrs.get('tabindex');
+        if (origTab === null || origTab === undefined) el.removeAttribute('tabindex');
+        else el.setAttribute('tabindex', origTab);
+      }
+
+      const doc = el.ownerDocument;
+      if (state.focusable || state.announcement.length > 0) {
+        ensureRelativePosition();
+        if (!liveEl) {
+          liveEl = doc.createElement('div');
+          liveEl.setAttribute('aria-live', 'polite');
+          liveEl.setAttribute('aria-atomic', 'true');
+          liveEl.style.cssText = SR_ONLY_CSS;
+          el.appendChild(liveEl);
+        }
+        liveEl.textContent = state.announcement;
+      } else if (liveEl) {
+        liveEl.remove();
+        liveEl = null;
+      }
+
+      if (state.dataTable) {
+        if (state.dataTable !== lastTableRef || !tableEl) {
+          ensureRelativePosition();
+          if (!tableEl) {
+            tableEl = doc.createElement('table');
+            tableEl.style.cssText = SR_ONLY_CSS;
+            el.appendChild(tableEl);
+          }
+          tableEl.replaceChildren();
+          const caption = doc.createElement('caption');
+          caption.textContent = state.dataTable.caption;
+          tableEl.appendChild(caption);
+
+          const thead = doc.createElement('thead');
+          const headRow = doc.createElement('tr');
+          for (const header of state.dataTable.headers) {
+            const th = doc.createElement('th');
+            th.setAttribute('scope', 'col');
+            th.textContent = header;
+            headRow.appendChild(th);
+          }
+          thead.appendChild(headRow);
+          tableEl.appendChild(thead);
+
+          const tbody = doc.createElement('tbody');
+          for (const cells of state.dataTable.rows) {
+            const tr = doc.createElement('tr');
+            for (const cell of cells) {
+              const td = doc.createElement('td');
+              td.textContent = cell;
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+          }
+          tableEl.appendChild(tbody);
+          lastTableRef = state.dataTable;
+        }
+      } else if (tableEl) {
+        tableEl.remove();
+        tableEl = null;
+        lastTableRef = undefined;
+      }
+    },
+    onFontsReady(callback) {
+      const docFonts = (el.ownerDocument as unknown as { fonts?: FontFaceSetLike } | undefined)
+        ?.fonts;
+      const globalFonts =
+        typeof document !== 'undefined'
+          ? (document as unknown as { fonts?: FontFaceSetLike }).fonts
+          : undefined;
+      const fonts = docFonts ?? globalFonts;
+      if (!fonts) return () => {};
+      let active = true;
+      const fire = () => {
+        if (active) callback();
+      };
+      if (fonts.status !== 'loaded' && fonts.ready) {
+        void fonts.ready.then(fire, () => {});
+      }
+      fonts.addEventListener?.('loadingdone', fire);
+      return () => {
+        active = false;
+        fonts.removeEventListener?.('loadingdone', fire);
       };
     },
     setTooltip(state) {
@@ -219,6 +383,7 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       guideEl?.remove();
       tipEl = null;
       guideEl = null;
+      restoreAria();
       if (prevPosition !== null) {
         el.style.position = prevPosition;
         prevPosition = null;

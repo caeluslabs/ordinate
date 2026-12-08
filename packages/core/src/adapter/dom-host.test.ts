@@ -13,10 +13,20 @@ interface FakeNode {
   offsetHeight: number;
   clientWidth: number;
   clientHeight: number;
-  ownerDocument: { createElement(tag: string): FakeNode };
+  ownerDocument: {
+    createElement(tag: string): FakeNode;
+    fonts?: {
+      status?: string;
+      ready?: Promise<unknown>;
+      addEventListener?(type: string, fn: () => void): void;
+      removeEventListener?(type: string, fn: () => void): void;
+    };
+  };
   listeners: Map<string, Set<(e: unknown) => void>>;
   innerHTMLWrites: number;
+  getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
   appendChild(child: FakeNode): FakeNode;
   replaceChildren(...nodes: FakeNode[]): void;
   remove(): void;
@@ -52,8 +62,14 @@ function makeFakeElement(
     get innerHTMLWrites() {
       return htmlWrites;
     },
+    getAttribute(name) {
+      return name in this.attrs ? this.attrs[name]! : null;
+    },
     setAttribute(name, value) {
       this.attrs[name] = value;
+    },
+    removeAttribute(name) {
+      delete this.attrs[name];
     },
     appendChild(child) {
       child.parent = this;
@@ -249,5 +265,95 @@ describe('createBrowserHost', () => {
     expect(el.children).toHaveLength(0);
     expect(el.style['position']).toBe('');
     expect(el.style['cursor']).toBe('crosshair');
+  });
+
+  it('manages XSS-safe ARIA attributes, live region, sr-only dataTable, keyboard events, and font reload hooks', async () => {
+    const el = makeFakeElement('div', { left: 0, top: 0, width: 400, height: 240 });
+    el.setAttribute('aria-label', 'Pre-existing');
+
+    let resolveFonts!: () => void;
+    const fontListeners = new Set<() => void>();
+    el.ownerDocument.fonts = {
+      status: 'loading',
+      ready: new Promise<void>((r) => {
+        resolveFonts = r;
+      }),
+      addEventListener(_type, fn) {
+        fontListeners.add(fn);
+      },
+      removeEventListener(_type, fn) {
+        fontListeners.delete(fn);
+      },
+    };
+
+    const host = createBrowserHost(el as unknown as HTMLElement);
+    const onKey = vi.fn();
+    const onBlur = vi.fn();
+    const unbindKey = host.bindKeyboard?.({ onKey, onBlur });
+    const keyEvt = { key: 'ArrowRight' };
+    el.dispatch('keydown', keyEvt);
+    el.dispatch('blur', {});
+    expect(onKey).toHaveBeenCalledWith('ArrowRight', keyEvt);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    unbindKey?.();
+    el.dispatch('keydown', keyEvt);
+    expect(onKey).toHaveBeenCalledTimes(1);
+
+    const onFonts = vi.fn();
+    const unbindFonts = host.onFontsReady?.(onFonts);
+    resolveFonts();
+    await Promise.resolve();
+    expect(onFonts).toHaveBeenCalledTimes(1);
+    for (const fn of fontListeners) fn();
+    expect(onFonts).toHaveBeenCalledTimes(2);
+    unbindFonts?.();
+    expect(fontListeners.size).toBe(0);
+
+    const dataTable = {
+      caption: '<script>x</script>',
+      headers: ['Month', 'Sales'],
+      rows: [['Jan', '$100']],
+    };
+    host.setAria?.({
+      role: 'region',
+      roleDescription: 'chart',
+      label: 'Sales',
+      description: 'Monthly sales',
+      focusable: true,
+      announcement: 'Jan: $100 (1 of 1)',
+      dataTable,
+    });
+    expect(el.attrs['role']).toBe('region');
+    expect(el.attrs['aria-roledescription']).toBe('chart');
+    expect(el.attrs['aria-label']).toBe('Sales');
+    expect(el.attrs['aria-description']).toBe('Monthly sales');
+    expect(el.attrs['tabindex']).toBe('0');
+
+    const live = el.children.find((c) => c.attrs['aria-live'] === 'polite');
+    const table = el.children.find((c) => c.tagName === 'table');
+    expect(live?.textContent).toBe('Jan: $100 (1 of 1)');
+    expect(table).toBeDefined();
+    expect(collectText(table!)).toEqual(['<script>x</script>', 'Month', 'Sales', 'Jan', '$100']);
+
+    // Passing same dataTable ref updates live text without rebuilding table children
+    const firstCaption = table!.children[0];
+    host.setAria?.({
+      role: 'region',
+      roleDescription: 'chart',
+      label: 'Sales',
+      description: 'Monthly sales',
+      focusable: true,
+      announcement: 'Feb: $200 (2 of 2)',
+      dataTable,
+    });
+    expect(table!.children[0]).toBe(firstCaption);
+    expect(live?.textContent).toBe('Feb: $200 (2 of 2)');
+
+    // Clearing ARIA removes injected nodes and restores original attributes
+    host.setAria?.(null);
+    expect(el.children).toHaveLength(0);
+    expect(el.attrs['role']).toBeUndefined();
+    expect(el.attrs['tabindex']).toBeUndefined();
+    expect(el.attrs['aria-label']).toBe('Pre-existing');
   });
 });

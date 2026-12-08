@@ -538,17 +538,54 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
     );
   });
 
-  it('explicitly rejects unimplemented and silent no-op options while preserving valid defaults', () => {
-    // Omitted aria, aria: false, zoom: false, selection: 'none' remain valid.
-    expect(() =>
-      normalizeOptions({
-        type: 'bar',
-        data: [1, 2],
-        aria: false,
-        zoom: false,
-        interaction: { hover: true, selection: 'none' },
-      }),
-    ).not.toThrow();
+  it('explicitly rejects unimplemented and silent no-op options while accepting implemented states, selection, and aria', () => {
+    // Implemented options (aria, states, interaction.selection) and disabled zoom remain valid.
+    const valid = normalizeOptions({
+      type: 'bar',
+      data: [1, 2],
+      aria: { description: 'Sales', keyboard: true, dataTable: true },
+      zoom: false,
+      interaction: { hover: true, selection: 'multiple' },
+      states: {
+        hover: { fill: '$accent-2', borderRadius: 6 },
+        selected: { stroke: '#000', strokeWidth: 2 },
+        dimmed: { opacity: 0.3 },
+      },
+    });
+    expect(valid.aria).toEqual({
+      enabled: true,
+      description: 'Sales',
+      keyboard: true,
+      dataTable: true,
+    });
+    expect(valid.interaction.selection).toBe('multiple');
+    expect(valid.series[0].states?.hover).toEqual({ fill: '$accent-2', borderRadius: 6 });
+
+    expect(() => normalizeOptions({ type: 'line', data: [1, 2], aria: false })).not.toThrow();
+    expect(() => normalizeOptions({ type: 'line', data: [1, 2], aria: true })).not.toThrow();
+
+    // Line states reject fill; pie states reject borderRadius; invalid keys are still rejected.
+    expectError(
+      () => normalizeOptions({ type: 'line', data: [1, 2], states: { hover: { fill: '#000' } } }),
+      { code: 'invalid-option', path: 'states.hover.fill' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'pie',
+          data: [{ name: 'A', value: 1 }],
+          states: { hover: { borderRadius: 4 } },
+        }),
+      { code: 'unsupported', path: 'states.hover.borderRadius' },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [1, 2], states: { focused: {} } }), {
+      code: 'invalid-option',
+      path: 'states.focused',
+    });
+    expectError(() => normalizeOptions({ type: 'bar', data: [1, 2], aria: { unknownKey: true } }), {
+      code: 'invalid-option',
+      path: 'aria.unknownKey',
+    });
 
     expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: true }), {
       code: 'unsupported',
@@ -558,22 +595,6 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
       code: 'unsupported',
       path: 'zoom',
     });
-    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], aria: true }), {
-      code: 'unsupported',
-      path: 'aria',
-    });
-    expectError(
-      () => normalizeOptions({ type: 'line', data: [1, 2], aria: { description: 'Sales' } }),
-      { code: 'unsupported', path: 'aria' },
-    );
-    expectError(
-      () => normalizeOptions({ type: 'bar', data: [1, 2], states: { hover: { fill: '#000' } } }),
-      { code: 'unsupported', path: 'states' },
-    );
-    expectError(
-      () => normalizeOptions({ type: 'bar', data: [1, 2], interaction: { selection: 'single' } }),
-      { code: 'unsupported', path: 'interaction.selection' },
-    );
     expectError(
       () =>
         normalizeOptions({

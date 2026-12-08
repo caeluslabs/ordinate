@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HostEnvironment, PointerHandlers } from '../adapter/dom-host.js';
+import type { HostEnvironment, KeyboardHandlers, PointerHandlers } from '../adapter/dom-host.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
+import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
@@ -662,5 +663,218 @@ describe('Chart', () => {
     chart.replace({ type: 'bar', data: [3, 4], responsive: false });
     expect(disconnected).toBe(2);
     chart.dispose();
+  });
+
+  it('supports series states, single/multiple selection with dataKey stability, and atomic states token errors', async () => {
+    const findBars = (scene: Scene | null): RectNode[] => {
+      const out: RectNode[] = [];
+      const walk = (node: SceneNode) => {
+        if (node.kind === 'group') node.children.forEach(walk);
+        else if (node.kind === 'rect' && node.ref) out.push(node);
+      };
+      if (scene) walk(scene.root);
+      return out;
+    };
+
+    const env = createFakeEnv(400, 260);
+    let pointer: PointerHandlers | null = null;
+    const host: HostEnvironment = {
+      ...env.host,
+      bindPointer(h) {
+        pointer = h;
+        return () => {
+          pointer = null;
+        };
+      },
+    };
+    const chart = new Chart(
+      '#c',
+      {
+        data: [
+          { id: 'jan', rev: 100 },
+          { id: 'feb', rev: 200 },
+          { id: 'mar', rev: 150 },
+        ],
+        dataKey: 'id',
+        interaction: { hover: true, selection: 'single' },
+        series: [
+          {
+            id: 'rev',
+            type: 'bar',
+            encode: { x: 'id', y: 'rev' },
+            color: '#6366f1',
+            states: {
+              hover: { fill: '#14b8a6' },
+              selected: { fill: '#f59e0b' },
+              dimmed: { opacity: 0.3 },
+            },
+          },
+        ],
+      },
+      undefined,
+      { adapter: env.adapter, host },
+    );
+    await chart.flush();
+
+    // Bad token in states fails synchronously without mutating raw options
+    expect(() =>
+      chart.update({ series: [{ id: 'rev', states: { hover: { fill: '$unknown' } } }] }),
+    ).toThrow(OrdinateError);
+
+    const bars0 = findBars(env.lastScene);
+    const center = (r: RectNode): [number, number] => [r.x + r.width / 2, r.y + r.height / 2];
+
+    // Hover first bar -> applies hover fill and dims siblings
+    pointer!.onMove(...center(bars0[0]!));
+    await chart.flush();
+    const afterHover = findBars(env.lastScene);
+    expect(afterHover[0]?.style?.fill).toBe('#14b8a6');
+    expect(afterHover[1]?.style?.opacity).toBe(0.3);
+
+    // Leave clears hover
+    pointer!.onLeave();
+    await chart.flush();
+    expect(findBars(env.lastScene)[0]?.style?.fill).toBe('#6366f1');
+
+    // Single selection: click bar 0 -> select; click bar 1 -> switches; click bar 1 -> toggles off
+    pointer!.onClick(...center(bars0[0]!));
+    await chart.flush();
+    expect(findBars(env.lastScene)[0]?.style?.fill).toBe('#f59e0b');
+    expect(findBars(env.lastScene)[1]?.style?.opacity).toBe(0.3);
+    // Transient selection never leaks into getOption()
+    expect('selected' in chart.getOption()).toBe(false);
+
+    pointer!.onClick(...center(bars0[1]!));
+    await chart.flush();
+    expect(findBars(env.lastScene)[0]?.style?.opacity).toBe(0.3);
+    expect(findBars(env.lastScene)[1]?.style?.fill).toBe('#f59e0b');
+
+    // Reordering rows preserves selection by dataKey ('feb' moves to index 0)
+    chart.update({
+      data: [
+        { id: 'feb', rev: 220 },
+        { id: 'jan', rev: 110 },
+        { id: 'mar', rev: 160 },
+      ],
+    });
+    await chart.flush();
+    const reordered = findBars(env.lastScene);
+    expect(reordered[0]?.style?.fill).toBe('#f59e0b');
+    expect(reordered[1]?.style?.opacity).toBe(0.3);
+
+    // Switch to multiple selection, add index 2 ('mar'), then clear by clicking empty corner
+    chart.update({ interaction: { selection: 'multiple' } });
+    await chart.flush();
+    pointer!.onClick(...center(findBars(env.lastScene)[2]!));
+    await chart.flush();
+    const multi = findBars(env.lastScene);
+    expect(multi[0]?.style?.fill).toBe('#f59e0b');
+    expect(multi[2]?.style?.fill).toBe('#f59e0b');
+    expect(multi[1]?.style?.opacity).toBe(0.3);
+
+    // Downgrading multiple -> single retains the most recently selected item ('mar')
+    chart.update({ interaction: { selection: 'single' } });
+    await chart.flush();
+    const downgraded = findBars(env.lastScene);
+    expect(downgraded[0]?.style?.opacity).toBe(0.3);
+    expect(downgraded[2]?.style?.fill).toBe('#f59e0b');
+
+    // Background click clears selection
+    pointer!.onClick(1, 1);
+    await chart.flush();
+    expect(findBars(env.lastScene).every((b) => b.style?.fill === '#6366f1')).toBe(true);
+
+    chart.dispose();
+  });
+
+  it('wires ARIA updates, keyboard traversal/activation, and document.fonts.ready cache invalidation', async () => {
+    const base = createFakeEnv(400, 240);
+    const ariaStates: Array<AriaHostState | null> = [];
+    let kb: KeyboardHandlers | null = null;
+    let kbBinds = 0;
+    let kbUnbinds = 0;
+    let triggerFonts: (() => void) | null = null;
+    const clearSpy = vi.fn();
+
+    const adapter: GraphicsAdapter = {
+      ...base.adapter,
+      measurer: Object.assign(createApproximateMeasurer(), { clear: clearSpy }),
+    };
+    const host: HostEnvironment = {
+      ...base.host,
+      setAria(state) {
+        ariaStates.push(state);
+      },
+      bindKeyboard(handlers) {
+        kb = handlers;
+        kbBinds++;
+        return () => {
+          kb = null;
+          kbUnbinds++;
+        };
+      },
+      onFontsReady(cb) {
+        triggerFonts = cb;
+        return () => {
+          triggerFonts = null;
+        };
+      },
+    };
+
+    const clicks: Array<string | number> = [];
+    const chart = new Chart(
+      '#c',
+      {
+        title: 'Revenue',
+        type: 'bar',
+        id: 'rev',
+        labels: ['Jan', 'Feb', 'Mar'],
+        data: [10, 20, 30],
+        interaction: { selection: 'single' },
+        aria: { keyboard: true, dataTable: true },
+      },
+      undefined,
+      { adapter, host },
+    );
+    chart.on('click', (e) => clicks.push(e.key));
+    await chart.flush();
+
+    expect(kbBinds).toBe(1);
+    expect(ariaStates.at(-1)).toMatchObject({ role: 'region', label: 'Revenue', focusable: true });
+    expect(ariaStates.at(-1)?.dataTable?.rows).toHaveLength(3);
+
+    // ArrowRight -> item 0, End -> item 2, Enter -> selects item 2 & emits click, Escape -> clears
+    const preventDefault = vi.fn();
+    kb!.onKey('ArrowRight', { preventDefault } as unknown as Event);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 10 (1 of 3)');
+
+    kb!.onKey('End', { preventDefault } as unknown as Event);
+    expect(ariaStates.at(-1)?.announcement).toBe('Mar: 30 (3 of 3)');
+
+    kb!.onKey('Enter', { preventDefault } as unknown as Event);
+    expect(clicks).toEqual([2]);
+    expect(ariaStates.at(-1)?.announcement).toBe('Mar: 30, selected (3 of 3)');
+
+    kb!.onKey('Escape');
+    expect(ariaStates.at(-1)?.announcement).toBe('');
+
+    // Font reload clears measurer cache and re-renders without mutating user options
+    const rendersBefore = base.renderCount;
+    const snapBefore = chart.getOption();
+    triggerFonts!();
+    await chart.flush();
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(base.renderCount).toBe(rendersBefore + 1);
+    expect(chart.getOption()).toEqual(snapBefore);
+
+    // Disabling aria dynamically unbinds keyboard listener and clears host ARIA
+    chart.update({ aria: false });
+    await chart.flush();
+    expect(kbUnbinds).toBe(1);
+    expect(ariaStates.at(-1)).toBeNull();
+
+    chart.dispose();
+    expect(triggerFonts).toBeNull();
   });
 });

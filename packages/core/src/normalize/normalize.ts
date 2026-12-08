@@ -740,10 +740,6 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           }
         : fail('invalid-option', 'Expected boolean or aria object', 'aria');
 
-  if (rawAria === true || isPlainObject(rawAria)) {
-    fail('unsupported', "Explicit 'aria' options are not yet implemented", 'aria');
-  }
-
   const rawZoom = input['zoom'];
   if (isPlainObject(rawZoom)) checkUnknownKeys(rawZoom, ZOOM_KEYS, 'zoom option', 'zoom');
   const zoom: NormalizedZoom =
@@ -782,10 +778,6 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
                 : checkEnum(rawInt['selection'], SELECTIONS, 'selection', 'interaction.selection'),
           }
         : fail('invalid-option', 'Expected an interaction object', 'interaction');
-
-  if (interaction.selection !== 'none') {
-    fail('unsupported', "Interactive 'selection' is not yet implemented", 'interaction.selection');
-  }
 
   const annotations: NormalizedAnnotation[] = [];
   if (input['annotations'] !== undefined) {
@@ -901,7 +893,6 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         }
       }
       states = checked as NormalizedSeries['states'];
-      fail('unsupported', "Series 'states' are not yet implemented", sp);
     }
 
     const rawAxis = raw['axis'];

@@ -4,25 +4,25 @@ Tests use **Vitest** (`pnpm test` runs `pnpm -r test`, which executes `vitest ru
 
 ## Test layout & colocation
 
-Test files sit beside the modules they cover (`*.test.ts`). Currently **20 test files** (`149` tests):
+Test files sit beside the modules they cover (`*.test.ts`). Currently **21 test files** (`156` tests):
 
-| Directory          | Test file(s)                                        |
-| ------------------ | --------------------------------------------------- |
-| `src/adapter/`     | `canvas-adapter.test.ts`, `dom-host.test.ts`        |
-| `src/animate/`     | `reconciler.test.ts`                                |
-| `src/chart/`       | `chart.test.ts`, `patch.test.ts`, `tooltip.test.ts` |
-| `src/compile/`     | `compile-scene.test.ts`                             |
-| `src/data/`        | `data.test.ts`                                      |
-| `src/diagnostics/` | `diagnostics.test.ts`                               |
-| `src/layout/`      | `layout.test.ts`                                    |
-| `src/model/`       | `composition.test.ts`, `model.test.ts`              |
-| `src/normalize/`   | `normalize.test.ts`                                 |
-| `src/registry/`    | `registry.test.ts`                                  |
-| `src/scales/`      | `scales.test.ts`                                    |
-| `src/scene/`       | `hit-test.test.ts`, `to-svg.test.ts`                |
-| `src/scheduler/`   | `scheduler.test.ts`                                 |
-| `src/text/`        | `measurer.test.ts`                                  |
-| `src/theme/`       | `theme.test.ts`                                     |
+| Directory          | Test file(s)                                                        |
+| ------------------ | ------------------------------------------------------------------- |
+| `src/adapter/`     | `canvas-adapter.test.ts`, `dom-host.test.ts`                        |
+| `src/animate/`     | `reconciler.test.ts`                                                |
+| `src/chart/`       | `a11y.test.ts`, `chart.test.ts`, `patch.test.ts`, `tooltip.test.ts` |
+| `src/compile/`     | `compile-scene.test.ts`                                             |
+| `src/data/`        | `data.test.ts`                                                      |
+| `src/diagnostics/` | `diagnostics.test.ts`                                               |
+| `src/layout/`      | `layout.test.ts`                                                    |
+| `src/model/`       | `composition.test.ts`, `model.test.ts`                              |
+| `src/normalize/`   | `normalize.test.ts`                                                 |
+| `src/registry/`    | `registry.test.ts`                                                  |
+| `src/scales/`      | `scales.test.ts`                                                    |
+| `src/scene/`       | `hit-test.test.ts`, `to-svg.test.ts`                                |
+| `src/scheduler/`   | `scheduler.test.ts`                                                 |
+| `src/text/`        | `measurer.test.ts`                                                  |
+| `src/theme/`       | `theme.test.ts`                                                     |
 
 Compile-time contract tests live in `packages/core/src/api/check.ts` and are checked by `pnpm typecheck` (never executed at runtime).
 

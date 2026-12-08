@@ -30,8 +30,8 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
-- [ ] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection`
-- [ ] Accessibility (`aria`) & automatic web-font reload invalidation (`document.fonts.ready`)
+- [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
+- [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [ ] Public `@caeluslabs/ordinate` runtime export (`src/index.ts`), browser smoke suite, and `0.1.0` release
 - [ ] Post-`0.1.0`: log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries, additional chart families
 

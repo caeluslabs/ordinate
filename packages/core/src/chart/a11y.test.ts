@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { compileScene } from '../compile/compile-scene.js';
+import { prepareData } from '../data/engine.js';
+import { pieLegendId } from '../layout/layout.js';
+import { normalizeOptions } from '../normalize/normalize.js';
+import { createApproximateMeasurer } from '../text/measurer.js';
+import { buildAriaModel, toAriaHostState } from './a11y.js';
+
+const measurer = createApproximateMeasurer();
+
+describe('buildAriaModel & toAriaHostState', () => {
+  it('generates label, summary description, focusable datum items, and live announcements', () => {
+    const opts = normalizeOptions({
+      title: 'Monthly sales',
+      subtitle: 'Q1',
+      type: 'bar',
+      id: 'sales',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [100, null, 250],
+    });
+    const data = prepareData(opts);
+    const { scene } = compileScene(opts, data, { width: 400, height: 240, measurer });
+    const model = buildAriaModel(scene, opts, data);
+
+    expect(model.enabled).toBe(true);
+    expect(model.keyboard).toBe(true);
+    expect(model.label).toBe('Monthly sales — Q1');
+    expect(model.description).toContain('Bar chart with 1 series and 2 data points');
+    expect(model.description).toContain('Jan: 100; Mar: 250.');
+    expect(model.items).toHaveLength(2);
+    expect(model.items.map((i) => i.dataIndex)).toEqual([0, 2]);
+    expect(model.dataTable).toBeUndefined();
+
+    const idle = toAriaHostState(model, null, () => false);
+    expect(idle).toMatchObject({
+      role: 'img',
+      roleDescription: 'chart',
+      focusable: true,
+      announcement: '',
+    });
+
+    const focused = toAriaHostState(model, 1, (sid, key) => sid === 'sales' && key === 2);
+    expect(focused?.announcement).toBe('Mar: 250, selected (2 of 2)');
+  });
+
+  it('switches role to region with semantic dataTable when aria.dataTable is enabled', () => {
+    const opts = normalizeOptions({
+      title: 'Traffic',
+      type: 'pie',
+      id: 'dev',
+      data: [
+        { name: 'Desktop', value: 60 },
+        { name: 'Mobile', value: 30 },
+        { name: 'Tablet', value: 10 },
+      ],
+      aria: { description: 'Device breakdown', dataTable: true, keyboard: false },
+    });
+    const hidden = new Set([pieLegendId('dev', 2)]);
+    const data = prepareData(opts, hidden);
+    const { scene } = compileScene(opts, data, { width: 320, height: 240, measurer, hidden });
+    const model = buildAriaModel(scene, opts, data, hidden);
+
+    expect(model.description).toBe('Device breakdown');
+    expect(model.items).toHaveLength(2);
+    // Visible total is 90 (Desktop 66.7%, Mobile 33.3%)
+    expect(model.dataTable).toEqual({
+      caption: 'Traffic',
+      headers: ['Category', 'Value', 'Share'],
+      rows: [
+        ['Desktop', '60', '66.7%'],
+        ['Mobile', '30', '33.3%'],
+      ],
+    });
+    // Mid-slice anchor on first slice (0..240° clockwise from 12 o'clock) lies right/below center.
+    expect(model.items[0]!.x).toBeGreaterThan(scene.width / 2);
+
+    const hostState = toAriaHostState(model, null, () => false);
+    expect(hostState?.role).toBe('region');
+    expect(hostState?.focusable).toBe(false);
+    expect(hostState?.dataTable).toBe(model.dataTable);
+  });
+
+  it('returns disabled model and null host state when aria is false, and caps long previews', () => {
+    const offOpts = normalizeOptions({ type: 'line', data: [1, 2], aria: false });
+    const offData = prepareData(offOpts);
+    const offScene = compileScene(offOpts, offData, { width: 300, height: 200, measurer }).scene;
+    const offModel = buildAriaModel(offScene, offOpts, offData);
+    expect(offModel.enabled).toBe(false);
+    expect(toAriaHostState(offModel, 0, () => false)).toBeNull();
+
+    const longOpts = normalizeOptions({
+      type: 'line',
+      data: Array.from({ length: 12 }, (_, i) => i + 1),
+    });
+    const longData = prepareData(longOpts);
+    const longScene = compileScene(longOpts, longData, { width: 400, height: 200, measurer }).scene;
+    const longModel = buildAriaModel(longScene, longOpts, longData);
+    expect(longModel.description).toContain('… and 4 more.');
+  });
+});
