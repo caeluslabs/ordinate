@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.7
+
+### Patch Changes
+
+- 76b097c: Coordinate min-max sampling across compatible dense stacked line and area series while retaining full-resolution anchors and conservative full-path fallbacks.
+
 ## 0.3.6
 
 ### Patch Changes
