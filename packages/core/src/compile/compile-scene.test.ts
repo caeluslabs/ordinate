@@ -50,6 +50,88 @@ describe('buildCurvePath', () => {
   });
 });
 
+describe('category axis label thinning (#59)', () => {
+  it.each(['bottom', 'top', 'left', 'right'] as const)(
+    'thins labels on the %s axis without changing categories, grids or datum marks',
+    (position) => {
+      const horizontal = position === 'top' || position === 'bottom';
+      const categoryAxis = horizontal ? 'x' : 'y';
+      const valueAxis = horizontal ? 'y' : 'x';
+      const labels = Array.from({ length: 100 }, (_, i) => 'Category ' + String(i).padStart(3, '0'));
+      const opts = normalizeOptions({
+        type: 'bar',
+        id: 'dense',
+        orientation: horizontal ? 'vertical' : 'horizontal',
+        labels,
+        data: labels.map((_, i) => i + 1),
+        axes: {
+          [categoryAxis]: { position, title: 'Category axis', grid: true },
+          [valueAxis]: { grid: false },
+        },
+        locale: 'en-US',
+      });
+      const data = prepareData(opts);
+      const compiled = compileScene(opts, data, { width: 400, height: 240, measurer });
+      const nodes = flatten(compiled.scene.root);
+      const ticks = nodes.filter(
+        (n): n is TextNode => n.kind === 'text' && labels.includes(n.text),
+      );
+      expect(ticks.length).toBeGreaterThan(0);
+      expect(ticks.length).toBeLessThan(100);
+      expect(ticks[0]?.text).toBe(labels[0]);
+      const layout = compiled.layout.axes.get(categoryAxis)!;
+      const extent = horizontal ? layout.maxLabelWidth : layout.maxLabelHeight;
+      const plotSpan = horizontal ? compiled.layout.plot.width : compiled.layout.plot.height;
+      const stride = Math.ceil((extent + 4) / (plotSpan / labels.length));
+      expect(ticks.map((n) => n.text)).toEqual(labels.filter((_, i) => i % stride === 0));
+      for (let i = 1; i < ticks.length; i++) {
+        const a = ticks[i - 1]!;
+        const b = ticks[i]!;
+        expect((horizontal ? b.x - a.x : b.y - a.y) + 0.02).toBeGreaterThanOrEqual(extent + 4);
+      }
+      const title = nodes.find((n) => n.kind === 'text' && n.text === 'Category axis') as TextNode;
+      expect(title.rotation).toBe(
+        horizontal ? undefined : position === 'left' ? -Math.PI / 2 : Math.PI / 2,
+      );
+      const grid = compiled.scene.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'grid',
+      );
+      expect(grid?.children).toHaveLength(100);
+      expect(data.axes.get(categoryAxis)?.categories).toEqual(labels);
+      expect(compiled.anchors.map((a) => a.dataIndex)).toEqual(labels.map((_, i) => i));
+      expect(nodes.filter((n) => n.kind === 'rect' && n.ref?.seriesId === 'dense')).toHaveLength(
+        100,
+      );
+    },
+  );
+
+  it('retains sparse ticks and adapts to plot width, formatting and tiny positive spans', () => {
+    const labels = Array.from({ length: 20 }, (_, i) => String(i));
+    const visible = (width: number, format?: (value: unknown) => string) => {
+      const opts = normalizeOptions({
+        type: 'bar',
+        labels,
+        data: labels.map(() => 10),
+        axes: { x: { grid: false, ...(format && { format }) }, y: { grid: false } },
+      });
+      const { scene } = compileScene(opts, prepareData(opts), { width, height: 240, measurer });
+      const expected = labels.map((label) => format?.(label) ?? label);
+      return flatten(scene.root)
+        .filter((n): n is TextNode => n.kind === 'text' && expected.includes(n.text))
+        .filter((n) => n.anchor === 'middle')
+        .map((n) => n.text);
+    };
+    expect(visible(800)).toEqual(labels);
+    expect(visible(400)).toEqual(labels);
+    const long = (value: unknown) => 'Long category ' + String(value);
+    const narrow = visible(400, long);
+    expect(narrow.length).toBeGreaterThan(1);
+    expect(narrow.length).toBeLessThan(visible(1000, long).length);
+    expect(visible(80, long)).toEqual([long('0')]);
+    expect(visible(20, long)).toEqual([]);
+  });
+});
+
 describe('compileScene', () => {
   it('compiles line + area charts with null gaps and resolves $tokens cleanly', () => {
     const opts = normalizeOptions({

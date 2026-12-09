@@ -21,6 +21,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Show exact formatting diff
+        run: |
+          for file in packages/core/src/compile/compile-scene-core.ts packages/core/src/compile/compile-scene.test.ts packages/core/src/chart/chart.test.ts docs/STATUS.md docs/design/api-spec.md .changeset/category-label-thinning.md; do
+            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
+            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
+          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -54,3 +60,19 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  preflight-category-labels:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/category-label-thinning-59'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prettier --write packages/core/src/compile/compile-scene-core.ts packages/core/src/compile/compile-scene.test.ts packages/core/src/chart/chart.test.ts docs/STATUS.md docs/design/api-spec.md .changeset/category-label-thinning.md
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build && pnpm size && pnpm check:dist

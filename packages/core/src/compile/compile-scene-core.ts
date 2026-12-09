@@ -44,6 +44,9 @@ export type {
 } from './series-compiler.js';
 
 const FONT = 'Inter, system-ui, sans-serif';
+
+const linePath = (x1: number, y1: number, x2: number, y2: number): string =>
+  `M ${round(x1)} ${round(y1)} L ${round(x2)} ${round(y2)}`;
 const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
@@ -220,6 +223,16 @@ export function compileSceneCore(
           : {};
       const gridStyle: SceneStyle = { stroke: borderColor, strokeWidth: 1, ...customGridStyle };
 
+      // Use the measured maximum extent and actual band step, not the category count
+      // alone. Keep the first label; later labels follow a uniform, nonoverlapping stride.
+      const stride =
+        built.kind === 'band'
+          ? Math.ceil(
+              ((isHoriz ? axisLayout.maxLabelWidth : axisLayout.maxLabelHeight) + 4) /
+                built.scale.step,
+            )
+          : 1;
+      let tickIndex = 0;
       for (const tick of built.ticks) {
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
@@ -228,11 +241,12 @@ export function compileSceneCore(
           gridNodes.push({
             kind: 'path',
             d: isHoriz
-              ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
-              : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`,
+              ? linePath(coord, plot.y, coord, plot.y + plot.height)
+              : linePath(plot.x, coord, plot.x + plot.width, coord),
             style: gridStyle,
           });
         }
+        if (tickIndex++ % stride) continue;
         axisNodes.push({
           kind: 'text',
           x: round(isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
@@ -251,12 +265,12 @@ export function compileSceneCore(
 
       const lineD =
         pos === 'bottom'
-          ? `M ${round(plot.x)} ${round(plot.y + plot.height)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`
+          ? linePath(plot.x, plot.y + plot.height, plot.x + plot.width, plot.y + plot.height)
           : pos === 'top'
-            ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y)}`
+            ? linePath(plot.x, plot.y, plot.x + plot.width, plot.y)
             : pos === 'left'
-              ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x)} ${round(plot.y + plot.height)}`
-              : `M ${round(plot.x + plot.width)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`;
+              ? linePath(plot.x, plot.y, plot.x, plot.y + plot.height)
+              : linePath(plot.x + plot.width, plot.y, plot.x + plot.width, plot.y + plot.height);
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
       if (cfg?.title && axisLayout.titlePos) {
@@ -294,8 +308,8 @@ export function compileSceneCore(
       if (coord === undefined) continue;
       const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
       const d = isHoriz
-        ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
-        : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`;
+        ? linePath(coord, plot.y, coord, plot.y + plot.height)
+        : linePath(plot.x, coord, plot.x + plot.width, coord);
       nodes.push({
         kind: 'path',
         id: `annotation-${ann.id}`,
@@ -453,7 +467,7 @@ export function compileSceneCore(
         if (isHidden) {
           itemNodes.push({
             kind: 'path',
-            d: `M ${round(item.x + 16)} ${round(cy)} L ${round(item.x + item.width)} ${round(cy)}`,
+            d: linePath(item.x + 16, cy, item.x + item.width, cy),
             style: { stroke: textColor, strokeWidth: 1 },
           });
         }
