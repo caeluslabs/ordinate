@@ -69,6 +69,20 @@ describe('scoped Intl formatter reuse (#53)', () => {
     }
   });
 
+  it('distinguishes non-enumerable options from defaults and observes mutations', () => {
+    const format = createValueFormatter('en-US');
+    const options = Object.defineProperty({}, 'style', {
+      value: 'percent',
+      writable: true,
+      configurable: true,
+    });
+    expect(format(0.5, undefined)).toBe('0.5');
+    expect(format(0.5, options)).toBe('50%');
+    Object.defineProperty(options, 'style', { value: 'decimal' });
+    expect(format(0.5, options)).toBe('0.5');
+    expect(format(0.5, { style: 'percent' })).toBe('50%');
+  });
+
   it('bounds each cache and bypasses accessor and inherited options', () => {
     const spy = vi.spyOn(Intl, 'NumberFormat');
     try {
