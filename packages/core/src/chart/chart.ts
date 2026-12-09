@@ -541,7 +541,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.pointHitIndex = createPointHitIndex(this.anchors);
       this.origins = compiled.origins;
       const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
-      this.tooltipIndex = tipComp
+      this.tooltipIndex =
+        tipComp && this.canonical.tooltip.enabled
         ? tipComp.buildTooltipIndex(
             this.baseScene,
             this.canonical,

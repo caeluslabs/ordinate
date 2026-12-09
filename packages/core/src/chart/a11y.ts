@@ -14,6 +14,22 @@ export interface AriaDataItem {
   readonly announcement: string;
 }
 
+// One formatter per series, not one closure or formatted string per datum.
+class DeferredAriaItem implements AriaDataItem {
+  constructor(
+    readonly seriesId: string,
+    readonly dataIndex: number,
+    readonly key: Key,
+    readonly x: number,
+    readonly y: number,
+    private readonly announce: (index: number) => string,
+  ) {}
+
+  get announcement(): string {
+    return this.announce(this.dataIndex);
+  }
+}
+
 export interface AriaDataTable {
   readonly caption: string;
   readonly headers: readonly string[];
@@ -91,7 +107,7 @@ function indexAnchors(
 ): Map<string, { x: number; y: number }> {
   if (anchors) {
     const map = new Map<string, { x: number; y: number }>();
-    for (const a of anchors) map.set(refKey(a.seriesId, a.dataIndex), { x: a.x, y: a.y });
+    for (const a of anchors) map.set(refKey(a.seriesId, a.dataIndex), a);
     return map;
   }
   return indexMarkAnchors(root);
@@ -184,16 +200,32 @@ export function buildAriaModel(
     const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
     const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
     let added = false;
-
-    for (let i = 0; i < table.rows.length; i++) {
-      const anchor = anchorMap.get(refKey(s.id, i));
-      if (!anchor) continue;
+    const announce = (i: number) => {
       const row = table.rows[i]!;
       const rawVal = row[valField];
       const catText = formatValue(row[catField], catFmt);
       const valText =
         typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
+      return `${prefix}${catText}: ${valText}`;
+    };
+    const defer =
+      !options.aria.dataTable && typeof catFmt !== 'function' && typeof valFmt !== 'function';
+
+    for (let i = 0; i < table.rows.length; i++) {
+      const anchor = anchorMap.get(refKey(s.id, i));
+      if (!anchor) continue;
+      const row = table.rows[i]!;
+      const rawCat = row[catField];
       const key = table.keys[i] ?? i;
+      if (defer && (typeof rawCat === 'number' || typeof rawCat === 'string')) {
+        items.push(new DeferredAriaItem(s.id, i, key, anchor.x, anchor.y, announce));
+        added = true;
+        continue;
+      }
+      const rawVal = row[valField];
+      const catText = formatValue(rawCat, catFmt);
+      const valText =
+        typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
       items.push({
         seriesId: s.id,
         dataIndex: i,

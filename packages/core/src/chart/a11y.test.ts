@@ -9,6 +9,24 @@ import { buildAriaModel, toAriaHostState } from './a11y.js';
 const measurer = createApproximateMeasurer();
 
 describe('buildAriaModel & toAriaHostState', () => {
+  it('formats deferred announcements with the original locale and retains full data coverage (#56)', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      id: 's',
+      locale: 'de-DE',
+      data: Array.from({ length: 1000 }, (_, i) => [i, 1234.5 + i]),
+    });
+    const data = prepareData(opts);
+    const compiled = compileScene(opts, data, { width: 320, height: 200, measurer });
+    const model = buildAriaModel(compiled.scene, opts, data, undefined, compiled.anchors);
+    expect(model.items).toHaveLength(1000);
+    expect(model.description).toContain('… and 992 more.');
+    expect(toAriaHostState(model, 999, () => true)?.announcement).toBe(
+      '999: 2.233,5, selected (1000 of 1000)',
+    );
+  });
+
+
   it('generates label, summary description, focusable datum items, and live announcements', () => {
     const opts = normalizeOptions({
       title: 'Monthly sales',

@@ -158,6 +158,12 @@ With one hidden series at 10,000 rows per series, median synchronous update late
 
 ---
 
+## Optional component allocations (#56)
+
+The item tooltip index no longer builds unused axis slots; disabled tooltip indexes are skipped by Chart. Native numeric tooltip values and numeric/string-category Cartesian ARIA announcements are formatted on demand, while custom axis callbacks and complete accessibility tables retain eager formatting. The core full-resolution hit index is unchanged. The optional data table remains complete; pagination is an independent API and accessibility decision.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**
