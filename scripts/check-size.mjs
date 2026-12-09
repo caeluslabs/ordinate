@@ -1,15 +1,19 @@
 // Zero-dependency bundle budget. Measures gzip size of each built ESM entry including all
 // transitively imported local code-split chunks (`./chunk-*.js`) so split entries are budgeted honestly.
-// Raise a budget deliberately, in the same PR that justifies it.
+// Enforce both the absolute ceiling and cumulative growth from a reviewed baseline.
 import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { assertSameKeys, evaluateSize, readSizePolicy } from './size-policy.mjs';
 
 const budgets = JSON.parse(
   readFileSync(new URL('../packages/core/size-budget.json', import.meta.url), 'utf8'),
 );
+
+const policy = readSizePolicy();
+assertSameKeys(budgets, policy.entries, 'Entry budget and baseline keys must match');
 
 function collectReachableBuffers(entryUrl) {
   const seen = new Set();
@@ -29,21 +33,27 @@ function collectReachableBuffers(entryUrl) {
       queue.push(resolve(dirname(file), match[1]));
     }
   }
-  return { raw: Buffer.concat(parts), chunkCount: seen.size };
+  return { raw: Buffer.concat(parts), files: [...seen] };
 }
 
 let failed = false;
 for (const [file, limitBytes] of Object.entries(budgets)) {
   const entryUrl = new URL(`../packages/core/${file}`, import.meta.url);
-  const { raw, chunkCount } = collectReachableBuffers(entryUrl);
+  const { raw, files } = collectReachableBuffers(entryUrl);
   const size = gzipSync(raw, { level: 9 }).length;
-  const headroom = limitBytes - size;
-  const ok = size <= limitBytes;
+  const baseline = policy.entries[file];
+  const { ok, delta: growth, headroom } = evaluateSize(
+    size,
+    baseline,
+    limitBytes,
+    policy.entryGrowthBytes,
+  );
   failed ||= !ok;
   const delta = headroom >= 0 ? `${headroom} B headroom` : `${-headroom} B over`;
-  const chunkNote = chunkCount > 1 ? ` (${chunkCount} files)` : '';
+  const chunkNote = files.length > 1 ? ` (${files.length} files)` : '';
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (budget ${limitBytes} B, ${delta})`,
+    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (ceiling ${limitBytes} B, ${delta}; baseline ${baseline} B, delta ${growth} B, growth limit ${policy.entryGrowthBytes} B)`,
   );
+  console.log(`  reachable files: ${files.map((path) => path.split('/').pop()).join(', ')}`);
 }
 process.exit(failed ? 1 : 0);

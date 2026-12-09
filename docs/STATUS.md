@@ -7,17 +7,30 @@ Update this file in the same commit as any feature or fix.
 
 ## Bundle size (`pnpm size`)
 
-Measured as gzip level 9 of unminified ESM outputs including transitively imported split chunks (`scripts/check-size.mjs` against `packages/core/size-budget.json`; policy in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md)). Minified downstream tree-shaken `core + bar + canvas` bundle is **`35,915 B`** gzip vs **`42,637 B`** for the batteries-included root entry (measured in `scripts/check-dist.mjs`).
+Reference measurements from [CI #94](https://github.com/caeluslabs/ordinate/actions/runs/48251336993), unchanged runtime at `8a3e91c` (Node v22.23.5, tsup 9.0.0, esbuild 0.28.2; gzip level 9). See [bundle-size regression policy](./decisions/bundle-size-regression-policy.md). The absolute entry ceilings and measured baseline are checked by `pnpm size`; `pnpm check:dist` also enforces six minified consumer budgets. Effective headroom is the smaller of the absolute ceiling remaining and cumulative allowance remaining (2,048 B per entry / 1,024 B per consumer).
 
-| Entry                | Actual gzip |  Actual raw |     Budget |  Headroom |
-| -------------------- | ----------: | ----------: | ---------: | --------: |
-| `dist/index.js`      |  `60,872 B` | `255,933 B` | `62,464 B` | `1,592 B` |
-| `dist/core.js`       |  `50,220 B` | `213,424 B` | `52,224 B` | `2,004 B` |
-| `dist/series.js`     |  `22,470 B` |  `90,949 B` | `24,576 B` | `2,106 B` |
-| `dist/components.js` |  `11,638 B` |  `45,585 B` | `13,312 B` | `1,674 B` |
-| `dist/renderers.js`  |   `6,679 B` |  `23,257 B` |  `8,192 B` | `1,513 B` |
-| `dist/all.js`        |  `60,875 B` | `255,945 B` | `62,464 B` | `1,589 B` |
-| `dist/internal.js`   |  `61,405 B` | `258,414 B` | `63,488 B` | `2,083 B` |
+| Entry                | Gzip baseline | Raw baseline | Old ceiling | New ceiling | Effective headroom |
+| -------------------- | ------------: | -----------: | ----------: | ----------: | -----------------: |
+| `dist/index.js`      |      62,459 B |    259,061 B |    62,464 B |    65,536 B |            2,048 B |
+| `dist/core.js`       |      52,018 B |    217,264 B |    52,224 B |    55,296 B |            2,048 B |
+| `dist/series.js`     |      22,589 B |     90,967 B |    24,576 B |    24,576 B |            1,987 B |
+| `dist/components.js` |      11,753 B |     45,833 B |    13,312 B |    13,312 B |            1,559 B |
+| `dist/renderers.js`  |       7,835 B |     26,919 B |     8,192 B |     9,216 B |            1,381 B |
+| `dist/all.js`        |      62,464 B |    259,073 B |    62,464 B |    65,536 B |            2,048 B |
+| `dist/internal.js`   |      62,994 B |    261,628 B |    63,488 B |    66,560 B |            2,048 B |
+
+### Minified browser consumer bundles (`pnpm check:dist`)
+
+| Fixture                                      | Gzip baseline | Raw baseline |  Ceiling | Effective headroom |
+| -------------------------------------------- | ------------: | -----------: | -------: | -----------------: |
+| Root                                         |      43,635 B |    130,122 B | 46,080 B |            1,024 B |
+| Bar + Canvas                                 |      37,246 B |    112,221 B | 39,936 B |            1,024 B |
+| Line + Canvas                                |      38,141 B |    114,507 B | 40,960 B |            1,024 B |
+| Bar + Canvas + tooltip                       |      39,051 B |    117,191 B | 41,984 B |            1,024 B |
+| Bar + Canvas + a11y                          |      38,696 B |    116,177 B | 40,960 B |            1,024 B |
+| Bar + Canvas + axis/legend/title/annotations |      37,310 B |    112,477 B | 39,936 B |            1,024 B |
+
+The modular bar fixture is 14.64% smaller than root. Optional component differences are measured relative to bar + Canvas; deeper component extraction remains #60. These fixtures measure built library code, not whole applications. Baselines are reviewed, never automatically refreshed.
 
 ## Implemented
 

@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { assertSameKeys, evaluateSize, readSizePolicy } from './size-policy.mjs';
 
 const coreDir = new URL('../packages/core/', import.meta.url);
 const requireFromCore = createRequire(new URL('package.json', coreDir));
@@ -224,7 +225,10 @@ const fixtures = {
 console.log(
   `consumer size toolchain: Node ${process.version}, esbuild ${esbuild.version}, gzip level 9`,
 );
+const policy = readSizePolicy();
+assertSameKeys(fixtures, policy.consumers, 'Consumer fixture and budget keys must match');
 const consumerSizes = {};
+let consumerBudgetFailed = false;
 for (const [name, source] of Object.entries(fixtures)) {
   const result = await buildVirtual(source, true);
   const code = result.outputFiles[0].contents;
@@ -235,9 +239,16 @@ for (const [name, source] of Object.entries(fixtures)) {
       .filter(([, input]) => input.bytesInOutput > 0)
       .map(([file, input]) => [file, input.bytesInOutput]),
   );
+  const { baseline, ceiling } = policy.consumers[name];
+  const budget = evaluateSize(gzip, baseline, ceiling, policy.consumerGrowthBytes);
+  consumerBudgetFailed ||= !budget.ok;
   console.log(`consumer ${name}: ${gzip} B gzip / ${code.length} B minified raw`);
+  console.log(
+    `  ${budget.ok ? 'ok' : 'FAIL'} ceiling ${ceiling} B, baseline ${baseline} B, delta ${budget.delta} B, growth limit ${policy.consumerGrowthBytes} B, effective headroom ${budget.headroom} B`,
+  );
   console.log(`  retained inputs: ${JSON.stringify(Object.fromEntries(inputs))}`);
 }
+assert.ok(!consumerBudgetFailed, 'Consumer bundle size policy exceeded');
 const minMinifiedBytes = consumerSizes['bar-canvas'];
 const fullMinifiedBytes = consumerSizes.root;
 assert.ok(
