@@ -79,7 +79,6 @@ export interface TooltipIndex {
   readonly slots: readonly AxisSlot[];
   readonly formatValue: ReturnType<typeof createValueFormatter>;
 }
-const catKeyOf = (val: unknown): string => (val instanceof Date ? val.toISOString() : String(val));
 
 function collectSceneAnchors(
   scene: Scene,
@@ -201,11 +200,9 @@ export function buildTooltipIndex(
     }
 
     const catField = isHoriz ? series.spec.encode.y : series.spec.encode.x;
-    const catAxisId = isHoriz ? series.axis?.y : series.axis?.x;
-    const valAxisId = isHoriz ? series.axis?.x : series.axis?.y;
     const rawCat = rawRow[catField];
-    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
-    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
+    const catFmt = axisFormats.get((isHoriz ? series.axis?.y : series.axis?.x) ?? '');
+    const valFmt = axisFormats.get((isHoriz ? series.axis?.x : series.axis?.y) ?? '');
     // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
       typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);
@@ -220,7 +217,7 @@ export function buildTooltipIndex(
       context,
     };
     if (mode === 'axis') {
-      const ck = catKeyOf(rawCat);
+      const ck = rawCat instanceof Date ? rawCat.toISOString() : String(rawCat);
       const coord = horizontal ? my : mx;
       const bucket = slotMap.get(ck);
       if (bucket) {

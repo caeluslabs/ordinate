@@ -160,7 +160,7 @@ With one hidden series at 10,000 rows per series, median synchronous update late
 
 ## Optional component allocations (#56)
 
-The item tooltip index no longer builds unused axis slots; disabled tooltip indexes are skipped by Chart. Default numeric tooltip values and default numeric/string-category Cartesian ARIA announcements are formatted on demand. Explicit and adaptive axis formats, custom callbacks, and complete accessibility tables retain eager formatting. The core full-resolution hit index is unchanged. The optional data table remains complete; pagination is an independent API and accessibility decision.
+The item tooltip index no longer builds unused axis slots; disabled tooltip indexes are skipped by Chart. Default numeric tooltip values and default numeric/string-category Cartesian ARIA announcements are formatted on demand. Explicit and adaptive axis formats, custom callbacks, and complete accessibility tables retain eager formatting. The core full-resolution hit index is unchanged. The optional data table remains complete; #98 later defers browser DOM construction for large tables.
 
 ### Same-runner Chromium comparison
 
@@ -184,7 +184,7 @@ The item tooltip index no longer builds unused axis slots; disabled tooltip inde
 | 100,000 | both    | 548.4 → 238.3 | 444.3 → 177.3 |     0.4 → 0.8 |         68.16 → 48.75 |          68.20 → 48.79 |            1.29 → 1.29 |             9 → 9 |             0 → 0 |
 | 100,000 | table   | 948.6 → 736.8 | 968.0 → 787.0 | 115.0 → 110.8 |         78.21 → 64.41 |          78.25 → 64.46 |            1.32 → 1.32 | 500,019 → 500,019 | 100,000 → 100,000 |
 
-At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms and absolute JS heap from 68.16 MiB to 48.75 MiB. Full data-table mode retained all 100,000 rows (300,009 host elements and 500,019 document DOM nodes after load), with no pagination or truncation. After disposal, all host elements and table rows were removed in both revisions, and document DOM node counts returned to their pre-load levels. Pre-load JS heap was 714,192 bytes (baseline) and 715,320 bytes (optimized); after disposal JS heap remained about 1.2–1.3 MiB, so these measurements do not establish a memory leak or prove complete reclamation. Accessibility table DOM cost remains substantial and is intentionally unchanged. This comparison supersedes the early prototype measurements from run 48313436616.
+At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms and absolute JS heap from 68.16 MiB to 48.75 MiB. Full data-table mode retained all 100,000 rows (300,009 host elements and 500,019 document DOM nodes after load), with no pagination or truncation. After disposal, all host elements and table rows were removed in both revisions, and document DOM node counts returned to their pre-load levels. Pre-load JS heap was 714,192 bytes (baseline) and 715,320 bytes (optimized); after disposal JS heap remained about 1.2–1.3 MiB, so these measurements do not establish a memory leak or prove complete reclamation. Accessibility table DOM cost remained substantial in this historical comparison; #98 subsequently defers the large table DOM. This comparison supersedes the early prototype measurements from run 48313436616.
 
 ---
 
@@ -335,3 +335,20 @@ The benchmark uses synthetic scenes with 10k and 100k circle marks, and reports 
 - batches of 1,000 cached hit-test queries.
 
 Scene allocation and setup are outside each timed interval. The script performs three warmups and 15 measured iterations per operation. Results are informational, not timing-based CI assertions; compare runs on the same hardware and runtime. The previous neutral-scene lookup baseline above does not measure overlay linking.
+
+## Large-table disclosure (#98)
+
+See [the design decision](decisions/large-semantic-tables.md). `node scripts/bench-optional.mjs --tables-only` profiles the existing chart workload at 10k/100k points with a closed disclosure and with immediate expansion, then replacement and disposal. All snapshots use controlled CDP garbage collection. These are single observations, not timing gates, and JS heap does not measure native DOM memory. The complete formatted model remains resident in either mode; opening the disclosure restores the original full-table DOM cost. The expanded case includes native toggle scheduling. The earlier #56 full-table figures above are historical context, not a controlled same-revision baseline.
+
+### Same-build reference observations
+
+[Browser CI job](https://github.com/caeluslabs/ordinate/actions/runs/48354847757/job/148485092634), 2026-12-09, runtime `f717e2a`; AMD EPYC 9V45 96-Core Processor, linux/x64, Node v22.23.5, Chromium 159.0.8154.6. The browser job passed; the independent verification job reported benchmark-script formatting. The historical #56 eager table measurements used a different runner and revision.
+
+|  Points | Disclosure | Initial (ms) | Replace (ms) | Dispose (ms) | Initial heap (MiB) | Replaced heap (MiB) | Disposed heap (MiB) | DOM nodes | Host elements |    Rows |
+| ------: | ---------- | -----------: | -----------: | -----------: | -----------------: | ------------------: | ------------------: | --------: | ------------: | ------: |
+|  10,000 | Closed     |         59.9 |         40.7 |          0.5 |               7.18 |                7.23 |                1.30 |        20 |             4 |       0 |
+|  10,000 | Expanded   |         63.2 |         70.7 |          9.9 |               7.66 |                7.70 |                1.32 |    50,030 |        30,011 |  10,000 |
+| 100,000 | Closed     |        235.7 |        201.8 |          0.5 |              59.81 |               59.86 |                1.30 |        20 |             4 |       0 |
+| 100,000 | Expanded   |        546.7 |        608.1 |         97.0 |              64.42 |               64.46 |                1.32 |   500,030 |       300,011 | 100,000 |
+
+At 100k points, the closed disclosure uses 20 document DOM nodes and four host elements instead of 500,030 nodes and 300,011 elements when expanded; initial JS heap is about 4.60 MiB lower. Closed load and replacement take 235.7 ms and 201.8 ms, compared with 546.7 ms and 608.1 ms for immediate expansion. The complete table is available on demand, not sampled. Closed disposal removes all chart-owned nodes and takes 0.5 ms in both sizes. After disposal, document DOM node counts return to six or seven and heap to roughly 1.3 MiB, compared with 717,504 bytes before initialization; this does not establish complete reclamation or a leak. Actual assistive technology interoperability still needs manual testing.

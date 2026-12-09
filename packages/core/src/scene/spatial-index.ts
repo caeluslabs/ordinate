@@ -39,26 +39,21 @@ export function findNearestByCoord<T extends { readonly coord: number }>(
   const n = sorted.length;
   if (n === 0) return undefined;
 
-  let lo = 0;
-  let hi = n;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (sorted[mid]!.coord < target) lo = mid + 1;
-    else hi = mid;
-  }
-
+  const lowerBound = (coord: number, end: number): number => {
+    let lo = 0;
+    let hi = end;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sorted[mid]!.coord < coord) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const lo = lowerBound(target, n);
   const rightIdx = lo < n ? lo : -1;
   let leftIdx = lo - 1;
   if (leftIdx > 0 && sorted[leftIdx - 1]!.coord === sorted[leftIdx]!.coord) {
-    const lc = sorted[leftIdx]!.coord;
-    let lLo = 0;
-    let lHi = leftIdx;
-    while (lLo < lHi) {
-      const mid = (lLo + lHi) >>> 1;
-      if (sorted[mid]!.coord < lc) lLo = mid + 1;
-      else lHi = mid;
-    }
-    leftIdx = lLo;
+    leftIdx = lowerBound(sorted[leftIdx]!.coord, leftIdx);
   }
 
   if (leftIdx < 0) return sorted[rightIdx]!;

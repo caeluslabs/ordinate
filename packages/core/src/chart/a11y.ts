@@ -177,10 +177,8 @@ export function buildAriaModel(
     const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
     const catField = horiz ? s.spec.encode.y : s.spec.encode.x;
     const valField = horiz ? s.spec.encode.x : s.spec.encode.y;
-    const catAxisId = horiz ? s.axis?.y : s.axis?.x;
-    const valAxisId = horiz ? s.axis?.x : s.axis?.y;
-    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
-    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
+    const catFmt = axisFormats.get((horiz ? s.axis?.y : s.axis?.x) ?? '');
+    const valFmt = axisFormats.get((horiz ? s.axis?.x : s.axis?.y) ?? '');
     const before = items.length;
     const texts = (i: number) => {
       const row = table.rows[i]!;
@@ -188,7 +186,7 @@ export function buildAriaModel(
       return [
         formatValue(row[catField], catFmt),
         typeof value === 'number' && Number.isFinite(value) ? formatValue(value, valFmt) : '—',
-      ] as const;
+      ];
     };
     const announce = (i: number) => `${prefix}${texts(i).join(': ')}`;
     const defer = !options.aria.dataTable && catFmt === undefined && valFmt === undefined;
@@ -199,27 +197,21 @@ export function buildAriaModel(
       const row = table.rows[i]!;
       const rawCat = row[catField];
       const key = table.keys[i] ?? i;
-      if (defer && (typeof rawCat === 'number' || typeof rawCat === 'string')) {
-        items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, announce));
-        continue;
+      let content: string | typeof announce = announce;
+      if (!defer || (typeof rawCat !== 'number' && typeof rawCat !== 'string')) {
+        const cells = texts(i);
+        content = `${prefix}${cells.join(': ')}`;
+        if (options.aria.dataTable) {
+          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
+        }
       }
-      const [catText, valText] = texts(i);
-      items.push(
-        new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, `${prefix}${catText}: ${valText}`),
-      );
-      if (options.aria.dataTable) {
-        tableRows.push(multiSeries ? [sLabel || s.id, catText, valText] : [catText, valText]);
-      }
+      items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, content));
     }
     if (items.length > before) visibleSeriesCount++;
   }
 
-  let description: string;
-  if (options.aria.description !== undefined) {
-    description = options.aria.description;
-  } else if (items.length === 0) {
-    description = `${kind} with no visible data.`;
-  } else {
+  let description = options.aria.description ?? `${kind} with no visible data.`;
+  if (options.aria.description === undefined && items.length > 0) {
     const preview = items
       .slice(0, PREVIEW_LIMIT)
       .map((item) => item.announcement)
@@ -237,9 +229,10 @@ export function buildAriaModel(
       const horiz = firstCart.spec.type === 'bar' && firstCart.spec.orientation === 'horizontal';
       const catAxis = horiz ? firstCart.axis?.y : firstCart.axis?.x;
       const valAxis = horiz ? firstCart.axis?.x : firstCart.axis?.y;
-      const catHdr = (catAxis ? options.axes[catAxis]?.title : undefined) ?? 'Category';
-      const valHdr = (valAxis ? options.axes[valAxis]?.title : undefined) ?? 'Value';
-      headers = [catHdr, valHdr];
+      headers = [
+        options.axes[catAxis ?? '']?.title ?? 'Category',
+        options.axes[valAxis ?? '']?.title ?? 'Value',
+      ];
     }
     if (multiSeries) headers.unshift('Series');
     dataTable = { caption: label, headers, rows: tableRows };

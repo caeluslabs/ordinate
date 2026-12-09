@@ -1,3 +1,4 @@
+import { createLinearScale } from './linear.js';
 import { niceStep } from './ticks.js';
 
 const SECOND = 1000;
@@ -23,47 +24,23 @@ function fixedInterval(ms: number): TimeInterval {
   };
 }
 
-function monthInterval(step: number): TimeInterval {
-  const fromParts = (y: number, m: number, utc: boolean): number =>
-    utc ? Date.UTC(y, m, 1) : new Date(y, m, 1).getTime();
-  const floor = (t: number, utc: boolean): number => {
+function calendarInterval(step: number, years = false): TimeInterval {
+  const boundary = (t: number, utc: boolean, next: boolean): number => {
     const d = new Date(t);
-    const y = utc ? d.getUTCFullYear() : d.getFullYear();
-    const m = utc ? d.getUTCMonth() : d.getMonth();
-    return fromParts(y, Math.floor(m / step) * step, utc);
+    let y = utc ? d.getUTCFullYear() : d.getFullYear();
+    let m = 0;
+    if (years) {
+      y = next ? y + step : Math.floor(y / step) * step;
+    } else {
+      m = utc ? d.getUTCMonth() : d.getMonth();
+      m = next ? m + step : Math.floor(m / step) * step;
+    }
+    return utc ? Date.UTC(y, m, 1) : new Date(y, m, 1).getTime();
   };
-  const next = (t: number, utc: boolean): number => {
-    const d = new Date(t);
-    const y = utc ? d.getUTCFullYear() : d.getFullYear();
-    const m = utc ? d.getUTCMonth() : d.getMonth();
-    return fromParts(y, m + step, utc);
-  };
+  const floor = (t: number, utc: boolean) => boundary(t, utc, false);
+  const next = (t: number, utc: boolean) => boundary(t, utc, true);
   return {
-    approxMs: step * MONTH,
-    floor,
-    ceil: (t, utc) => {
-      const f = floor(t, utc);
-      return f < t ? next(f, utc) : f;
-    },
-    next,
-  };
-}
-
-function yearInterval(step: number): TimeInterval {
-  const fromYear = (y: number, utc: boolean): number =>
-    utc ? Date.UTC(y, 0, 1) : new Date(y, 0, 1).getTime();
-  const floor = (t: number, utc: boolean): number => {
-    const d = new Date(t);
-    const y = utc ? d.getUTCFullYear() : d.getFullYear();
-    return fromYear(Math.floor(y / step) * step, utc);
-  };
-  const next = (t: number, utc: boolean): number => {
-    const d = new Date(t);
-    const y = utc ? d.getUTCFullYear() : d.getFullYear();
-    return fromYear(y + step, utc);
-  };
-  return {
-    approxMs: step * YEAR,
+    approxMs: step * (years ? YEAR : MONTH),
     floor,
     ceil: (t, utc) => {
       const f = floor(t, utc);
@@ -89,10 +66,10 @@ const INTERVALS: readonly TimeInterval[] = [
   fixedInterval(DAY),
   fixedInterval(2 * DAY),
   fixedInterval(7 * DAY),
-  monthInterval(1),
-  monthInterval(3),
-  monthInterval(6),
-  yearInterval(1),
+  calendarInterval(1),
+  calendarInterval(3),
+  calendarInterval(6),
+  calendarInterval(1, true),
 ];
 
 function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
@@ -100,7 +77,7 @@ function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
   const target = spanMs / safeCount;
   if (target < SECOND) return fixedInterval(Math.max(1, niceStep(spanMs, safeCount)));
   if (target > YEAR)
-    return yearInterval(Math.max(1, Math.round(niceStep(spanMs / YEAR, safeCount))));
+    return calendarInterval(Math.max(1, Math.round(niceStep(spanMs / YEAR, safeCount))), true);
   let best = INTERVALS[0]!;
   let bestRatio = Infinity;
   for (const interval of INTERVALS) {
@@ -174,23 +151,10 @@ export function createTimeScale(
   range: readonly [number, number],
   options: { clamp?: boolean } = {},
 ): TimeScale {
-  const d0 = toMs(domain[0]);
-  const d1 = toMs(domain[1]);
-  const [r0, r1] = range;
-  const span = d1 - d0;
-  const clamp = (t: number): number => (options.clamp ? Math.min(1, Math.max(0, t)) : t);
-
-  const scale = ((value: Date | number): number => {
-    const ms = value instanceof Date ? value.getTime() : value;
-    const t = span === 0 ? 0 : clamp((ms - d0) / span);
-    return r0 + t * (r1 - r0);
-  }) as TimeScale;
-
-  scale.invert = (pixel: number): Date => {
-    const rangeSpan = r1 - r0;
-    const t = rangeSpan === 0 ? 0 : clamp((pixel - r0) / rangeSpan);
-    return new Date(d0 + t * span);
-  };
+  const linear = createLinearScale([toMs(domain[0]), toMs(domain[1])], range, options);
+  const scale = ((value: Date | number) =>
+    linear(value instanceof Date ? value.getTime() : value)) as TimeScale;
+  scale.invert = (pixel: number): Date => new Date(linear.invert(pixel));
 
   scale.ticks = (targetCount = 5, tickOptions?: TimeTickOptions): Date[] =>
     timeTicks(domain[0], domain[1], targetCount, tickOptions);

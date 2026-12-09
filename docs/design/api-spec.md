@@ -105,3 +105,7 @@ Additive only. `ordinate-api.d.ts` and `check.ts` are the normative statement; s
 - Axis `grid` is `boolean | { style }`. Grid is configured on axes only; there is no top-level `grid`.
 - Line `step: 'before' | 'middle' | 'after'`, mutually exclusive with `smooth`. `smooth: true` is monotone cubic interpolation; `smooth: <0..1>` is a bezier smoothing factor.
 - There is no `chart.off()`. `on()` returns the unsubscribe function.
+
+### Large accessibility tables
+
+With `aria.dataTable: true`, the browser host creates a native semantic table immediately for up to 1,000 visible rows. Above that threshold, a native disclosure labelled with the row count opens the complete visually hidden table on demand and removes it on close. The chart keyboard and selection model remains complete regardless of disclosure state; custom hosts still receive the full table snapshot. See [the design decision](../decisions/large-semantic-tables.md) for lifecycle and trade-offs.

@@ -16,6 +16,7 @@ import type {
   Scene,
   SceneNode,
   SceneStyle,
+  TextNode,
 } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
@@ -48,6 +49,35 @@ const FONT = 'Inter, system-ui, sans-serif';
 const linePath = (x1: number, y1: number, x2: number, y2: number): string =>
   `M ${round(x1)} ${round(y1)} L ${round(x2)} ${round(y2)}`;
 const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
+const crossPlot = (plot: ChartLayout['plot'], horizontal: boolean, coord: number): string =>
+  horizontal
+    ? linePath(coord, plot.y, coord, plot.y + plot.height)
+    : linePath(plot.x, coord, plot.x + plot.width, coord);
+
+function textNode(
+  x: number,
+  y: number,
+  text: string,
+  anchor: NonNullable<TextNode['anchor']>,
+  fontSize: number,
+  fill: string,
+  fontWeight?: number,
+  rotation = 0,
+): TextNode {
+  return {
+    kind: 'text',
+    x: round(x),
+    y,
+    text,
+    anchor,
+    baseline: 'alphabetic',
+    fontSize,
+    ...(fontWeight !== undefined && { fontWeight }),
+    fontFamily: FONT,
+    ...(rotation !== 0 && { rotation }),
+    style: { fill },
+  };
+}
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
 export const markStateKey = (seriesId: string, dataIndex: number): string =>
@@ -137,32 +167,22 @@ export function compileSceneCore(
     round(centerY + baselineOffset(size, weight));
 
   // 1. Title & Subtitle
-  if (layout.title) {
-    nodes.push({
-      kind: 'text',
-      x: round(layout.title.x),
-      y: centeredBaselineY(layout.title.y, 16, 600),
-      text: layout.title.text,
-      anchor: ALIGN_TO_ANCHOR[layout.title.align],
-      baseline: 'alphabetic',
-      fontSize: 16,
-      fontWeight: 600,
-      fontFamily: FONT,
-      style: { fill: textColor },
-    });
-  }
-  if (layout.subtitle) {
-    nodes.push({
-      kind: 'text',
-      x: round(layout.subtitle.x),
-      y: centeredBaselineY(layout.subtitle.y, 12),
-      text: layout.subtitle.text,
-      anchor: ALIGN_TO_ANCHOR[layout.subtitle.align],
-      baseline: 'alphabetic',
-      fontSize: 12,
-      fontFamily: FONT,
-      style: { fill: theme.mutedText },
-    });
+  for (const item of [layout.title, layout.subtitle]) {
+    if (!item) continue;
+    const isTitle = item === layout.title;
+    const size = isTitle ? 16 : 12;
+    const weight = isTitle ? 600 : undefined;
+    nodes.push(
+      textNode(
+        item.x,
+        centeredBaselineY(item.y, size, weight),
+        item.text,
+        ALIGN_TO_ANCHOR[item.align],
+        size,
+        isTitle ? textColor : theme.mutedText,
+        weight,
+      ),
+    );
   }
 
   // 2. Build scales for all inferred cartesian axes
@@ -240,27 +260,24 @@ export function compileSceneCore(
         if (showGrid) {
           gridNodes.push({
             kind: 'path',
-            d: isHoriz
-              ? linePath(coord, plot.y, coord, plot.y + plot.height)
-              : linePath(plot.x, coord, plot.x + plot.width, coord),
+            d: crossPlot(plot, isHoriz, coord),
             style: gridStyle,
           });
         }
         if (tickIndex++ % stride) continue;
-        axisNodes.push({
-          kind: 'text',
-          x: round(isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
-          y: centeredBaselineY(
-            isHoriz ? (pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12) : coord,
+        axisNodes.push(
+          textNode(
+            isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8,
+            centeredBaselineY(
+              isHoriz ? (pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12) : coord,
+              11,
+            ),
+            label,
+            isHoriz ? 'middle' : pos === 'left' ? 'end' : 'start',
             11,
+            theme.mutedText,
           ),
-          text: label,
-          anchor: isHoriz ? 'middle' : pos === 'left' ? 'end' : 'start',
-          baseline: 'alphabetic',
-          fontSize: 11,
-          fontFamily: FONT,
-          style: { fill: theme.mutedText },
-        });
+        );
       }
 
       const edge = isHoriz
@@ -282,19 +299,18 @@ export function compileSceneCore(
             : Math.PI / 2
           : 0;
         const offset = baselineOffset(12, 500);
-        axisNodes.push({
-          kind: 'text',
-          x: round(axisLayout.titlePos.x - offset * Math.sin(rotation)),
-          y: round(axisLayout.titlePos.y + offset * Math.cos(rotation)),
-          text: cfg.title,
-          anchor: 'middle',
-          baseline: 'alphabetic',
-          fontSize: 12,
-          fontWeight: 500,
-          fontFamily: FONT,
-          ...(rotation !== 0 && { rotation }),
-          style: { fill: theme.mutedText },
-        });
+        axisNodes.push(
+          textNode(
+            axisLayout.titlePos.x - offset * Math.sin(rotation),
+            round(axisLayout.titlePos.y + offset * Math.cos(rotation)),
+            cfg.title,
+            'middle',
+            12,
+            theme.mutedText,
+            500,
+            rotation,
+          ),
+        );
       }
     }
 
@@ -309,9 +325,7 @@ export function compileSceneCore(
       const coord = mapCoord(built, ann.value);
       if (coord === undefined) continue;
       const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
-      const d = isHoriz
-        ? linePath(coord, plot.y, coord, plot.y + plot.height)
-        : linePath(plot.x, coord, plot.x + plot.width, coord);
+      const d = crossPlot(plot, isHoriz, coord);
       nodes.push({
         kind: 'path',
         id: `annotation-${ann.id}`,
@@ -319,17 +333,16 @@ export function compileSceneCore(
         style: { stroke: theme.mutedText, strokeWidth: 1.5, lineDash: [4, 4] },
       });
       if (ann.label) {
-        nodes.push({
-          kind: 'text',
-          x: round(isHoriz ? coord + 4 : plot.x + plot.width - 4),
-          y: centeredBaselineY(isHoriz ? plot.y + 10 : coord - 8, 11),
-          text: ann.label,
-          anchor: isHoriz ? 'start' : 'end',
-          baseline: 'alphabetic',
-          fontSize: 11,
-          fontFamily: FONT,
-          style: { fill: theme.mutedText },
-        });
+        nodes.push(
+          textNode(
+            isHoriz ? coord + 4 : plot.x + plot.width - 4,
+            centeredBaselineY(isHoriz ? plot.y + 10 : coord - 8, 11),
+            ann.label,
+            isHoriz ? 'start' : 'end',
+            11,
+            theme.mutedText,
+          ),
+        );
       }
     }
 
@@ -447,17 +460,7 @@ export function compileSceneCore(
             radius: 3,
             style: { fill: swatchColor },
           },
-          {
-            kind: 'text',
-            x: round(item.x + 16),
-            y: centeredBaselineY(cy, 12),
-            text: item.label,
-            anchor: 'start',
-            baseline: 'alphabetic',
-            fontSize: 12,
-            fontFamily: FONT,
-            style: { fill: textColor },
-          },
+          textNode(item.x + 16, centeredBaselineY(cy, 12), item.label, 'start', 12, textColor),
         ];
         if (isHidden) {
           itemNodes.push({
@@ -575,16 +578,14 @@ export function applyInteractionStates(
 
     const { states } = sMeta;
     const seriesHovered = hoveredRef?.seriesId === seriesId;
-    let seriesSelected = false;
+    const prefix = `${seriesId}:`;
+    const selectedIndices: number[] = [];
     if (selectedSet) {
-      const prefix = `${seriesId}:`;
       for (const k of selectedSet) {
-        if (k.startsWith(prefix)) {
-          seriesSelected = true;
-          break;
-        }
+        if (k.startsWith(prefix)) selectedIndices.push(Number(k.slice(prefix.length)));
       }
     }
+    const seriesSelected = selectedIndices.length > 0;
 
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
 
@@ -699,12 +700,7 @@ export function applyInteractionStates(
     ) {
       const activeIndices = new Set<number>();
       if (seriesHovered && hoveredRef) activeIndices.add(hoveredRef.dataIndex);
-      if (selectedSet) {
-        const prefix = `${seriesId}:`;
-        for (const k of selectedSet) {
-          if (k.startsWith(prefix)) activeIndices.add(Number(k.slice(prefix.length)));
-        }
-      }
+      for (const index of selectedIndices) activeIndices.add(index);
       if (activeIndices.size > 0) {
         const basePtStyle: SceneStyle = {
           fill: sMeta.baseLineStroke ?? meta.textColor,
