@@ -263,14 +263,16 @@ export function compileSceneCore(
         });
       }
 
-      const lineD =
-        pos === 'bottom'
-          ? linePath(plot.x, plot.y + plot.height, plot.x + plot.width, plot.y + plot.height)
-          : pos === 'top'
-            ? linePath(plot.x, plot.y, plot.x + plot.width, plot.y)
-            : pos === 'left'
-              ? linePath(plot.x, plot.y, plot.x, plot.y + plot.height)
-              : linePath(plot.x + plot.width, plot.y, plot.x + plot.width, plot.y + plot.height);
+      const edge = isHoriz
+        ? pos === 'bottom'
+          ? plot.y + plot.height
+          : plot.y
+        : pos === 'left'
+          ? plot.x
+          : plot.x + plot.width;
+      const lineD = isHoriz
+        ? linePath(plot.x, edge, plot.x + plot.width, edge)
+        : linePath(edge, plot.y, edge, plot.y + plot.height);
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
       if (cfg?.title && axisLayout.titlePos) {
@@ -357,26 +359,17 @@ export function compileSceneCore(
 
     const seriesColors: string[] = [];
     const colorByLegendId = new Map<string, string>();
-    const stateRadius = (style: NormalizedSeries['style'] | undefined): number | undefined =>
-      style && 'borderRadius' in style ? style.borderRadius : undefined;
     const resolveStates = (s: NormalizedSeries, idx: number): ResolvedSeriesStates => {
-      const hoverRadius = stateRadius(s.states?.hover);
-      const selectedRadius = stateRadius(s.states?.selected);
-      const dimmedRadius = stateRadius(s.states?.dimmed);
-      return {
-        ...(s.states?.hover && {
-          hover: resolveStyleColors(s.states.hover, theme, `series[${idx}].states.hover`),
-        }),
-        ...(s.states?.selected && {
-          selected: resolveStyleColors(s.states.selected, theme, `series[${idx}].states.selected`),
-        }),
-        ...(s.states?.dimmed && {
-          dimmed: resolveStyleColors(s.states.dimmed, theme, `series[${idx}].states.dimmed`),
-        }),
-        ...(hoverRadius !== undefined && { hoverRadius }),
-        ...(selectedRadius !== undefined && { selectedRadius }),
-        ...(dimmedRadius !== undefined && { dimmedRadius }),
-      };
+      const out: { -readonly [K in keyof ResolvedSeriesStates]: ResolvedSeriesStates[K] } = {};
+      for (const key of ['hover', 'selected', 'dimmed'] as const) {
+        const style = s.states?.[key];
+        if (!style) continue;
+        out[key] = resolveStyleColors(style, theme, `series[${idx}].states.${key}`);
+        if ('borderRadius' in style && style.borderRadius !== undefined) {
+          out[`${key}Radius`] = style.borderRadius;
+        }
+      }
+      return out;
     };
 
     const registry = config.registry ?? createRegistry();

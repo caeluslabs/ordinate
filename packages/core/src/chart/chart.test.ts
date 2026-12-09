@@ -1690,7 +1690,9 @@ describe('Chart', () => {
       const axes = env.lastScene!.root.children.find(
         (n): n is GroupNode => n.kind === 'group' && n.id === 'axes',
       )!;
-      return axes.children.flatMap((n) => (n.kind === 'text' && n.anchor === 'middle' ? [n.text] : []));
+      return axes.children.flatMap((n) =>
+        n.kind === 'text' && n.anchor === 'middle' ? [n.text] : [],
+      );
     };
     const bars = () =>
       env.lastScene!.root.children.find(

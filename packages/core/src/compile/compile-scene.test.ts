@@ -57,7 +57,10 @@ describe('category axis label thinning (#59)', () => {
       const horizontal = position === 'top' || position === 'bottom';
       const categoryAxis = horizontal ? 'x' : 'y';
       const valueAxis = horizontal ? 'y' : 'x';
-      const labels = Array.from({ length: 100 }, (_, i) => 'Category ' + String(i).padStart(3, '0'));
+      const labels = Array.from(
+        { length: 100 },
+        (_, i) => 'Category ' + String(i).padStart(3, '0'),
+      );
       const opts = normalizeOptions({
         type: 'bar',
         id: 'dense',
