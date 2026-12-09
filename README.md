@@ -2,7 +2,7 @@
 
 A TypeScript library for interactive charts on the web.
 
-> **Status: 0.x alpha.** Published on npm as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate) (`0.1.0`). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **Status: 0.x alpha.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 
@@ -32,7 +32,10 @@ import { bar } from '@caelushq/ordinate/series';
 import { canvas } from '@caelushq/ordinate/renderers';
 
 Chart.use([bar, canvas]);
+const chart = new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb'], data: [100, 200] });
 ```
+
+The root and `/all` entries include built-in series and components. With `/core`, register a series and Canvas renderer; register `tooltip` and `a11y` from `/components` when explicitly enabling those options. Axis, legend, title and annotation registrations exist, but their layout/compiler code is not yet fully extracted from the core (#60). The `svg` registration enables vector export, not a live SVG adapter.
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
@@ -72,10 +75,12 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [x] Automated Chromium Playwright smoke suite (`e2e/playground.spec.ts`, CI `browser-smoke` job)
-- [x] `0.1.0` npm release ([`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate))
+- [x] npm distribution with ESM, CJS and declaration files
+- [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmark
 - [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [ ] Playground deployment
-- [ ] Post-`0.1.0`: additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
+- [ ] additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
+- [ ] Dense category ticks (#59), deeper component modularization (#60), coordinated stack-wide decimation (#70), and large accessible tables (#98)
 
 ## Development
 
@@ -85,11 +90,15 @@ pnpm test            # unit tests
 pnpm typecheck       # includes src/api/check.ts, the API acceptance test
 pnpm lint && pnpm format:check
 pnpm build && pnpm size && pnpm check:dist
-pnpm test:e2e        # Playwright Chromium smoke tests (run `pnpm exec playwright install chromium` once)
+pnpm exec playwright install --with-deps --only-shell chromium
+pnpm test:e2e        # after pnpm build; Playwright Chromium smoke tests
+pnpm test:visual     # built-artifact Canvas/SVG pixel tests
+pnpm bench --json    # headless correctness and CPU-side measurements
+pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Requires Node `22.18+` (or `24.11+` LTS; see `.nvmrc`) and pnpm.
+Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package.json`) and pnpm `12.26.0` (see `packageManager`).
 
 ## Repository map
 
@@ -97,10 +106,10 @@ Requires Node `22.18+` (or `24.11+` LTS; see `.nvmrc`) and pnpm.
 packages/core/       @caelushq/ordinate (src/adapter, animate, api, chart, compile, data,
                      diagnostics, layout, model, normalize, registry, scales, scene, scheduler,
                      text, theme)
-apps/playground/     Vite app: 4 live new Chart() demos with Canvas/SVG toggle and SVG/PNG export
+apps/playground/     Vite app: 7 live new Chart() demos with Canvas/SVG toggle and SVG/PNG export
 docs/design/         contract, architecture, v0.4 amendments
 docs/decisions/      short architecture decision records (ADRs)
-scripts/             zero-dependency bundle budget and built-artifact checks
+scripts/             bundle checks, headless/browser benchmarks and pixel regressions
 ```
 
 ## License

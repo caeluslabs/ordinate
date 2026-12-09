@@ -3,7 +3,7 @@
 `✓` exists and is tested. `→` is next.
 
 ```
-Public API (shorthand | canonical | factories)      src/api                    ✓ contract v0.4
+Public API (shorthand | canonical)                  src/api                    ✓ contract v0.4
   Validation & normalization                        diagnostics ✓  normalize ✓
     Canonical model + design tokens                 canonical ✓ · theme ✓
       Scheduler (dirty flags, batching)             scheduler ✓
@@ -37,4 +37,4 @@ See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplem
 
 - `axes.*.type: 'log'` is not implemented yet and is rejected with `OrdinateError('unsupported')`.
 - `renderer: 'svg'` (live) is not implemented yet and is rejected with `OrdinateError('unsupported')`, not faked.
-- `Chart.use` / Amendment A10 subpath entries (`/core`, `/series`, `/renderers`, `/server`, `/react`) are planned post-`0.1.0`.
+- A10 `Chart.use` and `/core`, `/series`, `/components`, `/renderers`, `/all` are implemented; `/server` and `/react` remain planned. Axis/legend/title/annotation code is not yet fully extracted from the core (#60).

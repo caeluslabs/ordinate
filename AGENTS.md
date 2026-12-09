@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. Humans: see `README.md
 
 ## What this is
 
-**Ordinate** (`@caelushq/ordinate`) is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **0.x alpha** (`0.1.0` published on npm). The public `@caelushq/ordinate` entry (`src/index.ts`) exports `Chart`, `OrdinateError`, `defineOptions`, and `token` (plus v0.4 types); lower-level engine building blocks live on `@caelushq/ordinate/internal`. Do not assume anything not listed in `docs/STATUS.md`.
+**Ordinate** (`@caelushq/ordinate`) is a framework-independent TypeScript charting library (Chart.js ergonomics, ECharts-style declarative options). Status: **0.x alpha** (repository version is in `packages/core/package.json`; published npm versions may differ). The public `@caelushq/ordinate` entry (`src/index.ts`) exports `Chart`, `OrdinateError`, `defineOptions`, and `token` (plus v0.4 types); lower-level engine building blocks live on `@caelushq/ordinate/internal`. Do not assume anything not listed in `docs/STATUS.md`.
 
 Target API:
 

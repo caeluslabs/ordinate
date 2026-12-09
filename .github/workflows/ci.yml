@@ -21,6 +21,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Exact docs formatting diff
+        run: |
+          for file in README.md docs/STATUS.md AGENTS.md docs/TESTING.md docs/design/api-spec.md docs/design/architecture.md docs/guides/adding-a-chart-type.md docs/BENCHMARKS.md; do
+            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
+            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
+          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -54,3 +60,27 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  verify-doc-examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @caelushq/ordinate build
+      - name: Compile exact public documentation snippets against built declarations
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const blocks = (file) => [...readFileSync(file, 'utf8').matchAll(/\x60\x60\x60ts\n([\s\S]*?)\n\x60\x60\x60/g)].map((m) => m[1]);
+          const readme = blocks('README.md');
+          const api = blocks('docs/design/api-spec.md');
+          if (readme.length !== 3 || api.length !== 3) throw new Error('Unexpected snippet count');
+          readme.forEach((code, i) => writeFileSync('packages/core/doc-example-' + i + '.ts', code + '\n'));
+          writeFileSync('packages/core/doc-example-api.ts', api.join('\n\n') + '\n');
+          JS
+          pnpm exec tsc --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess --module NodeNext --moduleResolution NodeNext --target ES2022 --noEmit packages/core/doc-example-*.ts

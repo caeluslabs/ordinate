@@ -1,6 +1,6 @@
 # Benchmarks & Baselines
 
-Reproducible CPU/memory and bundle-size benchmarks for `@caelushq/ordinate` run against built ESM artifacts (`packages/core/dist/internal.js`).
+Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
 ## Historical command & methodology
 
@@ -165,7 +165,7 @@ The item tooltip index no longer builds unused axis slots; disabled tooltip inde
 ### Same-runner Chromium comparison
 
 - **Source:** [profile-optional-components job](https://github.com/caeluslabs/ordinate/actions/runs/48316521220/job/148347286432), successful on 2026-12-09.
-- **Revisions:** baseline `4318db2`, optimized `135653e`; both built with `pnpm build` and run with the identical `scripts/bench-optional.mjs`. Only whitespace and documentation/workflow cleanup follow the measured revision.
+- **Revisions:** baseline `4318db2`, optimized `135653e`; both built with `pnpm build` and run with the identical `scripts/bench-optional.mjs`. Only whitespace, regression tests and documentation/workflow cleanup follow the measured revision.
 - **Environment:** AMD EPYC 9V74 80-Core Processor; linux/x64; Node `v22.23.5`; Chromium `159.0.8154.6`.
 - **Recorded:** baseline 2026-12-09T13:51:00.215Z; optimized 2026-12-09T13:51:12.492Z.
 - **Method:** one fresh page per configuration; time initial load, data update and disposal (including `flush()` for load and update). Collect garbage using CDP before each heap/DOM snapshot. Report absolute JS heap used, not native memory or isolated library retained heap. Dispose drops the chart reference and checks that all chart-owned host elements are removed. These are single observations, not p50/p95 or timing gates.
