@@ -515,15 +515,18 @@ export function layoutChart(
 
   let legend: LayoutLegendInput | undefined;
   if (options.legend.enabled !== false) {
-    const pieSeries = options.series.find((s) => s.spec.type === 'pie');
     let items: string[] = [];
     let ids: string[] = [];
-    if (pieSeries && pieSeries.spec.type === 'pie') {
-      const table = data.tables.get(pieSeries.id);
-      const nameField = pieSeries.spec.encode.name;
-      const rows = table?.rows ?? [];
-      items = rows.map((r) => String(r[nameField] ?? ''));
-      ids = rows.map((_, i) => pieLegendId(pieSeries.id, table?.keys[i] ?? i));
+    if (options.series.some((s) => s.spec.type === 'pie')) {
+      for (const series of options.series) {
+        if (series.spec.type !== 'pie') continue;
+        const table = data.tables.get(series.id);
+        const nameField = series.spec.encode.name;
+        table?.rows.forEach((row, i) => {
+          items.push(String(row[nameField] ?? ''));
+          ids.push(pieLegendId(series.id, table.keys[i] ?? i));
+        });
+      }
     } else {
       const namedCount = options.series.filter((s) => s.name !== undefined || s.explicitId).length;
       if (options.legend.enabled === true || namedCount > 1) {
