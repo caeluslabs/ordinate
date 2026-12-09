@@ -23,7 +23,7 @@ jobs:
       - run: pnpm lint
       - name: Exact formatting diagnostics
         run: |
-          for file in packages/core/src/compile/series-compiler.ts packages/core/src/compile/compile-scene-core.ts packages/core/src/compile/series/line.ts packages/core/src/compile/stacked-area.test.ts e2e/playground.spec.ts docs/STATUS.md docs/BENCHMARKS.md packages/core/src/compile/stack-sample.ts scripts/bench-stack-decimation.mjs .changeset/coordinated-stack-sampling.md; do
+          for file in packages/core/src/compile/series-compiler.ts packages/core/src/compile/compile-scene-core.ts packages/core/src/compile/series/line.ts packages/core/src/compile/stacked-area.test.ts e2e/playground.spec.ts docs/STATUS.md docs/BENCHMARKS.md packages/core/src/compile/stack-sample.ts packages/core/src/compile/decimate.ts scripts/bench-stack-decimation.mjs .changeset/coordinated-stack-sampling.md; do
             pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
             diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
           done

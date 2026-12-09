@@ -56,13 +56,27 @@ await withBrowser(async ({ browser, newPage, url }) => {
             const group = (id) => compiled.scene.root.children.find((node) => node.id === id);
             const line = group('series-a').children.find((node) => node.id === 'line-0').d;
             const area = group('series-b').children.find((node) => node.id === 'area-0').d;
-            const coords = (d) => d.replace(/ Z$/, '').split(/[ML] /).filter(Boolean).map((p) => p.trim());
+            const coords = (d) =>
+              d
+                .replace(/ Z$/, '')
+                .split(/[ML] /)
+                .filter(Boolean)
+                .map((p) => p.trim());
             const a = coords(line);
             const b = coords(area);
-            if (b.length !== a.length * 2 || b.slice(a.length).reverse().some((p, j) => p !== a[j])) {
+            if (
+              b.length !== a.length * 2 ||
+              b
+                .slice(a.length)
+                .reverse()
+                .some((p, j) => p !== a[j])
+            ) {
               throw new Error('shared boundary mismatch');
             }
-            if (compiled.anchors.length !== n * 2 || !pixels.some((v, j) => j % 4 === 0 && v < 200)) {
+            if (
+              compiled.anchors.length !== n * 2 ||
+              !pixels.some((v, j) => j % 4 === 0 && v < 200)
+            ) {
               throw new Error('missing anchors or pixels');
             }
             vertices = a.length;
@@ -73,20 +87,31 @@ await withBrowser(async ({ browser, newPage, url }) => {
             const values = samples.map((s) => s[key]).sort((a, b) => a - b);
             return { p50: values[3], p95: values[6] };
           };
-          return { points: n, verticesPerBoundary: vertices, compile: stats('compileMs'), render: stats('renderMs') };
+          return {
+            points: n,
+            verticesPerBoundary: vertices,
+            compile: stats('compileMs'),
+            render: stats('renderMs'),
+          };
         }, points),
       );
     }
-    console.log(JSON.stringify({
-      timestamp: new Date().toISOString(),
-      node: process.version,
-      cpu: cpus()[0]?.model,
-      browser: browser.version(),
-      platform: process.platform + '/' + process.arch,
-      warmup: 2,
-      samples: 7,
-      results,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          timestamp: new Date().toISOString(),
+          node: process.version,
+          cpu: cpus()[0]?.model,
+          browser: browser.version(),
+          platform: process.platform + '/' + process.arch,
+          warmup: 2,
+          samples: 7,
+          results,
+        },
+        null,
+        2,
+      ),
+    );
   } finally {
     await page.close();
   }

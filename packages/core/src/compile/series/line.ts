@@ -12,18 +12,19 @@ import {
 } from '../series-compiler.js';
 
 type AnyPoint = readonly [number, number];
+const xy = (x: number, y: number): string => `${round(x)} ${round(y)}`;
 
 /** Builds an SVG path string from points using the resolved composition `Curve` (Amendment A8). */
 export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): string {
   const n = points.length;
   if (n === 0) return '';
   const p0 = points[0]!;
-  if (n === 1) return `M ${round(p0[0])} ${round(p0[1])}`;
+  if (n === 1) return `M ${xy(p0[0], p0[1])}`;
 
-  const parts = [`M ${round(p0[0])} ${round(p0[1])}`];
+  const parts = [`M ${xy(p0[0], p0[1])}`];
 
   if (curve === 'linear') {
-    for (let i = 1; i < n; i++) parts.push(`L ${round(points[i]![0])} ${round(points[i]![1])}`);
+    for (let i = 1; i < n; i++) parts.push(`L ${xy(points[i]![0], points[i]![1])}`);
     return parts.join(' ');
   }
 
@@ -32,13 +33,13 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
       const [x0, y0] = points[i - 1]!;
       const [x1, y1] = points[i]!;
       if (curve === 'stepBefore') {
-        parts.push(`L ${round(x0)} ${round(y1)} L ${round(x1)} ${round(y1)}`);
+        parts.push(`L ${xy(x0, y1)} L ${xy(x1, y1)}`);
       } else if (curve === 'stepAfter') {
-        parts.push(`L ${round(x1)} ${round(y0)} L ${round(x1)} ${round(y1)}`);
+        parts.push(`L ${xy(x1, y0)} L ${xy(x1, y1)}`);
       } else {
         const xm = (x0 + x1) / 2;
         parts.push(
-          `L ${round(xm)} ${round(y0)} L ${round(xm)} ${round(y1)} L ${round(x1)} ${round(y1)}`,
+          `L ${xy(xm, y0)} L ${xy(xm, y1)} L ${xy(x1, y1)}`,
         );
       }
     }
@@ -73,7 +74,7 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
       const [x1, y1] = points[i + 1]!;
       const h = (x1 - x0) / 3;
       parts.push(
-        `C ${round(x0 + h)} ${round(y0 + tangents[i]! * h)} ${round(x1 - h)} ${round(y1 - tangents[i + 1]! * h)} ${round(x1)} ${round(y1)}`,
+        `C ${xy(x0 + h, y0 + tangents[i]! * h)} ${xy(x1 - h, y1 - tangents[i + 1]! * h)} ${xy(x1, y1)}`,
       );
     }
     return parts.join(' ');
@@ -90,7 +91,7 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
     const cp2x = next[0] - (after[0] - curr[0]) * (t / 3);
     const cp2y = next[1] - (after[1] - curr[1]) * (t / 3);
     parts.push(
-      `C ${round(cp1x)} ${round(cp1y)} ${round(cp2x)} ${round(cp2y)} ${round(next[0])} ${round(next[1])}`,
+      `C ${xy(cp1x, cp1y)} ${xy(cp2x, cp2y)} ${xy(next[0], next[1])}`,
     );
   }
   return parts.join(' ');
@@ -189,15 +190,17 @@ export const lineSeriesCompiler: SeriesCompiler = {
     for (const seg of segments) totalPoints += seg.length;
 
     const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
-    const sample = allowDecimate && lineSpec.stack ? stackSample(ctx, lineSpec.stack) : undefined;
+    const sample =
+      allowDecimate && lineSpec.stack
+        ? stackSample(ctx, lineSpec.stack, segments[0] ?? [])
+        : undefined;
     let anyDecimated = false;
     const drawSegments = segments.map((seg) => {
       if (!allowDecimate || seg.length <= 2) return seg;
       if (lineSpec.stack) {
         if (!sample) return seg;
-        const points = seg.filter((pt) => sample.has(pt.dataIndex));
-        anyDecimated ||= points.length < seg.length;
-        return points;
+        anyDecimated = true;
+        return seg.filter((pt) => sample.has(pt.dataIndex));
       }
       const segSpan = Math.max(
         1,
