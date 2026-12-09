@@ -130,4 +130,76 @@ describe('stacked line and area decimation (#44)', () => {
     expect(group(scene, 'b').children.filter((n) => n.kind === 'circle')).toHaveLength(0);
     expect(vertices(paths(scene, 'c').find((p) => p.id === 'line-0')!.d).length).toBeLessThan(2000);
   });
+
+  it('keeps opposite-sign stack members on independent zero baselines', () => {
+    const a = Array.from({ length: count }, (_, i) => [
+      i,
+      (i % 2 === 0 ? 1 : -1) * (30 + Math.sin(i * 0.19) * 20),
+    ]);
+    const b = a.map(([x, y]) => [x, -y! * 0.5]);
+    const opts = normalizeOptions({
+      axes: { y: { min: -60, max: 60 } },
+      series: [
+        { id: 'a', type: 'line', stack: 's', area: true, data: a },
+        { id: 'b', type: 'line', stack: 's', area: true, data: b },
+      ],
+    });
+    const data = prepareData(opts);
+    const auto = compileScene(opts, data, config);
+    const full = compileScene(opts, data, { ...config, fullResolution: true });
+    for (const id of ['a', 'b']) {
+      expect(paths(auto.scene, id)).toEqual(paths(full.scene, id));
+    }
+    const area = (id: string) => vertices(paths(auto.scene, id).find((p) => p.id === 'area-0')!.d);
+    const lower = area('a');
+    const upper = area('b');
+    expect(lower).toHaveLength(count * 2);
+    expect(upper).toHaveLength(count * 2);
+    const baseline = lower.slice(count).reverse();
+    expect(upper.slice(count).reverse()).toEqual(baseline);
+    const zeroY = baseline[0]![1]!;
+    expect(baseline.every((p) => p[1] === zeroY)).toBe(true);
+    for (let i = 0; i < count; i++) {
+      const ay = lower[i]![1]!;
+      const by = upper[i]![1]!;
+      expect((ay - zeroY) * (by - zeroY)).toBeLessThan(0);
+      expect(lower[i]![0]).toBe(upper[i]![0]);
+    }
+    expect(auto.anchors).toEqual(full.anchors);
+  });
+
+  it('preserves asymmetric null gaps and valid points in the other layer', () => {
+    const a = Array.from({ length: 2000 }, (_, i) => [i, i === 900 ? null : 20 + (i % 71)]);
+    const b = Array.from({ length: 2000 }, (_, i) => [i, i === 1100 ? null : 40 + (i % 39)]);
+    const opts = normalizeOptions({
+      axes: { y: { min: 0, max: 160 } },
+      series: [
+        { id: 'a', type: 'line', stack: 's', area: true, data: a },
+        { id: 'b', type: 'line', stack: 's', area: true, data: b },
+      ],
+    });
+    const data = prepareData(opts);
+    const auto = compileScene(opts, data, config);
+    const full = compileScene(opts, data, { ...config, fullResolution: true });
+    for (const [id, gap] of [
+      ['a', 900],
+      ['b', 1100],
+    ] as const) {
+      expect(paths(auto.scene, id)).toEqual(paths(full.scene, id));
+      const lines = paths(auto.scene, id).filter((p) => p.id?.startsWith('line-'));
+      expect(lines.map((p) => vertices(p.d).length)).toEqual([gap, 1999 - gap]);
+      const anchors = auto.anchors.filter((p) => p.seriesId === id);
+      expect(anchors.map((p) => p.dataIndex)).toEqual(
+        Array.from({ length: 2000 }, (_, i) => i).filter((i) => i !== gap),
+      );
+    }
+    const aFirst = vertices(paths(auto.scene, 'a').find((p) => p.id === 'area-0')!.d);
+    const bFirst = vertices(paths(auto.scene, 'b').find((p) => p.id === 'area-0')!.d);
+    const zeroY = aFirst[900]![1];
+    const bBaseline = bFirst.slice(1100).reverse();
+    // The upper layer remains valid at the lower layer's gap and starts from zero there.
+    expect(bBaseline[900]![1]).toBe(zeroY);
+    expect(bBaseline[899]).toEqual(aFirst[899]);
+    expect(auto.anchors).toEqual(full.anchors);
+  });
 });
