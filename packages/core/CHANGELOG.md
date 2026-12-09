@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.8
+
+### Patch Changes
+
+- 4c10879: Defer browser DOM creation for large accessibility tables with a native disclosure that exposes all rows on demand, retaining existing small-table and chart keyboard behavior.
+
 ## 0.3.7
 
 ### Patch Changes
