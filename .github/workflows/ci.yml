@@ -85,4 +85,6 @@ jobs:
       - run: node scripts/bench-stack-decimation.mjs
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm size && pnpm check:dist
+      - run: pnpm size
+      - run: pnpm check:dist
+        if: always()

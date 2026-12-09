@@ -38,9 +38,7 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
         parts.push(`L ${xy(x1, y0)} L ${xy(x1, y1)}`);
       } else {
         const xm = (x0 + x1) / 2;
-        parts.push(
-          `L ${xy(xm, y0)} L ${xy(xm, y1)} L ${xy(x1, y1)}`,
-        );
+        parts.push(`L ${xy(xm, y0)} L ${xy(xm, y1)} L ${xy(x1, y1)}`);
       }
     }
     return parts.join(' ');
@@ -90,9 +88,7 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
     const cp1y = curr[1] + (next[1] - prev[1]) * (t / 3);
     const cp2x = next[0] - (after[0] - curr[0]) * (t / 3);
     const cp2y = next[1] - (after[1] - curr[1]) * (t / 3);
-    parts.push(
-      `C ${xy(cp1x, cp1y)} ${xy(cp2x, cp2y)} ${xy(next[0], next[1])}`,
-    );
+    parts.push(`C ${xy(cp1x, cp1y)} ${xy(cp2x, cp2y)} ${xy(next[0], next[1])}`);
   }
   return parts.join(' ');
 }

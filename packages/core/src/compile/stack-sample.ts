@@ -37,7 +37,7 @@ function sample(
   const ascending = grid[1]!.x > grid[0]!.x;
   for (let i = 1; i < n; i++) {
     const dx = grid[i]!.x - grid[i - 1]!.x;
-    if (!dx || (dx > 0) !== ascending) return;
+    if (!dx || dx > 0 !== ascending) return;
   }
 
   const selected = new Set<number>();
@@ -65,7 +65,7 @@ function sample(
       if (
         row[p.encode.x] !== ctx.table.rows[i]![spec.encode.x] ||
         typeof y !== 'number' ||
-        (y < 0) !== negative ||
+        y < 0 !== negative ||
         end === undefined
       ) {
         return;
