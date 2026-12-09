@@ -188,6 +188,61 @@ At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms an
 
 ---
 
+## Real browser rendering (#57)
+
+Run `pnpm --filter @caelushq/ordinate build && pnpm exec playwright install --with-deps --only-shell chromium`, then `pnpm bench:browser`. Default workloads use 1k, 10k and 100k numeric line points, one warmup and five samples per size; `--quick` uses 1k and three samples, and `--stress` adds 1M points (high memory cost). The manually dispatched browser-performance workflow runs these workloads independently of ordinary CI.
+
+Stages: initial load, changed pointer hover on the first datum, changed click selection on the last datum, resize, data replacement and theme update. The harness uses the built public entry and real Canvas 2D, DOM dispatch and optional components. Each stage asserts a new rendered revision, nonempty/changed pixels, expected datum hits or resize dimensions as appropriate. SVG geometry lookup and data generation are outside the timed stages.
+
+- `syncMs`: synchronous action duration (constructor, dispatch, resize or update).
+- `commitMs`: action through `Chart.flush()`, including scheduled commit.
+- `frameOpportunityMs`: action through two subsequent requestAnimationFrame callbacks. This is a frame-opportunity proxy, not an actual compositor/presentation timestamp.
+- `readbackMs`: real Canvas getImageData readback after the frame opportunity, including any outstanding raster work and copying pixels. It is not isolated raster CPU time.
+- Long-task durations (where supported) are observed across the whole sample, including validation/geometry lookup, not attributed to individual stages.
+- Post-GC JS heap before load, with the final sample mounted, and after disposal (CDP), not native/browser memory or proof of reclamation.
+
+Report p50/p95 per metric; with five samples p95 is the maximum. Keep hardware, Chromium version, DPR and workload fixed for comparisons. The ordinary CI suite checks deterministic visual/functional results, never wall-clock budgets. #56 contains the separate 10k/100k optional-component before/after browser profile.
+
+### Reference Chromium run
+
+- **Source:** [profile-browser-fixtures job](https://github.com/caeluslabs/ordinate/actions/runs/48321125262/job/148363613843), successful on 2026-12-09.
+- **Revision:** `abc504a` (production source identical to main `dd64e7e`).
+- **Environment:** Intel(R) Xeon(R) 6975P-C; linux/x64, kernel `7.0.0-1018-aws`; Node `v22.23.5`; Chromium `159.0.8154.6`; 15.33 GiB system memory.
+- **Recorded:** 2026-12-09T14:13:56.813Z; 1000x700; host 800x400 -> 840x420; DPR 2; one warmup and five measured samples per size.
+
+All timings below are milliseconds. Frame opportunity is a double-rAF proxy, not measured display presentation.
+
+|  Points | Stage       | Sync p50/p95 | Commit p50/p95 | Frame opportunity p50/p95 | Readback p50/p95 |
+| ------: | ----------- | -----------: | -------------: | ------------------------: | ---------------: |
+|   1,000 | initial     |    2.6 / 3.2 |      4.8 / 5.5 |               29.3 / 30.2 |        3.0 / 3.1 |
+|   1,000 | hover       |    0.9 / 1.2 |      1.1 / 1.5 |               28.8 / 28.9 |        2.6 / 2.9 |
+|   1,000 | selection   |    0.1 / 0.3 |      0.5 / 0.6 |               22.3 / 22.4 |        2.6 / 2.7 |
+|   1,000 | resize      |    2.5 / 2.7 |      4.1 / 5.6 |               23.0 / 23.1 |        2.8 / 3.1 |
+|   1,000 | replacement |    0.7 / 0.9 |      2.1 / 2.8 |               29.5 / 29.7 |        2.8 / 3.1 |
+|   1,000 | theme       |    0.6 / 0.8 |      2.0 / 3.0 |               21.0 / 21.4 |        2.8 / 2.9 |
+|  10,000 | initial     |    4.0 / 4.9 |    10.7 / 11.7 |               28.7 / 34.7 |        2.9 / 3.5 |
+|  10,000 | hover       |    1.3 / 3.1 |      1.5 / 3.5 |               28.8 / 29.0 |        2.6 / 2.8 |
+|  10,000 | selection   |    0.5 / 0.5 |      2.0 / 2.2 |               22.4 / 22.5 |        2.6 / 2.7 |
+|  10,000 | resize      |    2.5 / 2.8 |     8.9 / 12.9 |               23.1 / 39.4 |        2.8 / 3.0 |
+|  10,000 | replacement |    3.8 / 5.7 |    11.5 / 13.6 |               29.5 / 29.7 |        2.7 / 4.4 |
+|  10,000 | theme       |    3.3 / 6.6 |    11.4 / 15.1 |               21.3 / 37.9 |        2.7 / 2.9 |
+| 100,000 | initial     |  18.3 / 37.8 |  132.4 / 150.3 |             139.2 / 157.3 |        2.6 / 2.8 |
+| 100,000 | hover       |    7.5 / 9.3 |      7.8 / 9.6 |               25.9 / 31.5 |        2.6 / 2.8 |
+| 100,000 | selection   |    0.1 / 0.2 |    17.5 / 20.9 |               23.4 / 39.2 |        2.4 / 2.7 |
+| 100,000 | resize      |    2.4 / 2.6 |   97.4 / 108.8 |             107.8 / 122.2 |        2.7 / 3.1 |
+| 100,000 | replacement |  32.7 / 41.1 |  138.0 / 142.4 |             147.2 / 162.8 |        2.8 / 3.0 |
+| 100,000 | theme       |  30.1 / 38.4 |  144.0 / 186.7 |             156.5 / 206.4 |        3.2 / 5.8 |
+
+|  Points | Pre-load JS heap (MiB) | Mounted JS heap (MiB) | Disposed JS heap (MiB) | Observed long tasks |
+| ------: | ---------------------: | --------------------: | ---------------------: | ------------------: |
+|   1,000 |                   0.68 |                  2.52 |                   1.88 |                   0 |
+|  10,000 |                   0.68 |                  7.32 |                   1.91 |                   0 |
+| 100,000 |                   0.68 |                 53.71 |                   1.90 |     20 (100–204 ms) |
+
+All measured stages passed the expected-hit, rendered-revision and pixel-change assertions. No 1M stress workload was executed. The timings are a reference, not CI budgets. The 100k workload still spends substantial time on structural updates, even though interaction commits are much shorter. The post-disposal heap is not identical to the pre-load heap; these observations do not establish a leak or prove complete reclamation.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**

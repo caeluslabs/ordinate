@@ -45,17 +45,17 @@ Compile-time contract tests live in `packages/core/src/api/check.ts` and are che
 - **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **10 Chromium smoke tests** against the built `apps/playground` (importing the public `@caelushq/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the required `browser-smoke` job in `.github/workflows/ci.yml`. CI installs only the Chromium headless shell with system dependencies (`pnpm exec playwright install --with-deps --only-shell chromium`); local headed testing still requires the full browser. The playground exposes the latest committed revision on each card, allowing the smoke suite to wait for real rendering and SVG updates rather than sleeping. Live animated Canvas probes retain the enter-animation settling margin because `rendered` does not mean the animation has completed.
 - **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, and validates `dist/internal.{js,cjs}`.
 
-## Visual tests today
+## Browser pixel regression (#57)
 
-**Automated pixel-diff screenshot regression is intentionally deferred post-`0.1.0`** to avoid cross-platform font-rasterization noise (macOS CoreText vs. Linux FreeType). Deterministic SVG structural checks (`compile-scene.test.ts`), Canvas 2D call-recorder tests (`canvas-adapter.test.ts`), and the Chromium Playwright smoke suite (`e2e/playground.spec.ts`) cover geometry, rendering, and interactions.
+After building the core (`pnpm --filter @caelushq/ordinate build`) and installing Chromium (`pnpm exec playwright install --with-deps --only-shell chromium`), run `pnpm test:visual`.
 
-For manual visual checks, run the Vite playground:
+The loopback-only harness loads the built ESM artifacts in real Chromium, with a fixed viewport, locale en-US, UTC, light scheme, reduced motion, and DPR 1 and 2. Geometry fixtures use an approximate measurer and omit text nodes deliberately to isolate antialiasing from font rasterization; the existing live playground smoke suite covers actual text/layout and keyboard behavior. Bar, dense area/gap, donut, dense stacked area and nested winding paths are rendered with Canvas and exported SVG. Full geometry parity allows at most 3% of pixels with a channel delta over 32 (edge rasterization); the checked-in sparse 24×14 grid requires every recorded solid 3×3 CSS-pixel interior region to match within 3 RGB units. Unstable edges are marked `.`; W/B/O/R encode white/blue/orange/red. Independent winding-hole probes and intentional fill-rule/color perturbations verify that the checks can detect regressions. The modular import fixture checks real Canvas, keyboard activation, ARIA table completeness, SVG export and disposal.
 
-```bash
-pnpm --filter playground dev
-```
+### Updating baselines
 
-`apps/playground` renders 4 live `new Chart()` demos (`apps/playground/src/main.ts`: Line + Area, Dual-Axis Business Performance, Grouped Bars, Donut) with Canvas/SVG replay toggles, SVG download, and `2×`/`4×`/`6×` PNG export.
+Run `node scripts/test-browser-pixels.mjs --record > e2e/fixtures/browser-pixels.json` after an intentional geometry change, then review the grid diff (and visually inspect the playground), verify non-background coverage remains meaningful, and run `pnpm test:visual` again. Never auto-update baselines in ordinary CI. The record mode still runs parity, perturbation and modular checks before emitting JSON. No timing thresholds are enforced by visual CI.
+
+For optional browser performance measurements, see [BENCHMARKS.md](BENCHMARKS.md). The playground is available with `pnpm --filter playground dev`.
 
 ## Verification command & reporting
 
