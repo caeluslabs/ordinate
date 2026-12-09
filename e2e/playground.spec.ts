@@ -376,9 +376,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await expect(readout).toContainText('Clicked: series=y2025');
   });
 
-  test('preserves dense stacked-area boundaries and inferred bounds (#44, #46)', async ({
-    page,
-  }) => {
+  test('preserves stacked-area boundaries and inferred bounds (#44, #46)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
     await waitForChartsReady(page);
