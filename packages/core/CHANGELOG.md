@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.5
+
+### Patch Changes
+
+- bace3ff: Thin dense category-axis labels based on measured text extent and available band spacing, without changing categories, grid lines, data marks or accessible interaction.
+
 ## 0.3.4
 
 ### Patch Changes
