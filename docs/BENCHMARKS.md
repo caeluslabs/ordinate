@@ -110,6 +110,12 @@ At 100k points, the initial-load median decreased by 93.49% (15.36×), from 8,15
 
 ---
 
+## Record key discovery (#54)
+
+Run `pnpm build && node scripts/bench-record-keys.mjs` to measure normalization latency at 10k and 100k rows with one and three series sharing the same dataset and `dataKey`. The separate untimed instrumentation counts per-record `Object.keys` arrays and flattened intermediate arrays/entries; these are allocation counts, not retained heap bytes. Key discovery retains sorted own enumerable string keys, skips sparse array holes, and caches results by dataset identity only for the current normalization pass. Per-row `Object.keys` arrays still allocate.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**

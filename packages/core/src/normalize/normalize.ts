@@ -594,6 +594,19 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         ? input['labels'].map((v, i) => checkCategory(v, `labels[${i}]`))
         : fail('invalid-option', "'labels' must be an array", 'labels');
 
+  // Cache only within this normalization pass; later calls must rediscover mutated records.
+  const recordKeys = new Map<readonly AnyRow[], string[]>();
+  const keysFor = (rows: readonly AnyRow[]): string[] => {
+    let keys = recordKeys.get(rows);
+    if (!keys) {
+      const unique = new Set<string>();
+      rows.forEach((row) => Object.keys(row).forEach((key) => unique.add(key)));
+      keys = [...unique].sort();
+      recordKeys.set(rows, keys);
+    }
+    return keys;
+  };
+
   let sharedData: readonly AnyRow[] | undefined;
   let sharedKey: string | undefined;
   if (mode === 'canonical') {
@@ -606,7 +619,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     if (input['dataKey'] !== undefined) {
       sharedKey = checkString(input['dataKey'], 'dataKey');
       if (sharedData !== undefined && sharedData.length > 0) {
-        const sharedKeys = [...new Set(sharedData.flatMap((r) => Object.keys(r)))].sort();
+        const sharedKeys = keysFor(sharedData);
         checkField(sharedKey, sharedKeys, 'dataKey');
         const seen = new Set<string | number>();
         sharedData.forEach((row, i) => {
@@ -1064,7 +1077,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         fail('invalid-option', "Data with 'encode' must be an array of record objects", dataPath);
       }
       const rows = rowsRaw as readonly AnyRow[];
-      const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].sort();
+      const keys = keysFor(rows);
 
       // Local dataKey overrides chart dataKey; local data inherits chart dataKey only if present.
       let dataKey: string | undefined;
