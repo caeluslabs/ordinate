@@ -1,5 +1,5 @@
 import type { Datum, TooltipContext } from '../api/ordinate-api.js';
-import type { DatumAnchor } from '../compile/series-compiler.js';
+import { categoryKey, type DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
@@ -79,7 +79,6 @@ export interface TooltipIndex {
   readonly slots: readonly AxisSlot[];
   readonly formatValue: ReturnType<typeof createValueFormatter>;
 }
-const catKeyOf = (val: unknown): string => (val instanceof Date ? val.toISOString() : String(val));
 
 function collectSceneAnchors(
   scene: Scene,
@@ -201,11 +200,9 @@ export function buildTooltipIndex(
     }
 
     const catField = isHoriz ? series.spec.encode.y : series.spec.encode.x;
-    const catAxisId = isHoriz ? series.axis?.y : series.axis?.x;
-    const valAxisId = isHoriz ? series.axis?.x : series.axis?.y;
     const rawCat = rawRow[catField];
-    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
-    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
+    const catFmt = axisFormats.get((isHoriz ? series.axis?.y : series.axis?.x) ?? '');
+    const valFmt = axisFormats.get((isHoriz ? series.axis?.x : series.axis?.y) ?? '');
     // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
       typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);
@@ -220,7 +217,7 @@ export function buildTooltipIndex(
       context,
     };
     if (mode === 'axis') {
-      const ck = catKeyOf(rawCat);
+      const ck = categoryKey(rawCat);
       const coord = horizontal ? my : mx;
       const bucket = slotMap.get(ck);
       if (bucket) {

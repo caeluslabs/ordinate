@@ -578,12 +578,12 @@ export function normalizeInit(init?: unknown): NormalizedInit {
     init['devicePixelRatio'] === undefined
       ? undefined
       : checkPositive(init['devicePixelRatio'], 'init.devicePixelRatio');
-  return {
+  return defined({
     renderer: 'canvas',
     width: dim('width'),
     height: dim('height'),
-    ...(dpr !== undefined && { devicePixelRatio: dpr }),
-  };
+    devicePixelRatio: dpr,
+  }) as NormalizedInit;
 }
 
 /** Validates and normalizes shorthand or canonical chart options into one `CanonicalOptions` model. */
@@ -1076,7 +1076,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         const kp = raw['dataKey'] !== undefined ? joinPath(path, 'dataKey') : 'dataKey';
         checkRecordIds(rows, dataKey, kp);
       }
-      source = { kind: 'records', rows, ...(dataKey !== undefined && { dataKey }) };
+      source = defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource;
 
       const colorField =
         rawEnc['color'] === undefined
@@ -1098,11 +1098,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       checkField(f1, keys, `${encodePath}.${k1}`);
       checkField(f2, keys, `${encodePath}.${k2}`);
       if (type === 'pie') rows.forEach((r, i) => checkNumber(r[f2], `${dataPath}[${i}].${f2}`, 0));
-      spec = makeSpec({
-        [k1]: f1,
-        [k2]: f2,
-        ...(colorField !== undefined && { color: colorField }),
-      });
+      spec = makeSpec(defined({ [k1]: f1, [k2]: f2, color: colorField }));
     } else {
       if (raw['dataKey'] !== undefined) {
         fail(
@@ -1161,7 +1157,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
             'labels',
           );
         }
-        source = { kind: 'numeric', values, ...(labels !== undefined && { labels }) };
+        source = defined({ kind: 'numeric', values, labels }) as NormalizedDataSource;
         spec = makeSpec(
           type === 'pie'
             ? { name: '__name', value: '__value' }
@@ -1182,7 +1178,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       states,
       axis,
       area,
-      ...(decimation !== undefined && { decimation }),
+      decimation,
       source,
       spec,
       orientation,

@@ -177,10 +177,8 @@ export function buildAriaModel(
     const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
     const catField = horiz ? s.spec.encode.y : s.spec.encode.x;
     const valField = horiz ? s.spec.encode.x : s.spec.encode.y;
-    const catAxisId = horiz ? s.axis?.y : s.axis?.x;
-    const valAxisId = horiz ? s.axis?.x : s.axis?.y;
-    const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
-    const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
+    const catFmt = axisFormats.get((horiz ? s.axis?.y : s.axis?.x) ?? '');
+    const valFmt = axisFormats.get((horiz ? s.axis?.x : s.axis?.y) ?? '');
     const before = items.length;
     const texts = (i: number) => {
       const row = table.rows[i]!;

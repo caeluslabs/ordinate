@@ -1,5 +1,6 @@
 import type { AriaDataTable, AriaHostState } from '../chart/a11y.js';
 import type { BrowserOverlay } from './dom-host.js';
+import { appendElement as append } from './append-element.js';
 
 const ARIA_ATTRS = [
   'role',
@@ -22,12 +23,6 @@ export function createAriaOverlay(
   let currentTable: AriaDataTable | undefined;
   let disclosure: HTMLDetailsElement | undefined;
   const doc = el.ownerDocument;
-  const append = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K) => {
-    const child = doc.createElement(tag);
-    parent.appendChild(child);
-    return child;
-  };
-
   const removeTable = (): void => {
     tableEl?.remove();
     tableEl = null;
