@@ -164,7 +164,12 @@ try {
           await page.waitForFunction(() => !document.querySelector('#host table'));
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
           await page.evaluate(async () => {
-            window.chart.update({ data: [[0, 10], [1, 20]] });
+            window.chart.update({
+              data: [
+                [0, 10],
+                [1, 20],
+              ],
+            });
             await window.chart.flush();
           });
           assert.equal(await summary.count(), 0);

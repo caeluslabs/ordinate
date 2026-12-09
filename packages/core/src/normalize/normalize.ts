@@ -142,6 +142,14 @@ const isPlainObject = (v: unknown): v is AnyRow =>
 
 const joinPath = (base: string, key: string): string => (base ? `${base}.${key}` : key);
 
+// Only used on newly constructed objects, never on caller-owned options.
+function defined<T extends object>(value: T): T {
+  for (const key of Object.keys(value) as (keyof T)[]) {
+    if (value[key] === undefined) delete value[key];
+  }
+  return value;
+}
+
 function fail(code: ErrorCode, message: string, path?: string, cause?: unknown): never {
   throw new OrdinateError(code, message, {
     ...(path !== undefined && path.length > 0 && { path }),
@@ -490,22 +498,18 @@ function normalizePhase(value: unknown, path: string): AnimationPhase {
 }
 
 function normalizeAnimation(value: unknown): NormalizedAnimation {
-  if (value === undefined || typeof value === 'boolean') {
-    return {
-      enabled: value !== false,
-      duration: value === false ? 0 : 400,
-      easing: 'cubicOut',
-      reducedMotion: 'system',
-    };
-  }
+  const enabled = value !== false;
+  if (value === undefined || typeof value === 'boolean') value = {};
   if (!isPlainObject(value))
     fail('invalid-option', 'Expected boolean or animation object', 'animation');
   checkUnknownKeys(value, ANIM_KEYS, 'animation option', 'animation');
   const out: Record<string, unknown> = {
-    enabled: true,
+    enabled,
     duration:
       value['duration'] === undefined
-        ? 400
+        ? enabled
+          ? 400
+          : 0
         : checkNumber(value['duration'], 'animation.duration', 0),
     easing:
       value['easing'] === undefined
@@ -776,18 +780,15 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   if (isPlainObject(rawInt)) {
     checkUnknownKeys(rawInt, INT_KEYS, 'interaction option', 'interaction');
   }
-  const interaction: NormalizedInteraction =
-    rawInt === undefined
-      ? { hover: true, selection: 'none' }
-      : isPlainObject(rawInt)
-        ? {
-            hover: checkBool(rawInt['hover'], true, 'interaction.hover'),
-            selection:
-              rawInt['selection'] === undefined
-                ? 'none'
-                : checkEnum(rawInt['selection'], SELECTIONS, 'selection', 'interaction.selection'),
-          }
-        : fail('invalid-option', 'Expected an interaction object', 'interaction');
+  const int = rawInt === undefined ? {} : rawInt;
+  if (!isPlainObject(int)) fail('invalid-option', 'Expected an interaction object', 'interaction');
+  const interaction: NormalizedInteraction = {
+    hover: checkBool(int['hover'], true, 'interaction.hover'),
+    selection:
+      int['selection'] === undefined
+        ? 'none'
+        : checkEnum(int['selection'], SELECTIONS, 'selection', 'interaction.selection'),
+  };
 
   const annotations: NormalizedAnnotation[] = [];
   if (input['annotations'] !== undefined) {
@@ -1026,33 +1027,22 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const localData = raw['data'];
     const rawEnc = raw['encode'];
 
-    const stackFields = {
-      ...(stack !== undefined && { stack }),
-      ...(stackMode !== undefined && { stackMode }),
-    };
     const makeSpec = (enc: AnyRow): SeriesSpec =>
-      type === 'pie'
-        ? {
-            type: 'pie',
-            encode: enc as { name: string; value: string; color?: string },
-            ...(innerRadius !== undefined && { innerRadius }),
-            ...(outerRadius !== undefined && { outerRadius }),
-          }
-        : type === 'bar'
-          ? {
-              type: 'bar',
-              encode: enc as { x: string; y: string; color?: string },
-              ...(orientation !== undefined && { orientation }),
-              ...stackFields,
-            }
-          : {
-              type: 'line',
-              encode: enc as { x: string; y: string; color?: string },
-              ...(smooth !== undefined && { smooth }),
-              ...(step !== undefined && { step }),
-              ...(area?.enabled && { area: true }),
-              ...stackFields,
-            };
+      defined(
+        type === 'pie'
+          ? { type, encode: enc, innerRadius, outerRadius }
+          : type === 'bar'
+            ? { type, encode: enc, orientation, stack, stackMode }
+            : {
+                type,
+                encode: enc,
+                smooth,
+                step,
+                area: area?.enabled ? true : undefined,
+                stack,
+                stackMode,
+              },
+      ) as SeriesSpec;
 
     let source: NormalizedDataSource;
     let spec: SeriesSpec;
@@ -1295,33 +1285,33 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       (barGroups.get(`${s.orientation}:${s.axis!.x}:${s.axis!.y}`) ?? 0) > 1
         ? { ...s.spec, grouped: true }
         : s.spec;
-    return {
+    return defined({
       id: s.id,
       explicitId: s.explicitId,
-      ...(s.name !== undefined && { name: s.name }),
+      name: s.name,
       type: s.type,
-      ...(s.color !== undefined && { color: s.color }),
-      ...(s.style !== undefined && { style: s.style }),
-      ...(s.states !== undefined && { states: s.states }),
-      ...(s.axis !== undefined && { axis: s.axis }),
-      ...(s.area !== undefined && { area: s.area }),
-      ...(s.decimation !== undefined && { decimation: s.decimation }),
+      color: s.color,
+      style: s.style,
+      states: s.states,
+      axis: s.axis,
+      area: s.area,
+      decimation: s.decimation,
       source: s.source,
       spec,
       composition: compose(spec),
-    };
+    }) as NormalizedSeries;
   }) as unknown as readonly [NormalizedSeries, ...NormalizedSeries[]];
 
-  return {
+  return defined({
     mode,
-    ...(title !== undefined && { title }),
-    ...(subtitle !== undefined && { subtitle }),
-    ...(locale !== undefined && { locale }),
+    title,
+    subtitle,
+    locale,
     axes,
     legend,
     tooltip,
     theme,
-    ...(palette !== undefined && { palette }),
+    palette,
     animation: normalizeAnimation(input['animation']),
     responsive,
     aria,
@@ -1329,5 +1319,5 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     interaction,
     annotations,
     series,
-  };
+  }) as CanonicalOptions;
 }

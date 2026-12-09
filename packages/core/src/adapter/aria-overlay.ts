@@ -128,11 +128,10 @@ export function createAriaOverlay(
       if (state.focusable || state.announcement.length > 0) {
         ensureRelativePosition();
         if (!liveEl) {
-          liveEl = doc.createElement('div');
+          liveEl = append(el, 'div');
           liveEl.setAttribute('aria-live', 'polite');
           liveEl.setAttribute('aria-atomic', 'true');
           liveEl.style.cssText = SR_ONLY_CSS;
-          el.appendChild(liveEl);
         }
         liveEl.textContent = state.announcement;
       } else if (liveEl) {
