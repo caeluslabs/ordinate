@@ -1,29 +1,30 @@
 # Testing
 
-Tests use **Vitest** (`pnpm test` runs `pnpm -r test`, which executes `vitest run` inside `packages/core`). All tests are pure Node tests with no browser dependency.
+The root `pnpm test` runs five Node size-policy tests (`node --test scripts/size-policy.test.mjs`) followed by workspace Vitest tests (`pnpm -r test`). These unit tests run without a browser. Chromium smoke and pixel tests are separate commands.
 
 ## Test layout & colocation
 
-Test files sit beside the modules they cover (`*.test.ts`). Currently **22 test files** (`162` tests):
+Test files sit beside the modules they cover (`*.test.ts`). The [2026-12-09 verification run](https://github.com/caeluslabs/ordinate/actions/runs/48322159276) passed **31 Vitest files / 302 tests**, plus five Node size-policy tests. Files are colocated under `packages/core/src/`:
 
-| Directory          | Test file(s)                                                        |
-| ------------------ | ------------------------------------------------------------------- |
-| `src/`             | `index.test.ts`                                                     |
-| `src/adapter/`     | `canvas-adapter.test.ts`, `dom-host.test.ts`                        |
-| `src/animate/`     | `reconciler.test.ts`                                                |
-| `src/chart/`       | `a11y.test.ts`, `chart.test.ts`, `patch.test.ts`, `tooltip.test.ts` |
-| `src/compile/`     | `compile-scene.test.ts`                                             |
-| `src/data/`        | `data.test.ts`                                                      |
-| `src/diagnostics/` | `diagnostics.test.ts`                                               |
-| `src/layout/`      | `layout.test.ts`                                                    |
-| `src/model/`       | `composition.test.ts`, `model.test.ts`                              |
-| `src/normalize/`   | `normalize.test.ts`                                                 |
-| `src/registry/`    | `registry.test.ts`                                                  |
-| `src/scales/`      | `scales.test.ts`                                                    |
-| `src/scene/`       | `hit-test.test.ts`, `to-svg.test.ts`                                |
-| `src/scheduler/`   | `scheduler.test.ts`                                                 |
-| `src/text/`        | `measurer.test.ts`                                                  |
-| `src/theme/`       | `theme.test.ts`                                                     |
+| Directory          | Test file(s)                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`             | `index.test.ts`                                                                                                                                 |
+| `src/adapter/`     | `canvas-adapter.test.ts`, `dom-host.test.ts`                                                                                                    |
+| `src/animate/`     | `reconciler.test.ts`                                                                                                                            |
+| `src/chart/`       | `a11y.test.ts`, `chart.test.ts`, `patch.test.ts`, `tooltip.test.ts`                                                                             |
+| `src/compile/`     | `compile-scene.test.ts`, `decimate.test.ts`, `golden-master.test.ts`, `isolated-points.test.ts`, `stack-domain.test.ts`, `stacked-area.test.ts` |
+| `src/data/`        | `adjustments.test.ts`, `data.test.ts`                                                                                                           |
+| `src/diagnostics/` | `diagnostics.test.ts`                                                                                                                           |
+| `src/entries/`     | `entries.test.ts`                                                                                                                               |
+| `src/layout/`      | `layout.test.ts`, `time-bounds.test.ts`                                                                                                         |
+| `src/model/`       | `composition.test.ts`, `model.test.ts`                                                                                                          |
+| `src/normalize/`   | `normalize.test.ts`                                                                                                                             |
+| `src/registry/`    | `registry.test.ts`                                                                                                                              |
+| `src/scales/`      | `scales.test.ts`                                                                                                                                |
+| `src/scene/`       | `hit-test.test.ts`, `spatial-index.test.ts`, `to-svg.test.ts`                                                                                   |
+| `src/scheduler/`   | `scheduler.test.ts`                                                                                                                             |
+| `src/text/`        | `measurer.test.ts`                                                                                                                              |
+| `src/theme/`       | `theme.test.ts`                                                                                                                                 |
 
 Compile-time contract tests live in `packages/core/src/api/check.ts` and are checked by `pnpm typecheck` (never executed at runtime).
 
@@ -42,8 +43,8 @@ Compile-time contract tests live in `packages/core/src/api/check.ts` and are che
 - **Chart controller:** Inject `ChartServices` (`{ adapter, host, schedule }`) as the 4th constructor argument in tests (see `createFakeEnv()` in `src/chart/chart.test.ts`). Omit `host.requestFrame` for synchronous commits; provide deterministic `requestFrame`, `now`, and `prefersReducedMotion` stubs to step animations frame by frame without timers.
 - **SVG & hit testing:** `toSvg(scene)` returns deterministic XML strings; `hitTest(scene, x, y)` runs pure geometry checks over `Scene` data.
 - **Browser host unit tests:** `createBrowserHost` in `src/adapter/dom-host.ts` is covered in Node via stubbed DOM objects in `src/adapter/dom-host.test.ts` (selector lookup, `ResizeObserver`, pointer coordinate translation, XSS-safe `setTooltip` forbidding `innerHTML`, cursor restoration, `requestAnimationFrame`, `matchMedia`, `dispose()`).
-- **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **10 Chromium smoke tests** against the built `apps/playground` (importing the public `@caelushq/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the required `browser-smoke` job in `.github/workflows/ci.yml`. CI installs only the Chromium headless shell with system dependencies (`pnpm exec playwright install --with-deps --only-shell chromium`); local headed testing still requires the full browser. The playground exposes the latest committed revision on each card, allowing the smoke suite to wait for real rendering and SVG updates rather than sleeping. Live animated Canvas probes retain the enter-animation settling margin because `rendered` does not mean the animation has completed.
-- **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, and validates `dist/internal.{js,cjs}`.
+- **Real-browser smoke tests (Playwright):** `e2e/playground.spec.ts` (`pnpm --filter playground build && pnpm test:e2e`, configured in `playwright.config.ts`) runs **11 Chromium smoke tests** against the built `apps/playground` (importing the public `@caelushq/ordinate` entry). `@playwright/test` lives strictly as a root `devDependency` (zero runtime dependencies added to `packages/core`), justified to verify real Canvas 2D (`Path2D`, `roundRect`, `measureText`, `toBlob` PNG export), live DOM tooltip overlays & crosshair clamping, curve toggle null-resets, multi/single selection & `states`, legend toggling, Canvas/SVG zero-shift parity, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. Also runs as the required `browser-smoke` job in `.github/workflows/ci.yml`. CI installs only the Chromium headless shell with system dependencies (`pnpm exec playwright install --with-deps --only-shell chromium`); local headed testing still requires the full browser. The playground exposes the latest committed revision on each card, allowing the smoke suite to wait for real rendering and SVG updates rather than sleeping. Live animated Canvas probes retain the enter-animation settling margin because `rendered` does not mean the animation has completed.
+- **Built-artifact smoke check:** `pnpm check:dist` (`scripts/check-dist.mjs`) verifies `packages/core/README.md` + `LICENSE` exist, asserts exact public exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) across `dist/index.{js,cjs,d.ts,d.cts}`, checks for internal type leaks (`ChartServices`, `GraphicsAdapter`, etc.), executes basic runtime checks on ESM and CJS, validates all six public entries plus `dist/internal.{js,cjs}`, and measures six minified consumer fixtures under the cumulative size policy.
 
 ## Browser pixel regression (#57)
 
@@ -63,6 +64,10 @@ Run the full check line before reporting work as done (see [AGENTS.md](../AGENTS
 
 ```bash
 pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm check:dist
+pnpm exec playwright install --with-deps --only-shell chromium
+pnpm test:e2e && pnpm test:visual
+node scripts/bench-hit-test.mjs
+pnpm bench --json --quick
 ```
 
 In your report, always include:
