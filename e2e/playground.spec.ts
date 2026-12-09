@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Waits until initial enter animations settle (~400ms default duration + margin). */
 async function waitForChartsReady(page: Page): Promise<void> {
-  await expect(page.locator('.card')).toHaveCount(6);
-  await expect(page.locator('.card canvas')).toHaveCount(6);
+  await expect(page.locator('.card')).toHaveCount(7);
+  await expect(page.locator('.card canvas')).toHaveCount(7);
   await page.waitForTimeout(650);
 }
 
@@ -27,7 +27,7 @@ async function svgMarkCenter(
 }
 
 test.describe('Ordinate playground browser smoke', () => {
-  test('renders all 6 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
+  test('renders all 7 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -47,6 +47,7 @@ test.describe('Ordinate playground browser smoke', () => {
       'Donut Chart (polar arc + single selection)',
       'Dense Stacked Areas (shared boundaries)',
       'Dense Line (isolated valid points)',
+      'Time Axis (explicit epoch bounds)',
     ]);
 
     // Every canvas is mounted at 2x DPR (880x560 backing pixels) and has non-uniform drawn pixels.
@@ -198,7 +199,7 @@ test.describe('Ordinate playground browser smoke', () => {
 
     await toggleAll.click();
     await expect(toggleAll).toHaveText('View all Canvas');
-    await expect(page.locator('.card svg')).toHaveCount(6);
+    await expect(page.locator('.card svg')).toHaveCount(7);
 
     const firstSvgBox = (await page.locator('.card svg').first().boundingBox())!;
     expect(firstSvgBox).toEqual(firstCanvasBox);
@@ -237,7 +238,7 @@ test.describe('Ordinate playground browser smoke', () => {
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await expect(page.locator('.card canvas')).toHaveCount(6);
+    await expect(page.locator('.card canvas')).toHaveCount(7);
 
     const hosts = page.locator('.card .stage-layer:first-child');
     await expect(hosts.nth(0)).toHaveAttribute('role', 'img');
@@ -463,5 +464,36 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=999');
+  });
+
+  test('preserves numeric time bounds in SVG and Canvas interaction (#47)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = page.locator('.card').nth(6);
+    await card.scrollIntoViewIfNeeded();
+    const view = card.locator('[data-action="view"]');
+    await view.click();
+    const svg = card.locator('svg');
+    const circles = svg.locator('circle[fill="#2563eb"]');
+    await expect(circles).toHaveCount(3);
+    const xs = await circles.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('cx'))));
+    const grid = svg.locator('path[stroke="#e2e8f0"]');
+    const paths = await grid.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d') ?? ''));
+    const segments = paths.map((d) => d.match(/-?[\d.]+/g)?.map(Number) ?? []);
+    const horizontal = segments.find((v) => v.length === 4 && v[1] === v[3]);
+    expect(horizontal).toBeDefined();
+    const left = horizontal![0]!;
+    const right = horizontal![2]!;
+    expect(xs[0]).toBeCloseTo(left, 2);
+    expect(xs[1]).toBeCloseTo((left + right) / 2, 1);
+    expect(xs[2]).toBeCloseTo(right, 2);
+    await view.click();
+
+    const [x, y] = await svgMarkCenter(card, 'circle[fill="#2563eb"]', 1);
+    const host = card.locator('.stage-layer').first();
+    const box = (await host.boundingBox())!;
+    await page.mouse.click(box.x + x, box.y + y);
+    await expect(page.locator('#readout')).toContainText('Clicked: series=time, key=1');
   });
 });

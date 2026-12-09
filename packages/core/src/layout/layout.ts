@@ -465,8 +465,8 @@ export function resolveAxisTicks(
   if (inferred.type === 'time') {
     const [d0, d1] = inferred.timeDomain ?? [new Date(0), new Date(0)];
     const [n0, n1] = niceTimeDomain(d0, d1, tickCount);
-    const lo = cfg?.min instanceof Date ? cfg.min : n0;
-    const hi = cfg?.max instanceof Date ? cfg.max : n1;
+    const lo = cfg?.min !== undefined ? new Date(cfg.min) : n0;
+    const hi = cfg?.max !== undefined ? new Date(cfg.max) : n1;
     return { kind: 'time', domain: [lo, hi], ticks: timeTicks(lo, hi, tickCount) };
   }
   const [d0, d1] = inferred.domain ?? [0, 1];
