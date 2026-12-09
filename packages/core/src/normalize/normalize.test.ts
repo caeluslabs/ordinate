@@ -239,14 +239,16 @@ describe('normalizeOptions: shorthand and canonical unification', () => {
 
 describe('normalizeOptions: record key discovery (#54)', () => {
   it('discovers sorted own enumerable keys across heterogeneous records and sparse arrays', () => {
-    const first = Object.assign(Object.create({ inherited: 7 }), { z: 1, x: 2, id: 'a' });
+    const prototype = { inherited: 7 };
+    const first = Object.assign(Object.create(prototype), { z: 1, x: 2, id: 'a' });
     Object.defineProperty(first, 'hidden', { value: 8 });
     Object.defineProperty(first, Symbol('symbol'), { value: 9, enumerable: true });
     const data = [first, {}, { id: 'b', x: 3, y: 4, a: 5 }];
     Reflect.deleteProperty(data, 1);
     const series = [{ type: 'line', encode: { x: 'x', y: 'y' } }];
     const result = normalizeOptions({ data, dataKey: 'id', series });
-    expect(result.series[0]!.source).toEqual({ kind: 'records', rows: data, dataKey: 'id' });
+    const expected = { kind: 'records', rows: data, dataKey: 'id' };
+    expect(result.series[0]!.source).toEqual(expected);
     for (const key of ['hidden', 'inherited', 'symbol', 'missing']) {
       const invalid = { data, series: [{ type: 'line', encode: { x: 'x', y: key } }] };
       expectError(() => normalizeOptions(invalid), {
@@ -267,6 +269,7 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     const data = [{ id: 'a', x: 1, y: 2 }, { id: 'b', x: 2, y: 3 }];
     const other = [{ id: 'c', x: 1, y: 4 }];
     const original = Object.keys;
+    const records = new Set<unknown>([...data, ...other]);
     const spy = vi.spyOn(Object, 'keys');
     const series = [
       { type: 'line', encode: { x: 'x', y: 'y' } },
@@ -277,13 +280,14 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     const input = { data, dataKey: 'id', series };
     try {
       const result = normalizeOptions(input);
-      const recordCalls = spy.mock.calls.filter(([row]) =>
-        [...data, ...other].includes(row as (typeof data)[number]),
-      );
+      const recordCalls = spy.mock.calls.filter(([row]) => records.has(row));
       expect(recordCalls).toHaveLength(3);
-      expect(result.series.map((s) => s.source)).toEqual(
-        [data, data, other, other].map((rows) => ({ kind: 'records', rows, dataKey: 'id' })),
-      );
+      const expected = [data, data, other, other].map((rows) => ({
+        kind: 'records',
+        rows,
+        dataKey: 'id',
+      }));
+      expect(result.series.map((s) => s.source)).toEqual(expected);
     } finally {
       spy.mockRestore();
     }
