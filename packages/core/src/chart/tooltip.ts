@@ -95,14 +95,7 @@ function collectSceneAnchors(
   theme: ResolvedTheme,
 ): DatumAnchor[] {
   const pieTotals = new Map<string, number>();
-  const collected: Array<{
-    seriesId: string;
-    dataIndex: number;
-    x: number;
-    y: number;
-    color: string;
-    kind: 'rect' | 'circle' | 'arc';
-  }> = [];
+  const collected: DatumAnchor[] = [];
 
   const visit = (node: SceneNode): void => {
     if (node.kind === 'group') {
@@ -116,52 +109,33 @@ function collectSceneAnchors(
     const table = data.tables.get(seriesId);
     if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
     const { series, order } = meta;
-    if (node.kind === 'arc' && series.spec.type === 'pie') {
-      const v = table.rows[dataIndex]?.[series.spec.encode.value];
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + v);
-      }
+    const spec = series.spec;
+    const isPie = spec.type === 'pie';
+    const field = isPie
+      ? spec.encode.value
+      : spec.type === 'bar' && spec.orientation === 'horizontal'
+        ? spec.encode.x
+        : spec.encode.y;
+    const raw = table.rows[dataIndex]![field];
+    const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+    if (node.kind === 'arc' && isPie && value !== null && value > 0) {
+      pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + value);
     }
-    const color = node.style?.fill ?? theme.palette[order % theme.palette.length] ?? '#6366f1';
     collected.push({
-      seriesId,
-      dataIndex,
+      ...node.ref,
+      key: table.keys[dataIndex]!,
       x: node.kind === 'rect' ? node.x + node.width / 2 : node.cx,
       y: node.kind === 'rect' ? node.y + node.height / 2 : node.cy,
-      color,
+      color: node.style?.fill ?? theme.palette[order % theme.palette.length] ?? '#6366f1',
       kind: node.kind,
+      value,
+      ...(isPie && { pieTotal: 0 }),
     });
   };
   visit(scene.root);
-
-  const out: DatumAnchor[] = [];
-  for (const item of collected) {
-    const meta = seriesMeta.get(item.seriesId)!;
-    const table = data.tables.get(item.seriesId)!;
-    const { series } = meta;
-    const isPie = series.spec.type === 'pie';
-    const isHoriz = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
-    const valField = isPie
-      ? series.spec.encode.value
-      : isHoriz
-        ? series.spec.encode.x
-        : series.spec.encode.y;
-    const rawVal = table.rows[item.dataIndex]![valField];
-    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
-    const pieTotal = isPie ? (pieTotals.get(item.seriesId) ?? 0) : undefined;
-    out.push({
-      seriesId: item.seriesId,
-      dataIndex: item.dataIndex,
-      key: table.keys[item.dataIndex]!,
-      x: item.x,
-      y: item.y,
-      color: item.color,
-      kind: item.kind,
-      value,
-      ...(pieTotal !== undefined && { pieTotal }),
-    });
-  }
-  return out;
+  return collected.map((a) =>
+    a.pieTotal === undefined ? a : { ...a, pieTotal: pieTotals.get(a.seriesId) ?? 0 },
+  );
 }
 
 /** Pre-indexes full-resolution `DatumAnchor` entries (or fallback scene nodes) for fast tooltip lookup. */
@@ -216,7 +190,6 @@ export function buildTooltipIndex(
     const { series, order } = meta;
     const rawRow = table.rows[dataIndex]!;
     const key = table.keys[dataIndex]!;
-    const isPie = series.spec.type === 'pie';
     const isHoriz = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
     const context: TooltipContext<AnyRow> = {
       seriesId,
@@ -226,7 +199,7 @@ export function buildTooltipIndex(
       value,
     };
 
-    if (isPie && series.spec.type === 'pie') {
+    if (series.spec.type === 'pie') {
       const sliceName = String(rawRow[series.spec.encode.name] ?? key);
       const total = pieTotal ?? 0;
       const numText = value === null ? '—' : formatValue(value, undefined);
@@ -322,6 +295,14 @@ function finalizeTooltip(
   onError?: (error: Error) => void,
 ): TooltipState | null {
   if (marks.length === 0) return null;
+  const base = {
+    x,
+    y,
+    width: index.width,
+    height: index.height,
+    ...(guide !== undefined && { guide }),
+    theme: index.theme,
+  };
   if (index.formatter) {
     let text: string;
     try {
@@ -330,22 +311,10 @@ function finalizeTooltip(
       onError?.(err instanceof Error ? err : new Error(String(err)));
       return null;
     }
-    if (text.length === 0) return null;
-    return {
-      x,
-      y,
-      width: index.width,
-      height: index.height,
-      text,
-      ...(guide !== undefined && { guide }),
-      theme: index.theme,
-    };
+    return text.length === 0 ? null : { ...base, text };
   }
   return {
-    x,
-    y,
-    width: index.width,
-    height: index.height,
+    ...base,
     ...(title !== undefined && {
       title: typeof title === 'number' ? index.formatValue(title, titleFormat) : title,
     }),
@@ -354,8 +323,6 @@ function finalizeTooltip(
       color: m.color,
       value: typeof m.value === 'number' ? index.formatValue(m.value, m.valueFormat) : m.value,
     })),
-    ...(guide !== undefined && { guide }),
-    theme: index.theme,
   };
 }
 

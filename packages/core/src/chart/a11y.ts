@@ -200,14 +200,15 @@ export function buildAriaModel(
     const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
     const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
     let added = false;
-    const announce = (i: number) => {
+    const texts = (i: number) => {
       const row = table.rows[i]!;
-      const rawVal = row[valField];
-      const catText = formatValue(row[catField], catFmt);
-      const valText =
-        typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
-      return `${prefix}${catText}: ${valText}`;
+      const value = row[valField];
+      return [
+        formatValue(row[catField], catFmt),
+        typeof value === 'number' && Number.isFinite(value) ? formatValue(value, valFmt) : '—',
+      ] as const;
     };
+    const announce = (i: number) => `${prefix}${texts(i).join(': ')}`;
     const defer =
       !options.aria.dataTable && typeof catFmt !== 'function' && typeof valFmt !== 'function';
 
@@ -222,10 +223,7 @@ export function buildAriaModel(
         added = true;
         continue;
       }
-      const rawVal = row[valField];
-      const catText = formatValue(rawCat, catFmt);
-      const valText =
-        typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
+      const [catText, valText] = texts(i);
       items.push({
         seriesId: s.id,
         dataIndex: i,
