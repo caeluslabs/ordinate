@@ -22,6 +22,28 @@ function setup(raw: unknown, width = 440, height = 280) {
 }
 
 describe('tooltip resolution', () => {
+  it('does not build unused slots or disabled mark indexes and defers numeric display (#56)', () => {
+    const raw = {
+      type: 'line',
+      id: 's',
+      locale: 'de-DE',
+      data: [
+        [1, 1234.5],
+        [2, 2500],
+      ],
+      tooltip: { trigger: 'item' },
+    };
+    const { index, anchors } = setup(raw);
+    expect(index.slots).toHaveLength(0);
+    const anchor = anchors[0]!;
+    const hit = { ref: { seriesId: 's', dataIndex: 0 }, x: anchor.x, y: anchor.y };
+    expect(index.byRef.get('s:0')?.value).toBe(1234.5);
+    expect(resolveTooltip(index, anchor.x, anchor.y, hit)?.rows?.[0]?.value).toBe('1.234,5');
+    const disabled = setup({ ...raw, tooltip: false });
+    expect(disabled.index.byRef.size).toBe(0);
+    expect(disabled.index.slots).toHaveLength(0);
+  });
+
   it('auto-selects axis trigger for line charts, snaps across null gaps, and hides outside plot', () => {
     const { index, layout, scene } = setup({
       type: 'line',
@@ -73,6 +95,7 @@ describe('tooltip resolution', () => {
       axes: { y: { min: 0 }, y2: { position: 'right', format: { style: 'percent' } } },
     });
     expect(index.mode).toBe('axis');
+    expect(index.byRef.get('margin:1')?.value).toBe('32%');
     const febDot = flatten(scene.root).find(
       (n): n is CircleNode => n.kind === 'circle' && n.ref?.dataIndex === 1,
     )!;

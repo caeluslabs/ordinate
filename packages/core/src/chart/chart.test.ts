@@ -1563,6 +1563,94 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('dispatches core datum events with a registered but disabled tooltip (#56)', async () => {
+    const env = createFakeEnv();
+    const chart = new Chart(
+      '#c',
+      {
+        type: 'line',
+        id: 's',
+        labels: ['Jan', 'Feb'],
+        data: [10, 20],
+        tooltip: false,
+        animation: false,
+        interaction: { hover: true, selection: 'single' },
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const enters: number[] = [];
+    const leaves: number[] = [];
+    const clicks: number[] = [];
+    chart.on('pointerenter', (e) => enters.push(e.dataIndex));
+    chart.on('pointerleave', (e) => leaves.push(e.dataIndex));
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+    await chart.flush();
+    const group = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s',
+    )!;
+    const marker = group.children.find((n) => n.kind === 'circle' && n.ref?.dataIndex === 0);
+    if (!marker || marker.kind !== 'circle') throw new Error('Expected a line marker');
+    // Strictly inside the anchor radius, but outside the rendered circle.
+    const x = marker.cx + 6;
+    const y = marker.cy;
+    expect(env.adapter.hitTest(x, y)).toBeNull();
+    env.pointer!.onMove(x, y);
+    env.pointer!.onClick(x, y);
+    env.pointer!.onLeave();
+    await chart.flush();
+    expect(enters).toEqual([0]);
+    expect(clicks).toEqual([0]);
+    expect(leaves).toEqual([0]);
+    expect(env.tooltips.every((state) => state === null)).toBe(true);
+    chart.dispose();
+  });
+
+  it('refreshes deferred tooltip and ARIA formatting on locale updates (#56)', async () => {
+    const env = createFakeEnv();
+    const ariaStates: Array<AriaHostState | null> = [];
+    let keyboard: KeyboardHandlers | null = null;
+    const host: HostEnvironment = {
+      ...env.host,
+      setAria(state) {
+        ariaStates.push(state);
+      },
+      bindKeyboard(handlers) {
+        keyboard = handlers;
+        return () => {
+          keyboard = null;
+        };
+      },
+    };
+    const chart = new Chart(
+      '#c',
+      {
+        type: 'line',
+        id: 's',
+        labels: ['Jan', 'Feb'],
+        data: [1234.5, 2500],
+        locale: 'en-US',
+        animation: false,
+        tooltip: { trigger: 'item' },
+        aria: { keyboard: true },
+      },
+      undefined,
+      { adapter: env.adapter, host },
+    );
+    await chart.flush();
+    keyboard!.onKey('Home');
+    expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('1,234.5');
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 1,234.5 (1 of 2)');
+    chart.update({ locale: 'de-DE' });
+    await chart.flush();
+    expect(ariaStates.at(-1)?.description).toContain('Jan: 1.234,5');
+    keyboard!.onKey('Home');
+    expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('1.234,5');
+    expect(ariaStates.at(-1)?.announcement).toBe('Jan: 1.234,5 (1 of 2)');
+    chart.dispose();
+    expect(keyboard).toBeNull();
+  });
+
   it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {
     const env = createFakeEnv(320, 200);
     const pts = Array.from({ length: 1200 }, (_, i) => [i, Math.sin(i * 0.1) * 20 + 40] as const);

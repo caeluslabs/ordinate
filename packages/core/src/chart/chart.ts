@@ -541,17 +541,18 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.pointHitIndex = createPointHitIndex(this.anchors);
       this.origins = compiled.origins;
       const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
-      this.tooltipIndex = tipComp
-        ? tipComp.buildTooltipIndex(
-            this.baseScene,
-            this.canonical,
-            this.dataResult,
-            this.layout,
-            compiled.theme,
-            this.anchors,
-            this.pointHitIndex,
-          )
-        : null;
+      this.tooltipIndex =
+        tipComp && this.canonical.tooltip.enabled
+          ? tipComp.buildTooltipIndex(
+              this.baseScene,
+              this.canonical,
+              this.dataResult,
+              this.layout,
+              compiled.theme,
+              this.anchors,
+              this.pointHitIndex,
+            )
+          : null;
       const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
       this.ariaModel = a11yComp
         ? a11yComp.buildAriaModel(
