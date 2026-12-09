@@ -578,16 +578,14 @@ export function applyInteractionStates(
 
     const { states } = sMeta;
     const seriesHovered = hoveredRef?.seriesId === seriesId;
-    let seriesSelected = false;
+    const prefix = `${seriesId}:`;
+    const selectedIndices: number[] = [];
     if (selectedSet) {
-      const prefix = `${seriesId}:`;
       for (const k of selectedSet) {
-        if (k.startsWith(prefix)) {
-          seriesSelected = true;
-          break;
-        }
+        if (k.startsWith(prefix)) selectedIndices.push(Number(k.slice(prefix.length)));
       }
     }
+    const seriesSelected = selectedIndices.length > 0;
 
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
 
@@ -702,12 +700,7 @@ export function applyInteractionStates(
     ) {
       const activeIndices = new Set<number>();
       if (seriesHovered && hoveredRef) activeIndices.add(hoveredRef.dataIndex);
-      if (selectedSet) {
-        const prefix = `${seriesId}:`;
-        for (const k of selectedSet) {
-          if (k.startsWith(prefix)) activeIndices.add(Number(k.slice(prefix.length)));
-        }
-      }
+      for (const index of selectedIndices) activeIndices.add(index);
       if (activeIndices.size > 0) {
         const basePtStyle: SceneStyle = {
           fill: sMeta.baseLineStroke ?? meta.textColor,

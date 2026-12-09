@@ -82,19 +82,21 @@ export function createAriaOverlay(
     renderTable();
   };
 
-  let prevAriaAttrs: Map<string, string | null> | null = null;
+  let prevAriaAttrs: (string | null)[] | undefined;
+  const setAttrs = (values: readonly (string | null | undefined)[]): void => {
+    ARIA_ATTRS.forEach((attr, i) => {
+      const value = values[i];
+      if (value == null) el.removeAttribute(attr);
+      else el.setAttribute(attr, value);
+    });
+  };
 
   const restoreAria = (): void => {
     liveEl?.remove();
     liveEl = null;
     syncTable(undefined);
-    if (prevAriaAttrs) {
-      for (const [attr, prev] of prevAriaAttrs) {
-        if (prev === null) el.removeAttribute(attr);
-        else el.setAttribute(attr, prev);
-      }
-      prevAriaAttrs = null;
-    }
+    if (prevAriaAttrs) setAttrs(prevAriaAttrs);
+    prevAriaAttrs = undefined;
   };
 
   return {
@@ -103,22 +105,14 @@ export function createAriaOverlay(
         restoreAria();
         return;
       }
-      if (!prevAriaAttrs) {
-        prevAriaAttrs = new Map();
-        for (const attr of ARIA_ATTRS) prevAriaAttrs.set(attr, el.getAttribute(attr));
-      }
-      const values = [
+      prevAriaAttrs ??= ARIA_ATTRS.map((attr) => el.getAttribute(attr));
+      setAttrs([
         state.role,
         state.roleDescription,
         state.label,
         state.description || null,
-        state.focusable ? '0' : prevAriaAttrs.get('tabindex'),
-      ];
-      ARIA_ATTRS.forEach((attr, i) => {
-        const value = values[i];
-        if (value == null) el.removeAttribute(attr);
-        else el.setAttribute(attr, value);
-      });
+        state.focusable ? '0' : prevAriaAttrs[4],
+      ]);
 
       if (state.focusable || state.announcement.length > 0) {
         ensureRelativePosition();

@@ -19,9 +19,8 @@ export function createTooltipOverlay(
   return {
     set(state) {
       if (!state) {
-        for (const node of [tipEl, guideEl]) {
-          if (node) node.style.display = 'none';
-        }
+        if (tipEl) tipEl.style.display = 'none';
+        if (guideEl) guideEl.style.display = 'none';
         return;
       }
       ensureRelativePosition();

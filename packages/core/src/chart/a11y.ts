@@ -186,7 +186,7 @@ export function buildAriaModel(
       return [
         formatValue(row[catField], catFmt),
         typeof value === 'number' && Number.isFinite(value) ? formatValue(value, valFmt) : '—',
-      ] as const;
+      ];
     };
     const announce = (i: number) => `${prefix}${texts(i).join(': ')}`;
     const defer = !options.aria.dataTable && catFmt === undefined && valFmt === undefined;
@@ -202,7 +202,7 @@ export function buildAriaModel(
         const cells = texts(i);
         content = `${prefix}${cells.join(': ')}`;
         if (options.aria.dataTable) {
-          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : [...cells]);
+          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
         }
       }
       items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, content));
@@ -210,12 +210,8 @@ export function buildAriaModel(
     if (items.length > before) visibleSeriesCount++;
   }
 
-  let description: string;
-  if (options.aria.description !== undefined) {
-    description = options.aria.description;
-  } else if (items.length === 0) {
-    description = `${kind} with no visible data.`;
-  } else {
+  let description = options.aria.description ?? `${kind} with no visible data.`;
+  if (options.aria.description === undefined && items.length > 0) {
     const preview = items
       .slice(0, PREVIEW_LIMIT)
       .map((item) => item.announcement)
@@ -233,9 +229,10 @@ export function buildAriaModel(
       const horiz = firstCart.spec.type === 'bar' && firstCart.spec.orientation === 'horizontal';
       const catAxis = horiz ? firstCart.axis?.y : firstCart.axis?.x;
       const valAxis = horiz ? firstCart.axis?.x : firstCart.axis?.y;
-      const catHdr = (catAxis ? options.axes[catAxis]?.title : undefined) ?? 'Category';
-      const valHdr = (valAxis ? options.axes[valAxis]?.title : undefined) ?? 'Value';
-      headers = [catHdr, valHdr];
+      headers = [
+        options.axes[catAxis ?? '']?.title ?? 'Category',
+        options.axes[valAxis ?? '']?.title ?? 'Value',
+      ];
     }
     if (multiSeries) headers.unshift('Series');
     dataTable = { caption: label, headers, rows: tableRows };
