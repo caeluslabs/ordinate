@@ -21,12 +21,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - name: Show exact formatting diff
-        run: |
-          for file in scripts/browser-harness.mjs scripts/bench-browser.mjs scripts/test-browser-pixels.mjs; do
-            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
-            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
-          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test

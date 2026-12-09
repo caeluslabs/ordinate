@@ -233,11 +233,11 @@ All timings below are milliseconds. Frame opportunity is a double-rAF proxy, not
 | 100,000 | replacement |  32.7 / 41.1 |  138.0 / 142.4 |             147.2 / 162.8 |        2.8 / 3.0 |
 | 100,000 | theme       |  30.1 / 38.4 |  144.0 / 186.7 |             156.5 / 206.4 |        3.2 / 5.8 |
 
-| Points | Pre-load JS heap (MiB) | Mounted JS heap (MiB) | Disposed JS heap (MiB) | Observed long tasks |
-| -----: | ---------------------: | --------------------: | ---------------------: | ------------------: |
-| 1,000 | 0.68 | 2.52 | 1.88 | 0 |
-| 10,000 | 0.68 | 7.32 | 1.91 | 0 |
-| 100,000 | 0.68 | 53.71 | 1.90 | 20 (100–204 ms) |
+|  Points | Pre-load JS heap (MiB) | Mounted JS heap (MiB) | Disposed JS heap (MiB) | Observed long tasks |
+| ------: | ---------------------: | --------------------: | ---------------------: | ------------------: |
+|   1,000 |                   0.68 |                  2.52 |                   1.88 |                   0 |
+|  10,000 |                   0.68 |                  7.32 |                   1.91 |                   0 |
+| 100,000 |                   0.68 |                 53.71 |                   1.90 |     20 (100–204 ms) |
 
 All measured stages passed the expected-hit, rendered-revision and pixel-change assertions. No 1M stress workload was executed. The timings are a reference, not CI budgets. The 100k workload still spends substantial time on structural updates, even though interaction commits are much shorter. The post-disposal heap is not identical to the pre-load heap; these observations do not establish a leak or prove complete reclamation.
 

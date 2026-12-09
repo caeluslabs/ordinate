@@ -76,10 +76,14 @@ await withBrowser(async ({ browser, newPage, url }) => {
             const readbackMs = performance.now() - readStart;
             check(revision > before, name + ': no new rendered revision');
             check(errors.length === 0, name + ': chart error ' + errors.join(', '));
-            check(pixels.some((value, index) => index % 4 === 0 && value < 200), name + ': empty canvas');
+            check(
+              pixels.some((value, index) => index % 4 === 0 && value < 200),
+              name + ': empty canvas',
+            );
             if (previous) {
               check(
-                pixels.length !== previous.length || pixels.some((v, index) => v !== previous[index]),
+                pixels.length !== previous.length ||
+                  pixels.some((v, index) => v !== previous[index]),
                 name + ': no pixel change',
               );
             }
@@ -106,7 +110,9 @@ await withBrowser(async ({ browser, newPage, url }) => {
                 },
               });
               window.benchChart = chart;
-              chart.on('rendered', (event) => { revision = event.revision; });
+              chart.on('rendered', (event) => {
+                revision = event.revision;
+              });
               chart.on('pointerenter', (event) => enters.push(event.dataIndex));
               chart.on('click', (event) => clicks.push(event.dataIndex));
               chart.on('error', (event) => errors.push(event.error.message));
@@ -115,26 +121,44 @@ await withBrowser(async ({ browser, newPage, url }) => {
             // Geometry lookup is deliberately outside all measured stages.
             const xml = new DOMParser().parseFromString(await chart.export('svg'), 'image/svg+xml');
             const path = xml.querySelector('path[stroke="#2563eb"]');
-            const coords = path.getAttribute('d').match(/-?[\d.]+/g).map(Number);
+            const coords = path
+              .getAttribute('d')
+              .match(/-?[\d.]+/g)
+              .map(Number);
             const first = coords.slice(0, 2);
             const last = coords.slice(-2);
             const dispatch = (type, point) => {
               const box = host.getBoundingClientRect();
               const init = { bubbles: true, clientX: box.x + point[0], clientY: box.y + point[1] };
-              host.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init));
+              host.dispatchEvent(
+                type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init),
+              );
             };
-            await measure('hover', () => dispatch('pointermove', first), () => {
-              check(enters.at(-1) === 0, 'hover did not hit datum 0');
-              check(host.querySelector('[aria-hidden="true"]') !== null, 'tooltip DOM missing');
-            });
-            await measure('selection', () => dispatch('click', last), () => {
-              check(clicks.at(-1) === n - 1, 'selection did not hit final datum');
-            });
-            await measure('resize', () => {
-              host.style.width = '840px';
-              host.style.height = '420px';
-              chart.resize();
-            }, () => check(canvas().width === 1680 && canvas().height === 840, 'resize backing size'));
+            await measure(
+              'hover',
+              () => dispatch('pointermove', first),
+              () => {
+                check(enters.at(-1) === 0, 'hover did not hit datum 0');
+                check(host.querySelector('[aria-hidden="true"]') !== null, 'tooltip DOM missing');
+              },
+            );
+            await measure(
+              'selection',
+              () => dispatch('click', last),
+              () => {
+                check(clicks.at(-1) === n - 1, 'selection did not hit final datum');
+              },
+            );
+            await measure(
+              'resize',
+              () => {
+                host.style.width = '840px';
+                host.style.height = '420px';
+                chart.resize();
+              },
+              () =>
+                check(canvas().width === 1680 && canvas().height === 840, 'resize backing size'),
+            );
             await measure('replacement', () => chart.update({ data: replacement }));
             await measure('theme', () => chart.update({ theme: 'dark' }));
             await nextFrame();
@@ -189,16 +213,23 @@ await withBrowser(async ({ browser, newPage, url }) => {
       await page.close();
     }
   }
-  console.log(JSON.stringify({
-    timestamp: new Date().toISOString(),
-    node: process.version,
-    platform: process.platform + '/' + process.arch,
-    os: release(),
-    cpu: cpus()[0]?.model,
-    memoryBytes: totalmem(),
-    browser: browser.version(),
-    viewport: '1000x700; host 800x400 -> 840x420; DPR 2',
-    units: 'ms; frameOpportunityMs is double-rAF proxy, not presentation timestamp; heap bytes after GC',
-    results,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        timestamp: new Date().toISOString(),
+        node: process.version,
+        platform: process.platform + '/' + process.arch,
+        os: release(),
+        cpu: cpus()[0]?.model,
+        memoryBytes: totalmem(),
+        browser: browser.version(),
+        viewport: '1000x700; host 800x400 -> 840x420; DPR 2',
+        units:
+          'ms; frameOpportunityMs is double-rAF proxy, not presentation timestamp; heap bytes after GC',
+        results,
+      },
+      null,
+      2,
+    ),
+  );
 });

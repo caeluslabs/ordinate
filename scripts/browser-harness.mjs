@@ -9,7 +9,9 @@ export async function withBrowser(run) {
   const server = createServer(async (req, res) => {
     if (req.url === '/') {
       res.setHeader('Content-Type', 'text/html');
-      res.end('<!doctype html><meta charset="utf-8"><style>body{margin:0;font-family:Arial,sans-serif}#host{width:800px;height:400px}</style><div id="host"></div>');
+      res.end(
+        '<!doctype html><meta charset="utf-8"><style>body{margin:0;font-family:Arial,sans-serif}#host{width:800px;height:400px}</style><div id="host"></div>',
+      );
       return;
     }
     const file = resolve(dist, '.' + req.url);
