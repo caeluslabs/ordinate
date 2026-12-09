@@ -266,7 +266,10 @@ describe('normalizeOptions: record key discovery (#54)', () => {
   });
 
   it('discovers each shared dataset once per pass and refreshes after mutation', () => {
-    const data = [{ id: 'a', x: 1, y: 2 }, { id: 'b', x: 2, y: 3 }];
+    const data = [
+      { id: 'a', x: 1, y: 2 },
+      { id: 'b', x: 2, y: 3 },
+    ];
     const other = [{ id: 'c', x: 1, y: 4 }];
     const original = Object.keys;
     const records = new Set<unknown>([...data, ...other]);
