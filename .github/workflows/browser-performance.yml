@@ -1,0 +1,32 @@
+name: Browser performance
+on:
+  workflow_dispatch:
+    inputs:
+      stress:
+        description: Include the expensive 1M-point workload
+        type: boolean
+        default: false
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @caelushq/ordinate build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: node scripts/bench-browser.mjs > browser-performance.json
+        if: '!inputs.stress'
+      - run: node scripts/bench-browser.mjs --stress > browser-performance.json
+        if: inputs.stress
+      - uses: actions/upload-artifact@v7
+        with:
+          name: browser-performance
+          path: browser-performance.json
+          retention-days: 14

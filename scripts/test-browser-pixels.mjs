@@ -1,0 +1,237 @@
+/* global document, Image, Blob, URL */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { withBrowser } from './browser-harness.mjs';
+
+const record = process.argv.includes('--record');
+const fixturePath = new URL('../e2e/fixtures/browser-pixels.json', import.meta.url);
+const baseline = record ? null : JSON.parse(await readFile(fixturePath, 'utf8'));
+const reports = [];
+await withBrowser(async ({ newPage, url }) => {
+  for (const dpr of [1, 2]) {
+    const page = await newPage(dpr);
+    try {
+      await page.goto(url);
+      const result = await page.evaluate(async ({ dpr, baseline }) => {
+        const lib = await import('/internal.js');
+        const { Chart } = await import('/core.js');
+        const { bar, line, pie } = await import('/series.js');
+        const { canvas, svg } = await import('/renderers.js');
+        const { axis, tooltip, a11y, legend } = await import('/components.js');
+        Chart.use([bar, line, pie, canvas, svg, axis, tooltip, a11y, legend]);
+        await document.fonts.ready;
+        const check = (ok, message) => {
+          if (!ok) throw new Error(message);
+        };
+        const width = 480;
+        const height = 280;
+        const colors = {
+          W: [255, 255, 255],
+          B: [37, 99, 235],
+          O: [249, 115, 22],
+          R: [220, 38, 38],
+        };
+        const common = {
+          animation: false,
+          locale: 'en-US',
+          theme: { background: '#ffffff', palette: ['#2563eb', '#f97316', '#dc2626'] },
+          legend: false,
+        };
+        const cases = {
+          bars: {
+            ...common,
+            labels: ['A', 'B', 'C'],
+            series: [
+              { id: 'a', type: 'bar', data: [25, 70, 40], style: { borderRadius: 8 } },
+              { id: 'b', type: 'bar', data: [55, 40, 80], style: { borderRadius: 3 } },
+            ],
+          },
+          areaGap: {
+            ...common,
+            type: 'line',
+            color: '#2563eb',
+            data: Array.from({ length: 1000 }, (_, i) => [
+              i,
+              i >= 400 && i <= 600 ? null : 50 + 15 * Math.sin(i / 80),
+            ]),
+            area: { style: { fill: '#2563eb', opacity: 1 } },
+          },
+          donut: {
+            ...common,
+            type: 'pie',
+            innerRadius: '50%',
+            data: [{ name: 'A', value: 50 }, { name: 'B', value: 30 }, { name: 'C', value: 20 }],
+          },
+          denseStack: {
+            ...common,
+            series: [
+              {
+                id: 'a',
+                type: 'line',
+                stack: 'total',
+                color: '#2563eb',
+                area: { style: { fill: '#2563eb', opacity: 1 } },
+                data: Array.from({ length: 2000 }, (_, i) => [i, 30 + 10 * Math.sin(i / 60)]),
+              },
+              {
+                id: 'b',
+                type: 'line',
+                stack: 'total',
+                color: '#f97316',
+                area: { style: { fill: '#f97316', opacity: 1 } },
+                data: Array.from({ length: 2000 }, (_, i) => [i, 25 + 10 * Math.cos(i / 90)]),
+              },
+            ],
+          },
+        };
+        // Strip text only from geometry comparisons, with deterministic approximate layout.
+        // Text/font and accessibility behavior remain covered in the live playground suite.
+        const stripText = (node) => node.kind === 'group'
+          ? { ...node, children: node.children.filter((n) => n.kind !== 'text').map(stripText) }
+          : node;
+        const scenes = Object.fromEntries(Object.entries(cases).map(([name, raw]) => {
+          const options = lib.normalizeOptions(raw);
+          const { scene } = lib.compileScene(options, lib.prepareData(options), {
+            width, height, measurer: lib.createApproximateMeasurer(),
+          });
+          return [name, { ...scene, root: stripText(scene.root) }];
+        }));
+        scenes.winding = {
+          width, height, background: '#ffffff',
+          root: { kind: 'group', children: [{
+            kind: 'path',
+            d: 'M 40 30 L 440 30 L 440 250 L 40 250 Z M 150 90 L 330 90 L 330 190 L 150 190 Z',
+            style: { fill: '#2563eb' },
+          }] },
+        };
+        const raster = async (scene, markup) => {
+          const c = document.createElement('canvas');
+          c.width = width * dpr;
+          c.height = height * dpr;
+          const ctx = c.getContext('2d');
+          if (markup === undefined) {
+            ctx.scale(dpr, dpr);
+            lib.drawScene(ctx, scene);
+          } else {
+            const image = new Image();
+            const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+            try {
+              image.src = url;
+              await image.decode();
+              ctx.drawImage(image, 0, 0, c.width, c.height);
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          }
+          return ctx.getImageData(0, 0, c.width, c.height).data;
+        };
+        const matches = (pixels, x, y, color) => {
+          // 3x3 CSS-pixel region; ignore only tiny rounding variation in solid interiors.
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const offset = (Math.floor((y + dy) * dpr) * width * dpr + Math.floor((x + dx) * dpr)) * 4;
+              if (pixels[offset + 3] !== 255 || color.some((v, i) => Math.abs(v - pixels[offset + i]) > 3)) {
+                return false;
+              }
+            }
+          }
+          return true;
+        };
+        const grid = (pixels) => Array.from({ length: 14 }, (_, row) =>
+          Array.from({ length: 24 }, (_, col) => {
+            const x = (col + 0.5) * width / 24;
+            const y = (row + 0.5) * height / 14;
+            return Object.keys(colors).find((key) => matches(pixels, x, y, colors[key])) ?? '.';
+          }).join(''),
+        );
+        const mismatches = (expected, actual) => expected.reduce((total, row, y) =>
+          total + [...row].filter((key, x) => key !== '.' && actual[y][x] !== key).length, 0);
+        const fixtures = {};
+        const parity = {};
+        for (const [name, scene] of Object.entries(scenes)) {
+          const markup = lib.toSvg(scene);
+          const a = await raster(scene);
+          const b = await raster(scene, markup);
+          const aGrid = grid(a);
+          const bGrid = grid(b);
+          // Full geometry raster comparison tolerates only boundary antialiasing differences.
+          let different = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            if ([0, 1, 2, 3].some((channel) => Math.abs(a[i + channel] - b[i + channel]) > 32)) different++;
+          }
+          const fraction = different / (a.length / 4);
+          check(fraction <= 0.03, name + ': Canvas/SVG pixel delta ' + fraction);
+          parity[name] = fraction;
+          // Record only stable regions agreeing in both renderers. Review the committed grid diff.
+          fixtures[name] = aGrid.map((row, y) =>
+            [...row].map((key, x) => key === bGrid[y][x] ? key : '.').join(''),
+          );
+          check(fixtures[name].join('').match(/[BOR]/g)?.length > 8, name + ': no meaningful mark coverage');
+          if (baseline) {
+            check(mismatches(baseline[name], aGrid) === 0, name + ': Canvas baseline differs at DPR ' + dpr);
+            check(mismatches(baseline[name], bGrid) === 0, name + ': SVG baseline differs at DPR ' + dpr);
+          }
+          if (name === 'winding') {
+            check(matches(a, 240, 140, colors.W) && matches(b, 240, 140, colors.W), 'winding hole filled');
+            check(matches(a, 80, 60, colors.B) && matches(b, 80, 60, colors.B), 'winding outer fill absent');
+            const perturbed = await raster(scene, markup.replace('fill-rule="evenodd"', 'fill-rule="nonzero"'));
+            check(mismatches(fixtures[name], grid(perturbed)) > 10, 'winding perturbation not detected');
+          }
+          if (name === 'bars') {
+            const perturbed = await raster(scene, markup.replaceAll('#2563eb', '#dc2626'));
+            check(mismatches(fixtures[name], grid(perturbed)) > 8, 'bar color perturbation not detected');
+          }
+        }
+        // Exercise actual modular built entry imports, Canvas export, and keyboard events.
+        const host = document.querySelector('#host');
+        const chart = new Chart('#host', {
+          ...common,
+          type: 'bar',
+          id: 'modular',
+          labels: ['A', 'B'],
+          data: [10, 20],
+          aria: { keyboard: true, dataTable: true },
+          interaction: { selection: 'single' },
+        });
+        try {
+          let clicked = -1;
+          chart.on('click', (event) => { clicked = event.dataIndex; });
+          await chart.flush();
+          check(host.querySelectorAll('tbody tr').length === 2, 'modular table coverage');
+          check(host.querySelector('canvas').width === 800 * dpr, 'modular DPR');
+          host.focus();
+          // Keyboard dispatch uses a genuine browser KeyboardEvent, not a mock host.
+          const Keyboard = document.defaultView.KeyboardEvent;
+          host.dispatchEvent(new Keyboard('keydown', { key: 'End', bubbles: true }));
+          host.dispatchEvent(new Keyboard('keydown', { key: 'Enter', bubbles: true }));
+          await chart.flush();
+          check(clicked === 1, 'modular keyboard activation');
+          check(host.querySelector('[aria-live="polite"]').textContent.includes('selected'), 'modular selection announcement');
+          check((await chart.export('svg')).includes('<svg'), 'modular export');
+        } finally {
+          chart.dispose();
+        }
+        check(host.children.length === 0, 'modular disposal');
+        return { fixtures, parity };
+      }, { dpr, baseline });
+      reports.push(result);
+    } finally {
+      await page.close();
+    }
+  }
+});
+if (record) {
+  // Intersect the two DPR grids: retain regions stable at both DPRs and in both renderers.
+  const [a, b] = reports.map((report) => report.fixtures);
+  const fixtures = Object.fromEntries(Object.entries(a).map(([name, rows]) => [
+    name,
+    rows.map((row, y) => [...row].map((key, x) => key === b[name][y][x] ? key : '.').join('')),
+  ]));
+  console.log(JSON.stringify(fixtures, null, 2));
+} else {
+  for (const [i, report] of reports.entries()) {
+    console.log('DPR ' + (i + 1) + ' geometry pixel parity: ' + JSON.stringify(report.parity));
+  }
+  assert.equal(reports.length, 2);
+  console.log('Pixel baselines, perturbation checks and modular accessibility passed.');
+}

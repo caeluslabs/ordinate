@@ -188,6 +188,23 @@ At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms an
 
 ---
 
+## Real browser rendering (#57)
+
+Run `pnpm --filter @caelushq/ordinate build && pnpm exec playwright install --with-deps --only-shell chromium`, then `pnpm bench:browser`. Default workloads use 1k, 10k and 100k numeric line points, one warmup and five samples per size; `--quick` uses 1k and three samples, and `--stress` adds 1M points (high memory cost). The manually dispatched browser-performance workflow runs these workloads independently of ordinary CI.
+
+Stages: initial load, changed pointer hover on the first datum, changed click selection on the last datum, resize, data replacement and theme update. The harness uses the built public entry and real Canvas 2D, DOM dispatch and optional components. Each stage asserts a new rendered revision, nonempty/changed pixels, expected datum hits or resize dimensions as appropriate. SVG geometry lookup and data generation are outside the timed stages.
+
+- `syncMs`: synchronous action duration (constructor, dispatch, resize or update).
+- `commitMs`: action through `Chart.flush()`, including scheduled commit.
+- `frameOpportunityMs`: action through two subsequent requestAnimationFrame callbacks. This is a frame-opportunity proxy, not an actual compositor/presentation timestamp.
+- `readbackMs`: real Canvas getImageData readback after the frame opportunity, including any outstanding raster work and copying pixels. It is not isolated raster CPU time.
+- Long-task durations (where supported) are observed across the whole sample, including validation/geometry lookup, not attributed to individual stages.
+- Post-GC JS heap before load, with the final sample mounted, and after disposal (CDP), not native/browser memory or proof of reclamation.
+
+Report p50/p95 per metric; with five samples p95 is the maximum. Keep hardware, Chromium version, DPR and workload fixed for comparisons. The ordinary CI suite checks deterministic visual/functional results, never wall-clock budgets. #56 contains the separate 10k/100k optional-component before/after browser profile.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**

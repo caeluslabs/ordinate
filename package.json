@@ -18,6 +18,8 @@
     "size": "pnpm -r --if-present size",
     "check:dist": "node scripts/check-dist.mjs",
     "bench": "node scripts/bench.mjs",
+    "bench:browser": "node scripts/bench-browser.mjs",
+    "test:visual": "node scripts/test-browser-pixels.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

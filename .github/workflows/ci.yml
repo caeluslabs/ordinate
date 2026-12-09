@@ -21,6 +21,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Show exact formatting diff
+        run: |
+          for file in scripts/browser-harness.mjs scripts/bench-browser.mjs scripts/test-browser-pixels.mjs; do
+            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
+            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
+          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -52,3 +58,22 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  profile-browser-fixtures:
+    if: github.event_name == 'pull_request' && github.head_ref == 'test/browser-performance-57'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @caelushq/ordinate build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Record pixel fixtures
+        run: node scripts/test-browser-pixels.mjs --record
+      - name: Run browser reference performance
+        run: node scripts/bench-browser.mjs
