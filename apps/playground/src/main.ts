@@ -217,6 +217,30 @@ const demos: DemoCard[] = [
         theme: currentTheme(),
       }) as unknown as ChartOptions<never, string, string>,
   },
+  {
+    slug: 'time-bounds',
+    heading: 'Time Axis (explicit epoch bounds)',
+    options: () => {
+      const min = Date.UTC(2026, 0, 1, 2, 17);
+      const max = Date.UTC(2026, 0, 3, 16, 49);
+      return {
+        type: 'line',
+        id: 'time',
+        animation: false,
+        color: '#2563eb',
+        locale: 'en-US',
+        axes: {
+          x: { type: 'time', min, max, format: { date: { timeZone: 'UTC', day: 'numeric' } } },
+        },
+        data: [
+          [new Date(min), 10],
+          [new Date((min + max) / 2), 20],
+          [new Date(max), 30],
+        ],
+        theme: currentTheme(),
+      } as unknown as ChartOptions<never, string, string>;
+    },
+  },
 ];
 
 const cards: Array<{
