@@ -2,7 +2,7 @@
 
 Reproducible CPU/memory and bundle-size benchmarks for `@caelushq/ordinate` run against built ESM artifacts (`packages/core/dist/internal.js`).
 
-## Command & Methodology
+## Historical command & methodology
 
 ```bash
 pnpm build && pnpm bench [--json] [--stress]
@@ -12,7 +12,30 @@ pnpm size
 - **Environment:** Node `v22.23.5` on `darwin/arm64` (Apple Silicon), `createApproximateMeasurer()`, plot size `800×400`, synthetic line series with `animation: false` and `states.hover` enabled.
 - **Methodology:** `scripts/bench.mjs` executes warm-up runs (`3` iterations for `1k`/`10k`, `1` for `100k`) before recording `15` measured iterations (`5` for `100k`, `30` for lookup microbenchmarks) and computing `p50` and `p95` latencies via `node:perf_hooks`, plus `process.memoryUsage().heapUsed`.
 - **`hoverCommit`:** Simulates alternating pointer moves over two data points (`dataIndex = 0` and `dataIndex = n/2`) followed by synchronous scheduler commit (`pointer.onMove` -> `runSync()`), including host hit-testing and recording draw traversal.
-- **`hitTestLookup` / `tooltipLookup`:** Isolated `hitTest(scene, x, y)` and `resolveTooltip(index, x, y, hit)` latency on a single-point hit vs. linear/indexed lookup.
+- **Historical `hitTestLookup` / `tooltipLookup`:** Isolated `hitTest(scene, x, y)` and `resolveTooltip(index, x, y, hit)` latency on a single-point hit vs. linear/indexed lookup.
+
+---
+
+## Corrected workload (#52)
+
+The current harness separates successful shape hits on a deterministic non-overlapping circle
+fixture from intentional shape misses on the dense markerless line. It also reports cold
+shape lookup (fresh scene wrapper and lazy grid), warm shape hit/miss, cold full-resolution
+anchor lookup (index creation and lazy grid), warm anchor hit/miss, and item tooltip lookup.
+Every lookup validates datum identity or a null miss after timing, including warmups.
+Hover alternates two distinct line anchors and checks one actual render, one pointer-enter,
+the expected pointer-leave, and the resulting item tooltip identity on each move.
+
+The item tooltip uses a deterministic identity formatter. This differs from the previous
+default axis-tooltip workload. Shape fixture timings also must not be compared directly
+against historical dense-line shape lookups, which could measure misses instead of hits.
+The historical tables below are retained as historical measurements only, not equivalent
+workloads. Heap is process-wide heap usage, not retained chart memory. The recording adapter
+does not measure native rasterization, paint or frame latency.
+
+Run `pnpm build && pnpm bench --json` for a machine-readable report with CPU, Node,
+platform, sample counts, renderer description and p50/p95. CI runs the benchmark for
+correctness assertions, without timing thresholds.
 
 ---
 
