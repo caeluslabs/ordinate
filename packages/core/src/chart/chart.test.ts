@@ -529,6 +529,80 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('toggles qualified legend slices across multiple pie series (#51)', async () => {
+    const env = createFakeEnv(440, 280);
+    const chart = new Chart(
+      '#c',
+      {
+        legend: { enabled: true },
+        series: [
+          {
+            id: 'a',
+            type: 'pie',
+            color: '#123456',
+            data: [
+              { id: 'same', name: 'Shared', value: 10 },
+              { id: 'other', name: 'A', value: 20 },
+            ],
+            dataKey: 'id',
+            encode: { name: 'name', value: 'value' },
+          },
+          {
+            id: 'b',
+            type: 'pie',
+            color: '#abcdef',
+            data: [
+              { id: 'same', name: 'Shared', value: 30 },
+              { id: 'other', name: 'B', value: 40 },
+            ],
+            dataKey: 'id',
+            encode: { name: 'name', value: 'value' },
+          },
+        ],
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const group = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id);
+    const legendItems = () => group('legend')!.children as readonly GroupNode[];
+    const keys = (id: string) => group(`series-${id}`)?.children.map((n) => n.ref?.key) ?? [];
+    await chart.flush();
+    expect(
+      legendItems().map((item) => item.children.find((n) => n.kind === 'text')?.text),
+    ).toEqual(['Shared', 'A', 'Shared', 'B']);
+    expect(legendItems().map((item) => item.children[0]?.style?.fill)).toEqual([
+      '#123456',
+      '#123456',
+      '#abcdef',
+      '#abcdef',
+    ]);
+    const swatch = legendItems()[2]!.children[0] as RectNode;
+    env.pointer!.onClick(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
+    await chart.flush();
+    expect(keys('a')).toEqual(['same', 'other']);
+    expect(keys('b')).toEqual(['other']);
+    expect(legendItems()[2]?.style?.opacity).toBe(0.4);
+    expect(legendItems()[0]?.style?.opacity).toBeUndefined();
+
+    chart.update({ series: [{ id: 'b', data: [{ id: 'other', name: 'B', value: 40 }] }] });
+    await chart.flush();
+    chart.update({
+      series: [
+        {
+          id: 'b',
+          data: [
+            { id: 'same', name: 'Shared', value: 30 },
+            { id: 'other', name: 'B', value: 40 },
+          ],
+        },
+      ],
+    });
+    await chart.flush();
+    expect(keys('b')).toEqual(['same', 'other']);
+    chart.dispose();
+  });
+
   it('animates frames with rAF, exports target scene mid-flight, respects reducedMotion, skips animation on resize, and cancels on dispose()', async () => {
     const env = createFakeEnv(400, 260);
     let clock = 0;
