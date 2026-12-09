@@ -158,10 +158,7 @@ export function buildTooltipIndex(
 
   const formatValue = createValueFormatter(options.locale);
   const byRef = new Map<string, IndexedMark>();
-  const slotMap = new Map<
-    string,
-    { first: IndexedMark; sum: number; marks: IndexedMark[] }
-  >();
+  const slotMap = new Map<string, { first: IndexedMark; sum: number; marks: IndexedMark[] }>();
   const seriesMeta = new Map<string, { series: NormalizedSeries; order: number }>();
   options.series.forEach((series, order) => {
     seriesMeta.set(series.id, { series, order });
