@@ -221,7 +221,9 @@ const fixtures = {
   'bar-canvas-components': modular('bar', ['axis', 'legend', 'title', 'annotations']),
 };
 
-console.log(`consumer size toolchain: Node ${process.version}, esbuild ${esbuild.version}, gzip level 9`);
+console.log(
+  `consumer size toolchain: Node ${process.version}, esbuild ${esbuild.version}, gzip level 9`,
+);
 const consumerSizes = {};
 for (const [name, source] of Object.entries(fixtures)) {
   const result = await buildVirtual(source, true);
