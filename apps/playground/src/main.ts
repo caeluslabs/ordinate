@@ -167,6 +167,34 @@ const demos: DemoCard[] = [
         theme: currentTheme(),
       }) as unknown as ChartOptions<never, string, string>,
   },
+  {
+    slug: 'stacked-areas',
+    heading: 'Dense Stacked Areas (shared boundaries)',
+    options: () =>
+      ({
+        animation: false,
+        axes: { y: { min: 0, max: 150 } },
+        series: [
+          {
+            id: 'lower',
+            type: 'line',
+            stack: 'total',
+            data: Array.from({ length: 2000 }, (_, i) => [i, 40 + Math.sin(i * 0.19) * 20]),
+            color: '#2563eb',
+            area: true,
+          },
+          {
+            id: 'upper',
+            type: 'line',
+            stack: 'total',
+            data: Array.from({ length: 2000 }, (_, i) => [i, 40 + Math.cos(i * 0.31) * 30]),
+            color: '#f97316',
+            area: true,
+          },
+        ],
+        theme: currentTheme(),
+      }) as unknown as ChartOptions<never, string, string>,
+  },
 ];
 
 const cards: Array<{

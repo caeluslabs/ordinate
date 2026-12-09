@@ -190,7 +190,9 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
     let anyDecimated = false;
     const drawSegments = segments.map((seg) => {
-      if (!allowDecimate || seg.length <= 2) return seg;
+      // Independent samples can separate shared stack boundaries; retain every vertex until
+      // stack-wide sampling is available. Dense-marker suppression remains independent.
+      if (!allowDecimate || lineSpec.stack || seg.length <= 2) return seg;
       const segSpan = Math.max(
         1,
         Math.min(plot.width, Math.abs(seg[seg.length - 1]!.x - seg[0]!.x)),
