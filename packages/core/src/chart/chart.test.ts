@@ -698,9 +698,7 @@ describe('Chart', () => {
     const scene = env.lastScene;
     expect(() =>
       chart.update({
-        series: [
-          { id: 'high', data: [{ ...high[0]!, y: 'bad' as unknown as number }] },
-        ],
+        series: [{ id: 'high', data: [{ ...high[0]!, y: 'bad' as unknown as number }] }],
       }),
     ).toThrow(OrdinateError);
     expect(chart.getOption()).toEqual(previous);

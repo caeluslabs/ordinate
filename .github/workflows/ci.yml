@@ -21,12 +21,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - name: Show formatting diff for changed files
-        run: |
-          for file in packages/core/src/data/engine.ts packages/core/src/chart/chart.ts packages/core/src/chart/chart.test.ts scripts/bench-hidden-update.mjs; do
-            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
-            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
-          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -58,29 +52,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  profile-hidden-update:
-    if: github.event_name == 'pull_request' && github.head_ref == 'perf/hidden-prepare-55'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Build identical benchmark harnesses
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ordinate-before" 3118f9ef1261182d686647da6161f5df87bfc0fb
-          cp scripts/bench-hidden-update.mjs "$RUNNER_TEMP/ordinate-before/scripts/bench-hidden-update.mjs"
-          pnpm install --frozen-lockfile
-          pnpm build
-          (cd "$RUNNER_TEMP/ordinate-before" && pnpm install --frozen-lockfile && pnpm build)
-      - name: Baseline update
-        working-directory: ${{ runner.temp }}/ordinate-before
-        run: node scripts/bench-hidden-update.mjs
-      - name: Optimized update
-        run: node scripts/bench-hidden-update.mjs

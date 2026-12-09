@@ -139,6 +139,23 @@ Run `pnpm build && node scripts/bench-hidden-update.mjs` to profile synchronous 
 
 The harness times synchronous `Chart.update` (normalization, validation, preparation and scheduling), flushes and checks legend visibility outside the measured interval, and counts materialized rows with an unencoded enumerable getter in a separate untimed invocation. These are operation counts, not memory measurements or browser frame times.
 
+### Same-runner before/after comparison
+
+- **Source:** [profile-hidden-update job](https://github.com/caeluslabs/ordinate/actions/runs/48310777961/job/148327035140), successful on 2026-12-09.
+- **Revisions:** baseline `3118f9e` and optimized `e8b157a`; both built with `pnpm build` and measured with the same `scripts/bench-hidden-update.mjs` harness.
+- **Environment:** AMD EPYC 9V74 80-Core Processor; Node `v22.23.5`; `linux/x64`; headless chart adapter.
+- **Recorded:** baseline 2026-12-09T13:18:50.302Z; optimized 2026-12-09T13:18:54.416Z.
+- **Samples:** three warmups and 15 measured iterations per case; the row materialization counts are from a separate untimed update.
+
+| Rows per series | Visibility   | Before p50/p95 (ms) | After p50/p95 (ms) | p50 speedup | Row materializations |
+| --------------: | ------------ | ------------------: | -----------------: | ----------: | -------------------: |
+|           1,000 | Both visible |       3.691 / 8.447 |      4.417 / 9.001 |       0.84× |        2,000 → 2,000 |
+|           1,000 | One hidden   |      5.646 / 16.828 |     4.160 / 10.309 |       1.36× |        4,000 → 2,000 |
+|          10,000 | Both visible |     37.594 / 53.774 |    37.745 / 57.294 |       1.00× |      20,000 → 20,000 |
+|          10,000 | One hidden   |     69.456 / 80.073 |    46.248 / 52.017 |       1.50× |      40,000 → 20,000 |
+
+With one hidden series at 10,000 rows per series, median synchronous update latency fell from 69.456 ms to 46.248 ms (33.41% lower), and materializations fell from 40,000 to 20,000 (50% lower). Both-visible cases retained the same materialization counts; their timings were slightly slower in this single observation. These timings exclude the scheduled render and are not timing gates or browser paint measurements.
+
 ---
 
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)

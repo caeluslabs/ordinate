@@ -66,7 +66,10 @@ async function measure(rowsPerSeries, hidden) {
     }
     const validate = () => {
       assert.ok(scene.root.children.some((node) => node.id === 'series-s0'));
-      assert.equal(scene.root.children.some((node) => node.id === 'series-s1'), !hidden);
+      assert.equal(
+        scene.root.children.some((node) => node.id === 'series-s1'),
+        !hidden,
+      );
     };
     validate();
     const warmup = 3;
