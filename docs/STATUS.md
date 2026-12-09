@@ -44,6 +44,7 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
 - **Scales (`src/scales/`):** `linear`, `band` (category), and `time`, plus `niceDomain` / `niceTicks` and `niceTimeDomain` / `timeTicks`.
 - **Text measurement (`src/text/`):** `TextMeasurer` interface, `fontToCss`, `createApproximateMeasurer`, `withCache`, and `createCanvasMeasurer` (sets `textBaseline = 'alphabetic'` and forwards finite `actualBoundingBoxAscent` / `actualBoundingBoxDescent` when provided).
 - **Layout (`src/layout/`):** Pure box layout (`computeLayout`, `layoutChart`), shared `resolveAxisTicks` (applying explicit `min`/`max` overrides over nice bounds, including numeric epoch and Date time bounds (#47)), adaptive `resolveAxisFormat` + `formatValue` (preserving distinct labels for tiny values `< 1e-4` and fine decimal steps while formatting extreme large magnitudes `>= 1e9` in locale-aware scientific notation with `0` kept as `'0'`), bounded per-pass Intl formatter reuse in tooltip, accessibility and layout (#53), stable legend item IDs (`pieLegendId`) across all pie series (#51), and `hitTestLegend`.
+- **Dense category labels (#59):** Category-axis labels use the measured maximum tick extent plus a 4 CSS-pixel gap and actual band-scale step to choose a uniform stride. The first label is retained; the last appears only when on the stride. Resize and formatter changes recompute the stride. Grid lines, categories, mark geometry and full-resolution interaction/ARIA are unchanged. No public rotation or tick-density options were added.
 - **Theme (`src/theme/`):** Built-in `light` and `dark` themes, validated named theme registrations (#50) and inline overrides extending `light`, `token()`, `resolveColor` (`$token[/0..100]`) with missing-token and cycle checks.
 - **Scene IR, SVG replay & spatial indexing (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping and matching Canvas/SVG even-odd fill rules for filled paths and arcs (#49)), lazy uniform-grid 2D spatial indexing (`spatial-index.ts`, threshold `64` items) and `WeakMap`-cached `hitTest` (including exact rounded-rect corner geometry) / incremental `linkHitTestScene` overlay (tracking geometry-modified and transient marks in exact paint order with `0` base-grid rebuilds on routine interaction commits; prior neutral-scene query benchmark: `0.003 ms` p50 at 100k shapes).
 - **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,line,pie}.ts`):** Compiles **three registered series compilers**:
@@ -88,7 +89,6 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
 ## Known gaps
 
 - **Component extraction and tight consumer budgets:** A10 shipped; axis/legend/title/annotation layout and compiler code still shares the core path (#60). The root and modular consumer budgets have limited cumulative headroom (see dated measurements above).
-- **Dense category labels (#59):** Available-space label thinning is not implemented.
 - **Large semantic accessibility tables (#98):** Full optional tables eagerly materialize all rows/cells; pagination or another complete-data access strategy is not implemented.
 - **Dense stacked lines/areas (#70):** Retain full path vertices until coordinated stack-wide decimation is available.
 - **Line/area single-path morphing on record reorder:** Per-datum marks (`bar` rects, `pie` arcs, `line` point circles) reconcile by stable `dataKey`, while connected `line`/`area` `<path>` segments morph across current category order.
@@ -111,12 +111,11 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
 
 ## Next work (ordered)
 
-The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. This document resolves #58's status audit; #49–#57 have been completed.
+The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60, #70 and #98 remain open.
 
-1. [#59 — Thin dense category tick labels](https://github.com/caeluslabs/ordinate/issues/59).
-2. [#60 — Evaluate component modularization and tree shaking](https://github.com/caeluslabs/ordinate/issues/60), keeping the measured cumulative size policy intact.
-3. [#70 — Coordinated stack-wide decimation](https://github.com/caeluslabs/ordinate/issues/70).
-4. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
-5. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
+1. [#60 — Evaluate component modularization and tree shaking](https://github.com/caeluslabs/ordinate/issues/60), keeping the measured cumulative size policy intact.
+2. [#70 — Coordinated stack-wide decimation](https://github.com/caeluslabs/ordinate/issues/70).
+3. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
+4. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational, and the optional million-point browser stress workload has not been executed in the reference run. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

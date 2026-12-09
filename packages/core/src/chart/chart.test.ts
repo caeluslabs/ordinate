@@ -1651,6 +1651,80 @@ describe('Chart', () => {
     expect(keyboard).toBeNull();
   });
 
+  it('refreshes thinned category labels after resize and formatter/locale updates (#59)', async () => {
+    const env = createFakeEnv(400, 240);
+    const states: Array<AriaHostState | null> = [];
+    let keyboard: KeyboardHandlers | null = null;
+    const host: HostEnvironment = {
+      ...env.host,
+      setAria(state) {
+        states.push(state);
+      },
+      bindKeyboard(handlers) {
+        keyboard = handlers;
+        return () => {
+          keyboard = null;
+        };
+      },
+    };
+    const labels = Array.from({ length: 40 }, (_, i) => String(1000 + i));
+    const en = new Intl.NumberFormat('en-US');
+    const de = new Intl.NumberFormat('de-DE');
+    const chart = new Chart(
+      '#c',
+      {
+        type: 'bar',
+        id: 's',
+        labels,
+        data: labels.map((_, i) => i + 1),
+        axes: { x: { format: (v) => en.format(Number(v)) } },
+        locale: 'en-US',
+        tooltip: { trigger: 'item' },
+        aria: { keyboard: true, dataTable: true },
+        animation: false,
+      },
+      undefined,
+      { adapter: env.adapter, host },
+    );
+    const axisLabels = () => {
+      const axes = env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'axes',
+      )!;
+      return axes.children.flatMap((n) =>
+        n.kind === 'text' && n.anchor === 'middle' ? [n.text] : [],
+      );
+    };
+    const bars = () =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s',
+      )!.children;
+    await chart.flush();
+    const initial = axisLabels();
+    expect(initial[0]).toBe('1,000');
+    expect(initial.length).toBeLessThan(labels.length);
+    expect(initial).not.toContain('1,001');
+    expect(bars()).toHaveLength(labels.length);
+    const omitted = bars()[1] as RectNode;
+    env.pointer!.onMove(omitted.x + omitted.width / 2, omitted.y + omitted.height / 2);
+    expect(env.tooltips.at(-1)?.title).toBe('1,001');
+    keyboard!.onKey('End');
+    expect(states.at(-1)?.announcement).toContain('1,039');
+    expect(states.at(-1)?.dataTable?.rows).toHaveLength(labels.length);
+    env.setSize(1800, 240);
+    await chart.flush();
+    expect(axisLabels().length).toBeGreaterThan(initial.length);
+    chart.update({ locale: 'de-DE', axes: { x: { format: (v) => de.format(Number(v)) } } });
+    await chart.flush();
+    expect(axisLabels()[0]).toBe('1.000');
+    expect(axisLabels()).not.toContain('1,000');
+    keyboard!.onKey('End');
+    expect(states.at(-1)?.announcement).toContain('1.039');
+    expect(states.at(-1)?.dataTable?.rows).toHaveLength(labels.length);
+    expect(chart.getOption().labels).toEqual(labels);
+    expect(bars()).toHaveLength(labels.length);
+    chart.dispose();
+  });
+
   it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {
     const env = createFakeEnv(320, 200);
     const pts = Array.from({ length: 1200 }, (_, i) => [i, Math.sin(i * 0.1) * 20 + 40] as const);

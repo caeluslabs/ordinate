@@ -44,6 +44,9 @@ export type {
 } from './series-compiler.js';
 
 const FONT = 'Inter, system-ui, sans-serif';
+
+const linePath = (x1: number, y1: number, x2: number, y2: number): string =>
+  `M ${round(x1)} ${round(y1)} L ${round(x2)} ${round(y2)}`;
 const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
@@ -220,6 +223,16 @@ export function compileSceneCore(
           : {};
       const gridStyle: SceneStyle = { stroke: borderColor, strokeWidth: 1, ...customGridStyle };
 
+      // Use the measured maximum extent and actual band step, not the category count
+      // alone. Keep the first label; later labels follow a uniform, nonoverlapping stride.
+      const stride =
+        built.kind === 'band'
+          ? Math.ceil(
+              ((isHoriz ? axisLayout.maxLabelWidth : axisLayout.maxLabelHeight) + 4) /
+                built.scale.step,
+            )
+          : 1;
+      let tickIndex = 0;
       for (const tick of built.ticks) {
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
@@ -228,11 +241,12 @@ export function compileSceneCore(
           gridNodes.push({
             kind: 'path',
             d: isHoriz
-              ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
-              : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`,
+              ? linePath(coord, plot.y, coord, plot.y + plot.height)
+              : linePath(plot.x, coord, plot.x + plot.width, coord),
             style: gridStyle,
           });
         }
+        if (tickIndex++ % stride) continue;
         axisNodes.push({
           kind: 'text',
           x: round(isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8),
@@ -249,14 +263,16 @@ export function compileSceneCore(
         });
       }
 
-      const lineD =
-        pos === 'bottom'
-          ? `M ${round(plot.x)} ${round(plot.y + plot.height)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`
-          : pos === 'top'
-            ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y)}`
-            : pos === 'left'
-              ? `M ${round(plot.x)} ${round(plot.y)} L ${round(plot.x)} ${round(plot.y + plot.height)}`
-              : `M ${round(plot.x + plot.width)} ${round(plot.y)} L ${round(plot.x + plot.width)} ${round(plot.y + plot.height)}`;
+      const edge = isHoriz
+        ? pos === 'bottom'
+          ? plot.y + plot.height
+          : plot.y
+        : pos === 'left'
+          ? plot.x
+          : plot.x + plot.width;
+      const lineD = isHoriz
+        ? linePath(plot.x, edge, plot.x + plot.width, edge)
+        : linePath(edge, plot.y, edge, plot.y + plot.height);
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
       if (cfg?.title && axisLayout.titlePos) {
@@ -294,8 +310,8 @@ export function compileSceneCore(
       if (coord === undefined) continue;
       const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
       const d = isHoriz
-        ? `M ${round(coord)} ${round(plot.y)} L ${round(coord)} ${round(plot.y + plot.height)}`
-        : `M ${round(plot.x)} ${round(coord)} L ${round(plot.x + plot.width)} ${round(coord)}`;
+        ? linePath(coord, plot.y, coord, plot.y + plot.height)
+        : linePath(plot.x, coord, plot.x + plot.width, coord);
       nodes.push({
         kind: 'path',
         id: `annotation-${ann.id}`,
@@ -343,26 +359,17 @@ export function compileSceneCore(
 
     const seriesColors: string[] = [];
     const colorByLegendId = new Map<string, string>();
-    const stateRadius = (style: NormalizedSeries['style'] | undefined): number | undefined =>
-      style && 'borderRadius' in style ? style.borderRadius : undefined;
     const resolveStates = (s: NormalizedSeries, idx: number): ResolvedSeriesStates => {
-      const hoverRadius = stateRadius(s.states?.hover);
-      const selectedRadius = stateRadius(s.states?.selected);
-      const dimmedRadius = stateRadius(s.states?.dimmed);
-      return {
-        ...(s.states?.hover && {
-          hover: resolveStyleColors(s.states.hover, theme, `series[${idx}].states.hover`),
-        }),
-        ...(s.states?.selected && {
-          selected: resolveStyleColors(s.states.selected, theme, `series[${idx}].states.selected`),
-        }),
-        ...(s.states?.dimmed && {
-          dimmed: resolveStyleColors(s.states.dimmed, theme, `series[${idx}].states.dimmed`),
-        }),
-        ...(hoverRadius !== undefined && { hoverRadius }),
-        ...(selectedRadius !== undefined && { selectedRadius }),
-        ...(dimmedRadius !== undefined && { dimmedRadius }),
-      };
+      const out: { -readonly [K in keyof ResolvedSeriesStates]: ResolvedSeriesStates[K] } = {};
+      for (const key of ['hover', 'selected', 'dimmed'] as const) {
+        const style = s.states?.[key];
+        if (!style) continue;
+        out[key] = resolveStyleColors(style, theme, `series[${idx}].states.${key}`);
+        if ('borderRadius' in style && style.borderRadius !== undefined) {
+          out[`${key}Radius`] = style.borderRadius;
+        }
+      }
+      return out;
     };
 
     const registry = config.registry ?? createRegistry();
@@ -453,7 +460,7 @@ export function compileSceneCore(
         if (isHidden) {
           itemNodes.push({
             kind: 'path',
-            d: `M ${round(item.x + 16)} ${round(cy)} L ${round(item.x + item.width)} ${round(cy)}`,
+            d: linePath(item.x + 16, cy, item.x + item.width, cy),
             style: { stroke: textColor, strokeWidth: 1 },
           });
         }
