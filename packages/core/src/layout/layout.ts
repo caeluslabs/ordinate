@@ -361,7 +361,7 @@ interface FormatCache {
 function formatCacheKey(options: object | undefined): string | undefined {
   if (options === undefined) return '[]';
   const proto = Object.getPrototypeOf(options);
-  if (proto !== Object.prototype && proto !== null) return undefined;
+  if (proto && proto !== Object.prototype) return undefined;
   const entries: [string, string | number | boolean | null][] = [];
   for (const key of Object.getOwnPropertyNames(options).sort()) {
     const descriptor = Object.getOwnPropertyDescriptor(options, key)!;
@@ -372,7 +372,7 @@ function formatCacheKey(options: object | undefined): string | undefined {
       value !== null &&
       typeof value !== 'string' &&
       typeof value !== 'boolean' &&
-      !(typeof value === 'number' && Number.isFinite(value))
+      !Number.isFinite(value)
     ) {
       return undefined;
     }
@@ -381,18 +381,20 @@ function formatCacheKey(options: object | undefined): string | undefined {
   return JSON.stringify(entries);
 }
 
-function cachedFormatter<T>(
+function cachedFormatter<O extends object, T>(
   cache: Map<string, T> | undefined,
-  options: object | undefined,
-  create: () => T,
+  locale: string | undefined,
+  options: O | undefined,
+  Constructor: new (locale?: string, options?: O) => T,
 ): T {
   const key = cache ? formatCacheKey(options) : undefined;
-  if (!cache || key === undefined) return create();
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  const formatter = create();
-  if (cache.size >= FORMAT_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-  cache.set(key, formatter);
+  if (!cache || key === undefined) return new Constructor(locale, options);
+  let formatter = cache.get(key);
+  if (formatter === undefined) {
+    formatter = new Constructor(locale, options);
+    if (cache.size >= FORMAT_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    cache.set(key, formatter);
+  }
   return formatter;
 }
 
@@ -416,34 +418,23 @@ export function formatValue(
       format && typeof format === 'object' && 'date' in format
         ? format.date
         : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
-    return cachedFormatter(cache?.dates, opts, () => new Intl.DateTimeFormat(locale, opts)).format(
-      value,
-    );
+    return cachedFormatter(cache?.dates, locale, opts, Intl.DateTimeFormat).format(value);
   }
   if (typeof value === 'number') {
-    const number = (opts?: Intl.NumberFormatOptions) =>
-      cachedFormatter(cache?.numbers, opts, () => new Intl.NumberFormat(locale, opts));
     const num = value === 0 ? 0 : value;
+    let opts: Intl.NumberFormatOptions | undefined;
     if (format && typeof format === 'object' && !('date' in format)) {
-      return number(format).format(num);
-    }
-    if (!Number.isFinite(num) || num === 0) {
-      return number().format(num);
-    }
-    const abs = Math.abs(num);
-    if (abs >= SCI_UPPER || abs < SCI_LOWER) {
-      return number({
-        notation: 'scientific',
-        maximumSignificantDigits: 6,
-      }).format(num);
-    }
-    if (abs < 1) {
-      const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(abs)) + 2));
-      if (maxFrac > 3) {
-        return number({ maximumFractionDigits: maxFrac }).format(num);
+      opts = format;
+    } else if (Number.isFinite(num) && num !== 0) {
+      const abs = Math.abs(num);
+      if (abs >= SCI_UPPER || abs < SCI_LOWER) {
+        opts = { notation: 'scientific', maximumSignificantDigits: 6 };
+      } else if (abs < 1) {
+        const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(abs)) + 2));
+        if (maxFrac > 3) opts = { maximumFractionDigits: maxFrac };
       }
     }
-    return number().format(num);
+    return cachedFormatter(cache?.numbers, locale, opts, Intl.NumberFormat).format(num);
   }
   return String(value);
 }
