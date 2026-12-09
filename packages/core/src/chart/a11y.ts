@@ -1,7 +1,7 @@
 import type { Key } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
-import { formatValue, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
+import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { Scene, SceneNode } from '../scene/types.js';
 
@@ -121,6 +121,7 @@ export function buildAriaModel(
 
   const anchorMap = indexAnchors(scene.root, anchors);
   const axisFormats = resolveAxisFormatMap(options, data);
+  const formatValue = createValueFormatter(options.locale);
   const multiSeries = options.series.length > 1;
   const items: AriaDataItem[] = [];
   const tableRows: string[][] = [];
@@ -155,7 +156,7 @@ export function buildAriaModel(
         const v = row[valField];
         if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
         const sliceName = String(row[nameField] ?? key);
-        const valText = formatValue(v, undefined, options.locale);
+        const valText = formatValue(v, undefined);
         const pct = `${Number(((v / total) * 100).toFixed(1))}%`;
         items.push({
           seriesId: s.id,
@@ -189,11 +190,9 @@ export function buildAriaModel(
       if (!anchor) continue;
       const row = table.rows[i]!;
       const rawVal = row[valField];
-      const catText = formatValue(row[catField], catFmt, options.locale);
+      const catText = formatValue(row[catField], catFmt);
       const valText =
-        typeof rawVal === 'number' && Number.isFinite(rawVal)
-          ? formatValue(rawVal, valFmt, options.locale)
-          : '—';
+        typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
       const key = table.keys[i] ?? i;
       items.push({
         seriesId: s.id,

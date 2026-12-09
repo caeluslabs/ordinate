@@ -77,6 +77,39 @@ The 100k heap reading includes benchmark fixtures and other process allocations.
 
 ---
 
+## Formatter reuse (#53)
+
+`pnpm build && pnpm bench --json --profile-format` adds initial-load, tooltip-index
+and ARIA-model p50/p95 timings and separately counts `Intl.NumberFormat` constructions.
+These additional profiles are opt-in; ordinary CI uses the unchanged #52 workloads.
+The formatter cache is bounded to 32 number and 32 date entries per formatting pass,
+keyed by the effective options and scoped to one locale. Callbacks and exotic option
+objects bypass the cache. Constructor instrumentation runs outside timed samples.
+
+### Same-runner before/after comparison
+
+- **Source:** [profile-format-comparison job](https://github.com/caeluslabs/ordinate/actions/runs/48303514578/job/148301767139), successful on 2026-12-09.
+- **Revisions:** baseline `a497a95` and optimized `8000e1e`, each built with `pnpm build`; the optimized `scripts/bench.mjs` was copied unchanged into the baseline worktree. Both ran `pnpm bench --json --profile-format` on the same runner.
+- **Environment:** INTEL(R) XEON(R) PLATINUM 8573C; Node `v22.23.5`; `linux/x64`; headless recording adapter (no native rasterization).
+- **Recorded:** baseline 2026-12-09T12:39:49.438Z; optimized 2026-12-09T12:39:57.630Z.
+- **Samples:** one warmup; five measured iterations per stage at 1k and 10k, three at 100k. Constructor counts are measured in a separate invocation, outside the timings.
+
+|  Points | Stage          | Before p50/p95 (ms) | After p50/p95 (ms) | p50 speedup | Before constructors | After constructors |
+| ------: | -------------- | ------------------: | -----------------: | ----------: | ------------------: | -----------------: |
+|   1,000 | `tooltipIndex` |     39.979 / 43.231 |      3.950 / 5.729 |      10.12× |               2,000 |                  4 |
+|   1,000 | `ariaModel`    |     38.258 / 48.737 |      3.250 / 3.339 |      11.77× |               2,000 |                  4 |
+|   1,000 | `initialLoad`  |     85.240 / 88.238 |     6.932 / 10.872 |      12.30× |               4,024 |                 21 |
+|  10,000 | `tooltipIndex` |   400.687 / 426.957 |    19.654 / 20.572 |      20.39× |              20,000 |                  5 |
+|  10,000 | `ariaModel`    |   388.381 / 395.671 |    17.488 / 30.162 |      22.21× |              20,000 |                  5 |
+|  10,000 | `initialLoad`  |   823.578 / 894.146 |    41.430 / 46.641 |      19.88× |              40,024 |                 23 |
+| 100,000 | `tooltipIndex` | 4032.032 / 4372.538 |  231.339 / 435.673 |      17.43× |             200,000 |                  5 |
+| 100,000 | `ariaModel`    | 3954.853 / 3959.906 |  178.664 / 188.670 |      22.14× |             200,000 |                  5 |
+| 100,000 | `initialLoad`  | 8153.960 / 8434.229 |  530.857 / 603.452 |      15.36× |             400,024 |                 23 |
+
+At 100k points, the initial-load median decreased by 93.49% (15.36×), from 8,153.960 ms to 530.857 ms. Number formatter constructions fell from 400,024 to 23 per initial-load invocation. This single same-runner comparison measures headless CPU-side work, not native browser rasterization; the p95 of three samples is the observed maximum, not a stable tail estimate. No timing threshold is enforced.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**

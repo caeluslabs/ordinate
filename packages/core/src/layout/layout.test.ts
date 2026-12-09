@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
@@ -6,6 +6,7 @@ import { normalizeOptions } from '../normalize/normalize.js';
 import { createApproximateMeasurer, type TextMeasurer } from '../text/measurer.js';
 import {
   computeLayout,
+  createValueFormatter,
   formatValue,
   layoutChart,
   resolveAxisFormat,
@@ -13,6 +14,102 @@ import {
 } from './layout.js';
 
 const measurer = createApproximateMeasurer();
+
+describe('scoped Intl formatter reuse (#53)', () => {
+  it('constructs equivalent number and date formatters once per pass', () => {
+    const numberSpy = vi.spyOn(Intl, 'NumberFormat');
+    const dateSpy = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      const format = createValueFormatter('en-US');
+      for (let i = 0; i < 100; i++) {
+        format(i, undefined);
+        format(i / 100, { style: 'percent', maximumFractionDigits: 2 });
+        format(i / 100, { maximumFractionDigits: 2, style: 'percent' });
+        format(new Date(i * 86400000), { date: { timeZone: 'UTC', year: 'numeric' } });
+      }
+      expect(numberSpy).toHaveBeenCalledTimes(2);
+      expect(dateSpy).toHaveBeenCalledTimes(1);
+      const other = createValueFormatter('de-DE');
+      expect(other(1234.5, undefined)).toBe('1.234,5');
+      expect(numberSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      numberSpy.mockRestore();
+      dateSpy.mockRestore();
+    }
+  });
+
+  it('matches uncached formatting and respects mutation, callbacks and errors', () => {
+    for (const locale of ['en-US', 'de-DE', 'en-IN']) {
+      const format = createValueFormatter(locale);
+      for (const value of [-0, 0, -1e-12, 0.0000123, 0.002345, 1e21, -1250, NaN, Infinity]) {
+        expect(format(value, undefined)).toBe(formatValue(value, undefined, locale));
+        expect(format(value, { notation: 'compact' })).toBe(
+          formatValue(value, { notation: 'compact' }, locale),
+        );
+        expect(format(value, { style: 'percent' })).toBe(
+          formatValue(value, { style: 'percent' }, locale),
+        );
+      }
+      const date = new Date('2026-01-01T01:00:00Z');
+      for (const timeZone of ['UTC', 'America/New_York', 'Asia/Kolkata']) {
+        const options = { date: { timeZone, day: 'numeric', month: 'short' } } as const;
+        expect(format(date, options)).toBe(formatValue(date, options, locale));
+      }
+      const options = { maximumFractionDigits: 0 };
+      expect(format(1.25, options)).toBe(formatValue(1.25, options, locale));
+      options.maximumFractionDigits = 2;
+      expect(format(1.25, options)).toBe(formatValue(1.25, options, locale));
+      const callback = vi.fn(() => 'custom');
+      expect(format(1, callback)).toBe('custom');
+      expect(format(1, callback)).toBe('custom');
+      expect(callback).toHaveBeenCalledTimes(2);
+      expect(() => format(1, { maximumFractionDigits: -1 })).toThrow(RangeError);
+      expect(() => format(date, { date: { timeZone: 'not-a-zone' } })).toThrow(RangeError);
+      expect(() => format(new Date(NaN), undefined)).toThrow(RangeError);
+    }
+  });
+
+  it('distinguishes non-enumerable options from defaults and observes mutations', () => {
+    const format = createValueFormatter('en-US');
+    const options = Object.defineProperty({}, 'style', {
+      value: 'percent',
+      writable: true,
+      configurable: true,
+    });
+    expect(format(0.5, undefined)).toBe('0.5');
+    expect(format(0.5, options)).toBe('50%');
+    Object.defineProperty(options, 'style', { value: 'decimal' });
+    expect(format(0.5, options)).toBe('0.5');
+    expect(format(0.5, { style: 'percent' })).toBe('50%');
+  });
+
+  it('bounds each cache and bypasses accessor and inherited options', () => {
+    const spy = vi.spyOn(Intl, 'NumberFormat');
+    try {
+      const format = createValueFormatter('en-US');
+      format(1, undefined);
+      for (let i = 0; i < 33; i++) {
+        const currency = `X${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}`;
+        format(1, { style: 'currency', currency });
+      }
+      format(1, undefined);
+      expect(spy).toHaveBeenCalledTimes(35);
+      let digits = 0;
+      const dynamic = {
+        get maximumFractionDigits() {
+          return digits;
+        },
+      };
+      expect(format(1.25, dynamic)).toBe('1');
+      digits = 2;
+      expect(format(1.25, dynamic)).toBe('1.25');
+      const inherited = Object.create({ style: 'percent' }) as Intl.NumberFormatOptions;
+      expect(format(0.5, inherited)).toBe('50%');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
 
 describe('computeLayout', () => {
   it('allocates non-overlapping boxes for title, subtitle, axes, and plot area', () => {
