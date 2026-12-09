@@ -3,9 +3,9 @@
   "consumerGrowthBytes": 1024,
   "entries": {
     "dist/index.js": 62459,
-    "dist/core.js": 52018,
+    "dist/core.js": 50249,
     "dist/series.js": 22589,
-    "dist/components.js": 11753,
+    "dist/components.js": 13522,
     "dist/renderers.js": 7835,
     "dist/all.js": 62464,
     "dist/internal.js": 62994

@@ -30,7 +30,12 @@ const fixtures = {
 const results = {};
 for (const [name, contents] of Object.entries(fixtures)) {
   const options = {
-    stdin: { contents, resolveDir: fileURLToPath(coreDir), sourcefile: 'consumer.mjs', loader: 'js' },
+    stdin: {
+      contents,
+      resolveDir: fileURLToPath(coreDir),
+      sourcefile: 'consumer.mjs',
+      loader: 'js',
+    },
     bundle: true,
     write: false,
     format: 'esm',

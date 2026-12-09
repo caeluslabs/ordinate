@@ -136,6 +136,44 @@ describe('A10 modular subpath entries and Chart.use', () => {
     ).toThrowError(/Unknown component 'tooltip'/);
   });
 
+  it('preserves core layout and annotations with or without compatibility descriptors (#60)', async () => {
+    const scenes: Scene[] = [];
+    for (const descriptors of [[], [axis, legend, title, annotations]]) {
+      const env = createTestHostEnv(480, 300);
+      const registry = createRegistry();
+      registry.use([bar, canvas, ...descriptors] as never);
+      const chart = new InternalCoreChart(
+        '#chart',
+        {
+          type: 'bar',
+          id: 'sales',
+          title: 'Sales',
+          subtitle: 'Monthly',
+          labels: ['Jan', 'Feb'],
+          data: [10, 20],
+          axes: { x: { title: 'Month', grid: true } },
+          legend: { enabled: true },
+          annotations: [{ id: 'target', type: 'line', axis: 'y', value: 15 }],
+          animation: false,
+        },
+        undefined,
+        { registry, adapter: env.adapter, host: env.host },
+      );
+      await chart.flush();
+      const scene = env.lastScene!;
+      expect(scene.root.children.some((node) => node.id === 'axes')).toBe(true);
+      expect(scene.root.children.some((node) => node.id === 'grid')).toBe(true);
+      expect(scene.root.children.some((node) => node.id === 'legend')).toBe(true);
+      expect(scene.root.children.some((node) => node.id === 'annotation-target')).toBe(true);
+      expect(scene.root.children.some((node) => node.kind === 'text' && node.text === 'Sales')).toBe(
+        true,
+      );
+      scenes.push(scene);
+      chart.dispose();
+    }
+    expect(scenes[1]).toEqual(scenes[0]);
+  });
+
   it('registers plugins and exports batteries-included AllChart + all plugin', async () => {
     const env = createTestHostEnv();
     const chart = new BuiltinChart(

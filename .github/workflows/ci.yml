@@ -21,12 +21,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - name: Show exact formatting diff
-        run: |
-          for file in packages/core/src/adapter/dom-host.ts packages/core/src/adapter/dom-host.test.ts packages/core/src/chart/chart.ts packages/core/src/entries/components.ts packages/core/src/internal.ts scripts/check-dist.mjs README.md docs/STATUS.md packages/core/src/adapter/aria-overlay.ts packages/core/src/adapter/tooltip-overlay.ts packages/core/src/adapter/full-browser-host.ts docs/decisions/component-boundaries.md .changeset/optional-browser-overlays.md scripts/bench-component-bundles.mjs; do
-            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
-            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
-          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -60,27 +54,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  profile-component-bundles:
-    if: github.event_name == 'pull_request' && github.head_ref == 'perf/component-boundaries-60'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @caelushq/ordinate build
-      - name: Compare same-runner baseline
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ordinate-before" bace3ff84b44ece9be084181821a7eead4b8c773
-          cp scripts/bench-component-bundles.mjs "$RUNNER_TEMP/ordinate-before/scripts/"
-          (cd "$RUNNER_TEMP/ordinate-before" && pnpm install --frozen-lockfile && pnpm --filter @caelushq/ordinate build && node scripts/bench-component-bundles.mjs)
-      - run: node scripts/bench-component-bundles.mjs
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm size && pnpm check:dist

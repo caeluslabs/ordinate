@@ -2,35 +2,35 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** main `c2308c3` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below are from PR #100, whose production source is unchanged on this revision.
+**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
 
-Reference measurements from [PR #100 CI run 48322159276](https://github.com/caeluslabs/ordinate/actions/runs/48322159276), measured on 2026-12-09 at `a8990cd` (Node v22.23.5, tsup 9.0.0, esbuild 0.28.2; gzip level 9). See [bundle-size regression policy](./decisions/bundle-size-regression-policy.md). Baselines are fixed historical reference values, not current measurements. The absolute entry ceilings and cumulative allowances are checked by `pnpm size`; `pnpm check:dist` also enforces six minified consumer budgets. Effective headroom is the smaller of the absolute ceiling remaining and cumulative allowance remaining (2,048 B per entry / 1,024 B per consumer).
+Reference measurements from [#60 comparison run 48334496633](https://github.com/caeluslabs/ordinate/actions/runs/48334496633), 2026-12-09 at `ab13801` (Node v22.23.5, tsup 9.0.0, esbuild 0.28.2, gzip level 9). See [bundle-size regression policy](decisions/bundle-size-regression-policy.md) and [component boundaries](decisions/component-boundaries.md). Exactly 1,769 B of baseline and absolute ceiling allocation transfers from core to components because browser overlays move between those entries. All other baselines, absolute ceilings and cumulative allowances remain unchanged.
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,130 B |    263,756 B |         65,536 B |              377 B |
-| `dist/core.js`       |      52,018 B |      53,509 B |    221,711 B |         55,296 B |              557 B |
+| `dist/index.js`      |      62,459 B |      64,192 B |    263,906 B |         65,536 B |              315 B |
+| `dist/core.js`       |      50,249 B |      49,589 B |    205,596 B |         53,527 B |            2,708 B |
 | `dist/series.js`     |      22,589 B |      23,676 B |     94,450 B |         24,576 B |              900 B |
-| `dist/components.js` |      11,753 B |      12,811 B |     48,048 B |         13,312 B |              501 B |
+| `dist/components.js` |      13,522 B |      14,580 B |     55,450 B |         15,081 B |              501 B |
 | `dist/renderers.js`  |       7,835 B |       8,165 B |     27,924 B |          9,216 B |            1,051 B |
-| `dist/all.js`        |      62,464 B |      64,134 B |    263,768 B |         65,536 B |              378 B |
-| `dist/internal.js`   |      62,994 B |      64,687 B |    266,475 B |         66,560 B |              355 B |
+| `dist/all.js`        |      62,464 B |      64,196 B |    263,918 B |         65,536 B |              316 B |
+| `dist/internal.js`   |      62,994 B |      64,805 B |    266,865 B |         66,560 B |              237 B |
 
-### Minified browser consumer bundles (`pnpm check:dist`)
+### Minified browser consumer bundles
 
-| Fixture                                      | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
-| -------------------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                         |      43,635 B |      44,571 B |    131,957 B |         46,080 B |               88 B |
-| Bar + Canvas                                 |      37,246 B |      38,148 B |    114,532 B |         39,936 B |              122 B |
-| Line + Canvas                                |      38,141 B |      39,053 B |    116,832 B |         40,960 B |              112 B |
-| Bar + Canvas + tooltip                       |      39,051 B |      39,929 B |    119,114 B |         41,984 B |              146 B |
-| Bar + Canvas + a11y                          |      38,696 B |      39,693 B |    118,670 B |         40,960 B |               27 B |
-| Bar + Canvas + axis/legend/title/annotations |      37,310 B |      38,224 B |    114,720 B |         39,936 B |              110 B |
+The same-runner comparison covers the following four budgeted consumers plus five independent component-registration fixtures documented in the component-boundaries ADR. The remaining line + Canvas and bar + Canvas + four core compatibility registrations are verified by the ordinary distribution gate. All six consumer policies remain unchanged.
 
-The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,571 B gzip). Tooltip adds 1,781 B, accessibility adds 1,545 B, and axis/legend/title/annotations registrations add 76 B relative to bar + Canvas. These are built library consumer fixtures, not whole applications. A10 subpaths are implemented. See [component boundaries](decisions/component-boundaries.md) for the later #60 extraction measurements and contract. Consumer headroom is tight (27 B for bar + Canvas + a11y); baselines and ceilings must not be silently reset.
+| Fixture                | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
+| ---------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
+| Root                   |      43,635 B |      44,448 B |    131,875 B |         46,080 B |              211 B |
+| Bar + Canvas           |      37,246 B |      36,668 B |    110,142 B |         39,936 B |            1,602 B |
+| Bar + Canvas + tooltip |      39,051 B |      39,362 B |    117,215 B |         41,984 B |              713 B |
+| Bar + Canvas + a11y    |      38,696 B |      38,800 B |    116,098 B |         40,960 B |              920 B |
+
+Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted tooltip and ARIA DOM implementations are absent. Root, tooltip-only and ARIA-only consumers also shrink. The four core compatibility descriptors do not remove their underlying features. These are controlled consumer fixtures, not whole applications.
 
 ## Implemented
 
