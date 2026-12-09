@@ -119,6 +119,21 @@ describe('Chart', () => {
     Chart.use(BUILTIN_USABLES as never);
   });
 
+  it('reserves every built-in ID before any explicit registration', async () => {
+    // The suite's beforeAll installs the defaults on Chart. Use a fresh module so a
+    // missing reservation cannot be masked by an already registered definition.
+    vi.resetModules();
+    const { Chart: FreshChart } = await import('./chart.js');
+    expect(FreshChart).not.toBe(Chart);
+    for (const item of BUILTIN_USABLES) {
+      if (!('kind' in item)) throw new Error('Expected a built-in registration');
+      const conflict = { ...item, definition: {} };
+      expect(() => FreshChart.use(conflict), item.id).toThrow(
+        expect.objectContaining({ code: 'duplicate-id' }),
+      );
+    }
+  });
+
   it('does not poison existing or new charts after a conflicting plugin', async () => {
     const env = createFakeEnv();
     const opts = { type: 'bar', data: [1, 2] } as const;
