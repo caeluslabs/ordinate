@@ -167,11 +167,12 @@ const buildVirtual = async (contents, minify) => {
     treeShaking: true,
     platform: 'browser',
     logLevel: 'error',
+    metafile: true,
   });
-  return res.outputFiles[0].text;
+  return res;
 };
 
-const minCoreBarCode = await buildVirtual(
+const minCoreBar = await buildVirtual(
   `
   import { Chart } from '@caelushq/ordinate/core';
   import { bar } from '@caelushq/ordinate/series';
@@ -181,6 +182,7 @@ const minCoreBarCode = await buildVirtual(
   `,
   false,
 );
+const minCoreBarCode = minCoreBar.outputFiles[0].text;
 assert.ok(minCoreBarCode.includes('var barSeriesCompiler'), 'bar compiler should be included');
 assert.ok(
   minCoreBarCode.includes('function createCanvasAdapter'),
@@ -196,20 +198,53 @@ for (const excluded of [
   assert.ok(!minCoreBarCode.includes(excluded), `tree-shaken core+bar+canvas leaked ${excluded}`);
 }
 
-const minMinifiedBytes = gzipSync(
-  await buildVirtual(
-    `import { Chart } from '@caelushq/ordinate/core'; import { bar } from '@caelushq/ordinate/series'; import { canvas } from '@caelushq/ordinate/renderers'; Chart.use([bar, canvas]); export { Chart };`,
-    true,
-  ),
-  { level: 9 },
-).length;
-const fullMinifiedBytes = gzipSync(
-  await buildVirtual(`import { Chart } from '@caelushq/ordinate'; export { Chart };`, true),
-  { level: 9 },
-).length;
+// Consumer fixtures retain identical Chart usage and differ only in explicit registrations.
+const modular = (series, components = []) => {
+  const componentImport = components.length
+    ? `import { ${components.join(', ')} } from '@caelushq/ordinate/components';`
+    : '';
+  return [
+    "import { Chart } from '@caelushq/ordinate/core';",
+    `import { ${series} } from '@caelushq/ordinate/series';`,
+    "import { canvas } from '@caelushq/ordinate/renderers';",
+    componentImport,
+    `Chart.use([${[series, 'canvas', ...components].join(', ')}]);`,
+    'export { Chart };',
+  ].join(' ');
+};
+const fixtures = {
+  root: "import { Chart } from '@caelushq/ordinate'; export { Chart };",
+  'bar-canvas': modular('bar'),
+  'line-canvas': modular('line'),
+  'bar-canvas-tooltip': modular('bar', ['tooltip']),
+  'bar-canvas-a11y': modular('bar', ['a11y']),
+  'bar-canvas-components': modular('bar', ['axis', 'legend', 'title', 'annotations']),
+};
+
+console.log(`consumer size toolchain: Node ${process.version}, esbuild ${esbuild.version}, gzip level 9`);
+const consumerSizes = {};
+for (const [name, source] of Object.entries(fixtures)) {
+  const result = await buildVirtual(source, true);
+  const code = result.outputFiles[0].contents;
+  const gzip = gzipSync(code, { level: 9 }).length;
+  consumerSizes[name] = gzip;
+  const inputs = Object.values(result.metafile.outputs).flatMap((output) =>
+    Object.entries(output.inputs)
+      .filter(([, input]) => input.bytesInOutput > 0)
+      .map(([file, input]) => [file, input.bytesInOutput]),
+  );
+  console.log(`consumer ${name}: ${gzip} B gzip / ${code.length} B minified raw`);
+  console.log(`  retained inputs: ${JSON.stringify(Object.fromEntries(inputs))}`);
+}
+const minMinifiedBytes = consumerSizes['bar-canvas'];
+const fullMinifiedBytes = consumerSizes.root;
 assert.ok(
   minMinifiedBytes < fullMinifiedBytes,
   `Expected minimal core+bar+canvas (${minMinifiedBytes} B) < full root (${fullMinifiedBytes} B)`,
+);
+assert.ok(
+  consumerSizes['line-canvas'] < fullMinifiedBytes,
+  'Expected minimal core+line+canvas to be smaller than root',
 );
 
 console.log(
