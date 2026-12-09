@@ -32,9 +32,8 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ headless: true });
 const results = [];
 const tableOnly = process.argv.includes('--tables-only');
-const modes = tableOnly
-  ? ['table', 'table-open']
-  : ['off', 'tooltip', 'aria', 'both', 'table', 'table-open'];
+const modes = ['table', 'table-open'];
+if (!tableOnly) modes.unshift('off', 'tooltip', 'aria', 'both');
 try {
   for (const points of [10_000, 100_000]) {
     for (const mode of modes) {
@@ -64,19 +63,16 @@ try {
             window.makeData = make;
             const data = make(50);
             const table = mode.startsWith('table');
+            const tooltip = mode === 'tooltip' || mode === 'both' || table;
+            const keyboard = mode === 'aria' || mode === 'both' || table;
             const start = performance.now();
             window.chart = new window.Chart('#host', {
               type: 'line',
               id: 's',
               data,
               animation: false,
-              tooltip: mode === 'tooltip' || mode === 'both' || table ? { trigger: 'item' } : false,
-              aria:
-                mode === 'aria' || mode === 'both'
-                  ? { keyboard: true }
-                  : table
-                    ? { keyboard: true, dataTable: true }
-                    : false,
+              tooltip: tooltip ? { trigger: 'item' } : false,
+              aria: keyboard ? { keyboard: true, dataTable: table } : false,
             });
             await window.chart.flush();
             if (mode === 'table-open') {
@@ -135,29 +131,23 @@ try {
           await host.focus();
           await page.keyboard.press('End');
           await page.keyboard.press('Enter');
-          assert.match(
-            await host.locator('[aria-live]').textContent(),
-            /selected \(1001 of 1001\)/,
-          );
+          const announcement = await host.locator('[aria-live]').textContent();
+          assert.match(announcement, /selected \(1001 of 1001\)/);
           await page.keyboard.press('Tab');
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
           const ax = await cdp.send('Accessibility.getFullAXTree');
           const disclosure = ax.nodes.find((node) => node.name?.value === 'Data table (1001 rows)');
           assert.ok(disclosure, 'native disclosure is exposed in the accessibility tree');
           await page.keyboard.press('Enter');
-          await page.waitForFunction(
-            () => document.querySelectorAll('#host tbody tr').length === 1001,
-          );
+          const countRows = () => document.querySelectorAll('#host tbody tr').length === 1001;
+          await page.waitForFunction(countRows);
           assert.equal(await page.evaluate(() => window.clicked), 1);
           assert.deepEqual(await host.locator('th').allTextContents(), ['Index', 'Value']);
-          assert.deepEqual(await host.locator('tbody tr').first().locator('td').allTextContents(), [
-            '0',
-            '1.234,5',
-          ]);
-          assert.deepEqual(await host.locator('tbody tr').last().locator('td').allTextContents(), [
-            '1.000',
-            '2.234,5',
-          ]);
+          const rows = host.locator('tbody tr');
+          const first = rows.first().locator('td');
+          const last = rows.last().locator('td');
+          assert.deepEqual(await first.allTextContents(), ['0', '1.234,5']);
+          assert.deepEqual(await last.allTextContents(), ['1.000', '2.234,5']);
           assert.equal(await host.locator('th[scope="col"]').count(), 2);
           const opened = await cdp.send('Accessibility.getFullAXTree');
           assert.ok(opened.nodes.some((node) => node.role?.value === 'table' && !node.ignored));
@@ -169,10 +159,7 @@ try {
             await window.chart.flush();
           });
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
-          assert.equal(
-            await host.locator('tbody tr').last().locator('td').last().textContent(),
-            '2,234.5',
-          );
+          assert.equal(await last.last().textContent(), '2,234.5');
           await page.keyboard.press('Space');
           await page.waitForFunction(() => !document.querySelector('#host table'));
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
