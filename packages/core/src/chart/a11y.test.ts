@@ -26,7 +26,6 @@ describe('buildAriaModel & toAriaHostState', () => {
     );
   });
 
-
   it('generates label, summary description, focusable datum items, and live announcements', () => {
     const opts = normalizeOptions({
       title: 'Monthly sales',

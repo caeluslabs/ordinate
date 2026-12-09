@@ -27,7 +27,10 @@ describe('tooltip resolution', () => {
       type: 'line',
       id: 's',
       locale: 'de-DE',
-      data: [[1, 1234.5], [2, 2500]],
+      data: [
+        [1, 1234.5],
+        [2, 2500],
+      ],
       tooltip: { trigger: 'item' },
     };
     const { index, anchors } = setup(raw);
@@ -40,7 +43,6 @@ describe('tooltip resolution', () => {
     expect(disabled.index.byRef.size).toBe(0);
     expect(disabled.index.slots).toHaveLength(0);
   });
-
 
   it('auto-selects axis trigger for line charts, snaps across null gaps, and hides outside plot', () => {
     const { index, layout, scene } = setup({

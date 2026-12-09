@@ -53,29 +53,34 @@ try {
           return { heapBytes: heap.usedSize, domNodes: dom.nodes, ...host };
         };
         const before = await snapshot();
-        const initialMs = await page.evaluate(async ({ points, mode }) => {
-          const make = (offset) =>
-            Array.from({ length: points }, (_, i) => [i, Math.sin(i * 0.03) * 30 + offset]);
-          window.makeData = make;
-          const data = make(50);
-          const start = performance.now();
-          window.chart = new window.Chart('#host', {
-            type: 'line',
-            id: 's',
-            data,
-            animation: false,
-            tooltip: mode === 'tooltip' || mode === 'both' || mode === 'table'
-              ? { trigger: 'item' }
-              : false,
-            aria: mode === 'aria' || mode === 'both'
-              ? { keyboard: true }
-              : mode === 'table'
-                ? { keyboard: true, dataTable: true }
-                : false,
-          });
-          await window.chart.flush();
-          return performance.now() - start;
-        }, { points, mode });
+        const initialMs = await page.evaluate(
+          async ({ points, mode }) => {
+            const make = (offset) =>
+              Array.from({ length: points }, (_, i) => [i, Math.sin(i * 0.03) * 30 + offset]);
+            window.makeData = make;
+            const data = make(50);
+            const start = performance.now();
+            window.chart = new window.Chart('#host', {
+              type: 'line',
+              id: 's',
+              data,
+              animation: false,
+              tooltip:
+                mode === 'tooltip' || mode === 'both' || mode === 'table'
+                  ? { trigger: 'item' }
+                  : false,
+              aria:
+                mode === 'aria' || mode === 'both'
+                  ? { keyboard: true }
+                  : mode === 'table'
+                    ? { keyboard: true, dataTable: true }
+                    : false,
+            });
+            await window.chart.flush();
+            return performance.now() - start;
+          },
+          { points, mode },
+        );
         const initial = await snapshot();
         assert.equal(initial.tableRows, mode === 'table' ? points : 0);
         const replaceMs = await page.evaluate(async () => {
@@ -97,7 +102,17 @@ try {
         const disposed = await snapshot();
         assert.equal(disposed.tableRows, 0);
         assert.equal(disposed.elements, before.elements);
-        results.push({ points, mode, initialMs, replaceMs, disposeMs, before, initial, replaced, disposed });
+        results.push({
+          points,
+          mode,
+          initialMs,
+          replaceMs,
+          disposeMs,
+          before,
+          initial,
+          replaced,
+          disposed,
+        });
       } finally {
         await page.close();
       }
