@@ -209,7 +209,8 @@ export function buildTooltipIndex(
     // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
       typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);
-    const valText = value === null ? '—' : valFmt === undefined ? value : formatValue(value, valFmt);
+    const valText =
+      value === null ? '—' : valFmt === undefined ? value : formatValue(value, valFmt);
     const markForSlot: IndexedMark = {
       order,
       title,

@@ -164,27 +164,27 @@ The item tooltip index no longer builds unused axis slots; disabled tooltip inde
 
 ### Same-runner Chromium comparison
 
-- **Source:** [profile-optional-components job](https://github.com/caeluslabs/ordinate/actions/runs/48313436616/job/148336383248), successful on 2026-12-09.
-- **Revisions:** baseline `4318db2`, optimized `8ef0a55`; both built with `pnpm build` and run with the identical `scripts/bench-optional.mjs`.
+- **Source:** [profile-optional-components job](https://github.com/caeluslabs/ordinate/actions/runs/48316521220/job/148347286432), successful on 2026-12-09.
+- **Revisions:** baseline `4318db2`, optimized `135653e`; both built with `pnpm build` and run with the identical `scripts/bench-optional.mjs`. Only whitespace and documentation/workflow cleanup follow the measured revision.
 - **Environment:** AMD EPYC 9V74 80-Core Processor; linux/x64; Node `v22.23.5`; Chromium `159.0.8154.6`.
-- **Recorded:** baseline 2026-12-09T13:33:24.671Z; optimized 2026-12-09T13:33:36.901Z.
+- **Recorded:** baseline 2026-12-09T13:51:00.215Z; optimized 2026-12-09T13:51:12.492Z.
 - **Method:** one fresh page per configuration; time initial load, data update and disposal (including `flush()` for load and update). Collect garbage using CDP before each heap/DOM snapshot. Report absolute JS heap used, not native memory or isolated library retained heap. Dispose drops the chart reference and checks that all chart-owned host elements are removed. These are single observations, not p50/p95 or timing gates.
 - **Modes:** `off` (both disabled), `tooltip` (item tooltip only), `aria` (keyboard ARIA only), `both` (item tooltip and keyboard ARIA), `table` (both plus full data table).
 
-|  Points | Mode    |  Initial (ms) |   Replace (ms) |  Dispose (ms) | Initial JS heap (MiB) | Replaced JS heap (MiB) | Disposed JS heap (MiB) | DOM nodes initial |        Table rows |
-| ------: | ------- | ------------: | -------------: | ------------: | --------------------: | ---------------------: | ---------------------: | ----------------: | ----------------: |
-|  10,000 | off     |   57.1 → 45.4 |    34.1 → 22.7 |     0.3 → 0.3 |           6.83 → 4.05 |            6.87 → 4.09 |            1.26 → 1.22 |             8 → 8 |             0 → 0 |
-|  10,000 | tooltip |   55.0 → 44.9 |    38.0 → 23.3 |     0.3 → 0.3 |           6.83 → 5.54 |            6.87 → 5.58 |            1.27 → 1.26 |             8 → 8 |             0 → 0 |
-|  10,000 | aria    |   64.8 → 38.7 |    51.8 → 24.2 |     0.4 → 0.4 |           7.97 → 4.68 |            8.02 → 4.72 |            1.29 → 1.27 |             9 → 9 |             0 → 0 |
-|  10,000 | both    |   73.1 → 48.2 |    56.2 → 27.5 |     0.4 → 0.4 |           7.97 → 6.18 |            8.02 → 6.22 |            1.29 → 1.29 |             9 → 9 |             0 → 0 |
-|  10,000 | table   | 112.2 → 101.6 |   120.5 → 88.4 |   11.9 → 11.7 |           9.02 → 7.73 |            9.06 → 7.78 |            1.32 → 1.32 |   50,019 → 50,019 |   10,000 → 10,000 |
-| 100,000 | off     |  388.3 → 96.0 |   329.8 → 87.0 |     0.4 → 0.4 |         56.36 → 29.00 |          56.40 → 29.03 |            1.27 → 1.23 |             8 → 8 |             0 → 0 |
-| 100,000 | tooltip | 377.3 → 134.7 |  377.3 → 131.5 |     0.3 → 0.4 |         56.37 → 43.35 |          56.40 → 43.38 |            1.27 → 1.26 |             8 → 8 |             0 → 0 |
-| 100,000 | aria    | 557.0 → 169.3 |  479.9 → 134.7 |     0.4 → 0.4 |         68.16 → 35.15 |          68.21 → 35.19 |            1.29 → 1.27 |             9 → 9 |             0 → 0 |
-| 100,000 | both    | 594.0 → 191.3 |  472.9 → 169.0 |     0.4 → 0.4 |         68.16 → 49.51 |          68.20 → 49.55 |            1.29 → 1.29 |             9 → 9 |             0 → 0 |
-| 100,000 | table   | 994.5 → 721.1 | 1082.3 → 841.0 | 114.4 → 114.1 |         78.21 → 60.65 |          78.25 → 65.24 |            1.32 → 1.32 | 500,019 → 500,019 | 100,000 → 100,000 |
+|  Points | Mode    |  Initial (ms) |  Replace (ms) |  Dispose (ms) | Initial JS heap (MiB) | Replaced JS heap (MiB) | Disposed JS heap (MiB) | DOM nodes initial |        Table rows |
+| ------: | ------- | ------------: | ------------: | ------------: | --------------------: | ---------------------: | ---------------------: | ----------------: | ----------------: |
+|  10,000 | off     |   54.4 → 51.0 |   31.6 → 25.0 |     0.2 → 0.3 |           6.83 → 4.05 |            6.87 → 4.09 |            1.26 → 1.22 |             8 → 8 |             0 → 0 |
+|  10,000 | tooltip |   57.4 → 39.9 |   39.7 → 24.2 |     0.4 → 0.3 |           6.83 → 5.48 |            6.87 → 5.51 |            1.27 → 1.26 |             8 → 8 |             0 → 0 |
+|  10,000 | aria    |   68.9 → 41.9 |   47.6 → 24.7 |     0.3 → 0.3 |           7.97 → 4.70 |            8.02 → 4.72 |            1.29 → 1.27 |             9 → 9 |             0 → 0 |
+|  10,000 | both    |   72.7 → 49.2 |   51.2 → 27.5 |     0.4 → 0.5 |           7.97 → 6.10 |            8.02 → 6.14 |            1.29 → 1.29 |             9 → 9 |             0 → 0 |
+|  10,000 | table   |  115.5 → 99.6 | 110.7 → 107.1 |   11.5 → 11.5 |           9.02 → 7.66 |            9.06 → 7.70 |            1.32 → 1.32 |   50,019 → 50,019 |   10,000 → 10,000 |
+| 100,000 | off     | 380.4 → 109.7 |  318.3 → 99.5 |     0.2 → 0.2 |         56.36 → 29.00 |          56.40 → 29.03 |            1.27 → 1.23 |             8 → 8 |             0 → 0 |
+| 100,000 | tooltip | 375.5 → 184.0 | 329.6 → 145.1 |     0.3 → 0.4 |         56.37 → 42.58 |          56.40 → 42.62 |            1.27 → 1.26 |             8 → 8 |             0 → 0 |
+| 100,000 | aria    | 603.3 → 175.4 | 467.3 → 174.1 |     0.3 → 0.4 |         68.16 → 35.15 |          68.21 → 35.19 |            1.29 → 1.27 |             9 → 9 |             0 → 0 |
+| 100,000 | both    | 548.4 → 238.3 | 444.3 → 177.3 |     0.4 → 0.8 |         68.16 → 48.75 |          68.20 → 48.79 |            1.29 → 1.29 |             9 → 9 |             0 → 0 |
+| 100,000 | table   | 948.6 → 736.8 | 968.0 → 787.0 | 115.0 → 110.8 |         78.21 → 64.41 |          78.25 → 64.46 |            1.32 → 1.32 | 500,019 → 500,019 | 100,000 → 100,000 |
 
-At 100k points with both enabled, initial load fell from 594.0 ms to 191.3 ms and absolute JS heap from 68.16 MiB to 49.51 MiB. Full data-table mode retained all 100,000 rows (300,009 host elements and 500,019 document DOM nodes after load), with no pagination or truncation. After disposal, all host elements and table rows were removed in both revisions; the 10k tooltip-only optimized run reported one additional document-level DOM node despite an empty host. Pre-load JS heap was 714,192 bytes (baseline) and 715,596 bytes (optimized); after disposal JS heap remained about 1.2–1.3 MiB, so these measurements do not establish a memory leak or prove complete reclamation. Accessibility table DOM cost remains substantial and is intentionally unchanged.
+At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms and absolute JS heap from 68.16 MiB to 48.75 MiB. Full data-table mode retained all 100,000 rows (300,009 host elements and 500,019 document DOM nodes after load), with no pagination or truncation. After disposal, all host elements and table rows were removed in both revisions, and document DOM node counts returned to their pre-load levels. Pre-load JS heap was 714,192 bytes (baseline) and 715,320 bytes (optimized); after disposal JS heap remained about 1.2–1.3 MiB, so these measurements do not establish a memory leak or prove complete reclamation. Accessibility table DOM cost remains substantial and is intentionally unchanged. This comparison supersedes the early prototype measurements from run 48313436616.
 
 ---
 
