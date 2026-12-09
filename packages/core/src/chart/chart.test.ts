@@ -121,12 +121,9 @@ describe('Chart', () => {
 
   it('does not poison existing or new charts after a conflicting plugin', async () => {
     const env = createFakeEnv();
-    const chart = new BuiltinChart(
-      '#chart',
-      { type: 'bar', data: [1, 2] },
-      undefined,
-      { adapter: env.adapter, host: env.host },
-    );
+    const opts = { type: 'bar', data: [1, 2] } as const;
+    const services = { adapter: env.adapter, host: env.host };
+    const chart = new BuiltinChart('#chart', opts, undefined, services);
     await chart.flush();
     let installs = 0;
     const extra = { kind: 'theme', id: 'registry-test-theme', definition: {} } as const;
@@ -147,12 +144,9 @@ describe('Chart', () => {
     await chart.flush();
     expect(env.lastScene).not.toBeNull();
     const second = createFakeEnv();
-    const lineChart = new BuiltinChart(
-      '#chart',
-      { type: 'line', data: [3, 4] },
-      undefined,
-      { adapter: second.adapter, host: second.host },
-    );
+    const lineOpts = { type: 'line', data: [3, 4] } as const;
+    const lineServices = { adapter: second.adapter, host: second.host };
+    const lineChart = new BuiltinChart('#chart', lineOpts, undefined, lineServices);
     await lineChart.flush();
     expect(second.lastScene).not.toBeNull();
     expect(installs).toBe(2);
