@@ -1,7 +1,8 @@
 import type { Color, ThemeOptions, ThemeTokens } from '../api/ordinate-api.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
-import { parseColorToken } from '../normalize/normalize.js';
+import { normalizeThemeOptions, parseColorToken } from '../normalize/normalize.js';
+import type { Registry } from '../registry/registry.js';
 
 export interface ResolvedTheme {
   readonly tokens: Readonly<Record<string, string>>;
@@ -91,7 +92,7 @@ export function resolveColor(
       ...(path !== undefined && { path }),
     });
   }
-  const target = tokens[parsed.name];
+  const target = Object.hasOwn(tokens, parsed.name) ? tokens[parsed.name] : undefined;
   if (target === undefined) {
     throw new OrdinateError(
       'invalid-option',
@@ -105,38 +106,76 @@ export function resolveColor(
   return parsed.opacity === undefined ? base : applyOpacity(base, parsed.opacity);
 }
 
-/** Resolves a theme name (`'light' | 'dark'`) or inline `ThemeOptions` extending `'light'`. */
+/** Validate and snapshot a registered theme before it becomes visible to any chart. */
+export function registerThemeDefinition(id: string, definition: unknown): ThemeOptions {
+  if (typeof id !== 'string' || !id.trim() || id !== id.trim()) {
+    throw new OrdinateError('invalid-option', 'Expected a non-empty trimmed theme ID', {
+      path: 'theme',
+    });
+  }
+  if (Object.hasOwn(BUILTIN_THEMES, id)) {
+    throw new OrdinateError('duplicate-id', `A theme named '${id}' is reserved for Ordinate`);
+  }
+  const options = normalizeThemeOptions(definition);
+  const plain = (value: object) =>
+    Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null;
+  if (!plain(options) || (options.tokens && !plain(options.tokens))) {
+    throw new OrdinateError('invalid-option', 'Expected plain theme and token objects', {
+      path: 'theme',
+    });
+  }
+  const snapshot: ThemeOptions = Object.freeze({
+    ...(options.tokens !== undefined && { tokens: Object.freeze({ ...options.tokens }) }),
+    ...(options.palette !== undefined && { palette: Object.freeze(Array.from(options.palette)) }),
+    ...(options.background !== undefined && { background: options.background }),
+  });
+  resolveTheme(snapshot);
+  return snapshot;
+}
+
+/** Resolve built-in names, registry-local named themes, or inline options extending light. */
 export function resolveTheme(
   theme: string | ThemeOptions,
   paletteOverride?: readonly Color[],
+  registry?: Pick<Registry, 'get' | 'list'>,
 ): ResolvedTheme {
   let base: ResolvedTheme;
   let overrides: ThemeOptions | undefined;
   if (typeof theme === 'string') {
-    const found = BUILTIN_THEMES[theme];
-    if (!found) {
-      throw new OrdinateError(
-        'invalid-option',
-        unknownMessage('theme', theme, Object.keys(BUILTIN_THEMES)),
-        { path: 'theme' },
-      );
+    if (Object.hasOwn(BUILTIN_THEMES, theme)) {
+      base = BUILTIN_THEMES[theme]!;
+    } else {
+      overrides = registry?.get<ThemeOptions>('theme', theme);
+      if (!overrides) {
+        throw new OrdinateError(
+          'invalid-option',
+          unknownMessage(
+            'theme',
+            theme,
+            [...Object.keys(BUILTIN_THEMES), ...(registry?.list('theme') ?? [])].sort(),
+          ),
+          { path: 'theme' },
+        );
+      }
+      base = LIGHT_THEME;
     }
-    base = found;
   } else {
     base = LIGHT_THEME;
     overrides = theme;
   }
 
-  const rawTokens: Record<string, string> = { ...base.tokens };
+  const rawTokens: Record<string, string> = Object.assign(Object.create(null), base.tokens);
   if (overrides?.tokens) {
     for (const [k, v] of Object.entries(overrides.tokens)) {
       if (v !== undefined) rawTokens[k] = v;
     }
   }
-  const resolvedTokens: Record<string, string> = {};
-  for (const key of Object.keys(rawTokens)) {
-    resolvedTokens[key] = resolveColor(rawTokens[key]!, rawTokens, `theme.tokens.${key}`);
-  }
+  const resolvedTokens = Object.fromEntries(
+    Object.keys(rawTokens).map((key) => [
+      key,
+      resolveColor(rawTokens[key]!, rawTokens, `theme.tokens.${key}`),
+    ]),
+  );
 
   const rawPalette = paletteOverride ?? overrides?.palette ?? base.palette;
   const palette = rawPalette.map((c, i) =>

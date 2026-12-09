@@ -7,6 +7,11 @@ new Chart('#c', {series:[{type:'bar',data:[1,2]}]});
 const c = new Chart('#c', {data, dataKey:'month', axes:{y2:{position:'right'}}, series:[{id:'rev',type:'bar',encode:{x:'month',y:'revenue'}},{id:'margin',type:'line',encode:{x:'month',y:'margin'},axis:{y:'y2'}}]});
 c.update({data, series:[{id:'rev', color:token('accent-1')}]});
 c.update({theme:null, tooltip:undefined});
+const brand: import('./ordinate-api.js').ThemeRegistration = {
+  kind: 'theme', id: 'brand', definition: { palette: ['#123456'], tokens: { text: '#ffffff' } }
+};
+Chart.use(brand);
+c.update({theme:'brand'});
 c.on('click',{series:'rev'}, e=>console.log(e.datum));
 // @ts-expect-error unknown field
 new Chart('#c',{data,series:[{type:'bar',encode:{x:'month',y:'typo'}}]});

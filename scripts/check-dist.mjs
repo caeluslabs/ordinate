@@ -146,7 +146,7 @@ for (const [label, mods] of [
   const unsupported = (error) => error instanceof ErrorType && error.code === 'unsupported';
   const unknown = (error) => error instanceof ErrorType && error.code === 'unknown-type';
   const sample = { type: 'bar', data: [1, 2, 3] };
-  const extra = { kind: 'theme', id: 'dist-test', definition: {} };
+  const extra = { kind: 'theme', id: 'dist-test', definition: { background: '#123456' } };
   const conflict = { kind: 'series', id: 'bar', definition: {} };
   for (const mod of [mods.index, mods.core, mods.all]) {
     assert.throws(() => mod.Chart.use(conflict), duplicate, label);
@@ -172,6 +172,19 @@ for (const [label, mods] of [
   mods.index.Chart.use(plugin);
   mods.all.Chart.use(plugin);
   assert.equal(installs, 2, label);
+  for (const mod of [mods.index, mods.core, mods.all]) {
+    assert.throws(() => mod.Chart.use({ ...extra, id: 'light' }), duplicate, label);
+    assert.throws(
+      () => new mod.Chart('#missing', { ...sample, theme: 'dist-test' }),
+      unsupported,
+      label,
+    );
+    assert.throws(
+      () => new mod.Chart('#missing', { ...sample, theme: 'missing-theme' }),
+      (error) => error instanceof ErrorType && error.code === 'invalid-option',
+      label,
+    );
+  }
   assert.throws(() => new CoreChart('#missing', sample), unsupported, label);
   CoreChart.use(mods.all.all);
   CoreChart.use(mods.all.all);

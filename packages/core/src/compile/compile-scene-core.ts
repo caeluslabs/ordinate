@@ -95,7 +95,7 @@ export function compileSceneCore(
   data: DataEngineResult,
   config: CompileSceneConfig,
 ): CompiledScene {
-  const theme = resolveTheme(options.theme, options.palette);
+  const theme = resolveTheme(options.theme, options.palette, config.registry);
   const tickCount = config.targetTicks ?? 5;
   const layout =
     config.layout ??

@@ -1,5 +1,6 @@
 import { OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
+import { registerThemeDefinition } from '../theme/theme.js';
 
 export type RegistryKind =
   | 'series'
@@ -47,14 +48,14 @@ const isPlugin = (item: Usable): item is Plugin => 'install' in item;
 export function createRegistry(
   validate?: (registration: Registration) => void,
 ): Registry & { readonly registrations: readonly Registration[] } {
-  const entries = new Map<RegistryKind, Map<string, unknown>>();
+  const entries = new Map<RegistryKind, Map<string, { source: unknown; value: unknown }>>();
   const plugins = new Map<string, Plugin>();
   const registrations: Registration[] = [];
   const pluginIds: string[] = [];
   let depth = 0;
   let committed = 0;
 
-  const bucket = (kind: RegistryKind): Map<string, unknown> => {
+  const bucket = (kind: RegistryKind): Map<string, { source: unknown; value: unknown }> => {
     let map = entries.get(kind);
     if (!map) {
       map = new Map();
@@ -72,22 +73,23 @@ export function createRegistry(
       const { kind, id, definition } = registration;
       const map = bucket(kind);
       if (map.has(id)) {
-        if (map.get(id) === definition) return; // re-registering the same thing is a no-op
+        if (map.get(id)!.source === definition) return; // same definition is a no-op
         throw new OrdinateError('duplicate-id', `A ${kind} named '${id}' is already registered`);
       }
       validate?.(registration);
-      map.set(id, definition);
-      registrations.push({ kind, id, definition });
+      const value = kind === 'theme' ? registerThemeDefinition(id, definition) : definition;
+      map.set(id, { source: definition, value });
+      registrations.push({ kind, id, definition: value });
       if (depth === 0) committed = registrations.length;
     },
     has: (kind, id) => bucket(kind).has(id),
-    get: <T>(kind: RegistryKind, id: string) => bucket(kind).get(id) as T | undefined,
+    get: <T>(kind: RegistryKind, id: string) => bucket(kind).get(id)?.value as T | undefined,
     require<T>(kind: RegistryKind, id: string): T {
       const map = bucket(kind);
       if (!map.has(id)) {
         throw new OrdinateError('unknown-type', unknownMessage(kind, id, [...map.keys()].sort()));
       }
-      return map.get(id) as T;
+      return map.get(id)!.value as T;
     },
     list: (kind) => [...bucket(kind).keys()].sort(),
     use(items) {
