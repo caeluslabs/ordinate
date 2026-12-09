@@ -41,16 +41,16 @@ export function createAriaOverlay(
     }
     tableEl.replaceChildren();
     append(tableEl, 'caption').textContent = data.caption;
-    const headRow = append(append(tableEl, 'thead'), 'tr');
+    const headRow = tableEl.createTHead().insertRow();
     for (const header of data.headers) {
       const th = append(headRow, 'th');
       th.setAttribute('scope', 'col');
       th.textContent = header;
     }
-    const tbody = append(tableEl, 'tbody');
+    const tbody = tableEl.createTBody();
     for (const cells of data.rows) {
       const tr = append(tbody, 'tr');
-      for (const cell of cells) append(tr, 'td').textContent = cell;
+      for (const cell of cells) tr.insertCell().textContent = cell;
     }
   };
 

@@ -47,29 +47,22 @@ export function findNearestPointHit(
 
   let bestDist = radius;
   let bestIdx = -1;
-  let best: DatumAnchor | undefined;
-
-  if (!grid) {
-    for (let i = 0; i < points.length; i++) {
-      const pt = points[i]!;
-      const d = Math.hypot(x - pt.x, y - pt.y);
-      if (d <= bestDist) {
-        bestDist = d;
-        best = pt;
-      }
+  const check = (idx: number): void => {
+    const pt = points[idx]!;
+    const d = Math.hypot(x - pt.x, y - pt.y);
+    if (d < bestDist || (d === bestDist && idx > bestIdx)) {
+      bestDist = d;
+      bestIdx = idx;
     }
+  };
+
+  if (grid) {
+    visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, check);
   } else {
-    visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, (idx) => {
-      const pt = points[idx]!;
-      const d = Math.hypot(x - pt.x, y - pt.y);
-      if (d < bestDist || (d === bestDist && idx > bestIdx)) {
-        bestDist = d;
-        bestIdx = idx;
-        best = pt;
-      }
-    });
+    for (let i = 0; i < points.length; i++) check(i);
   }
 
+  const best = points[bestIdx];
   return best
     ? { ref: { seriesId: best.seriesId, dataIndex: best.dataIndex }, x: best.x, y: best.y }
     : null;
