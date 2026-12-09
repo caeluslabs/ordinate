@@ -52,30 +52,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  profile-format-comparison:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 91
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 8000e1e651c0d3de0e76a9169a8d4a92e06ea8b2
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Prepare identical harnesses and build both revisions
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ordinate-before" a497a9509c5959db13d5a9e955f205d142a17ae1
-          cp scripts/bench.mjs "$RUNNER_TEMP/ordinate-before/scripts/bench.mjs"
-          pnpm install --frozen-lockfile
-          pnpm build
-          (cd "$RUNNER_TEMP/ordinate-before" && pnpm install --frozen-lockfile && pnpm build)
-      - name: Profile baseline (a497a95)
-        working-directory: ${{ runner.temp }}/ordinate-before
-        run: pnpm bench --json --profile-format
-      - name: Profile optimized revision (8000e1e)
-        run: pnpm bench --json --profile-format
