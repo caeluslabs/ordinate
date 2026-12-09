@@ -231,11 +231,9 @@ function checkPalette(value: unknown, path: string): readonly Color[] {
 
 /** Shared validation for inline and registered theme options. */
 export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
-  if (!isPlainObject(rawTheme))
-    fail('invalid-option', 'Expected a theme name or object', 'theme');
+  if (!isPlainObject(rawTheme)) fail('invalid-option', 'Expected a theme name or object', 'theme');
   checkUnknownKeys(rawTheme, THEME_KEYS, 'theme option', 'theme');
-  if (rawTheme['background'] !== undefined)
-    checkColor(rawTheme['background'], 'theme.background');
+  if (rawTheme['background'] !== undefined) checkColor(rawTheme['background'], 'theme.background');
   if (rawTheme['palette'] !== undefined) checkPalette(rawTheme['palette'], 'theme.palette');
   if (rawTheme['tokens'] !== undefined) {
     if (!isPlainObject(rawTheme['tokens']))

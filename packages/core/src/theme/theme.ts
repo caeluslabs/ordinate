@@ -149,7 +149,11 @@ export function resolveTheme(
       if (!overrides) {
         throw new OrdinateError(
           'invalid-option',
-          unknownMessage('theme', theme, [...Object.keys(BUILTIN_THEMES), ...(registry?.list('theme') ?? [])].sort()),
+          unknownMessage(
+            'theme',
+            theme,
+            [...Object.keys(BUILTIN_THEMES), ...(registry?.list('theme') ?? [])].sort(),
+          ),
           { path: 'theme' },
         );
       }
