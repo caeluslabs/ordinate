@@ -1591,7 +1591,8 @@ describe('Chart', () => {
     )!;
     const marker = group.children.find((n) => n.kind === 'circle' && n.ref?.dataIndex === 0);
     if (!marker || marker.kind !== 'circle') throw new Error('Expected a line marker');
-    const x = marker.cx + 10;
+    // Strictly inside the anchor radius, but outside the rendered circle.
+    const x = marker.cx + 6;
     const y = marker.cy;
     expect(env.adapter.hitTest(x, y)).toBeNull();
     env.pointer!.onMove(x, y);
