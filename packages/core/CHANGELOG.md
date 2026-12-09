@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.3
+
+### Patch Changes
+
+- 2586ff2: Reuse candidate data tables during hidden-legend updates while preserving full-data validation and hidden-aware domain calculations.
+
 ## 0.3.2
 
 ### Patch Changes
