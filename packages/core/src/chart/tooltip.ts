@@ -63,8 +63,7 @@ interface IndexedMark {
 interface AxisSlot {
   readonly coord: number;
   readonly order: number;
-  readonly title: string | number;
-  readonly titleFormat?: Format | undefined;
+  readonly first: IndexedMark;
   readonly marks: readonly IndexedMark[];
 }
 
@@ -91,7 +90,7 @@ function collectSceneAnchors(
   theme: ResolvedTheme,
 ): DatumAnchor[] {
   const pieTotals = new Map<string, number>();
-  const collected: DatumAnchor[] = [];
+  const collected: Array<Omit<DatumAnchor, 'pieTotal'> & { pieTotal?: number }> = [];
 
   visitDatumMarks(scene.root, (node, ref) => {
     const { seriesId, dataIndex } = ref;
@@ -123,9 +122,10 @@ function collectSceneAnchors(
       ...(isPie && { pieTotal: 0 }),
     });
   });
-  return collected.map((a) =>
-    a.pieTotal === undefined ? a : { ...a, pieTotal: pieTotals.get(a.seriesId) ?? 0 },
-  );
+  for (const a of collected) {
+    if (a.pieTotal !== undefined) a.pieTotal = pieTotals.get(a.seriesId) ?? 0;
+  }
+  return collected;
 }
 
 /** Pre-indexes full-resolution `DatumAnchor` entries (or fallback scene nodes) for fast tooltip lookup. */
@@ -160,7 +160,7 @@ export function buildTooltipIndex(
   const byRef = new Map<string, IndexedMark>();
   const slotMap = new Map<
     string,
-    { title: string | number; titleFormat: Format | undefined; sum: number; marks: IndexedMark[] }
+    { first: IndexedMark; sum: number; marks: IndexedMark[] }
   >();
   const seriesMeta = new Map<string, { series: NormalizedSeries; order: number }>();
   options.series.forEach((series, order) => {
@@ -238,7 +238,7 @@ export function buildTooltipIndex(
         bucket.sum += coord;
         bucket.marks.push(markForSlot);
       } else {
-        slotMap.set(ck, { title, titleFormat: catFmt, sum: coord, marks: [markForSlot] });
+        slotMap.set(ck, { first: markForSlot, sum: coord, marks: [markForSlot] });
       }
     }
     byRef.set(refKey(seriesId, dataIndex), markForSlot);
@@ -251,8 +251,7 @@ export function buildTooltipIndex(
     slots.push({
       coord: bucket.sum / bucket.marks.length,
       order: slotOrder++,
-      title: bucket.title,
-      titleFormat: bucket.titleFormat,
+      first: bucket.first,
       marks: bucket.marks,
     });
   }
@@ -279,8 +278,7 @@ function finalizeTooltip(
   x: number,
   y: number,
   marks: readonly IndexedMark[],
-  title: string | number | undefined,
-  titleFormat: Format | undefined,
+  first: IndexedMark,
   guide: TooltipGuide | undefined,
   onError?: (error: Error) => void,
 ): TooltipState | null {
@@ -303,6 +301,7 @@ function finalizeTooltip(
     }
     return text.length === 0 ? null : { ...base, text };
   }
+  const { title, titleFormat } = first;
   return {
     ...base,
     ...(title !== undefined && {
@@ -346,16 +345,7 @@ export function resolveTooltip(
       : { orientation: 'vertical', x: best.coord, y: plot.y, length: plot.height };
     const anchorX = horizontal ? x : best.coord;
     const anchorY = horizontal ? best.coord : y;
-    return finalizeTooltip(
-      index,
-      anchorX,
-      anchorY,
-      best.marks,
-      best.title,
-      best.titleFormat,
-      guide,
-      onError,
-    );
+    return finalizeTooltip(index, anchorX, anchorY, best.marks, best.first, guide, onError);
   }
 
   let mark = hit ? index.byRef.get(refKey(hit.ref.seriesId, hit.ref.dataIndex)) : undefined;
@@ -366,7 +356,7 @@ export function resolveTooltip(
     }
   }
   if (!mark) return null;
-  return finalizeTooltip(index, x, y, [mark], mark.title, mark.titleFormat, undefined, onError);
+  return finalizeTooltip(index, x, y, [mark], mark, undefined, onError);
 }
 
 /** Places a tooltip beside `(anchorX, anchorY)`, flipping horizontally and clamping inside bounds. */
