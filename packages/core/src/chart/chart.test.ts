@@ -568,9 +568,8 @@ describe('Chart', () => {
     const legendItems = () => group('legend')!.children as readonly GroupNode[];
     const keys = (id: string) => group(`series-${id}`)?.children.map((n) => n.ref?.key) ?? [];
     await chart.flush();
-    expect(
-      legendItems().map((item) => item.children.find((n) => n.kind === 'text')?.text),
-    ).toEqual(['Shared', 'A', 'Shared', 'B']);
+    const labels = legendItems().map((item) => item.children.find((n) => n.kind === 'text')?.text);
+    expect(labels).toEqual(['Shared', 'A', 'Shared', 'B']);
     expect(legendItems().map((item) => item.children[0]?.style?.fill)).toEqual([
       '#123456',
       '#123456',
