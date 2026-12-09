@@ -214,8 +214,14 @@ export function computeChartAdjustments(
     }
   }
 
+  // Normal stacks accumulate monotonically away from zero on each sign branch.
+  // Zero plus the final totals bounds every intermediate interval on linear axes.
   for (const [axisId, byStack] of [...fullStackPos, ...fullStackNeg]) {
     const ext = ensureExtent(axisId);
+    if (axisTypes.get(axisId) === 'linear') {
+      ext.fullMin = Math.min(ext.fullMin, 0);
+      ext.fullMax = Math.max(ext.fullMax, 0);
+    }
     for (const map of byStack.values()) {
       for (const total of map.values()) {
         if (total < ext.fullMin) ext.fullMin = total;
@@ -226,6 +232,10 @@ export function computeChartAdjustments(
   for (const [axisId, byStack] of [...visStackPos, ...visStackNeg]) {
     const ext = ensureExtent(axisId);
     const axisType = axisTypes.get(axisId) ?? 'linear';
+    if (axisType === 'linear') {
+      ext.visMin = Math.min(ext.visMin, 0);
+      ext.visMax = Math.max(ext.visMax, 0);
+    }
     for (const map of byStack.values()) {
       for (const total of map.values()) {
         if (axisType === 'log' && total <= 0) {

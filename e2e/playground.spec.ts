@@ -376,7 +376,8 @@ test.describe('Ordinate playground browser smoke', () => {
     await expect(readout).toContainText('Clicked: series=y2025');
   });
 
-  test('preserves dense stacked-area boundaries in browser SVG replay (#44)', async ({ page }) => {
+  test('preserves stacked-area geometry (#44, #46)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
     await waitForChartsReady(page);
     const card = page.locator('.card').nth(4);
@@ -398,6 +399,23 @@ test.describe('Ordinate playground browser smoke', () => {
     expect(a).toHaveLength(2000);
     expect(b).toHaveLength(4000);
     expect(b.slice(2000).reverse()).toEqual(a);
+    const base = svg.locator('path[fill="#2563eb"]');
+    await expect(base).toHaveCount(1);
+    const baseVertices = vertices((await base.getAttribute('d'))!);
+    const grid = svg.locator('path[stroke="#e2e8f0"]');
+    const paths = await grid.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d') ?? ''));
+    const segments = paths.map(vertices);
+    const horizontal = segments.filter((v) => v.length === 2 && v[0]![1] === v[1]![1]);
+    expect(horizontal.length).toBeGreaterThan(1);
+    const ys = horizontal.map((v) => v[0]![1]!);
+    const top = Math.min(...ys);
+    const bottom = Math.max(...ys);
+    for (const [, y] of [...baseVertices, ...b]) {
+      expect(y!).toBeGreaterThanOrEqual(top - 0.001);
+      expect(y!).toBeLessThanOrEqual(bottom + 0.001);
+    }
+    const baseline = baseVertices.slice(2000);
+    expect(baseline.every((v) => Math.abs(v[1]! - bottom) < 0.001)).toBe(true);
     await expect(svg.locator('circle')).toHaveCount(0);
   });
 
