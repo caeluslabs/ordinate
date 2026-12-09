@@ -1031,7 +1031,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         area: area?.enabled ? true : undefined,
         stack,
         stackMode,
-      }) as SeriesSpec;
+      }) as unknown as SeriesSpec;
 
     let source: NormalizedDataSource;
     let spec: SeriesSpec;
