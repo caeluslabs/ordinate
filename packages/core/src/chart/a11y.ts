@@ -192,9 +192,7 @@ export function buildAriaModel(
       const rawVal = row[valField];
       const catText = formatValue(row[catField], catFmt);
       const valText =
-        typeof rawVal === 'number' && Number.isFinite(rawVal)
-          ? formatValue(rawVal, valFmt)
-          : '—';
+        typeof rawVal === 'number' && Number.isFinite(rawVal) ? formatValue(rawVal, valFmt) : '—';
       const key = table.keys[i] ?? i;
       items.push({
         seriesId: s.id,
