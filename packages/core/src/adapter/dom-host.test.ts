@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { createBrowserHost } from './dom-host.js';
+import { createBrowserHost } from './full-browser-host.js';
+import { createBrowserHost as createCoreHost } from './dom-host.js';
+import { createRegistry, type Usable } from '../registry/registry.js';
+import { a11y, tooltip } from '../entries/components.js';
 
 interface FakeNode {
   tagName: string;
@@ -125,6 +128,47 @@ afterEach(() => {
 });
 
 describe('createBrowserHost', () => {
+  it('instantiates only registered overlays, including registration after host creation (#60)', () => {
+    const el = makeFakeElement();
+    const registry = createRegistry();
+    const host = createCoreHost(el as unknown as HTMLElement, registry);
+    const tip = {
+      x: 100,
+      y: 80,
+      width: 400,
+      height: 240,
+      text: 'tooltip text',
+      theme: { background: '#fff', text: '#111', muted: '#666', border: '#ddd' },
+    };
+    const accessible = {
+      role: 'region' as const,
+      roleDescription: 'chart',
+      label: 'accessible chart',
+      description: '',
+      focusable: true,
+      announcement: '',
+    };
+    host.setTooltip?.(tip);
+    host.setAria?.(accessible);
+    expect(el.children).toHaveLength(0);
+    expect(el.attrs['role']).toBeUndefined();
+
+    registry.use(tooltip as unknown as Usable);
+    host.setTooltip?.(tip);
+    host.setAria?.(accessible);
+    expect(el.children).toHaveLength(2);
+    expect(el.attrs['role']).toBeUndefined();
+
+    registry.use(a11y as unknown as Usable);
+    host.setAria?.(accessible);
+    expect(el.children).toHaveLength(3);
+    expect(el.attrs['role']).toBe('region');
+    host.dispose?.();
+    host.dispose?.();
+    expect(el.children).toHaveLength(0);
+    expect(el.attrs['role']).toBeUndefined();
+  });
+
   it('validates container arguments and resolves CSS selectors via document', () => {
     vi.stubGlobal('document', undefined);
     expect(() => createBrowserHost('#chart')).toThrowError(OrdinateError);

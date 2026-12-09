@@ -225,7 +225,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const adapterFactory = services.adapter
       ? undefined
       : this.registry.require<() => GraphicsAdapter>('renderer', this.initCfg.renderer);
-    this.host = services.host ?? createBrowserHost(container);
+    this.host = services.host ?? createBrowserHost(container, this.registry);
     this.adapter = services.adapter ?? adapterFactory!();
 
     const size = this.resolveSize();

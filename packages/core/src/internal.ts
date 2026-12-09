@@ -32,5 +32,6 @@ export * from './scene/hit-test.js';
 export * from './scene/point-hit.js';
 export * from './text/measurer.js';
 export * from './adapter/graphics-adapter.js';
-export * from './adapter/dom-host.js';
+export type { HostEnvironment, KeyboardHandlers, PointerHandlers } from './adapter/dom-host.js';
+export { createBrowserHost } from './adapter/full-browser-host.js';
 export * from './adapter/canvas-adapter.js';
