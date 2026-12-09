@@ -134,12 +134,11 @@ describe('drawScene', () => {
       },
     ]);
     drawScene(ctx, input, { createPath });
-    expect(calls.filter((call) => call.startsWith('fill(path('))).toHaveLength(3);
-    expect(calls).toContain(`fill(path(${ordinary}),evenodd)`);
-    expect(calls).toContain(`fill(path(${nested}),evenodd)`);
-    expect(
-      calls.filter((call) => call.startsWith('fill(path(')).every((call) => call.endsWith(',evenodd)')),
-    ).toBe(true);
+    const fills = calls.filter((call) => call.startsWith('fill(path('));
+    expect(fills).toHaveLength(3);
+    expect(fills).toContain(`fill(path(${ordinary}),evenodd)`);
+    expect(fills).toContain(`fill(path(${nested}),evenodd)`);
+    expect(fills.every((call) => call.endsWith(',evenodd)'))).toBe(true);
     const svg = toSvg(input);
     expect(svg).toContain(`d="${ordinary}" fill-rule="evenodd" fill="#c33"`);
     expect(svg).toContain(`d="${nested}" fill-rule="evenodd" fill="#c33"`);
