@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.0
+
+### Minor Changes
+
+- d29daf9: Support named custom themes via `Chart.use`, with eager validation, immutable snapshots, registry-local resolution, and consistent update and export behavior.
+
 ## 0.2.9
 
 ### Patch Changes
