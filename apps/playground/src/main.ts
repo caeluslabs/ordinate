@@ -173,7 +173,6 @@ const demos: DemoCard[] = [
     options: () =>
       ({
         animation: false,
-        axes: { y: { min: 0, max: 150 } },
         series: [
           {
             id: 'lower',

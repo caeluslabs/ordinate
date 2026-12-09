@@ -467,11 +467,14 @@ export function prepareData(
         fullMin = stackExt.fullMin;
       if (Number.isFinite(stackExt.fullMax) && stackExt.fullMax > fullMax)
         fullMax = stackExt.fullMax;
-      if (Number.isFinite(stackExt.visMin) && stackExt.visMin < minVal) minVal = stackExt.visMin;
-      if (Number.isFinite(stackExt.visMax) && stackExt.visMax > maxVal) maxVal = stackExt.visMax;
+      // If every binding on this axis is hidden, use its full extent even when another axis is visible.
+      const stackMin = hasVisible ? stackExt.visMin : stackExt.fullMin;
+      const stackMax = hasVisible ? stackExt.visMax : stackExt.fullMax;
+      if (Number.isFinite(stackMin) && stackMin < minVal) minVal = stackMin;
+      if (Number.isFinite(stackMax) && stackMax > maxVal) maxVal = stackMax;
       if (stackExt.hasFullPercent) {
-        recordVal(0, stackExt.hasPercent);
-        recordVal(100, stackExt.hasPercent);
+        recordVal(0, !hasVisible || stackExt.hasPercent);
+        recordVal(100, !hasVisible || stackExt.hasPercent);
       }
     }
     if (hasBarValueAxis && type === 'linear') {
