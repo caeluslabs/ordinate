@@ -18,7 +18,13 @@ const pkg = JSON.parse(
   readFileSync(new URL('../packages/core/package.json', import.meta.url), 'utf8'),
 );
 const publicEntries = Object.fromEntries(
-  Object.values(pkg.exports).map((entry) => [entry.import.default.slice(2), true]),
+  Object.values(pkg.exports)
+    .map((entry) => {
+      const target = entry?.import ?? entry;
+      return typeof target === 'string' ? target : target?.default;
+    })
+    .filter((target) => typeof target === 'string' && /^\.\/.*\.(?:js|mjs)$/.test(target))
+    .map((target) => [target.slice(2), true]),
 );
 assertSameKeys(budgets, publicEntries, 'Every exported ESM entry requires a budget');
 const growthLimit = policy.entryGrowthBytes;
@@ -52,10 +58,9 @@ for (const [file, limitBytes] of Object.entries(budgets)) {
   const baseline = policy.entries[file];
   const { ok, delta: growth, headroom } = evaluateSize(size, baseline, limitBytes, growthLimit);
   failed ||= !ok;
-  const delta = headroom >= 0 ? `${headroom} B headroom` : `${-headroom} B over`;
   const chunkNote = files.length > 1 ? ` (${files.length} files)` : '';
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (ceiling ${limitBytes} B, ${delta}; baseline ${baseline} B, delta ${growth} B, growth limit ${growthLimit} B)`,
+    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (ceiling ${limitBytes} B, baseline ${baseline} B, delta ${growth} B, growth limit ${growthLimit} B, effective headroom ${headroom} B)`,
   );
   console.log(`  reachable files: ${files.map((file) => basename(file)).join(', ')}`);
 }

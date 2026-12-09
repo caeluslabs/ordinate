@@ -1,6 +1,6 @@
 # Bundle-size regression policy
 
-**Status:** proposed in #73; accepted on merge. Partially supersedes the bundle-budget update procedure in [package-name-and-size-budget.md](./package-name-and-size-budget.md). All package scope, export, dependency and ADR immutability decisions remain unchanged.
+**Status:** accepted. Partially supersedes the bundle-budget update procedure in [package-name-and-size-budget.md](./package-name-and-size-budget.md). All package scope, export, dependency and ADR immutability decisions remain unchanged.
 
 ## Context
 

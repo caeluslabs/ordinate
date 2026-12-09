@@ -11,6 +11,6 @@
 | [`packaging-and-dependencies.md`](./packaging-and-dependencies.md)       | accepted (partially superseded) | Single published package with subpath exports, zero core runtime dependencies, changesets, CI gzip size budgets, MIT licensing.                                  |
 | [`package-name-and-size-budget.md`](./package-name-and-size-budget.md)   | accepted (partially superseded) | Scopes npm package (superseded by `@caelushq/ordinate`), clarifies PR-justified `size-budget.json` updates, and documents taxonomy-table additive-row exception. |
 | [`package-scope-caelushq.md`](./package-scope-caelushq.md)               | accepted                        | Moves published npm package scope to `@caelushq/ordinate` (owned on npmjs.com) while keeping GitHub hosting at `github.com/caeluslabs/ordinate`.                 |
-| [`bundle-size-regression-policy.md`](./bundle-size-regression-policy.md) | proposed                        | Absolute ceilings plus cumulative entry and minified consumer regression limits; accepted on merge of #73.                                                       |
+| [`bundle-size-regression-policy.md`](./bundle-size-regression-policy.md) | accepted                        | Absolute ceilings plus cumulative entry and minified consumer regression limits.                                                                                 |
 
 _Note: ADRs in this directory use unnumbered kebab-case slugs (`renderer.md`, `package-name-and-size-budget.md`). Keep naming consistent when adding new ADRs._
