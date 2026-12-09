@@ -68,7 +68,7 @@ All of the first line must pass before you report work as done.
 4. `src/api/**` is excluded from ESLint and Prettier on purpose. Keep it verbatim in style.
 5. **No DOM access** outside `src/adapter/` and `apps/`. Logic takes injected services (`TextMeasurer`, factories).
 6. **No import side effects** (package is `sideEffects: false`). Registries are instances, not globals.
-7. **Accepted ADRs are immutable** — add a new ADR that supersedes instead of editing them (exception: additive rows in the mapping table of `docs/decisions/composition-taxonomy.md` under rule 8). Never raise `packages/core/size-budget.json` silently; raise it only in the PR that adds the feature, with the measured delta and rationale (see `docs/decisions/package-name-and-size-budget.md`).
+7. **Accepted ADRs are immutable** — add a new ADR that supersedes instead of editing them (exception: additive rows in the mapping table of `docs/decisions/composition-taxonomy.md` under rule 8). Never silently raise ceilings, reset baselines or weaken consumer checks; any change to `packages/core/size-budget.json` or `size-policy.json` requires measured deltas and explicit PR justification (see `docs/decisions/bundle-size-regression-policy.md`).
 8. **New chart type = all of:** type in the contract, `check.ts` cases, recipe plus a row in the mapping table (`docs/decisions/composition-taxonomy.md`) tested in `model/model.test.ts`, unit tests, visual test, gallery example. Apply the `type` versus `preset` rule (amendment A5).
 
 ## Conventions
