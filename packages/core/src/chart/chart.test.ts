@@ -3,10 +3,11 @@ import type { HostEnvironment, KeyboardHandlers, PointerHandlers } from '../adap
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
 import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
 import { BUILTIN_USABLES } from '../entries/default-plugin.js';
 import { canvas } from '../entries/renderers.js';
 import { bar, line } from '../entries/series.js';
-import { createRegistry } from '../registry/registry.js';
+import { createRegistry, type Plugin } from '../registry/registry.js';
 import { hitTest } from '../scene/hit-test.js';
 import * as spatialIndex from '../scene/spatial-index.js';
 import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
@@ -116,6 +117,56 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
 describe('Chart', () => {
   beforeAll(() => {
     Chart.use(BUILTIN_USABLES as never);
+  });
+
+  it('reserves every built-in ID before any explicit registration', async () => {
+    // The suite's beforeAll installs the defaults on Chart. Use a fresh module so a
+    // missing reservation cannot be masked by an already registered definition.
+    vi.resetModules();
+    const { Chart: FreshChart } = await import('./chart.js');
+    expect(FreshChart).not.toBe(Chart);
+    for (const item of BUILTIN_USABLES) {
+      if (!('kind' in item)) throw new Error('Expected a built-in registration');
+      const conflict = { ...item, definition: {} };
+      expect(() => FreshChart.use(conflict), item.id).toThrow(
+        expect.objectContaining({ code: 'duplicate-id' }),
+      );
+    }
+  });
+
+  it('does not poison existing or new charts after a conflicting plugin', async () => {
+    const env = createFakeEnv();
+    const opts = { type: 'bar', data: [1, 2] } as const;
+    const services = { adapter: env.adapter, host: env.host };
+    const chart = new BuiltinChart('#chart', opts, undefined, services);
+    await chart.flush();
+    let installs = 0;
+    const extra = { kind: 'theme', id: 'registry-test-theme', definition: {} } as const;
+    const plugin: Plugin = {
+      id: 'registry-test-plugin',
+      install(r) {
+        installs++;
+        r.register(extra);
+      },
+    };
+    const conflict = { ...bar, definition: {} };
+    expect(() => Chart.use([plugin, conflict] as never)).toThrow(OrdinateError);
+    // The same plugin identity can be retried, and is not replayed on each instance.
+    BuiltinChart.use(plugin as never);
+    Chart.use(plugin as never);
+    expect(installs).toBe(2);
+    chart.update({ data: [2, 3] });
+    await chart.flush();
+    expect(env.lastScene).not.toBeNull();
+    const second = createFakeEnv();
+    const lineOpts = { type: 'line', data: [3, 4] } as const;
+    const lineServices = { adapter: second.adapter, host: second.host };
+    const lineChart = new BuiltinChart('#chart', lineOpts, undefined, lineServices);
+    await lineChart.flush();
+    expect(second.lastScene).not.toBeNull();
+    expect(installs).toBe(2);
+    chart.dispose();
+    lineChart.dispose();
   });
 
   it('mounts, renders via scheduler, and emits rendered on flush()', async () => {

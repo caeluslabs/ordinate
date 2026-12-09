@@ -41,6 +41,7 @@ import { hitTestLegend, layoutChart, pieLegendId } from '../layout/layout.js';
 import type { ChartLayout } from '../layout/types.js';
 import { normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
+import { validateBuiltinRegistration } from '../registry/builtin.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
 import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
@@ -143,15 +144,11 @@ interface ListenerEntry {
  * scoped events, resize observation, and SVG / raster export.
  */
 export class Chart<Row = never, const A extends string = never, const I extends string = string> {
-  private static readonly sharedCheck = createRegistry();
-  private static readonly registeredUsables: Usable[] = [];
+  private static readonly sharedCheck = createRegistry(validateBuiltinRegistration);
 
-  /** Registers chart types, components, renderers, or plugins for subsequently created charts. */
+  /** Atomically expands registrations and plugins for charts using the shared registry. */
   static use(items: PublicUsable | readonly PublicUsable[]): void {
-    const internal = items as Usable | readonly Usable[];
-    Chart.sharedCheck.use(internal);
-    const list = Array.isArray(internal) ? internal : [internal];
-    for (const item of list) Chart.registeredUsables.push(item as Usable);
+    Chart.sharedCheck.use(items as Usable | readonly Usable[]);
   }
 
   private rawOptions: AnyRow;
@@ -459,8 +456,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private syncGlobalUsables(): void {
     if (this.customRegistry) return;
-    while (this.registeredSynced < Chart.registeredUsables.length) {
-      this.registry.use(Chart.registeredUsables[this.registeredSynced++]!);
+    const registrations = Chart.sharedCheck.registrations;
+    if (this.registeredSynced < registrations.length) {
+      this.registry.use(registrations.slice(this.registeredSynced));
+      this.registeredSynced = registrations.length;
     }
   }
 

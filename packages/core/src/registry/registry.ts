@@ -44,9 +44,15 @@ const isPlugin = (item: Usable): item is Plugin => 'install' in item;
  * Registries are instances, not module globals, so tests, SSR and multiple apps on one
  * page cannot leak registrations into each other. `Chart.use` will wrap a default instance.
  */
-export function createRegistry(): Registry {
+export function createRegistry(
+  validate?: (registration: Registration) => void,
+): Registry & { readonly registrations: readonly Registration[] } {
   const entries = new Map<RegistryKind, Map<string, unknown>>();
   const plugins = new Map<string, Plugin>();
+  const registrations: Registration[] = [];
+  const pluginIds: string[] = [];
+  let depth = 0;
+  let committed = 0;
 
   const bucket = (kind: RegistryKind): Map<string, unknown> => {
     let map = entries.get(kind);
@@ -57,14 +63,22 @@ export function createRegistry(): Registry {
     return map;
   };
 
-  const registry: Registry = {
-    register({ kind, id, definition }) {
+  const registry: Registry & { readonly registrations: readonly Registration[] } = {
+    // Only expose the successful prefix, even during nested plugin installation.
+    get registrations() {
+      return registrations.slice(0, committed);
+    },
+    register(registration) {
+      const { kind, id, definition } = registration;
       const map = bucket(kind);
       if (map.has(id)) {
         if (map.get(id) === definition) return; // re-registering the same thing is a no-op
         throw new OrdinateError('duplicate-id', `A ${kind} named '${id}' is already registered`);
       }
+      validate?.(registration);
       map.set(id, definition);
+      registrations.push({ kind, id, definition });
+      if (depth === 0) committed = registrations.length;
     },
     has: (kind, id) => bucket(kind).has(id),
     get: <T>(kind: RegistryKind, id: string) => bucket(kind).get(id) as T | undefined,
@@ -77,21 +91,32 @@ export function createRegistry(): Registry {
     },
     list: (kind) => [...bucket(kind).keys()].sort(),
     use(items) {
-      for (const item of Array.isArray(items) ? items : [items as Usable]) {
-        if (!isPlugin(item)) {
-          registry.register(item);
-          continue;
+      const start = registrations.length;
+      const pluginStart = pluginIds.length;
+      depth++;
+      try {
+        for (const item of Array.isArray(items) ? items : [items as Usable]) {
+          if (!isPlugin(item)) {
+            registry.register(item);
+            continue;
+          }
+          const id = item.id;
+          const existing = plugins.get(id);
+          if (existing === item) continue;
+          if (existing) {
+            throw new OrdinateError('duplicate-id', `A plugin named '${id}' is already installed`);
+          }
+          plugins.set(id, item);
+          pluginIds.push(id);
+          item.install(registry);
         }
-        const existing = plugins.get(item.id);
-        if (existing === item) continue;
-        if (existing) {
-          throw new OrdinateError(
-            'duplicate-id',
-            `A plugin named '${item.id}' is already installed`,
-          );
-        }
-        plugins.set(item.id, item);
-        item.install(registry);
+      } catch (error) {
+        // Each nested use is a savepoint. Roll back only additions made in this call.
+        for (const { kind, id } of registrations.splice(start)) bucket(kind).delete(id);
+        for (const id of pluginIds.splice(pluginStart)) plugins.delete(id);
+        throw error;
+      } finally {
+        if (--depth === 0) committed = registrations.length;
       }
     },
   };

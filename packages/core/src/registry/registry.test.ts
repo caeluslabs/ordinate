@@ -55,4 +55,80 @@ describe('registry', () => {
     expect(registry.list('series')).toEqual(['bar', 'line']);
     expect(() => registry.use({ id: 'basics', install() {} })).toThrow(OrdinateError);
   });
+
+  it('rolls back the whole batch without removing prior registrations', () => {
+    const registry = createRegistry();
+    registry.use(bar);
+    const clash = { ...bar, definition: {} };
+    expect(() => registry.use([line, clash])).toThrow(OrdinateError);
+    expect(registry.list('series')).toEqual(['bar']);
+    expect(registry.registrations).toEqual([bar]);
+    registry.use(line);
+    expect(registry.registrations).toEqual([bar, line]);
+  });
+
+  it('rolls back nested plugin registrations and identities, allowing a retry', () => {
+    const registry = createRegistry();
+    registry.use(bar);
+    let fail = true;
+    let installs = 0;
+    const child: Plugin = {
+      id: 'child',
+      install(r) {
+        installs++;
+        r.register(line);
+      },
+    };
+    const parent: Plugin = {
+      id: 'parent',
+      install(r) {
+        r.use(child);
+        if (fail) r.register({ ...bar, definition: {} });
+      },
+    };
+    expect(() => registry.use(parent)).toThrow(OrdinateError);
+    expect(registry.list('series')).toEqual(['bar']);
+    fail = false;
+    registry.use(parent);
+    registry.use(parent);
+    registry.use(child);
+    expect(installs).toBe(2);
+    expect(registry.list('series')).toEqual(['bar', 'line']);
+  });
+
+  it('rolls back caught nested failures to their own savepoint', () => {
+    const registry = createRegistry();
+    const extra = { kind: 'theme', id: 'extra', definition: {} } as const;
+    const broken: Plugin = {
+      id: 'broken',
+      install(r) {
+        r.register(extra);
+        throw new Error('install failed');
+      },
+    };
+    registry.use({
+      id: 'parent',
+      install(r) {
+        r.register(bar);
+        expect(registry.registrations).toEqual([]);
+        expect(() => r.use(broken)).toThrow('install failed');
+        expect(r.has('theme', 'extra')).toBe(false);
+        r.register(line);
+      },
+    });
+    expect(registry.registrations).toEqual([bar, line]);
+    expect(registry.list('theme')).toEqual([]);
+    registry.use({ id: 'broken', install: (r) => r.register(extra) });
+    expect(registry.has('theme', 'extra')).toBe(true);
+  });
+
+  it('rolls back earlier plugins when a later plugin ID collides', () => {
+    const registry = createRegistry();
+    registry.use({ id: 'existing', install() {} });
+    const first: Plugin = { id: 'first', install: (r) => r.register(bar) };
+    expect(() => registry.use([first, { id: 'existing', install() {} }])).toThrow(OrdinateError);
+    expect(registry.registrations).toEqual([]);
+    registry.use(first);
+    expect(registry.registrations).toEqual([bar]);
+  });
 });
