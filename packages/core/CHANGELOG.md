@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.2
+
+### Patch Changes
+
+- 740fbec: Avoid flattened record-key arrays and reuse key discovery for shared datasets within a normalization pass.
+
 ## 0.3.1
 
 ### Patch Changes
