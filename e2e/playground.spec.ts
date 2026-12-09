@@ -403,8 +403,8 @@ test.describe('Ordinate playground browser smoke', () => {
     await expect(base).toHaveCount(1);
     const baseVertices = vertices((await base.getAttribute('d'))!);
     const grid = svg.locator('path[stroke="#e2e8f0"]');
-    const gridPaths = await grid.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d') ?? ''));
-    const segments = gridPaths.map(vertices);
+    const paths = await grid.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d') ?? ''));
+    const segments = paths.map(vertices);
     const horizontal = segments.filter((v) => v.length === 2 && v[0]![1] === v[1]![1]);
     expect(horizontal.length).toBeGreaterThan(1);
     const ys = horizontal.map((v) => v[0]![1]!);
