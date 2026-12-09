@@ -113,24 +113,21 @@ export function resolveStyleColors(
   path: string,
 ): SceneStyle {
   if (!style) return {};
-  return {
-    ...(style.fill !== undefined && {
-      fill: resolveColor(style.fill, theme.tokens, `${path}.fill`),
-    }),
-    ...(style.stroke !== undefined && {
-      stroke: resolveColor(style.stroke, theme.tokens, `${path}.stroke`),
-    }),
-    ...(style.strokeWidth !== undefined && { strokeWidth: style.strokeWidth }),
-    ...(style.opacity !== undefined && { opacity: style.opacity }),
-    ...(style.lineDash !== undefined && { lineDash: style.lineDash }),
-  };
+  const result: { -readonly [K in keyof SceneStyle]: SceneStyle[K] } = {};
+  for (const key of ['fill', 'stroke'] as const) {
+    const value = style[key];
+    if (value !== undefined) result[key] = resolveColor(value, theme.tokens, `${path}.${key}`);
+  }
+  if (style.strokeWidth !== undefined) result.strokeWidth = style.strokeWidth;
+  if (style.opacity !== undefined) result.opacity = style.opacity;
+  if (style.lineDash !== undefined) result.lineDash = style.lineDash;
+  return result;
 }
 
 export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefined {
   if (raw === null || raw === undefined) return undefined;
   if (built.kind === 'band') {
-    const key = raw instanceof Date ? raw.toISOString() : String(raw);
-    return built.scale.center(key);
+    return built.scale.center(categoryKey(raw));
   }
   if (built.kind === 'time') {
     const ms =

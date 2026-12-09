@@ -31,9 +31,13 @@ const server = createServer(async (req, res) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const browser = await chromium.launch({ headless: true });
 const results = [];
+const tableOnly = process.argv.includes('--tables-only');
+const modes = tableOnly
+  ? ['table', 'table-open']
+  : ['off', 'tooltip', 'aria', 'both', 'table', 'table-open'];
 try {
   for (const points of [10_000, 100_000]) {
-    for (const mode of ['off', 'tooltip', 'aria', 'both', 'table']) {
+    for (const mode of modes) {
       const page = await browser.newPage();
       try {
         await page.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -59,6 +63,7 @@ try {
               Array.from({ length: points }, (_, i) => [i, Math.sin(i * 0.03) * 30 + offset]);
             window.makeData = make;
             const data = make(50);
+            const table = mode.startsWith('table');
             const start = performance.now();
             window.chart = new window.Chart('#host', {
               type: 'line',
@@ -66,23 +71,32 @@ try {
               data,
               animation: false,
               tooltip:
-                mode === 'tooltip' || mode === 'both' || mode === 'table'
+                mode === 'tooltip' || mode === 'both' || table
                   ? { trigger: 'item' }
                   : false,
               aria:
                 mode === 'aria' || mode === 'both'
                   ? { keyboard: true }
-                  : mode === 'table'
+                  : table
                     ? { keyboard: true, dataTable: true }
                     : false,
             });
             await window.chart.flush();
+            if (mode === 'table-open') {
+              const details = document.querySelector('#host details');
+              if (details) {
+                await new Promise((done) => {
+                  details.addEventListener('toggle', done, { once: true });
+                  details.open = true;
+                });
+              }
+            }
             return performance.now() - start;
           },
           { points, mode },
         );
         const initial = await snapshot();
-        assert.equal(initial.tableRows, mode === 'table' ? points : 0);
+        assert.equal(initial.tableRows, mode === 'table-open' ? points : 0);
         const replaceMs = await page.evaluate(async () => {
           const data = window.makeData(60);
           const start = performance.now();
@@ -102,6 +116,85 @@ try {
         const disposed = await snapshot();
         assert.equal(disposed.tableRows, 0);
         assert.equal(disposed.elements, before.elements);
+        if (mode === 'table' && points === 10_000) {
+          await page.evaluate(async () => {
+            const data = Array.from({ length: 1001 }, (_, i) => [i, 1234.5 + i]);
+            window.chart = new window.Chart('#host', {
+              type: 'line',
+              id: 's',
+              data,
+              animation: false,
+              locale: 'de-DE',
+              aria: { keyboard: true, dataTable: true },
+              interaction: { selection: 'single' },
+              axes: { x: { title: 'Index' }, y: { title: 'Value' } },
+            });
+            await window.chart.flush();
+            window.clicked = 0;
+            window.chart.on('click', () => window.clicked++);
+          });
+          const host = page.locator('#host');
+          const summary = host.locator('summary');
+          await host.focus();
+          await page.keyboard.press('End');
+          await page.keyboard.press('Enter');
+          assert.match(
+            await host.locator('[aria-live]').textContent(),
+            /selected \(1001 of 1001\)/,
+          );
+          await page.keyboard.press('Tab');
+          assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
+          const ax = await cdp.send('Accessibility.getFullAXTree');
+          const disclosure = ax.nodes.find((node) => node.name?.value === 'Data table (1001 rows)');
+          assert.ok(disclosure, 'native disclosure is exposed in the accessibility tree');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () => document.querySelectorAll('#host tbody tr').length === 1001,
+          );
+          assert.equal(await page.evaluate(() => window.clicked), 1);
+          assert.deepEqual(await host.locator('th').allTextContents(), ['Index', 'Value']);
+          assert.deepEqual(await host.locator('tbody tr').first().locator('td').allTextContents(), [
+            '0',
+            '1.234,5',
+          ]);
+          assert.deepEqual(await host.locator('tbody tr').last().locator('td').allTextContents(), [
+            '1.000',
+            '2.234,5',
+          ]);
+          assert.equal(await host.locator('th[scope="col"]').count(), 2);
+          const opened = await cdp.send('Accessibility.getFullAXTree');
+          assert.ok(opened.nodes.some((node) => node.role?.value === 'table' && !node.ignored));
+          await page.evaluate(async () => {
+            document.querySelector('#host').style.width = '600px';
+            window.chart.resize();
+            await window.chart.flush();
+            window.chart.update({ locale: 'en-US' });
+            await window.chart.flush();
+          });
+          assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
+          assert.equal(
+            await host.locator('tbody tr').last().locator('td').last().textContent(),
+            '2,234.5',
+          );
+          await page.keyboard.press('Space');
+          await page.waitForFunction(() => !document.querySelector('#host table'));
+          assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
+          await page.evaluate(async () => {
+            window.chart.update({ data: [[0, 10], [1, 20]] });
+            await window.chart.flush();
+          });
+          assert.equal(await summary.count(), 0);
+          assert.equal(await host.locator('tbody tr').count(), 2);
+          assert.equal(await host.evaluate((el) => el === document.activeElement), true);
+          await page.evaluate(async () => {
+            window.chart.update({ aria: false });
+            await window.chart.flush();
+            window.chart.dispose();
+            delete window.chart;
+            delete window.clicked;
+          });
+          assert.equal(await host.locator('*').count(), 0);
+        }
         results.push({
           points,
           mode,

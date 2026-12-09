@@ -29,18 +29,22 @@ export function arcPath(arc: ArcNode): string {
   const point = (r: number, angle: number): string =>
     `${n(cx + r * Math.sin(angle))} ${n(cy - r * Math.cos(angle))}`;
 
+  const arcTo = (r: number, large: number, forward: number, target: string): string =>
+    `A ${n(r)} ${n(r)} 0 ${large} ${forward} ${target}`;
   if (Math.abs(sweep) >= Math.PI * 2 - 1e-9) {
-    const circle = (r: number, flag: 0 | 1): string =>
-      `M ${n(cx)} ${n(cy - r)} A ${n(r)} ${n(r)} 0 1 ${flag} ${n(cx)} ${n(cy + r)} ` +
-      `A ${n(r)} ${n(r)} 0 1 ${flag} ${n(cx)} ${n(cy - r)} Z`;
+    const circle = (r: number, flag: 0 | 1): string => {
+      const top = `${n(cx)} ${n(cy - r)}`;
+      const bottom = `${n(cx)} ${n(cy + r)}`;
+      return `M ${top} ${arcTo(r, 1, flag, bottom)} ${arcTo(r, 1, flag, top)} Z`;
+    };
     return r0 > 0 ? `${circle(r1, 1)} ${circle(r0, 0)}` : circle(r1, 1);
   }
 
   const large = Math.abs(sweep) > Math.PI ? 1 : 0;
   const forward = sweep >= 0 ? 1 : 0;
-  const outer = `M ${point(r1, arc.startAngle)} A ${n(r1)} ${n(r1)} 0 ${large} ${forward} ${point(r1, arc.endAngle)}`;
+  const outer = `M ${point(r1, arc.startAngle)} ${arcTo(r1, large, forward, point(r1, arc.endAngle))}`;
   if (r0 > 0) {
-    return `${outer} L ${point(r0, arc.endAngle)} A ${n(r0)} ${n(r0)} 0 ${large} ${1 - forward} ${point(r0, arc.startAngle)} Z`;
+    return `${outer} L ${point(r0, arc.endAngle)} ${arcTo(r0, large, 1 - forward, point(r0, arc.startAngle))} Z`;
   }
   return `${outer} L ${n(cx)} ${n(cy)} Z`;
 }

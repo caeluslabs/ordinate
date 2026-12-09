@@ -60,7 +60,7 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
   - DOM overlay (`setTooltip` in `dom-host.ts`) renders a floating card and dashed crosshair via `textContent` and style properties (no `innerHTML`); covered by stubbed DOM unit tests in `dom-host.test.ts` and real Chromium smoke tests.
 - **Interactive legend toggling (`src/chart/chart.ts`, `src/layout/layout.ts`, `src/data/engine.ts`, `src/compile/compile-scene.ts`):** Click toggles cartesian series and pie slices in transient `hiddenLegend` state (not leaked into `getOption()`), rescales visible axis domains, prunes removed IDs on `update()`, resets on `replace()`, and honors `legend.interactive: false`.
 - **Optional browser overlays (#60):** Tooltip and ARIA DOM construction and cleanup live in the matching registered components; a minimal core retains neither implementation. Existing axis, legend, title and annotation descriptors are compatible no-ops. See [component boundaries](decisions/component-boundaries.md).
-- **Optional component allocations (#56):** Skip disabled tooltip indexes and unused item-mode axis slots, reuse datum anchors, and defer eligible default numeric tooltip/ARIA formatting while retaining full-resolution event dispatch and complete semantic data tables. Same-runner Chromium profiles are recorded in [BENCHMARKS.md](BENCHMARKS.md); large-table DOM reduction is tracked separately in #98.
+- **Optional component allocations (#56):** Skip disabled tooltip indexes and unused item-mode axis slots, reuse datum anchors, and defer eligible default numeric tooltip/ARIA formatting while retaining full-resolution event dispatch and complete semantic data tables. Same-runner Chromium profiles are recorded in [BENCHMARKS.md](BENCHMARKS.md); large-table DOM creation is deferred by native disclosure (#98).
 - **Series `states` & interactive `selection` (`src/compile/compile-scene.ts`, `src/chart/chart.ts`):** Caches the neutral `baseScene`, `CompiledInteractionMeta`, origins, tooltip index, ARIA model, and selection mark keys; hover and selection commits schedule `Dirty.INTERACTION | Dirty.RENDER` and apply `applyInteractionStates` (`===` identity for unaffected groups/nodes, `hover > selected > base` precedence, dynamic bar corner-radius overrides, active-animation coherence) with zero geometry, tooltip, or ARIA rebuilds (`0.355 ms` p50 / `0.934 ms` p95 at 10k points, down from `459.5 ms` / `493.4 ms`). Transient state never leaks into `getOption()`.
 - **Accessibility (`aria`) & web-font reload invalidation (`src/chart/a11y.ts`, `src/chart/chart.ts`, `src/adapter/dom-host.ts`):**
   - Pure `buildAriaModel` / `toAriaHostState` generates `aria-label`, auto/custom `aria-description` (with capped datum previews), WAI-ARIA 1.2 role switching (`role="img"` vs. `role="region"` with `aria-roledescription="chart"` when `aria.dataTable` is enabled), focusable datum anchors across `bar`/`line`/`pie`, live-region announcements (`aria-live="polite"`), and optional visually-hidden semantic `<table>` built strictly via `textContent` (no `innerHTML`).
@@ -90,7 +90,7 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 ## Known gaps
 
 - **Component boundaries:** Axis, legend, title and annotations are compatibility-preserving core features. Removing their implementations would change the existing modular contract; see [component boundaries](decisions/component-boundaries.md).
-- **Large semantic accessibility tables (#98):** Full optional tables eagerly materialize all rows/cells; pagination or another complete-data access strategy is not implemented.
+- **Large semantic accessibility tables (#98):** Tables above 1,000 rows use a native disclosure to create every row on demand, and release the table DOM when closed. Small tables remain eager. Opening a large table still incurs the full DOM cost.
 - **Dense stacked lines/areas (#70):** Coordinated sampling is limited to provably compatible complete linear grids; unsupported combinations retain full paths to preserve existing geometry.
 - **Line/area single-path morphing on record reorder:** Per-datum marks (`bar` rects, `pie` arcs, `line` point circles) reconcile by stable `dataKey`, while connected `line`/`area` `<path>` segments morph across current category order.
 - **Missing external reference file:** `docs/design/api-reference.md` (referenced as external/optional in `AGENTS.md`) is not checked into this repository.
@@ -106,14 +106,12 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 
 ## Open decisions
 
-- **Large accessible tables (#98):** Decide on an accessible complete-data strategy before changing the existing full-table behavior.
 - **`line` `encode.color` semantics:** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
 
 ## Next work (ordered)
 
-The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 remains open.
+The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
-2. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
+1. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational, and the optional million-point browser stress workload has not been executed in the reference run. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

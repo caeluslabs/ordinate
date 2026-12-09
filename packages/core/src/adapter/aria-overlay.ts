@@ -19,15 +19,80 @@ export function createAriaOverlay(
 ): BrowserOverlay<AriaHostState> {
   let liveEl: HTMLDivElement | null = null;
   let tableEl: HTMLTableElement | null = null;
-  let lastTableRef: AriaDataTable | undefined;
+  let currentTable: AriaDataTable | undefined;
+  let disclosure: HTMLDetailsElement | undefined;
+  const doc = el.ownerDocument;
+  const append = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K) => {
+    const child = doc.createElement(tag);
+    parent.appendChild(child);
+    return child;
+  };
+
+  const removeTable = (): void => {
+    tableEl?.remove();
+    tableEl = null;
+  };
+
+  const renderTable = (): void => {
+    const data = currentTable;
+    if (!data || (disclosure && !disclosure.open)) {
+      removeTable();
+      return;
+    }
+    ensureRelativePosition();
+    if (!tableEl) {
+      tableEl = append(disclosure ?? el, 'table');
+      tableEl.style.cssText = SR_ONLY_CSS;
+    }
+    tableEl.replaceChildren();
+    append(tableEl, 'caption').textContent = data.caption;
+    const headRow = append(append(tableEl, 'thead'), 'tr');
+    for (const header of data.headers) {
+      const th = append(headRow, 'th');
+      th.setAttribute('scope', 'col');
+      th.textContent = header;
+    }
+    const tbody = append(tableEl, 'tbody');
+    for (const cells of data.rows) {
+      const tr = append(tbody, 'tr');
+      for (const cell of cells) append(tr, 'td').textContent = cell;
+    }
+  };
+
+  // Native disclosure preserves complete table semantics on demand, without eager DOM allocation.
+  const syncTable = (data: AriaDataTable | undefined): void => {
+    if (data === currentTable) return;
+    currentTable = data;
+    if (data && data.rows.length > 1000) {
+      if (!disclosure) {
+        removeTable();
+        ensureRelativePosition();
+        disclosure = append(el, 'details');
+        disclosure.style.cssText =
+          'position:absolute;right:0;bottom:0;z-index:2;background:Canvas;color:CanvasText;' +
+          'font:12px system-ui;padding:2px 4px;';
+        append(disclosure, 'summary');
+        disclosure.ontoggle = renderTable;
+        const stop = (event: Event) => event.stopPropagation();
+        disclosure.onclick = disclosure.onkeydown = disclosure.onpointermove = stop;
+      }
+      disclosure.firstElementChild!.textContent = `Data table (${data.rows.length} rows)`;
+    } else if (disclosure) {
+      if (disclosure.contains(doc.activeElement)) el.focus();
+      disclosure.ontoggle = null;
+      disclosure.remove();
+      disclosure = undefined;
+      removeTable();
+    }
+    renderTable();
+  };
+
   let prevAriaAttrs: Map<string, string | null> | null = null;
 
   const restoreAria = (): void => {
     liveEl?.remove();
-    tableEl?.remove();
     liveEl = null;
-    tableEl = null;
-    lastTableRef = undefined;
+    syncTable(undefined);
     if (prevAriaAttrs) {
       for (const [attr, prev] of prevAriaAttrs) {
         if (prev === null) el.removeAttribute(attr);
@@ -47,20 +112,19 @@ export function createAriaOverlay(
         prevAriaAttrs = new Map();
         for (const attr of ARIA_ATTRS) prevAriaAttrs.set(attr, el.getAttribute(attr));
       }
-      el.setAttribute('role', state.role);
-      el.setAttribute('aria-roledescription', state.roleDescription);
-      el.setAttribute('aria-label', state.label);
-      if (state.description) el.setAttribute('aria-description', state.description);
-      else el.removeAttribute('aria-description');
-      if (state.focusable) {
-        el.setAttribute('tabindex', '0');
-      } else {
-        const origTab = prevAriaAttrs.get('tabindex');
-        if (origTab === null || origTab === undefined) el.removeAttribute('tabindex');
-        else el.setAttribute('tabindex', origTab);
-      }
+      const values = [
+        state.role,
+        state.roleDescription,
+        state.label,
+        state.description || null,
+        state.focusable ? '0' : prevAriaAttrs.get('tabindex'),
+      ];
+      ARIA_ATTRS.forEach((attr, i) => {
+        const value = values[i];
+        if (value == null) el.removeAttribute(attr);
+        else el.setAttribute(attr, value);
+      });
 
-      const doc = el.ownerDocument;
       if (state.focusable || state.announcement.length > 0) {
         ensureRelativePosition();
         if (!liveEl) {
@@ -76,39 +140,7 @@ export function createAriaOverlay(
         liveEl = null;
       }
 
-      if (state.dataTable) {
-        if (state.dataTable !== lastTableRef || !tableEl) {
-          ensureRelativePosition();
-          if (!tableEl) {
-            tableEl = doc.createElement('table');
-            tableEl.style.cssText = SR_ONLY_CSS;
-            el.appendChild(tableEl);
-          }
-          tableEl.replaceChildren();
-          const append = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K) => {
-            const child = doc.createElement(tag);
-            parent.appendChild(child);
-            return child;
-          };
-          append(tableEl, 'caption').textContent = state.dataTable.caption;
-          const headRow = append(append(tableEl, 'thead'), 'tr');
-          for (const header of state.dataTable.headers) {
-            const th = append(headRow, 'th');
-            th.setAttribute('scope', 'col');
-            th.textContent = header;
-          }
-          const tbody = append(tableEl, 'tbody');
-          for (const cells of state.dataTable.rows) {
-            const tr = append(tbody, 'tr');
-            for (const cell of cells) append(tr, 'td').textContent = cell;
-          }
-          lastTableRef = state.dataTable;
-        }
-      } else if (tableEl) {
-        tableEl.remove();
-        tableEl = null;
-        lastTableRef = undefined;
-      }
+      syncTable(state.dataTable);
     },
     dispose: restoreAria,
   };
