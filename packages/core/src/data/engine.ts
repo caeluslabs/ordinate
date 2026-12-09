@@ -272,15 +272,16 @@ interface AxisBindingEntry {
 export function prepareData(
   options: CanonicalOptions,
   hiddenSeries?: ReadonlySet<string>,
+  // Only reuse tables materialized from these exact candidate options in this operation.
+  tables: ReadonlyMap<string, SeriesTable> = new Map(
+    options.series.map((series) => [series.id, materializeSeries(series)]),
+  ),
 ): DataEngineResult {
-  const tables = new Map<string, SeriesTable>();
   const axisBindings = new Map<string, AxisBindingEntry[]>();
 
   for (const series of options.series) {
-    const table = materializeSeries(series);
-    tables.set(series.id, table);
-
     if (series.spec.type === 'pie' || !series.axis) continue;
+    const table = tables.get(series.id)!;
     const addBinding = (axisId: string, channel: 'x' | 'y', field: string) => {
       let list = axisBindings.get(axisId);
       if (!list) {

@@ -618,9 +618,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const ids = new Set<string>();
     for (const s of options.series) {
       if (s.spec.type === 'pie') {
-        const table = data.tables.get(s.id);
-        const rows = table?.rows ?? [];
-        for (let i = 0; i < rows.length; i++) ids.add(pieLegendId(s.id, table?.keys[i] ?? i));
+        const table = data.tables.get(s.id)!;
+        for (let i = 0; i < table.rows.length; i++) ids.add(pieLegendId(s.id, table.keys[i] ?? i));
       } else {
         ids.add(s.id);
       }
@@ -904,7 +903,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const validIds = replacing ? undefined : this.validLegendIds(candidateCanonical, fullData);
     const nextHidden = new Set([...this.hiddenLegend].filter((id) => validIds?.has(id)));
     const candidateData =
-      nextHidden.size > 0 ? prepareData(candidateCanonical, nextHidden) : fullData;
+      nextHidden.size > 0 ? prepareData(candidateCanonical, nextHidden, fullData.tables) : fullData;
 
     // Commit only after validation + data preparation succeed.
     this.rawOptions = candidateRaw;

@@ -133,6 +133,14 @@ All flattened intermediate key arrays were eliminated. At 100k rows with three s
 
 ---
 
+## Hidden legend update preparation (#55)
+
+Run `pnpm build && node scripts/bench-hidden-update.mjs` to profile synchronous title-only updates with two shared-scale stacked bar series, with and without a hidden series. The same candidate tables are reused for hidden-aware domain and adjustment calculations, but full validation and visibility-specific calculations remain separate. No tables are retained across candidate updates, so mutable input still refreshes on a title-only update.
+
+The harness times synchronous `Chart.update` (normalization, validation, preparation and scheduling), flushes and checks legend visibility outside the measured interval, and counts materialized rows with an unencoded enumerable getter in a separate untimed invocation. These are operation counts, not memory measurements or browser frame times.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**
