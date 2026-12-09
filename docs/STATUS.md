@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
+**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.6`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)

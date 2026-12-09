@@ -34,27 +34,14 @@ function sample(
   }
   const span = Math.max(1, Math.min(ctx.plot.width, Math.abs(grid[n - 1]!.x - grid[0]!.x)));
   if (n <= 2 * Math.floor(span)) return;
-  const ascending = grid[1]!.x > grid[0]!.x;
-  for (let i = 1; i < n; i++) {
-    const dx = grid[i]!.x - grid[i - 1]!.x;
-    if (!dx || dx > 0 !== ascending) return;
-  }
+  if (grid.some((p, i) => i > 0 && p.x === grid[i - 1]!.x)) return;
 
   const selected = new Set<number>();
   const ends = new Float64Array(n);
   for (const s of series) {
     const p = s.spec;
     if (p.type === 'pie' || p.stack !== stack || ctx.hidden?.has(s.id)) continue;
-    if (
-      p.type !== 'line' ||
-      s.decimation === 'off' ||
-      p.smooth ||
-      p.step ||
-      s.axis?.x !== axis.x ||
-      s.axis.y !== axis.y
-    ) {
-      return;
-    }
+    if (p.type !== 'line' || s.decimation === 'off' || p.smooth || p.step) return;
     const rows = tables.get(s.id)?.rows;
     if (rows?.length !== n) return;
     const negative = Number(rows[0]![p.encode.y]) < 0;
@@ -66,7 +53,8 @@ function sample(
         row[p.encode.x] !== ctx.table.rows[i]![spec.encode.x] ||
         typeof y !== 'number' ||
         y < 0 !== negative ||
-        end === undefined
+        end === undefined ||
+        !Number.isFinite(end)
       ) {
         return;
       }

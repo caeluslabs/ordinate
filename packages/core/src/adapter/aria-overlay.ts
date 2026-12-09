@@ -85,32 +85,23 @@ export function createAriaOverlay(
             el.appendChild(tableEl);
           }
           tableEl.replaceChildren();
-          const caption = doc.createElement('caption');
-          caption.textContent = state.dataTable.caption;
-          tableEl.appendChild(caption);
-
-          const thead = doc.createElement('thead');
-          const headRow = doc.createElement('tr');
+          const append = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K) => {
+            const child = doc.createElement(tag);
+            parent.appendChild(child);
+            return child;
+          };
+          append(tableEl, 'caption').textContent = state.dataTable.caption;
+          const headRow = append(append(tableEl, 'thead'), 'tr');
           for (const header of state.dataTable.headers) {
-            const th = doc.createElement('th');
+            const th = append(headRow, 'th');
             th.setAttribute('scope', 'col');
             th.textContent = header;
-            headRow.appendChild(th);
           }
-          thead.appendChild(headRow);
-          tableEl.appendChild(thead);
-
-          const tbody = doc.createElement('tbody');
+          const tbody = append(tableEl, 'tbody');
           for (const cells of state.dataTable.rows) {
-            const tr = doc.createElement('tr');
-            for (const cell of cells) {
-              const td = doc.createElement('td');
-              td.textContent = cell;
-              tr.appendChild(td);
-            }
-            tbody.appendChild(tr);
+            const tr = append(tbody, 'tr');
+            for (const cell of cells) append(tr, 'td').textContent = cell;
           }
-          tableEl.appendChild(tbody);
           lastTableRef = state.dataTable;
         }
       } else if (tableEl) {

@@ -194,7 +194,16 @@ Run `pnpm --filter @caelushq/ordinate build` and install Chromium as described b
 
 Sampling preserves the union of each visible member's per-bucket cumulative-end extrema and endpoints, retaining original indices/order. With fixed sign per member and complete identical monotonic numeric x grids on linear axes, a start boundary is zero or another member's end, so identical samples retain identical shared linear geometry. Non-linear axes, null gaps, sign changes, duplicate or incompatible grids, curved or stepped lines, and mixed auto/off modes fall back to the original paths; full-resolution exports bypass sampling. Many independently varying members can require most or all points, limiting savings.
 
-Reference measurements pending.
+### Reference comparison
+
+[Same-runner profile](https://github.com/caeluslabs/ordinate/actions/runs/48348460161/job/148462192692), 2026-12-09; baseline `e07fbc1`, candidate `10dc8b5`; AMD EPYC 9V74 80-Core Processor, linux/x64, Node v22.23.5, Chromium 159.0.8154.6. Two warmups and seven measured samples, timings in ms (p50 / p95). The profile benchmark and tests passed; entry/consumer size gates failed on that candidate. Later compiler deduplication does not change the sampled geometry, but timing measurements are specific to the measured revision.
+
+| Points/layer | Vertices per boundary | Before compile | After compile | Before render |  After render |
+| -----------: | --------------------: | -------------: | ------------: | ------------: | ------------: |
+|       10,000 |        10,000 → 1,550 |    22.4 / 24.2 |   25.7 / 33.4 |   28.6 / 29.1 |   17.4 / 20.1 |
+|      100,000 |       100,000 → 2,049 |  311.6 / 449.6 | 349.3 / 406.7 | 340.9 / 353.0 | 114.9 / 117.4 |
+
+Each sample verified identical adjacent boundaries, full anchor count and nonempty pixels. Compilation still includes full-resolution anchors and geometry preparation; only the rendered path is sampled. Non-linear x/y axes retain full paths in this implementation. Final CI and size verification are separate from this reference measurement.
 
 ---
 

@@ -1,3 +1,4 @@
+import { parseColor } from '../theme/parse-color.js';
 import type { Easing } from '../api/ordinate-api.js';
 import type { NormalizedAnimation } from '../normalize/types.js';
 import type {
@@ -81,34 +82,6 @@ function phaseProgress(elapsedMs: number, phase: ResolvedPhase, extraDelay = 0):
   return evaluateEasing(phase.easing, (elapsedMs - delay) / phase.duration);
 }
 
-type Rgba = readonly [number, number, number, number];
-
-function parseColor(color: string): Rgba | null {
-  const s = color.trim();
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s);
-  if (hex?.[1]) {
-    let h = hex[1];
-    if (h.length === 3) h = `${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`;
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
-    return [r, g, b, a];
-  }
-  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(
-    s,
-  );
-  if (rgb) {
-    return [
-      Number(rgb[1]),
-      Number(rgb[2]),
-      Number(rgb[3]),
-      rgb[4] === undefined ? 1 : Number(rgb[4]),
-    ];
-  }
-  return null;
-}
-
 /** Linearly interpolates hex/rgb/rgba colors; snaps cleanly for other valid CSS color syntaxes. */
 export function interpolateColor(a: string, b: string, t: number): string {
   if (a === b || t <= 0) return a;
@@ -116,9 +89,9 @@ export function interpolateColor(a: string, b: string, t: number): string {
   const pa = parseColor(a);
   const pb = parseColor(b);
   if (!pa || !pb) return t < 0.5 ? a : b;
-  const r = Math.round(lerp(pa[0], pb[0], t));
-  const g = Math.round(lerp(pa[1], pb[1], t));
-  const bl = Math.round(lerp(pa[2], pb[2], t));
+  const r = Math.round(lerp(Number(pa[0]), Number(pb[0]), t));
+  const g = Math.round(lerp(Number(pa[1]), Number(pb[1]), t));
+  const bl = Math.round(lerp(Number(pa[2]), Number(pb[2]), t));
   const al = lerp(pa[3], pb[3], t);
   if (al >= 0.9995) return `rgb(${r}, ${g}, ${bl})`;
   return `rgba(${r}, ${g}, ${bl}, ${fmt(clamp01(al))})`;
@@ -205,9 +178,13 @@ function lerpStyle(
   const opA = a?.opacity ?? 1;
   const opB = b?.opacity ?? 1;
   const op = lerp(opA, opB, t) * opacityScale;
-  const fill = a?.fill && b?.fill ? interpolateColor(a.fill, b.fill, t) : (b?.fill ?? a?.fill);
-  const stroke =
-    a?.stroke && b?.stroke ? interpolateColor(a.stroke, b.stroke, t) : (b?.stroke ?? a?.stroke);
+  const color = (key: 'fill' | 'stroke') => {
+    const from = a?.[key];
+    const to = b?.[key];
+    return from && to ? interpolateColor(from, to, t) : (to ?? from);
+  };
+  const fill = color('fill');
+  const stroke = color('stroke');
   const strokeWidth =
     a?.strokeWidth !== undefined && b?.strokeWidth !== undefined
       ? lerp(a.strokeWidth, b.strokeWidth, t)
@@ -243,6 +220,15 @@ function stripRef<T extends SceneNode>(node: T): T {
   return copy;
 }
 
+function interpolateRect(from: RectNode, to: RectNode, p: number) {
+  return {
+    x: lerp(from.x, to.x, p),
+    y: lerp(from.y, to.y, p),
+    width: lerp(from.width, to.width, p),
+    height: lerp(from.height, to.height, p),
+  };
+}
+
 function enterNode(
   node: SceneNode,
   p: number,
@@ -255,10 +241,7 @@ function enterNode(
       const base = collapsedRect(node, origin);
       return {
         ...node,
-        x: lerp(base.x, node.x, p),
-        y: lerp(base.y, node.y, p),
-        width: lerp(base.width, node.width, p),
-        height: lerp(base.height, node.height, p),
+        ...interpolateRect(base, node, p),
         ...(p === 0 && node.style?.stroke !== undefined && { style: withOpacity(node.style, 0) }),
       };
     }
@@ -286,7 +269,6 @@ function enterNode(
       return { ...node, style: withOpacity(node.style, p) };
     }
     case 'text':
-      return { ...node, style: withOpacity(node.style, p) };
     case 'group':
       return { ...node, style: withOpacity(node.style, p) };
   }
@@ -301,10 +283,7 @@ function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined):
       const base = collapsedRect(clean, origin);
       return {
         ...clean,
-        x: lerp(clean.x, base.x, p),
-        y: lerp(clean.y, base.y, p),
-        width: lerp(clean.width, base.width, p),
-        height: lerp(clean.height, base.height, p),
+        ...interpolateRect(clean, base, p),
         style: withOpacity(clean.style, inv),
       };
     }
@@ -334,10 +313,7 @@ function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
         kind: 'rect',
         ...(to.id !== undefined && { id: to.id }),
         ...(to.ref !== undefined && { ref: to.ref }),
-        x: lerp(f.x, to.x, p),
-        y: lerp(f.y, to.y, p),
-        width: lerp(f.width, to.width, p),
-        height: lerp(f.height, to.height, p),
+        ...interpolateRect(f, to, p),
         ...(radius !== undefined && { radius }),
         ...(style !== undefined && { style }),
       };
@@ -377,10 +353,7 @@ function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
         ...(style !== undefined && { style }),
       };
     }
-    case 'text': {
-      const style = lerpStyle(from.style, to.style, p);
-      return { ...to, ...(style !== undefined && { style }) };
-    }
+    case 'text':
     case 'group': {
       const style = lerpStyle(from.style, to.style, p);
       return { ...to, ...(style !== undefined && { style }) };

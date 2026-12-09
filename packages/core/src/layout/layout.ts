@@ -123,12 +123,9 @@ function layoutLegend(
       let curX = box.left;
       for (const item of r.items) {
         placed.push({
-          ...(item.id !== undefined && { id: item.id }),
-          label: item.label,
+          ...item,
           x: curX,
           y: curY,
-          width: item.width,
-          height: item.height,
         });
         curX += item.width + LEGEND_ITEM_GAP;
       }
@@ -154,12 +151,9 @@ function layoutLegend(
   let curY = box.top;
   for (const item of measured) {
     placed.push({
-      ...(item.id !== undefined && { id: item.id }),
-      label: item.label,
+      ...item,
       x: x0,
       y: curY,
-      width: item.width,
-      height: item.height,
     });
     curY += item.height + LEGEND_ROW_GAP;
   }
@@ -194,43 +188,25 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
     bottom: Math.max(pad.top, input.height - pad.bottom),
   };
 
-  let title: TitleLayout | undefined;
-  if (input.title) {
-    const size = measurer.measure(input.title.text, titleFont);
-    const rect: Rect = {
-      x: box.left,
-      y: box.top,
-      width: Math.max(0, box.right - box.left),
-      height: size.height,
-    };
-    title = {
-      text: input.title.text,
-      align: input.title.align,
-      x: alignX(rect, input.title.align),
+  const placeTitle = (
+    item: LayoutInput['title'],
+    font: TextFont,
+    gap: number,
+  ): TitleLayout | undefined => {
+    if (!item) return undefined;
+    const height = measurer.measure(item.text, font).height;
+    const rect = { x: box.left, y: box.top, width: Math.max(0, box.right - box.left), height };
+    box.top += height + gap;
+    return {
+      text: item.text,
+      align: item.align,
+      x: alignX(rect, item.align),
       y: rect.y + rect.height / 2,
       box: rect,
     };
-    box.top += size.height + (input.subtitle ? 4 : GAP);
-  }
-
-  let subtitle: TitleLayout | undefined;
-  if (input.subtitle) {
-    const size = measurer.measure(input.subtitle.text, subtitleFont);
-    const rect: Rect = {
-      x: box.left,
-      y: box.top,
-      width: Math.max(0, box.right - box.left),
-      height: size.height,
-    };
-    subtitle = {
-      text: input.subtitle.text,
-      align: input.subtitle.align,
-      x: alignX(rect, input.subtitle.align),
-      y: rect.y + rect.height / 2,
-      box: rect,
-    };
-    box.top += size.height + GAP;
-  }
+  };
+  const title = placeTitle(input.title, titleFont, input.subtitle ? 4 : GAP);
+  const subtitle = placeTitle(input.subtitle, subtitleFont, GAP);
 
   const legend = input.legend ? layoutLegend(input.legend, box, legendFont, measurer) : undefined;
 
@@ -292,38 +268,27 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
   const axes = new Map<string, AxisLayout>();
   for (const p of pendingAxes) {
     const pos = p.axis.position;
-    let rect: Rect;
-    let titlePos: AxisLayout['titlePos'];
-
-    if (pos === 'left') {
-      rect = { x: p.offset, y: plot.y, width: p.thickness, height: plot.height };
-      if (p.titleHeight > 0) {
-        titlePos = { x: rect.x + p.titleHeight / 2, y: plot.y + plot.height / 2, rotated: true };
-      }
-    } else if (pos === 'right') {
-      rect = { x: p.offset, y: plot.y, width: p.thickness, height: plot.height };
-      if (p.titleHeight > 0) {
-        titlePos = {
-          x: rect.x + rect.width - p.titleHeight / 2,
-          y: plot.y + plot.height / 2,
-          rotated: true,
-        };
-      }
-    } else if (pos === 'top') {
-      rect = { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
-      if (p.titleHeight > 0) {
-        titlePos = { x: plot.x + plot.width / 2, y: rect.y + p.titleHeight / 2, rotated: false };
-      }
-    } else {
-      rect = { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
-      if (p.titleHeight > 0) {
-        titlePos = {
-          x: plot.x + plot.width / 2,
-          y: rect.y + rect.height - p.titleHeight / 2,
-          rotated: false,
-        };
-      }
-    }
+    const vert = pos === 'left' || pos === 'right';
+    const rect: Rect = vert
+      ? { x: p.offset, y: plot.y, width: p.thickness, height: plot.height }
+      : { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
+    const half = p.titleHeight / 2;
+    const titlePos =
+      p.titleHeight > 0
+        ? {
+            x: vert
+              ? pos === 'left'
+                ? rect.x + half
+                : rect.x + rect.width - half
+              : plot.x + plot.width / 2,
+            y: vert
+              ? plot.y + plot.height / 2
+              : pos === 'top'
+                ? rect.y + half
+                : rect.y + rect.height - half,
+            rotated: vert,
+          }
+        : undefined;
 
     axes.set(p.axis.id, {
       id: p.axis.id,

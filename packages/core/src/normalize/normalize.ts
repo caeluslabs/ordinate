@@ -304,8 +304,9 @@ function checkStyle(
         ? BAR_PIE_STYLE_KEYS
         : GRAPHIC_STYLE_KEYS;
   checkUnknownKeys(value, allowed, 'style property', path);
-  if (value['fill'] !== undefined) checkColor(value['fill'], joinPath(path, 'fill'));
-  if (value['stroke'] !== undefined) checkColor(value['stroke'], joinPath(path, 'stroke'));
+  for (const key of ['fill', 'stroke'] as const) {
+    if (value[key] !== undefined) checkColor(value[key], joinPath(path, key));
+  }
   if (value['strokeWidth'] !== undefined) {
     checkNumber(value['strokeWidth'], joinPath(path, 'strokeWidth'), 0);
   }
@@ -329,6 +330,20 @@ function checkStyle(
     value['lineDash'].forEach((n, i) => checkNumber(n, `${joinPath(path, 'lineDash')}[${i}]`, 0));
   }
   return value as BarStyle;
+}
+
+function componentObject(value: unknown, keys: readonly string[], name: string): AnyRow {
+  if (!isPlainObject(value)) {
+    fail(
+      'invalid-option',
+      name === 'legend'
+        ? 'Expected boolean, "auto", or legend object'
+        : `Expected boolean or ${name} object`,
+      name,
+    );
+  }
+  checkUnknownKeys(value, keys, `${name} option`, name);
+  return value;
 }
 
 function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefined {
@@ -465,11 +480,8 @@ function normalizePhase(value: unknown, path: string): AnimationPhase {
   if (!isPlainObject(value)) fail('invalid-option', 'Expected a phase object', path);
   checkUnknownKeys(value, PHASE_KEYS, 'animation phase option', path);
   const phase: AnimationPhase = {};
-  if (value['duration'] !== undefined) {
-    phase.duration = checkNumber(value['duration'], joinPath(path, 'duration'), 0);
-  }
-  if (value['delay'] !== undefined) {
-    phase.delay = checkNumber(value['delay'], joinPath(path, 'delay'), 0);
+  for (const key of ['duration', 'delay'] as const) {
+    if (value[key] !== undefined) phase[key] = checkNumber(value[key], joinPath(path, key), 0);
   }
   if (value['easing'] !== undefined) {
     phase.easing = checkEnum(value['easing'], EASINGS, 'easing', joinPath(path, 'easing'));
@@ -662,55 +674,41 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
 
   const rawLegend = input['legend'];
-  if (isPlainObject(rawLegend)) checkUnknownKeys(rawLegend, LEGEND_KEYS, 'legend option', 'legend');
-  const legend: NormalizedLegend =
+  const legendObj: AnyRow =
     rawLegend === undefined || typeof rawLegend === 'boolean' || rawLegend === 'auto'
-      ? { enabled: rawLegend ?? 'auto', position: 'top', interactive: true }
-      : isPlainObject(rawLegend)
-        ? {
-            enabled:
-              rawLegend['enabled'] === undefined ||
-              typeof rawLegend['enabled'] === 'boolean' ||
-              rawLegend['enabled'] === 'auto'
-                ? (rawLegend['enabled'] ?? 'auto')
-                : fail('invalid-option', 'Expected boolean or "auto"', 'legend.enabled'),
-            position:
-              rawLegend['position'] === undefined
-                ? 'top'
-                : checkEnum(rawLegend['position'], POSITIONS, 'legend position', 'legend.position'),
-            interactive: checkBool(rawLegend['interactive'], true, 'legend.interactive'),
-          }
-        : fail('invalid-option', 'Expected boolean, "auto", or legend object', 'legend');
+      ? { enabled: rawLegend ?? 'auto' }
+      : componentObject(rawLegend, LEGEND_KEYS, 'legend');
+  const enabled = legendObj['enabled'];
+  const legend: NormalizedLegend = {
+    enabled:
+      enabled === undefined || typeof enabled === 'boolean' || enabled === 'auto'
+        ? (enabled ?? 'auto')
+        : fail('invalid-option', 'Expected boolean or "auto"', 'legend.enabled'),
+    position:
+      legendObj['position'] === undefined
+        ? 'top'
+        : checkEnum(legendObj['position'], POSITIONS, 'legend position', 'legend.position'),
+    interactive: checkBool(legendObj['interactive'], true, 'legend.interactive'),
+  };
 
   const rawTooltip = input['tooltip'];
-  if (isPlainObject(rawTooltip)) {
-    checkUnknownKeys(rawTooltip, TOOLTIP_KEYS, 'tooltip option', 'tooltip');
-  }
-  const tooltip: NormalizedTooltip =
+  const tipObj: AnyRow =
     rawTooltip === undefined || typeof rawTooltip === 'boolean'
-      ? { enabled: rawTooltip ?? true, trigger: 'auto' }
-      : isPlainObject(rawTooltip)
-        ? {
-            enabled: checkBool(rawTooltip['enabled'], true, 'tooltip.enabled'),
-            trigger:
-              rawTooltip['trigger'] === undefined
-                ? 'auto'
-                : checkEnum(
-                    rawTooltip['trigger'],
-                    TOOLTIP_TRIGGERS,
-                    'tooltip trigger',
-                    'tooltip.trigger',
-                  ),
-            ...(rawTooltip['formatter'] !== undefined && {
-              formatter:
-                typeof rawTooltip['formatter'] === 'function'
-                  ? (rawTooltip['formatter'] as (
-                      items: readonly TooltipContext<AnyRow>[],
-                    ) => string)
-                  : fail('invalid-option', 'Expected a formatter function', 'tooltip.formatter'),
-            }),
-          }
-        : fail('invalid-option', 'Expected boolean or tooltip object', 'tooltip');
+      ? { enabled: rawTooltip ?? true }
+      : componentObject(rawTooltip, TOOLTIP_KEYS, 'tooltip');
+  const tooltip: NormalizedTooltip = {
+    enabled: checkBool(tipObj['enabled'], true, 'tooltip.enabled'),
+    trigger:
+      tipObj['trigger'] === undefined
+        ? 'auto'
+        : checkEnum(tipObj['trigger'], TOOLTIP_TRIGGERS, 'tooltip trigger', 'tooltip.trigger'),
+    ...(tipObj['formatter'] !== undefined && {
+      formatter:
+        typeof tipObj['formatter'] === 'function'
+          ? (tipObj['formatter'] as (items: readonly TooltipContext<AnyRow>[]) => string)
+          : fail('invalid-option', 'Expected a formatter function', 'tooltip.formatter'),
+    }),
+  };
 
   const rawTheme = input['theme'];
   let theme: string | ThemeOptions = 'light';
@@ -721,60 +719,54 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   }
 
   const rawResp = input['responsive'];
-  if (isPlainObject(rawResp)) {
-    checkUnknownKeys(rawResp, RESP_KEYS, 'responsive option', 'responsive');
-  }
   const responsive: NormalizedResponsive =
     rawResp === undefined || typeof rawResp === 'boolean'
       ? { enabled: rawResp ?? true }
-      : isPlainObject(rawResp)
-        ? {
+      : (() => {
+          const obj = componentObject(rawResp, RESP_KEYS, 'responsive');
+          return {
             enabled: true,
-            ...(rawResp['aspectRatio'] !== undefined && {
-              aspectRatio: checkPositive(rawResp['aspectRatio'], 'responsive.aspectRatio'),
+            ...(obj['aspectRatio'] !== undefined && {
+              aspectRatio: checkPositive(obj['aspectRatio'], 'responsive.aspectRatio'),
             }),
-            ...(rawResp['minHeight'] !== undefined && {
-              minHeight: checkNumber(rawResp['minHeight'], 'responsive.minHeight', 0),
+            ...(obj['minHeight'] !== undefined && {
+              minHeight: checkNumber(obj['minHeight'], 'responsive.minHeight', 0),
             }),
-          }
-        : fail('invalid-option', 'Expected boolean or responsive object', 'responsive');
+          };
+        })();
 
   const rawAria = input['aria'];
-  if (isPlainObject(rawAria)) checkUnknownKeys(rawAria, ARIA_KEYS, 'aria option', 'aria');
-  const aria: NormalizedAria =
+  const ariaObj: AnyRow =
     rawAria === undefined || typeof rawAria === 'boolean'
-      ? { enabled: rawAria ?? true, keyboard: rawAria ?? true, dataTable: false }
-      : isPlainObject(rawAria)
-        ? {
-            enabled: true,
-            ...(rawAria['description'] !== undefined && {
-              description:
-                typeof rawAria['description'] === 'string'
-                  ? rawAria['description']
-                  : fail('invalid-option', 'Expected a string', 'aria.description'),
-            }),
-            keyboard: checkBool(rawAria['keyboard'], true, 'aria.keyboard'),
-            dataTable: checkBool(rawAria['dataTable'], false, 'aria.dataTable'),
-          }
-        : fail('invalid-option', 'Expected boolean or aria object', 'aria');
+      ? { keyboard: rawAria ?? true }
+      : componentObject(rawAria, ARIA_KEYS, 'aria');
+  const aria: NormalizedAria = {
+    enabled: rawAria !== false,
+    ...(ariaObj['description'] !== undefined && {
+      description:
+        typeof ariaObj['description'] === 'string'
+          ? ariaObj['description']
+          : fail('invalid-option', 'Expected a string', 'aria.description'),
+    }),
+    keyboard: checkBool(ariaObj['keyboard'], true, 'aria.keyboard'),
+    dataTable: checkBool(ariaObj['dataTable'], false, 'aria.dataTable'),
+  };
 
   const rawZoom = input['zoom'];
-  if (isPlainObject(rawZoom)) checkUnknownKeys(rawZoom, ZOOM_KEYS, 'zoom option', 'zoom');
-  const zoom: NormalizedZoom =
+  const zoomObj: AnyRow =
     rawZoom === undefined || typeof rawZoom === 'boolean'
-      ? { enabled: rawZoom === true, wheel: rawZoom === true, pan: rawZoom === true }
-      : isPlainObject(rawZoom)
-        ? {
-            enabled: true,
-            ...(rawZoom['axes'] !== undefined && {
-              axes: Array.isArray(rawZoom['axes'])
-                ? rawZoom['axes'].map((a, i) => checkAxisRef(a, availableAxes, `zoom.axes[${i}]`))
-                : fail('invalid-option', 'Expected an array', 'zoom.axes'),
-            }),
-            wheel: checkBool(rawZoom['wheel'], true, 'zoom.wheel'),
-            pan: checkBool(rawZoom['pan'], true, 'zoom.pan'),
-          }
-        : fail('invalid-option', 'Expected boolean or zoom object', 'zoom');
+      ? { wheel: rawZoom === true, pan: rawZoom === true }
+      : componentObject(rawZoom, ZOOM_KEYS, 'zoom');
+  const zoom: NormalizedZoom = {
+    enabled: rawZoom !== undefined && rawZoom !== false,
+    ...(zoomObj['axes'] !== undefined && {
+      axes: Array.isArray(zoomObj['axes'])
+        ? zoomObj['axes'].map((a, i) => checkAxisRef(a, availableAxes, `zoom.axes[${i}]`))
+        : fail('invalid-option', 'Expected an array', 'zoom.axes'),
+    }),
+    wheel: checkBool(zoomObj['wheel'], true, 'zoom.wheel'),
+    pan: checkBool(zoomObj['pan'], true, 'zoom.pan'),
+  };
 
   if (zoom.enabled) {
     fail('unsupported', 'Zoom and pan are not yet implemented', 'zoom');
@@ -1034,6 +1026,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const localData = raw['data'];
     const rawEnc = raw['encode'];
 
+    const stackFields = {
+      ...(stack !== undefined && { stack }),
+      ...(stackMode !== undefined && { stackMode }),
+    };
     const makeSpec = (enc: AnyRow): SeriesSpec =>
       type === 'pie'
         ? {
@@ -1047,8 +1043,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
               type: 'bar',
               encode: enc as { x: string; y: string; color?: string },
               ...(orientation !== undefined && { orientation }),
-              ...(stack !== undefined && { stack }),
-              ...(stackMode !== undefined && { stackMode }),
+              ...stackFields,
             }
           : {
               type: 'line',
@@ -1056,8 +1051,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
               ...(smooth !== undefined && { smooth }),
               ...(step !== undefined && { step }),
               ...(area?.enabled && { area: true }),
-              ...(stack !== undefined && { stack }),
-              ...(stackMode !== undefined && { stackMode }),
+              ...stackFields,
             };
 
     let source: NormalizedDataSource;

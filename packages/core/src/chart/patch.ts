@@ -68,43 +68,6 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
     });
   }
 
-  if (isShorthand) {
-    // Shorthand may patch its existing named series; structural changes require replace().
-    for (let i = 0; i < seriesPatches.length; i++) {
-      const sp = seriesPatches[i];
-      if (!isPlainObject(sp) || typeof sp['id'] !== 'string' || !sp['id']) {
-        throw new OrdinateError('invalid-option', 'Series patch requires an explicit string id', {
-          path: `series[${i}].id`,
-        });
-      }
-      if (sp['remove'] === true) {
-        throw new OrdinateError(
-          'invalid-option',
-          'Cannot remove the sole series in shorthand mode; use replace()',
-          { path: `series[${i}]` },
-        );
-      }
-      if (current['id'] !== sp['id']) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Cannot add or patch unknown series '${sp['id']}' in shorthand mode; use replace()`,
-          { path: `series[${i}].id` },
-        );
-      }
-      if (sp['type'] !== undefined && sp['type'] !== current['type']) {
-        throw new OrdinateError('invalid-option', "Changing series 'type' requires replace()", {
-          path: `series[${i}].type`,
-        });
-      }
-      const { id: _id, remove: _rm, ...fields } = sp;
-      void _id;
-      void _rm;
-      merged = mergeObject(merged, fields);
-    }
-    return merged;
-  }
-
-  // Canonical series array patch: match by explicit id, preserve order, append full defs, remove via { id, remove: true }.
   const list = Array.isArray(merged['series'])
     ? (merged['series'] as AnyRow[]).map((s) => ({ ...s }))
     : [];
@@ -117,10 +80,25 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
         path: `${p}.id`,
       });
     }
-    const id = sp['id'];
-    const idx = list.findIndex((s) => s['id'] === id);
-
-    if (sp['remove'] === true) {
+    const { id, remove, ...fields } = sp;
+    const idx = isShorthand ? -1 : list.findIndex((s) => s['id'] === id);
+    const existing = isShorthand ? current : list[idx];
+    if (isShorthand) {
+      if (remove === true) {
+        throw new OrdinateError(
+          'invalid-option',
+          'Cannot remove the sole series in shorthand mode; use replace()',
+          { path: p },
+        );
+      }
+      if (current['id'] !== id) {
+        throw new OrdinateError(
+          'invalid-option',
+          `Cannot add or patch unknown series '${id}' in shorthand mode; use replace()`,
+          { path: `${p}.id` },
+        );
+      }
+    } else if (remove === true) {
       if (idx === -1) {
         throw new OrdinateError('invalid-option', `Cannot remove unknown series '${id}'`, {
           path: `${p}.id`,
@@ -129,31 +107,28 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
       list.splice(idx, 1);
       continue;
     }
-
-    if (idx === -1) {
-      if (sp['type'] === undefined) {
+    if (existing && fields['type'] !== undefined && fields['type'] !== existing['type']) {
+      throw new OrdinateError('invalid-option', "Changing series 'type' requires replace()", {
+        path: `${p}.type`,
+      });
+    }
+    if (isShorthand) {
+      merged = mergeObject(merged, fields);
+    } else if (existing) {
+      list[idx] = mergeObject(existing, { id, ...fields });
+    } else {
+      if (fields['type'] === undefined) {
         throw new OrdinateError(
           'invalid-option',
           `Unknown series '${id}'; include a full series definition with 'type' to append`,
           { path: `${p}.id` },
         );
       }
-      const { remove: _rm, ...newSeries } = sp;
-      void _rm;
-      list.push(cloneOptionSnapshot(newSeries));
-    } else {
-      const existing = list[idx]!;
-      if (sp['type'] !== undefined && sp['type'] !== existing['type']) {
-        throw new OrdinateError('invalid-option', "Changing series 'type' requires replace()", {
-          path: `${p}.type`,
-        });
-      }
-      const { remove: _rm, ...fields } = sp;
-      void _rm;
-      list[idx] = mergeObject(existing, fields);
+      list.push(cloneOptionSnapshot({ id, ...fields }));
     }
   }
 
+  if (isShorthand) return merged;
   if (list.length === 0) {
     throw new OrdinateError('invalid-option', 'Cannot remove the last series', { path: 'series' });
   }

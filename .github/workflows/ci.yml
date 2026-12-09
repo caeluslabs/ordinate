@@ -21,12 +21,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - name: Exact formatting diagnostics
-        run: |
-          for file in packages/core/src/compile/series-compiler.ts packages/core/src/compile/compile-scene-core.ts packages/core/src/compile/series/line.ts packages/core/src/compile/stacked-area.test.ts e2e/playground.spec.ts docs/STATUS.md docs/BENCHMARKS.md packages/core/src/compile/stack-sample.ts packages/core/src/compile/decimate.ts scripts/bench-stack-decimation.mjs .changeset/coordinated-stack-sampling.md; do
-            pnpm exec prettier "$file" > "$RUNNER_TEMP/formatted"
-            diff -u "$file" "$RUNNER_TEMP/formatted" || test "$?" -eq 1
-          done
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
@@ -60,31 +54,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  profile-stack-sampling:
-    if: github.event_name == 'pull_request' && github.head_ref == 'perf/coordinated-stack-decimation-70'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm --filter @caelushq/ordinate build
-      - name: Same-runner full-path comparison
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ordinate-before" e07fbc1a00dda7a751c1b305755f56b5f1eee2d9
-          cp scripts/bench-stack-decimation.mjs "$RUNNER_TEMP/ordinate-before/scripts/"
-          (cd "$RUNNER_TEMP/ordinate-before" && pnpm install --frozen-lockfile && pnpm --filter @caelushq/ordinate build && node scripts/bench-stack-decimation.mjs)
-      - run: node scripts/bench-stack-decimation.mjs
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm size
-      - run: pnpm check:dist
-        if: always()
