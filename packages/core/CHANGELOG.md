@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.2.5
+
+### Patch Changes
+
+- d783ad0: Keep markers for isolated valid line and area points when dense-marker suppression is active, preserving null gaps and datum identity without disabling decimation of continuous segments.
+- 7128611: Include zero and the final positive/negative totals in inferred linear stack domains so intermediate line, area and bar boundaries stay within the plot. Preserve explicit bounds and full-data fallback on an entirely hidden axis.
+
 ## 0.2.4
 
 ### Patch Changes
