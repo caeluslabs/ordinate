@@ -1,5 +1,5 @@
 // Reproducible zero-dependency benchmark harness against built ESM artifacts (`packages/core/dist/internal.js`).
-// Usage: node scripts/bench.mjs [--stress] [--json]
+// Usage: node scripts/bench.mjs [--stress | --quick] [--json]
 import assert from 'node:assert/strict';
 import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
@@ -21,7 +21,10 @@ import {
 const args = new Set(process.argv.slice(2));
 const includeStress = args.has('--stress');
 const jsonOut = args.has('--json');
-const sizes = includeStress ? [1_000, 10_000, 100_000, 1_000_000] : [1_000, 10_000, 100_000];
+const quick = args.has('--quick');
+assert.ok(!(quick && includeStress), '--quick and --stress are mutually exclusive');
+const sizes = quick ? [1_000, 10_000] : [1_000, 10_000, 100_000];
+if (includeStress) sizes.push(1_000_000);
 const measurer = createApproximateMeasurer();
 
 function percentile(sorted, p) {
@@ -366,8 +369,12 @@ if (jsonOut) {
   console.log(JSON.stringify(report, null, 2));
 } else {
   console.log(`Ordinate benchmark (${report.node} on ${report.platform})`);
+  console.log(`CPU: ${report.cpu}`);
+  console.log(`Renderer: ${report.renderer}`);
   for (const r of results) {
-    console.log(`n=${r.points} (${r.samples.warmup} warmups, ${r.samples.iterations} samples)`);
+    console.log(
+      `n=${r.points} (${r.samples.warmup} warmups, ${r.samples.iterations} samples, ${r.samples.lookups} lookup samples)`,
+    );
     for (const [name, value] of Object.entries(r)) {
       if (value && typeof value === 'object' && 'p50' in value) {
         console.log(`  ${name}: ${value.p50}/${value.p95} ms (p50/p95)`);

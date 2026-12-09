@@ -28,7 +28,10 @@ jobs:
       - run: pnpm size
       - run: pnpm check:dist
       - run: node scripts/bench-hit-test.mjs
+      - run: pnpm bench --json --quick
+        if: github.event_name == 'pull_request'
       - run: pnpm bench --json
+        if: github.event_name == 'push'
 
   browser-smoke:
     runs-on: ubuntu-latest

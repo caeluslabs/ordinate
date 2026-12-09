@@ -35,7 +35,45 @@ does not measure native rasterization, paint or frame latency.
 
 Run `pnpm build && pnpm bench --json` for a machine-readable report with CPU, Node,
 platform, sample counts, renderer description and p50/p95. CI runs the benchmark for
-correctness assertions, without timing thresholds.
+correctness assertions, without timing thresholds. The `--quick` flag selects 1k and 10k
+points for pull requests; pushes to main and default manual runs retain 100k coverage.
+The optional `--stress` flag adds 1M points and cannot be combined with `--quick`.
+
+### Fresh corrected baseline
+
+- **Source:** [passing CI run 48294956040](https://github.com/caeluslabs/ordinate/actions/runs/48294956040),
+  head commit `ef838d3`; `pnpm build` followed by `pnpm bench --json`.
+- **Recorded:** 2026-12-09T11:48:32.767Z; GitHub Actions Ubuntu runner, Node `v22.23.5`, `linux/x64`,
+  AMD EPYC 9V74 80-Core Processor.
+- **Renderer:** headless recording adapter (no native rasterization); 800 × 400 line chart with approximate text measurement.
+- **Samples:** 3 warmups / 15 measured iterations at 1k and 10k; 1 warmup / 5 measured
+  iterations at 100k. Warm lookup metrics use 30 measured iterations at every size.
+- **CI cost:** The full benchmark step took approximately 21.4 s in this run; PR CI uses
+  the quick workload to limit overhead while retaining the full workload on main.
+
+Timing cells show p50 / p95 in milliseconds. Values reported as 0.000 are rounded
+to three decimal places, not literally zero elapsed time.
+
+| Metric                |  1,000 points |  10,000 points |   100,000 points |
+| --------------------- | ------------: | -------------: | ---------------: |
+| `prepareData`         | 0.645 / 1.052 |  2.355 / 4.549 |  21.114 / 25.611 |
+| `layoutChart`         | 0.287 / 0.587 |  0.276 / 0.290 |    0.286 / 0.332 |
+| `compileScene`        | 1.604 / 3.541 | 5.701 / 10.827 | 65.628 / 103.245 |
+| `hoverCommit`         | 0.026 / 0.168 |  0.016 / 0.121 |    0.048 / 0.122 |
+| `shapeColdHit`        | 0.993 / 3.060 |  0.971 / 6.287 |  10.390 / 30.045 |
+| `shapeWarmHit`        | 0.001 / 0.004 |  0.001 / 0.002 |    0.002 / 0.002 |
+| `shapeWarmMiss`       | 0.000 / 0.003 |  0.000 / 0.000 |    0.000 / 0.000 |
+| `markerlessShapeMiss` | 0.002 / 0.004 |  0.001 / 0.003 |    0.001 / 0.001 |
+| `anchorColdHit`       | 0.959 / 2.788 |  0.584 / 5.818 |   8.275 / 12.173 |
+| `anchorWarmHit`       | 0.002 / 0.002 |  0.006 / 0.007 |    0.018 / 0.023 |
+| `anchorWarmMiss`      | 0.000 / 0.001 |  0.000 / 0.000 |    0.000 / 0.000 |
+| `itemTooltipLookup`   | 0.003 / 0.021 |  0.007 / 0.009 |    0.019 / 0.020 |
+| Process heap (MiB)    |          16.6 |           45.5 |            459.1 |
+| ARIA items            |         1,000 |         10,000 |          100,000 |
+
+These are single-run hosted-runner observations, not stable timing gates. Compare
+future optimization measurements using the same workload and comparable environment.
+The 100k heap reading includes benchmark fixtures and other process allocations.
 
 ---
 
