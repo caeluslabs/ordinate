@@ -295,7 +295,8 @@ for (const demo of demos) {
     viewBtn.textContent = showSvg ? 'Show Canvas' : 'Show SVG';
   };
 
-  chart.on('rendered', () => {
+  chart.on('rendered', ({ revision }) => {
+    card.dataset['renderedRevision'] = String(revision);
     void syncSvg();
   });
   chart.on('pointerenter', (e) => {

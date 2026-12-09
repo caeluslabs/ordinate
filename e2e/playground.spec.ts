@@ -1,10 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-/** Waits until initial enter animations settle (~400ms default duration + margin). */
-async function waitForChartsReady(page: Page): Promise<void> {
+/** A mounted canvas is not necessarily rendered; wait for the first committed revision. */
+async function waitForChartsReady(page: Page, settleAnimation = false): Promise<void> {
   await expect(page.locator('.card')).toHaveCount(7);
   await expect(page.locator('.card canvas')).toHaveCount(7);
-  await page.waitForTimeout(650);
+  await expect(page.locator('.card[data-rendered-revision]')).toHaveCount(7);
+  // The rendered event is a commit signal, not an animation-completion event.
+  // Keep the original enter-animation margin for live animated Canvas probes.
+  if (settleAnimation) await page.waitForTimeout(650);
 }
 
 /** Reads the pixel bounding center of a rendered SVG shape relative to the card's stage-frame. */
@@ -37,7 +40,7 @@ test.describe('Ordinate playground browser smoke', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
-    await waitForChartsReady(page);
+    await waitForChartsReady(page, true);
 
     const headings = await page.locator('.card h2').allTextContents();
     expect(headings).toEqual([
@@ -96,20 +99,27 @@ test.describe('Ordinate playground browser smoke', () => {
     // Regression test for shorthand `series` null-reset (patch.ts)
     await curveBtn.click();
     await expect(curveBtn).toHaveText('Curve: step');
-    await page.waitForTimeout(100);
+    await expect
+      .poll(async () => {
+        const paths = await readPaths();
+        const hasSteps = paths.some((d) => (d.match(/ L /g) ?? []).length >= 10);
+        return hasSteps && !paths.some((d) => d.includes(' C '));
+      })
+      .toBe(true);
     const stepPaths = await readPaths();
     expect(stepPaths.some((d) => d.includes(' C '))).toBe(false);
     expect(stepPaths.some((d) => (d.match(/ L /g) ?? []).length >= 10)).toBe(true);
 
     await curveBtn.click();
     await expect(curveBtn).toHaveText('Curve: linear');
-    await page.waitForTimeout(100);
+    await expect.poll(readPaths).not.toEqual(stepPaths);
     const linearPaths = await readPaths();
     expect(linearPaths.some((d) => d.includes(' C '))).toBe(false);
     expect(linearPaths).not.toEqual(stepPaths);
 
     await curveBtn.click();
     await expect(curveBtn).toHaveText('Curve: smooth');
+    await expect.poll(async () => (await readPaths()).some((d) => d.includes(' C '))).toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -117,7 +127,7 @@ test.describe('Ordinate playground browser smoke', () => {
     page,
   }) => {
     await page.goto('/');
-    await waitForChartsReady(page);
+    await waitForChartsReady(page, true);
 
     // Dual-axis card: hover plot center -> axis guide + tooltip visible inside bounds
     const dualCard = page.locator('.card').nth(1);
@@ -144,7 +154,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
     await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
     await page.mouse.click(barBox.x + b1x, barBox.y + b1y);
-    await page.waitForTimeout(80);
+    // Export flushes pending selection updates.
 
     // Inspect exported SVG while 2 of 8 bars are selected -> remaining 6 dimmed (opacity="0.35")
     await barCard.locator('[data-action="view"]').click();
@@ -153,7 +163,6 @@ test.describe('Ordinate playground browser smoke', () => {
 
     // Click empty corner clears selection
     await page.mouse.click(barBox.x + 4, barBox.y + 4);
-    await page.waitForTimeout(80);
     await barCard.locator('[data-action="view"]').click();
     await expect(barCard.locator('svg path[opacity="0.35"]')).toHaveCount(0);
     await barCard.locator('[data-action="view"]').click();
@@ -161,7 +170,6 @@ test.describe('Ordinate playground browser smoke', () => {
     // Interactive legend toggling on Grouped Bars (click '2025' swatch)
     const [l0x, l0y] = await svgMarkCenter(barCard, 'rect[width="10"][height="10"]', 0);
     await page.mouse.click(barBox.x + l0x + 8, barBox.y + l0y);
-    await page.waitForTimeout(100);
     await barCard.locator('[data-action="view"]').click();
     await expect(barCard.locator('svg g[opacity="0.4"]')).toHaveCount(1);
     await expect(barCard.locator('svg path[fill]:not([fill="none"])')).toHaveCount(4);
@@ -169,7 +177,6 @@ test.describe('Ordinate playground browser smoke', () => {
 
     // Restore legend item
     await page.mouse.click(barBox.x + l0x + 8, barBox.y + l0y);
-    await page.waitForTimeout(100);
     await barCard.locator('[data-action="view"]').click();
     await expect(barCard.locator('svg path[fill]:not([fill="none"])')).toHaveCount(8);
 
@@ -238,7 +245,7 @@ test.describe('Ordinate playground browser smoke', () => {
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await expect(page.locator('.card canvas')).toHaveCount(7);
+    await waitForChartsReady(page);
 
     const hosts = page.locator('.card .stage-layer:first-child');
     await expect(hosts.nth(0)).toHaveAttribute('role', 'img');
@@ -273,7 +280,7 @@ test.describe('Ordinate playground browser smoke', () => {
     page,
   }) => {
     await page.goto('/');
-    await waitForChartsReady(page);
+    await waitForChartsReady(page, true);
 
     const barCard = page.locator('.card').nth(2);
     const barHost = barCard.locator('.stage-layer').first();
@@ -359,13 +366,21 @@ test.describe('Ordinate playground browser smoke', () => {
     const x = hostBox.x + bar.x - svgBox.x + 3;
     const y = hostBox.y + bar.y - svgBox.y + 1.5;
     const readout = page.locator('#readout');
+    const revision = Number(await card.getAttribute('data-rendered-revision'));
     await page.mouse.move(x, y);
     await expect(readout).toContainText('Hover: series=y2025, index=0');
-    // Let the hover render settle before probing the now-invisible corner.
-    await page.waitForTimeout(80);
+    // Wait for the changed hover geometry, not an arbitrary wall-clock delay.
+    await expect
+      .poll(async () => Number(await card.getAttribute('data-rendered-revision')))
+      .toBeGreaterThan(revision);
     for (let i = 0; i < 4; i++) {
       await page.mouse.move(x + (i % 2) * 0.25, y);
-      await page.waitForTimeout(40);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }),
+      );
       await expect(readout).toContainText('Hover: series=y2025, index=0');
     }
     await page.mouse.click(x, y);
