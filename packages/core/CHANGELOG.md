@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.6
+
+### Patch Changes
+
+- 6973d2f: Preserve explicit numeric epoch minimum and maximum values on time axes, matching Date bounds while nicing only unspecified endpoints.
+
 ## 0.2.5
 
 ### Patch Changes
