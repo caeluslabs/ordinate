@@ -603,6 +603,116 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('materializes each candidate row once with a surviving hidden legend ID (#55)', async () => {
+    const env = createFakeEnv(440, 280);
+    const ariaStates: Array<AriaHostState | null> = [];
+    const host: HostEnvironment = {
+      ...env.host,
+      setAria(state) {
+        ariaStates.push(state);
+      },
+    };
+    let reads = 0;
+    const records = (y: number) => [
+      {
+        id: 'a',
+        x: 'A',
+        y,
+        get probe() {
+          reads++;
+          return true;
+        },
+      },
+      {
+        id: 'b',
+        x: 'B',
+        y: y * 2,
+        get probe() {
+          reads++;
+          return true;
+        },
+      },
+    ];
+    const low = records(10);
+    const high = records(100);
+    const chart = new Chart<(typeof low)[number]>(
+      '#c',
+      {
+        animation: false,
+        aria: { dataTable: true },
+        tooltip: { trigger: 'item' },
+        legend: { enabled: true },
+        series: [
+          {
+            id: 'low',
+            type: 'bar',
+            data: low,
+            dataKey: 'id',
+            encode: { x: 'x', y: 'y' },
+            stack: 'total',
+          },
+          {
+            id: 'high',
+            type: 'bar',
+            data: high,
+            dataKey: 'id',
+            encode: { x: 'x', y: 'y' },
+            stack: 'total',
+          },
+        ],
+      },
+      undefined,
+      { adapter: env.adapter, host },
+    );
+    const group = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id);
+    const toggle = () => {
+      const item = group('legend')!.children[1] as GroupNode;
+      const swatch = item.children.find((n): n is RectNode => n.kind === 'rect')!;
+      env.pointer!.onClick(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
+    };
+    await chart.flush();
+    reads = 0;
+    chart.update({ title: { text: 'Visible' } });
+    expect(reads).toBe(4);
+    await chart.flush();
+    toggle();
+    await chart.flush();
+    expect(group('series-high')).toBeUndefined();
+    reads = 0;
+    low[0]!.y = 25;
+    chart.update({ title: { text: 'Hidden' } });
+    expect(reads).toBe(4);
+    await chart.flush();
+    expect(group('series-high')).toBeUndefined();
+    const bar = group('series-low')!.children.find(
+      (node): node is RectNode => node.kind === 'rect' && node.ref?.key === 'a',
+    )!;
+    env.pointer!.onMove(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('25');
+    expect(ariaStates.at(-1)?.dataTable?.rows).toEqual([
+      ['low', 'A', '25'],
+      ['low', 'B', '20'],
+    ]);
+    const previous = chart.getOption();
+    const scene = env.lastScene;
+    expect(() =>
+      chart.update({
+        series: [{ id: 'high', data: [{ ...high[0]!, y: 'bad' as unknown as number }] }],
+      }),
+    ).toThrow(OrdinateError);
+    expect(chart.getOption()).toEqual(previous);
+    expect(env.lastScene).toBe(scene);
+    chart.update({ series: [{ id: 'low', data: [...low].reverse() }] });
+    await chart.flush();
+    expect(group('series-high')).toBeUndefined();
+    expect(group('series-low')!.children.map((node) => node.ref?.key)).toEqual(['b', 'a']);
+    toggle();
+    await chart.flush();
+    expect(group('series-high')).toBeDefined();
+    chart.dispose();
+  });
+
   it('toggles qualified legend slices across multiple pie series (#51)', async () => {
     const env = createFakeEnv(440, 280);
     const chart = new Chart<{ id: string; name: string; value: number }>(
@@ -657,6 +767,22 @@ describe('Chart', () => {
     expect(keys('b')).toEqual(['other']);
     expect(legendItems()[2]?.style?.opacity).toBe(0.4);
     expect(legendItems()[0]?.style?.opacity).toBeUndefined();
+
+    chart.update({
+      title: { text: 'Reordered' },
+      series: [
+        {
+          id: 'b',
+          data: [
+            { id: 'other', name: 'B', value: 40 },
+            { id: 'same', name: 'Shared', value: 30 },
+          ],
+        },
+      ],
+    });
+    await chart.flush();
+    expect(keys('b')).toEqual(['other']);
+    expect(legendItems()[3]?.style?.opacity).toBe(0.4);
 
     chart.update({ series: [{ id: 'b', data: [{ id: 'other', name: 'B', value: 40 }] }] });
     await chart.flush();
