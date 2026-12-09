@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.9
+
+### Patch Changes
+
+- 3fa3f43: Include legend entries for every pie series, keeping slice visibility and colors independent across series.
+
 ## 0.2.8
 
 ### Patch Changes

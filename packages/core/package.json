@@ -1,6 +1,6 @@
 {
   "name": "@caelushq/ordinate",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "A TypeScript library for interactive charts on the web.",
   "license": "MIT",
   "type": "module",
