@@ -639,7 +639,7 @@ describe('Chart', () => {
       '#c',
       {
         animation: false,
-        aria: { enabled: true, dataTable: true },
+        aria: { dataTable: true },
         tooltip: { trigger: 'item' },
         legend: { enabled: true },
         series: [
