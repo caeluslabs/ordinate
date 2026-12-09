@@ -136,7 +136,7 @@ describe('A10 modular subpath entries and Chart.use', () => {
     ).toThrowError(/Unknown component 'tooltip'/);
   });
 
-  it('preserves core layout and annotations with or without compatibility descriptors (#60)', async () => {
+  it('keeps core decorations without compatibility registrations (#60)', async () => {
     const scenes: Scene[] = [];
     for (const descriptors of [[], [axis, legend, title, annotations]]) {
       const env = createTestHostEnv(480, 300);
@@ -165,9 +165,8 @@ describe('A10 modular subpath entries and Chart.use', () => {
       expect(scene.root.children.some((node) => node.id === 'grid')).toBe(true);
       expect(scene.root.children.some((node) => node.id === 'legend')).toBe(true);
       expect(scene.root.children.some((node) => node.id === 'annotation-target')).toBe(true);
-      expect(scene.root.children.some((node) => node.kind === 'text' && node.text === 'Sales')).toBe(
-        true,
-      );
+      const texts = scene.root.children.filter((node) => node.kind === 'text');
+      expect(texts.some((node) => node.text === 'Sales')).toBe(true);
       scenes.push(scene);
       chart.dispose();
     }
