@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.1
+
+### Patch Changes
+
+- b48f2e0: Reuse bounded, locale-scoped Intl formatters during tooltip and accessibility model construction and axis layout, preserving formatting and callback behavior.
+
 ## 0.3.0
 
 ### Minor Changes
