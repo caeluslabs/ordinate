@@ -1,5 +1,5 @@
 // Reproducible zero-dependency benchmark harness against built ESM artifacts (`packages/core/dist/internal.js`).
-// Usage: node scripts/bench.mjs [--stress | --quick] [--json]
+// Usage: node scripts/bench.mjs [--stress | --quick] [--json] [--profile-format]
 import assert from 'node:assert/strict';
 import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
@@ -21,6 +21,7 @@ import {
 const args = new Set(process.argv.slice(2));
 const includeStress = args.has('--stress');
 const jsonOut = args.has('--json');
+const profileFormat = args.has('--profile-format');
 const quick = args.has('--quick');
 assert.ok(!(quick && includeStress), '--quick and --stress are mutually exclusive');
 const sizes = quick ? [1_000, 10_000] : [1_000, 10_000, 100_000];
@@ -255,6 +256,49 @@ function benchSize(n) {
     compiled.anchors,
   );
   const aria = buildAriaModel(compiled.scene, opts, prepared, undefined, compiled.anchors);
+  let formatting;
+  if (profileFormat) {
+    const buildTooltip = () =>
+      buildTooltipIndex(compiled.scene, opts, prepared, layout, compiled.theme, compiled.anchors);
+    const buildAria = () =>
+      buildAriaModel(compiled.scene, opts, prepared, undefined, compiled.anchors);
+    const initialLoad = () => {
+      const instance = makeBenchChart(rawOptions);
+      assert.equal(instance.state().renders, 1);
+      instance.chart.dispose();
+    };
+    // Use fewer repetitions for these expensive stages; counts are sampled separately.
+    const samples = n >= 100_000 ? 3 : 5;
+    const measure = (fn) => measureRuns(fn, 1, samples);
+    const count = (fn) => {
+      const original = Intl.NumberFormat;
+      let constructors = 0;
+      Intl.NumberFormat = new Proxy(original, {
+        construct(target, args, newTarget) {
+          constructors++;
+          return Reflect.construct(target, args, newTarget);
+        },
+      });
+      try {
+        fn();
+        return constructors;
+      } finally {
+        Intl.NumberFormat = original;
+      }
+    };
+    formatting = {
+      warmup: 1,
+      samples,
+      tooltipIndex: measure(buildTooltip),
+      ariaModel: measure(buildAria),
+      initialLoad: measure(initialLoad),
+      numberConstructors: {
+        tooltipIndex: count(buildTooltip),
+        ariaModel: count(buildAria),
+        initialLoad: count(initialLoad),
+      },
+    };
+  }
 
   assert.equal(compiled.anchors.length, n);
   assert.equal(aria.items.length, n);
@@ -351,6 +395,7 @@ function benchSize(n) {
     anchorWarmMiss,
     itemTooltipLookup: tooltipTiming,
     heapUsedMB: memMb,
+    ...(formatting && { formatting }),
   };
 }
 
@@ -381,5 +426,6 @@ if (jsonOut) {
       }
     }
     console.log(`  heap: ${r.heapUsedMB} MiB; aria items: ${r.ariaItems}`);
+    if (r.formatting) console.log('  formatting profile:', JSON.stringify(r.formatting));
   }
 }

@@ -1,7 +1,7 @@
 import type { Datum, TooltipContext } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
-import { formatValue, resolveAxisFormatMap } from '../layout/layout.js';
+import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { HitResult } from '../scene/hit-test.js';
@@ -196,6 +196,7 @@ export function buildTooltipIndex(
   });
 
   const axisFormats = resolveAxisFormatMap(options, data);
+  const formatValue = createValueFormatter(options.locale);
 
   const byRef = new Map<string, IndexedMark>();
   const slotMap = new Map<string, { title: string; sum: number; marks: IndexedMark[] }>();
@@ -222,7 +223,7 @@ export function buildTooltipIndex(
     if (isPie && series.spec.type === 'pie') {
       const sliceName = String(rawRow[series.spec.encode.name] ?? key);
       const total = pieTotal ?? 0;
-      const numText = value === null ? '—' : formatValue(value, undefined, options.locale);
+      const numText = value === null ? '—' : formatValue(value, undefined);
       const pctText =
         value !== null && total > 0 ? ` (${Number(((value / total) * 100).toFixed(1))}%)` : '';
       const row: TooltipRow = { label: sliceName, value: `${numText}${pctText}`, color };
@@ -245,8 +246,8 @@ export function buildTooltipIndex(
     const rawCat = rawRow[catField];
     const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
     const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
-    const title = formatValue(rawCat, catFmt, options.locale);
-    const valText = value === null ? '—' : formatValue(value, valFmt, options.locale);
+    const title = formatValue(rawCat, catFmt);
+    const valText = value === null ? '—' : formatValue(value, valFmt);
     const row: TooltipRow = { label: seriesLabel(series), value: valText, color };
 
     const ck = catKeyOf(rawCat);

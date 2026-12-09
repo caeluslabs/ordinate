@@ -349,27 +349,90 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
 const SCI_LOWER = 1e-4;
 const SCI_UPPER = 1e9;
 
+const FORMAT_CACHE_LIMIT = 32;
+
+interface FormatCache {
+  readonly numbers: Map<string, Intl.NumberFormat>;
+  readonly dates: Map<string, Intl.DateTimeFormat>;
+}
+
+// Only cache ordinary data options. Accessors, inherited/custom objects and values
+// requiring coercion use native Intl directly so their observable semantics stay intact.
+function formatCacheKey(options: object | undefined): string | undefined {
+  if (options === undefined) return '[]';
+  const proto = Object.getPrototypeOf(options);
+  if (proto !== Object.prototype && proto !== null) return undefined;
+  const entries: [string, string | number | boolean | null][] = [];
+  for (const key of Object.getOwnPropertyNames(options).sort()) {
+    const descriptor = Object.getOwnPropertyDescriptor(options, key)!;
+    if (!('value' in descriptor)) return undefined;
+    const value: unknown = descriptor.value;
+    if (value === undefined) continue;
+    if (
+      value !== null &&
+      typeof value !== 'string' &&
+      typeof value !== 'boolean' &&
+      !(typeof value === 'number' && Number.isFinite(value))
+    ) {
+      return undefined;
+    }
+    entries.push([key, value]);
+  }
+  return JSON.stringify(entries);
+}
+
+function cachedFormatter<T>(
+  cache: Map<string, T> | undefined,
+  options: object | undefined,
+  create: () => T,
+): T {
+  const key = cache ? formatCacheKey(options) : undefined;
+  if (!cache || key === undefined) return create();
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  const formatter = create();
+  if (cache.size >= FORMAT_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+  cache.set(key, formatter);
+  return formatter;
+}
+
+/** One formatting pass owns a bounded cache for a fixed locale. */
+export function createValueFormatter(locale?: string) {
+  const cache: FormatCache = { numbers: new Map(), dates: new Map() };
+  return (value: unknown, format: Format | undefined): string =>
+    formatValue(value, format, locale, cache);
+}
+
 /** Formats axis ticks and tooltip values with `Intl` options or a user callback. */
-export function formatValue(value: unknown, format: Format | undefined, locale?: string): string {
+export function formatValue(
+  value: unknown,
+  format: Format | undefined,
+  locale?: string,
+  cache?: FormatCache,
+): string {
   if (typeof format === 'function') return format(value);
   if (value instanceof Date) {
     const opts =
       format && typeof format === 'object' && 'date' in format
         ? format.date
         : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
-    return new Intl.DateTimeFormat(locale, opts).format(value);
+    return cachedFormatter(cache?.dates, opts, () => new Intl.DateTimeFormat(locale, opts)).format(
+      value,
+    );
   }
   if (typeof value === 'number') {
+    const number = (opts?: Intl.NumberFormatOptions) =>
+      cachedFormatter(cache?.numbers, opts, () => new Intl.NumberFormat(locale, opts));
     const num = value === 0 ? 0 : value;
     if (format && typeof format === 'object' && !('date' in format)) {
-      return new Intl.NumberFormat(locale, format).format(num);
+      return number(format).format(num);
     }
     if (!Number.isFinite(num) || num === 0) {
-      return new Intl.NumberFormat(locale).format(num);
+      return number().format(num);
     }
     const abs = Math.abs(num);
     if (abs >= SCI_UPPER || abs < SCI_LOWER) {
-      return new Intl.NumberFormat(locale, {
+      return number({
         notation: 'scientific',
         maximumSignificantDigits: 6,
       }).format(num);
@@ -377,10 +440,10 @@ export function formatValue(value: unknown, format: Format | undefined, locale?:
     if (abs < 1) {
       const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(abs)) + 2));
       if (maxFrac > 3) {
-        return new Intl.NumberFormat(locale, { maximumFractionDigits: maxFrac }).format(num);
+        return number({ maximumFractionDigits: maxFrac }).format(num);
       }
     }
-    return new Intl.NumberFormat(locale).format(num);
+    return number().format(num);
   }
   return String(value);
 }
@@ -503,7 +566,8 @@ export function layoutChart(
 
     const resolved = resolveAxisTicks(inferred, cfg, tickCount);
     const axisFmt = resolveAxisFormat(resolved, cfg?.format, options.locale);
-    const labels = resolved.ticks.map((t) => formatValue(t, axisFmt, options.locale));
+    const formatTick = createValueFormatter(options.locale);
+    const labels = resolved.ticks.map((t) => formatTick(t, axisFmt));
 
     axisInputs.push({
       id,

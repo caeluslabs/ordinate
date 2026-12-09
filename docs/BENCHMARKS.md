@@ -77,6 +77,17 @@ The 100k heap reading includes benchmark fixtures and other process allocations.
 
 ---
 
+## Formatter reuse (#53)
+
+`pnpm build && pnpm bench --json --profile-format` adds initial-load, tooltip-index
+and ARIA-model p50/p95 timings and separately counts `Intl.NumberFormat` constructions.
+These additional profiles are opt-in; ordinary CI uses the unchanged #52 workloads.
+The formatter cache is bounded to 32 number and 32 date entries per formatting pass,
+keyed by the effective options and scoped to one locale. Callbacks and exotic option
+objects bypass the cache. Constructor instrumentation runs outside timed samples.
+
+---
+
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)
 
 - **Built ESM sizes (`pnpm size`):**
