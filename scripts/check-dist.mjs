@@ -136,6 +136,48 @@ assert.throws(
   './core Chart without registered series should throw OrdinateError("unknown-type")',
 );
 
+// Exercise shared registration semantics in both built module formats before explicit defaults.
+for (const [label, mods] of [
+  ['ESM', loadedEsm],
+  ['CJS', loadedCjs],
+]) {
+  const { Chart: CoreChart, OrdinateError: ErrorType } = mods.core;
+  const duplicate = (error) => error instanceof ErrorType && error.code === 'duplicate-id';
+  const unsupported = (error) => error instanceof ErrorType && error.code === 'unsupported';
+  const unknown = (error) => error instanceof ErrorType && error.code === 'unknown-type';
+  const sample = { type: 'bar', data: [1, 2, 3] };
+  const extra = { kind: 'theme', id: 'dist-test', definition: {} };
+  const conflict = { kind: 'series', id: 'bar', definition: {} };
+  for (const mod of [mods.index, mods.core, mods.all]) {
+    assert.throws(() => mod.Chart.use(conflict), duplicate, label);
+    assert.throws(() => mod.Chart.use({ ...mods.renderers.canvas, definition: {} }), duplicate);
+    assert.throws(() => mod.Chart.use({ ...mods.components.tooltip, definition: {} }), duplicate);
+  }
+  let installs = 0;
+  const plugin = {
+    id: 'dist-test-plugin',
+    install(registry) {
+      installs++;
+      registry.register(extra);
+      registry.use(mods.series.bar);
+    },
+  };
+  assert.throws(() => CoreChart.use([plugin, conflict]), duplicate);
+  assert.throws(() => new CoreChart('#missing', sample), unknown, label);
+  for (const mod of [mods.index, mods.all]) {
+    assert.throws(() => new mod.Chart('#missing', { type: 'line', data: [1, 2] }), unsupported);
+  }
+  CoreChart.use({ ...mods.series.bar });
+  CoreChart.use(mods.renderers.canvas);
+  mods.index.Chart.use(plugin);
+  mods.all.Chart.use(plugin);
+  assert.equal(installs, 2, label);
+  assert.throws(() => new CoreChart('#missing', sample), unsupported, label);
+  CoreChart.use(mods.all.all);
+  CoreChart.use(mods.all.all);
+  assert.throws(() => new CoreChart('#missing', { type: 'line', data: [1, 2] }), unsupported);
+}
+
 const internalEsm = await import(new URL('dist/internal.js', coreDir).href);
 const internalCjs = requireFromCore(fileURLToPath(new URL('dist/internal.cjs', coreDir)));
 for (const sym of [
