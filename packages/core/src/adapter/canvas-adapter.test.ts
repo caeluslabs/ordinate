@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { createCanvasAdapter, drawScene } from './canvas-adapter.js';
 
@@ -111,6 +112,38 @@ describe('drawScene', () => {
     );
     inOrder(calls, ['lineWidth=2', 'setLineDash(4,2)', 'stroke(path(M 0 0 L 1 1))']);
     expect(calls).toContain('fill(path(M 50 10 A 40 40 0 0 1 90 50 L 50 50 Z),evenodd)');
+  });
+
+  it('uses the same even-odd fill rule in Canvas and SVG for filled paths and arcs (#49)', () => {
+    const { ctx, calls } = recorder();
+    const ordinary = 'M 0 0 L 10 0 L 10 10 Z';
+    const nested = 'M 0 0 L 40 0 L 40 40 L 0 40 Z M 10 10 L 30 10 L 30 30 L 10 30 Z';
+    const input = scene([
+      { kind: 'path', d: ordinary, style: { fill: '#c33' } },
+      { kind: 'path', d: nested, style: { fill: '#c33' } },
+      { kind: 'path', d: 'M 0 0 L 1 1', style: { stroke: '#000' } },
+      {
+        kind: 'arc',
+        cx: 50,
+        cy: 25,
+        innerRadius: 10,
+        outerRadius: 20,
+        startAngle: 0,
+        endAngle: Math.PI * 2,
+        style: { fill: '#c33' },
+      },
+    ]);
+    drawScene(ctx, input, { createPath });
+    const fills = calls.filter((call) => call.startsWith('fill(path('));
+    expect(fills).toHaveLength(3);
+    expect(fills).toContain(`fill(path(${ordinary}),evenodd)`);
+    expect(fills).toContain(`fill(path(${nested}),evenodd)`);
+    expect(fills.every((call) => call.endsWith(',evenodd)'))).toBe(true);
+    const svg = toSvg(input);
+    expect(svg).toContain(`d="${ordinary}" fill-rule="evenodd" fill="#c33"`);
+    expect(svg).toContain(`d="${nested}" fill-rule="evenodd" fill="#c33"`);
+    expect(svg).toContain('d="M 0 0 L 1 1" fill="none" stroke="#000"');
+    expect(svg.match(/fill-rule="evenodd"/g)).toHaveLength(3);
   });
 
   it('sets font, alignment and baseline for text', () => {

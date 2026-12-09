@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.8
+
+### Patch Changes
+
+- 382fa49: Use the same even-odd fill rule for filled SVG paths as Canvas, preserving holes and matching filled area geometry.
+
 ## 0.2.7
 
 ### Patch Changes
