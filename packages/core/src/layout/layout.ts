@@ -359,26 +359,24 @@ interface FormatCache {
 // Only cache ordinary data options. Accessors, inherited/custom objects and values
 // requiring coercion use native Intl directly so their observable semantics stay intact.
 function formatCacheKey(options: object | undefined): string | undefined {
-  if (options === undefined) return '[]';
+  if (options === undefined) return '{}';
   const proto = Object.getPrototypeOf(options);
   if (proto && proto !== Object.prototype) return undefined;
-  const entries: [string, string | number | boolean | null][] = [];
-  for (const key of Object.getOwnPropertyNames(options).sort()) {
+  const keys = Object.getOwnPropertyNames(options).sort();
+  for (const key of keys) {
     const descriptor = Object.getOwnPropertyDescriptor(options, key)!;
-    if (!('value' in descriptor)) return undefined;
     const value: unknown = descriptor.value;
-    if (value === undefined) continue;
     if (
-      value !== null &&
-      typeof value !== 'string' &&
-      typeof value !== 'boolean' &&
-      !(typeof value === 'number' && Number.isFinite(value))
+      !('value' in descriptor) ||
+      (value != null &&
+        typeof value !== 'string' &&
+        typeof value !== 'boolean' &&
+        !Number.isFinite(value))
     ) {
       return undefined;
     }
-    entries.push([key, value]);
   }
-  return JSON.stringify(entries);
+  return JSON.stringify(options, keys);
 }
 
 function cachedFormatter<O extends object, T>(
@@ -548,6 +546,7 @@ export function layoutChart(
 ): ChartLayout {
   const tickCount = config.targetTicks ?? 5;
   const axisInputs: LayoutAxisInput[] = [];
+  const formatTick = createValueFormatter(options.locale);
 
   for (const [id, inferred] of data.axes) {
     const cfg = options.axes[id];
@@ -557,7 +556,6 @@ export function layoutChart(
 
     const resolved = resolveAxisTicks(inferred, cfg, tickCount);
     const axisFmt = resolveAxisFormat(resolved, cfg?.format, options.locale);
-    const formatTick = createValueFormatter(options.locale);
     const labels = resolved.ticks.map((t) => formatTick(t, axisFmt));
 
     axisInputs.push({
