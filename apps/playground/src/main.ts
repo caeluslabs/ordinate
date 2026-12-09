@@ -195,6 +195,29 @@ const demos: DemoCard[] = [
         theme: currentTheme(),
       }) as unknown as ChartOptions<never, string, string>,
   },
+  {
+    slug: 'isolated-points',
+    heading: 'Dense Line (isolated valid points)',
+    options: () =>
+      ({
+        type: 'line',
+        id: 'isolated',
+        animation: false,
+        axes: { y: { min: 0, max: 100 } },
+        color: '#2563eb',
+        aria: { keyboard: true },
+        interaction: { selection: 'single' },
+        data: Array.from({ length: 1000 }, (_, i) => [
+          i,
+          i === 1 || i === 498 || i === 500 || i === 998
+            ? null
+            : i === 0 || i === 499 || i === 999
+              ? 90
+              : 30 + Math.sin(i / 10) * 10,
+        ]),
+        theme: currentTheme(),
+      }) as unknown as ChartOptions<never, string, string>,
+  },
 ];
 
 const cards: Array<{

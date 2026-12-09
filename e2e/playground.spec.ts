@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Waits until initial enter animations settle (~400ms default duration + margin). */
 async function waitForChartsReady(page: Page): Promise<void> {
-  await expect(page.locator('.card')).toHaveCount(5);
-  await expect(page.locator('.card canvas')).toHaveCount(5);
+  await expect(page.locator('.card')).toHaveCount(6);
+  await expect(page.locator('.card canvas')).toHaveCount(6);
   await page.waitForTimeout(650);
 }
 
@@ -27,7 +27,7 @@ async function svgMarkCenter(
 }
 
 test.describe('Ordinate playground browser smoke', () => {
-  test('renders all 5 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
+  test('renders all 6 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -46,6 +46,7 @@ test.describe('Ordinate playground browser smoke', () => {
       'Grouped Bars (automatic dodge + selection & states)',
       'Donut Chart (polar arc + single selection)',
       'Dense Stacked Areas (shared boundaries)',
+      'Dense Line (isolated valid points)',
     ]);
 
     // Every canvas is mounted at 2x DPR (880x560 backing pixels) and has non-uniform drawn pixels.
@@ -197,7 +198,7 @@ test.describe('Ordinate playground browser smoke', () => {
 
     await toggleAll.click();
     await expect(toggleAll).toHaveText('View all Canvas');
-    await expect(page.locator('.card svg')).toHaveCount(5);
+    await expect(page.locator('.card svg')).toHaveCount(6);
 
     const firstSvgBox = (await page.locator('.card svg').first().boundingBox())!;
     expect(firstSvgBox).toEqual(firstCanvasBox);
@@ -236,7 +237,7 @@ test.describe('Ordinate playground browser smoke', () => {
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await expect(page.locator('.card canvas')).toHaveCount(5);
+    await expect(page.locator('.card canvas')).toHaveCount(6);
 
     const hosts = page.locator('.card .stage-layer:first-child');
     await expect(hosts.nth(0)).toHaveAttribute('role', 'img');
@@ -398,5 +399,51 @@ test.describe('Ordinate playground browser smoke', () => {
     expect(b).toHaveLength(4000);
     expect(b.slice(2000).reverse()).toEqual(a);
     await expect(svg.locator('circle')).toHaveCount(0);
+  });
+
+  test('renders and activates isolated points in a dense line (#45)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = page.locator('.card').nth(5);
+    await card.scrollIntoViewIfNeeded();
+    const view = card.locator('[data-action="view"]');
+    await view.click();
+    const svg = card.locator('svg');
+    await expect(svg.locator('circle[fill="#2563eb"]')).toHaveCount(3);
+    await expect(svg.locator('path[stroke="#2563eb"]')).toHaveCount(2);
+    await view.click();
+
+    const [x, y] = await svgMarkCenter(card, 'circle[fill="#2563eb"]', 1);
+    const host = card.locator('.stage-layer').first();
+    const canvas = card.locator('canvas');
+    const pixel = await canvas.evaluate(
+      (node, point) => {
+        const c = node as HTMLCanvasElement;
+        const box = c.getBoundingClientRect();
+        const ctx = c.getContext('2d')!;
+        return Array.from(
+          ctx.getImageData(
+            Math.round((point[0]! / box.width) * c.width),
+            Math.round((point[1]! / box.height) * c.height),
+            1,
+            1,
+          ).data,
+        );
+      },
+      [x, y],
+    );
+    expect(pixel).toEqual([37, 99, 235, 255]);
+
+    const box = (await host.boundingBox())!;
+    await page.mouse.click(box.x + x, box.y + y);
+    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=499');
+    await host.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=0');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=999');
   });
 });

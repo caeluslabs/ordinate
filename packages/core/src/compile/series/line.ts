@@ -238,7 +238,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
       for (const pt of seg) {
         const rx = round(pt.x);
         const ry = round(pt.y);
-        if (!suppressMarkers) {
+        // A singleton has no stroke or area path, so its marker is its only geometry.
+        if (!suppressMarkers || seg.length === 1) {
           nodes.push({
             kind: 'circle',
             cx: rx,
