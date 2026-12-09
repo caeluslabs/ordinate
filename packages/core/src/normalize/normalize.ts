@@ -229,6 +229,24 @@ function checkPalette(value: unknown, path: string): readonly Color[] {
   return value.map((c, i) => checkColor(c, `${path}[${i}]`));
 }
 
+/** Shared validation for inline and registered theme options. */
+export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
+  if (!isPlainObject(rawTheme))
+    fail('invalid-option', 'Expected a theme name or object', 'theme');
+  checkUnknownKeys(rawTheme, THEME_KEYS, 'theme option', 'theme');
+  if (rawTheme['background'] !== undefined)
+    checkColor(rawTheme['background'], 'theme.background');
+  if (rawTheme['palette'] !== undefined) checkPalette(rawTheme['palette'], 'theme.palette');
+  if (rawTheme['tokens'] !== undefined) {
+    if (!isPlainObject(rawTheme['tokens']))
+      fail('invalid-option', 'Expected an object', 'theme.tokens');
+    for (const [k, v] of Object.entries(rawTheme['tokens'])) {
+      if (v !== undefined) checkColor(v, `theme.tokens.${k}`);
+    }
+  }
+  return rawTheme as ThemeOptions;
+}
+
 function checkAxisRef(value: unknown, availableAxes: readonly string[], path: string): string {
   const id = checkString(value, path);
   if (!availableAxes.includes(id)) {
@@ -688,20 +706,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   if (typeof rawTheme === 'string') {
     theme = checkString(rawTheme, 'theme');
   } else if (rawTheme !== undefined) {
-    if (!isPlainObject(rawTheme))
-      fail('invalid-option', 'Expected a theme name or object', 'theme');
-    checkUnknownKeys(rawTheme, THEME_KEYS, 'theme option', 'theme');
-    if (rawTheme['background'] !== undefined)
-      checkColor(rawTheme['background'], 'theme.background');
-    if (rawTheme['palette'] !== undefined) checkPalette(rawTheme['palette'], 'theme.palette');
-    if (rawTheme['tokens'] !== undefined) {
-      if (!isPlainObject(rawTheme['tokens']))
-        fail('invalid-option', 'Expected an object', 'theme.tokens');
-      for (const [k, v] of Object.entries(rawTheme['tokens'])) {
-        if (v !== undefined) checkColor(v, `theme.tokens.${k}`);
-      }
-    }
-    theme = rawTheme as ThemeOptions;
+    theme = normalizeThemeOptions(rawTheme);
   }
 
   const rawResp = input['responsive'];

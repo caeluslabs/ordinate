@@ -119,6 +119,80 @@ describe('Chart', () => {
     Chart.use(BUILTIN_USABLES as never);
   });
 
+  it('uses registered themes across creation, updates, interactions, and export (#50)', async () => {
+    const env = createFakeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'bar',
+        id: 'values',
+        data: [10, 20],
+        animation: false,
+        states: { hover: { fill: '$accent-2' } },
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    await chart.flush();
+    Chart.use({
+      kind: 'theme',
+      id: 'chart-brand',
+      definition: {
+        tokens: { 'accent-1': '#123456', 'accent-2': '#abcdef', background: '#112233' },
+        palette: ['$accent-1'],
+      },
+    });
+    chart.update({ theme: 'chart-brand' });
+    await chart.flush();
+    expect(env.lastScene!.background).toBe('#112233');
+    expect(await chart.export('svg')).toContain('fill="#123456"');
+    const series = env.lastScene!.root.children.find(
+      (node): node is GroupNode => node.kind === 'group' && node.id === 'series-values',
+    );
+    const barNode = series!.children.find((node): node is RectNode => node.kind === 'rect')!;
+    env.pointer!.onMove(barNode.x + barNode.width / 2, barNode.y + barNode.height / 2);
+    await chart.flush();
+    expect(await chart.export('svg')).toContain('fill="#abcdef"');
+    expect(await chart.export('svg', { fullResolution: true, background: '$accent-1' })).toContain(
+      'fill="#123456"',
+    );
+    expect(() => chart.update({ theme: 'chart-brnd' })).toThrow(/Did you mean 'chart-brand'/);
+    expect(chart.getOption().theme).toBe('chart-brand');
+    env.pointer!.onLeave();
+    chart.update({ theme: 'dark' });
+    await chart.flush();
+    expect(env.lastScene!.background).toBe('#1e293b');
+    chart.dispose();
+
+    const second = createFakeEnv();
+    const isolated = createRegistry();
+    isolated.use(BUILTIN_USABLES);
+    expect(
+      () =>
+        new Chart('#c', { type: 'bar', data: [1], theme: 'chart-brand' }, undefined, {
+          adapter: second.adapter,
+          host: second.host,
+          registry: isolated,
+        }),
+    ).toThrow(/Unknown theme/);
+    isolated.use({
+      kind: 'theme',
+      id: 'chart-brand',
+      definition: { background: '#998877' },
+    });
+    const local = new Chart('#c', { type: 'bar', data: [1], theme: 'chart-brand' }, undefined, {
+      adapter: second.adapter,
+      host: second.host,
+      registry: isolated,
+    });
+    await local.flush();
+    expect(second.lastScene!.background).toBe('#998877');
+    local.replace({ type: 'bar', data: [2], theme: { background: '#ffffff' } });
+    await local.flush();
+    expect(second.lastScene!.background).toBe('#ffffff');
+    local.dispose();
+  });
+
   it('reserves every built-in ID before any explicit registration', async () => {
     // The suite's beforeAll installs the defaults on Chart. Use a fresh module so a
     // missing reservation cannot be masked by an already registered definition.

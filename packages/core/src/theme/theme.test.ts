@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { createRegistry } from '../registry/registry.js';
 import { resolveColor, resolveTheme, token } from './theme.js';
 
 describe('theme tokens and resolution', () => {
@@ -30,6 +31,51 @@ describe('theme tokens and resolution', () => {
       /Did you mean 'accent-1'/,
     );
     expect(() => resolveColor('$a', { a: '$b', b: '$a' })).toThrow(/Cyclic/);
+  });
+
+  it('validates and snapshots named themes in isolated registries', () => {
+    const first = createRegistry();
+    const second = createRegistry();
+    const definition = { tokens: { 'accent-1': '#123456' }, palette: ['$accent-1'] };
+    const registration = { kind: 'theme', id: 'brand', definition } as const;
+    first.use(registration);
+    first.use(registration);
+    definition.tokens['accent-1'] = '#abcdef';
+    definition.palette[0] = '#ffffff';
+    expect(resolveTheme('brand', undefined, first).palette).toEqual(['#123456']);
+    expect(resolveTheme('brand', ['#fedcba'], first).palette).toEqual(['#fedcba']);
+    expect(() => resolveTheme('brand', undefined, second)).toThrow(/Unknown theme/);
+    expect(() => resolveTheme('brnd', undefined, first)).toThrow(/Did you mean 'brand'/);
+    expect(() => resolveTheme('constructor')).toThrow(/Unknown theme/);
+    expect(() => resolveColor('$constructor', {})).toThrow(/Unknown theme token/);
+    second.use({ kind: 'theme', id: 'brand', definition: { background: '#abcdef' } });
+    expect(resolveTheme('brand', undefined, second).background).toBe('#abcdef');
+    expect(() => first.use({ ...registration, definition: {} })).toThrow(/already registered/);
+    expect(() => first.use({ ...registration, id: 'light' })).toThrow(/reserved/);
+    expect(() => first.use({ ...registration, id: 'dark' })).toThrow(/reserved/);
+    for (const invalid of [
+      null,
+      [],
+      new Map(),
+      { palette: [] },
+      { palette: [undefined] },
+      { background: 4 },
+      { tokens: { text: '$missing' } },
+      { tokens: { text: '$border', border: '$text' } },
+      { unexpected: true },
+    ]) {
+      expect(() => first.use({ kind: 'theme', id: 'bad', definition: invalid })).toThrow(
+        OrdinateError,
+      );
+      expect(first.has('theme', 'bad')).toBe(false);
+    }
+    expect(() =>
+      first.use([
+        { kind: 'theme', id: 'rollback', definition: {} },
+        { kind: 'theme', id: 'bad', definition: { palette: [] } },
+      ]),
+    ).toThrow(OrdinateError);
+    expect(first.has('theme', 'rollback')).toBe(false);
   });
 
   it('resolves light, dark, inline overrides, and rejects unknown themes', () => {

@@ -77,6 +77,7 @@ export type {
   StepPosition,
   SvgExportOptions,
   ThemeOptions,
+  ThemeRegistration,
   ThemeTokens,
   TooltipContext,
   TooltipOptions,

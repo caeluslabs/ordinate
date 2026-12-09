@@ -217,7 +217,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.initCfg = normalizeInit(init);
     this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     this.canonical = normalizeOptions(this.rawOptions);
-    const resolvedTheme = resolveTheme(this.canonical.theme, this.canonical.palette);
+    const resolvedTheme = resolveTheme(this.canonical.theme, this.canonical.palette, this.registry);
     validateCanonicalTokens(this.canonical, resolvedTheme.tokens);
     this.validateCapabilities(this.rawOptions, this.canonical);
     this.dataResult = prepareData(this.canonical);
@@ -892,7 +892,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
     const candidateCanonical = normalizeOptions(candidateRaw);
-    const resolvedTheme = resolveTheme(candidateCanonical.theme, candidateCanonical.palette);
+    this.syncGlobalUsables();
+    const resolvedTheme = resolveTheme(
+      candidateCanonical.theme,
+      candidateCanonical.palette,
+      this.registry,
+    );
     validateCanonicalTokens(candidateCanonical, resolvedTheme.tokens);
     this.validateCapabilities(candidateRaw, candidateCanonical);
     const fullData = prepareData(candidateCanonical);
@@ -1060,7 +1065,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       options.background !== undefined
         ? resolveColor(
             options.background,
-            resolveTheme(this.canonical.theme, this.canonical.palette).tokens,
+            resolveTheme(this.canonical.theme, this.canonical.palette, this.registry).tokens,
             'export.background',
           )
         : undefined;

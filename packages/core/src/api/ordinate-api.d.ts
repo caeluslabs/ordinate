@@ -12,10 +12,14 @@
 export type RegistrationKind =
   | 'series' | 'component' | 'renderer' | 'theme'
   | 'transform' | 'adjustment' | 'coordinate' | 'scale' | 'layout' | 'preset';
-export interface Registration {
+export interface Registration<T = unknown> {
   readonly kind: RegistrationKind;
   readonly id: string;
-  readonly definition: unknown;
+  readonly definition: T;
+}
+/** Named theme extending light; register with Chart.use before selecting its ID. */
+export interface ThemeRegistration extends Registration<ThemeOptions> {
+  readonly kind: 'theme';
 }
 export interface Plugin {
   readonly id: string;

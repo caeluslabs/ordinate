@@ -36,6 +36,24 @@ Chart.use([bar, canvas]);
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
+Named themes are registered once and then selected by ID:
+
+```ts
+import { Chart, type ThemeRegistration } from '@caelushq/ordinate';
+
+const brand: ThemeRegistration = {
+  kind: 'theme',
+  id: 'brand',
+  definition: { tokens: { 'accent-1': '#2563eb' }, palette: ['$accent-1'] },
+};
+Chart.use(brand);
+const chart = new Chart('#chart', { type: 'bar', data: [1, 2, 3], theme: 'brand' });
+chart.update({ theme: 'dark' });
+```
+
+Named themes extend light, are validated and snapshotted on registration, and cannot
+replace the reserved light/dark IDs. A chart-level palette overrides the registered palette.
+
 The contract lives in [`packages/core/src/api`](packages/core/src/api) and is checked by `pnpm typecheck`. The reasoning is in [`docs/`](docs/design/architecture.md).
 
 ## Design in one paragraph
