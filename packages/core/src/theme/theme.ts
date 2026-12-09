@@ -1,4 +1,5 @@
 import type { Color, ThemeOptions, ThemeTokens } from '../api/ordinate-api.js';
+import { parseColor } from './parse-color.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { normalizeThemeOptions, parseColorToken } from '../normalize/normalize.js';
@@ -58,22 +59,10 @@ export function token(name: keyof ThemeTokens, opacity?: number): Color {
 function applyOpacity(cssColor: string, pct: number): string {
   const alpha = Math.min(1, Math.max(0, pct / 100));
   if (alpha >= 1) return cssColor;
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(cssColor.trim());
-  if (hex?.[1]) {
-    let h = hex[1];
-    if (h.length === 3) h = `${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`;
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    const baseA = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
-    return `rgba(${r}, ${g}, ${b}, ${Number((baseA * alpha).toPrecision(4))})`;
-  }
-  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(
-    cssColor.trim(),
-  );
-  if (rgb) {
-    const baseA = rgb[4] === undefined ? 1 : Number(rgb[4]);
-    return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${Number((baseA * alpha).toPrecision(4))})`;
+  const rgba = parseColor(cssColor);
+  if (rgba) {
+    const [r, g, b, a] = rgba;
+    return `rgba(${r}, ${g}, ${b}, ${Number((a * alpha).toPrecision(4))})`;
   }
   return `color-mix(in srgb, ${cssColor} ${Number((alpha * 100).toPrecision(4))}%, transparent)`;
 }

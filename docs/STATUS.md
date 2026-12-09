@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
+**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.6`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
@@ -49,7 +49,7 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 - **Scene IR, SVG replay & spatial indexing (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping and matching Canvas/SVG even-odd fill rules for filled paths and arcs (#49)), lazy uniform-grid 2D spatial indexing (`spatial-index.ts`, threshold `64` items) and `WeakMap`-cached `hitTest` (including exact rounded-rect corner geometry) / incremental `linkHitTestScene` overlay (tracking geometry-modified and transient marks in exact paint order with `0` base-grid rebuilds on routine interaction commits; prior neutral-scene query benchmark: `0.003 ms` p50 at 100k shapes).
 - **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,line,pie}.ts`):** Compiles **three registered series compilers**:
   - `bar` (vertical, horizontal, dodged, stacked normal & percent, outer-only per-corner `borderRadius`, stacked cap promotion).
-  - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area, `decimation: 'auto' | 'off'` min-max screen-space bucketing in `src/compile/decimate.ts`; stacked lines retain full path vertices to preserve shared area boundaries until coordinated sampling is available (#70), with increased path compilation/rendering/export cost for dense stacks; adaptive marker suppression below `6px` spacing with retained markers for isolated valid points (#45) and active hover/selection overlay and `export(..., { fullResolution: true })` un-decimated SVG/raster output).
+  - `line` (`linear`, `monotone`, `bezier`, `step`, `stepBefore`, `stepAfter`, null gaps, `area` fill, stacked line/area, `decimation: 'auto' | 'off'` min-max screen-space bucketing in `src/compile/decimate.ts`; coordinated stack-wide union of per-boundary min/max samples for complete aligned monotonic numeric grids on linear axes (#70); full paths for gaps, sign-changing members, curves/steps, incompatible grids or mixed auto/off; adaptive marker suppression below `6px` spacing with retained markers for isolated valid points (#45) and active hover/selection overlay and `export(..., { fullResolution: true })` un-decimated SVG/raster output).
   - `pie` (and donut via `innerRadius` / `outerRadius` with resolved mixed-unit guard, all-zero / all-hidden empty state).
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
@@ -91,7 +91,7 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 
 - **Component boundaries:** Axis, legend, title and annotations are compatibility-preserving core features. Removing their implementations would change the existing modular contract; see [component boundaries](decisions/component-boundaries.md).
 - **Large semantic accessibility tables (#98):** Full optional tables eagerly materialize all rows/cells; pagination or another complete-data access strategy is not implemented.
-- **Dense stacked lines/areas (#70):** Retain full path vertices until coordinated stack-wide decimation is available.
+- **Dense stacked lines/areas (#70):** Coordinated sampling is limited to provably compatible complete linear grids; unsupported combinations retain full paths to preserve existing geometry.
 - **Line/area single-path morphing on record reorder:** Per-datum marks (`bar` rects, `pie` arcs, `line` point circles) reconcile by stable `dataKey`, while connected `line`/`area` `<path>` segments morph across current category order.
 - **Missing external reference file:** `docs/design/api-reference.md` (referenced as external/optional in `AGENTS.md`) is not checked into this repository.
 
@@ -111,10 +111,9 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 
 ## Next work (ordered)
 
-The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 and #98 remain open.
+The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 remains open.
 
-1. [#70 — Coordinated stack-wide decimation](https://github.com/caeluslabs/ordinate/issues/70).
-2. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
-3. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
+1. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
+2. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational, and the optional million-point browser stress workload has not been executed in the reference run. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

@@ -53,14 +53,18 @@ export function roundedRectPath(rect: RectNode): string {
   const y1 = y + h;
   const eps = 1e-4;
   const parts = [`M ${n(x + tl)} ${n(y)}`];
-  if (x1 - tr > x + tl + eps) parts.push(`L ${n(x1 - tr)} ${n(y)}`);
-  if (tr > 0) parts.push(`A ${n(tr)} ${n(tr)} 0 0 1 ${n(x1)} ${n(y + tr)}`);
-  if (y1 - br > y + tr + eps) parts.push(`L ${n(x1)} ${n(y1 - br)}`);
-  if (br > 0) parts.push(`A ${n(br)} ${n(br)} 0 0 1 ${n(x1 - br)} ${n(y1)}`);
-  if (x1 - br > x + bl + eps) parts.push(`L ${n(x + bl)} ${n(y1)}`);
-  if (bl > 0) parts.push(`A ${n(bl)} ${n(bl)} 0 0 1 ${n(x)} ${n(y1 - bl)}`);
-  if (y1 - bl > y + tl + eps) parts.push(`L ${n(x)} ${n(y + tl)}`);
-  if (tl > 0) parts.push(`A ${n(tl)} ${n(tl)} 0 0 1 ${n(x + tl)} ${n(y)}`);
+  const line = (px: number, py: number) => parts.push(`L ${n(px)} ${n(py)}`);
+  const arc = (r: number, px: number, py: number) => {
+    if (r > 0) parts.push(`A ${n(r)} ${n(r)} 0 0 1 ${n(px)} ${n(py)}`);
+  };
+  if (x1 - tr > x + tl + eps) line(x1 - tr, y);
+  arc(tr, x1, y + tr);
+  if (y1 - br > y + tr + eps) line(x1, y1 - br);
+  arc(br, x1 - br, y1);
+  if (x1 - br > x + bl + eps) line(x + bl, y1);
+  arc(bl, x, y1 - bl);
+  if (y1 - bl > y + tl + eps) line(x, y + tl);
+  arc(tl, x + tl, y);
   parts.push('Z');
   return parts.join(' ');
 }

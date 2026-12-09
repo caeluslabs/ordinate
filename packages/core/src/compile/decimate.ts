@@ -11,6 +11,7 @@ export interface PointLike {
 export function decimatePoints<T extends PointLike>(
   points: readonly T[],
   pixelWidth: number,
+  values?: Float64Array,
 ): { readonly points: readonly T[]; readonly decimated: boolean } {
   const n = points.length;
   if (n <= 2 || pixelWidth <= 0) return { points, decimated: false };
@@ -41,16 +42,10 @@ export function decimatePoints<T extends PointLike>(
 
   const flushBucket = (): void => {
     if (minIdx < 0) return;
-    const firstIdx = minIdx <= maxIdx ? minIdx : maxIdx;
-    const secondIdx = minIdx <= maxIdx ? maxIdx : minIdx;
-    const a = points[firstIdx]!;
+    const a = points[Math.min(minIdx, maxIdx)]!;
+    const b = points[Math.max(minIdx, maxIdx)]!;
     if (a !== first && a !== last) out.push(a);
-    if (secondIdx !== firstIdx) {
-      const b = points[secondIdx]!;
-      if (b !== first && b !== last && b !== a) out.push(b);
-    }
-    minIdx = -1;
-    maxIdx = -1;
+    if (b !== first && b !== last && b !== a) out.push(b);
   };
 
   for (let i = 0; i < n; i++) {
@@ -65,8 +60,9 @@ export function decimatePoints<T extends PointLike>(
       minIdx = i;
       maxIdx = i;
     } else {
-      if (pt.y < points[minIdx]!.y) minIdx = i;
-      if (pt.y > points[maxIdx]!.y) maxIdx = i;
+      const y = values?.[i] ?? pt.y;
+      if (y < (values?.[minIdx] ?? points[minIdx]!.y)) minIdx = i;
+      if (y > (values?.[maxIdx] ?? points[maxIdx]!.y)) maxIdx = i;
     }
   }
   flushBucket();

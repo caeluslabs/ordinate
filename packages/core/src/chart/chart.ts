@@ -121,10 +121,8 @@ function validateCanonicalTokens(
     if (s.color !== undefined) resolveColor(s.color, tokens, `${p}.color`);
     validateStyleTokens(s.style, tokens, `${p}.style`);
     if (s.area?.style) validateStyleTokens(s.area.style, tokens, `${p}.area.style`);
-    if (s.states) {
-      validateStyleTokens(s.states.hover, tokens, `${p}.states.hover`);
-      validateStyleTokens(s.states.selected, tokens, `${p}.states.selected`);
-      validateStyleTokens(s.states.dimmed, tokens, `${p}.states.dimmed`);
+    for (const key of ['hover', 'selected', 'dimmed'] as const) {
+      validateStyleTokens(s.states?.[key], tokens, `${p}.states.${key}`);
     }
   });
 }
@@ -760,10 +758,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       y,
       event,
     );
-    const tipComp = this.tooltipIndex
-      ? this.registry.get<TooltipComponentDefinition>('component', 'tooltip')
-      : undefined;
-    if (tipComp && this.tooltipIndex) {
+    this.showTooltip(x, y, hit);
+  }
+
+  private showTooltip(x: number, y: number, hit: HitResult | null): void {
+    if (!this.tooltipIndex) return;
+    const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
+    if (tipComp) {
       this.host.setTooltip?.(
         tipComp.resolveTooltip(this.tooltipIndex, x, y, hit, (error) =>
           this.emit('error', { error }),
@@ -787,20 +788,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (this.canonical.interaction.hover) {
       this.setHovered(ref, item.x, item.y, event);
     }
-    const tipComp = this.tooltipIndex
-      ? this.registry.get<TooltipComponentDefinition>('component', 'tooltip')
-      : undefined;
-    if (tipComp && this.tooltipIndex) {
-      this.host.setTooltip?.(
-        tipComp.resolveTooltip(
-          this.tooltipIndex,
-          item.x,
-          item.y,
-          { ref, x: item.x, y: item.y },
-          (error) => this.emit('error', { error }),
-        ),
-      );
-    }
+    this.showTooltip(item.x, item.y, { ref, x: item.x, y: item.y });
     this.syncAriaHost();
   }
 

@@ -162,7 +162,6 @@ export function applyTransforms(
 export function materializeSeries(series: NormalizedSeries): SeriesTable {
   const { source } = series;
   let baseRows: DataRow[];
-  let keys: Key[];
   let rawData: readonly unknown[];
   let keyed = false;
 
@@ -170,9 +169,6 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     case 'records': {
       baseRows = source.rows.map((r) => ({ ...r }));
       keyed = source.dataKey !== undefined;
-      keys = keyed
-        ? source.rows.map((r) => r[source.dataKey!] as Key)
-        : source.rows.map((_, i) => i);
       rawData = source.rows;
       break;
     }
@@ -182,24 +178,25 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
         [catField]: source.labels ? source.labels[i] : String(i),
         __value: val,
       }));
-      keys = source.values.map((_, i) => i);
       rawData = source.values;
       break;
     }
     case 'points': {
       baseRows = source.points.map(([x, y]) => ({ __x: x, __y: y }));
-      keys = source.points.map((_, i) => i);
       rawData = source.points;
       break;
     }
     case 'pie': {
       baseRows = source.items.map((item) => ({ name: item.name, value: item.value }));
-      keys = source.items.map((_, i) => i);
       rawData = source.items;
       break;
     }
   }
 
+  const keys: Key[] =
+    source.kind === 'records' && source.dataKey !== undefined
+      ? source.rows.map((r) => r[source.dataKey!] as Key)
+      : rawData.map((_, i) => i);
   const transforms = series.composition.transforms;
   if (!transforms?.length) {
     return { seriesId: series.id, rows: baseRows, keys, ...(keyed && { keyed: true }), rawData };
@@ -257,6 +254,30 @@ export function inferScaleType(values: readonly unknown[], declaredType?: AxisTy
   return 'linear';
 }
 
+function resolveDomain(
+  axisId: string,
+  min: number | undefined,
+  max: number | undefined,
+  visible: boolean,
+  visMin: number,
+  visMax: number,
+  fullMin: number,
+  fullMax: number,
+): readonly [number, number] {
+  let lo = min ?? (Number.isFinite(visMin) ? visMin : Number.isFinite(fullMin) ? fullMin : 0);
+  let hi = max ?? (Number.isFinite(visMax) ? visMax : Number.isFinite(fullMax) ? fullMax : lo);
+  if (visible && lo > hi) {
+    if (min !== undefined && max === undefined && Number.isFinite(fullMax)) hi = fullMax;
+    if (max !== undefined && min === undefined && Number.isFinite(fullMin)) lo = fullMin;
+  }
+  if (lo > hi) {
+    throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
+      path: `axes.${axisId}`,
+    });
+  }
+  return [lo, hi];
+}
+
 interface AxisBindingEntry {
   readonly series: NormalizedSeries;
   readonly table: SeriesTable;
@@ -310,23 +331,14 @@ export function prepareData(
     const type = inferScaleType(allValues, axisCfg?.type);
 
     if (type === 'category') {
-      if (axisCfg?.min !== undefined) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Category axis '${axisId}' does not support 'min'`,
-          {
-            path: `axes.${axisId}.min`,
-          },
-        );
-      }
-      if (axisCfg?.max !== undefined) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Category axis '${axisId}' does not support 'max'`,
-          {
-            path: `axes.${axisId}.max`,
-          },
-        );
+      for (const key of ['min', 'max'] as const) {
+        if (axisCfg?.[key] !== undefined) {
+          throw new OrdinateError(
+            'invalid-option',
+            `Category axis '${axisId}' does not support '${key}'`,
+            { path: `axes.${axisId}.${key}` },
+          );
+        }
       }
       const seen = new Set<string>();
       const categories: string[] = [];
@@ -374,21 +386,16 @@ export function prepareData(
         axisCfg?.max !== undefined
           ? toTimestamp(axisCfg.max, true, `axes.${axisId}.max`)
           : undefined;
-      let lo =
-        cfgMin ?? (Number.isFinite(minMs) ? minMs : Number.isFinite(fullMinMs) ? fullMinMs : 0);
-      let hi =
-        cfgMax ?? (Number.isFinite(maxMs) ? maxMs : Number.isFinite(fullMaxMs) ? fullMaxMs : lo);
-      if (hasVisible && lo > hi) {
-        if (cfgMin !== undefined && cfgMax === undefined && Number.isFinite(fullMaxMs))
-          hi = fullMaxMs;
-        if (cfgMax !== undefined && cfgMin === undefined && Number.isFinite(fullMinMs))
-          lo = fullMinMs;
-      }
-      if (lo > hi) {
-        throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
-          path: `axes.${axisId}`,
-        });
-      }
+      const [lo, hi] = resolveDomain(
+        axisId,
+        cfgMin,
+        cfgMax,
+        hasVisible,
+        minMs,
+        maxMs,
+        fullMinMs,
+        fullMaxMs,
+      );
       categoryAndTimeAxes.set(axisId, {
         id: axisId,
         type,
@@ -512,18 +519,17 @@ export function prepareData(
     };
     const cfgMin = checkNumericBound(axisCfg?.min, 'min');
     const cfgMax = checkNumericBound(axisCfg?.max, 'max');
-    let lo = cfgMin ?? (Number.isFinite(minVal) ? minVal : Number.isFinite(fullMin) ? fullMin : 0);
-    let hi = cfgMax ?? (Number.isFinite(maxVal) ? maxVal : Number.isFinite(fullMax) ? fullMax : lo);
-    if (hasVisible && lo > hi) {
-      if (cfgMin !== undefined && cfgMax === undefined && Number.isFinite(fullMax)) hi = fullMax;
-      if (cfgMax !== undefined && cfgMin === undefined && Number.isFinite(fullMin)) lo = fullMin;
-    }
-    if (lo > hi) {
-      throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
-        path: `axes.${axisId}`,
-      });
-    }
-    linearAxes.set(axisId, { id: axisId, type, domain: [lo, hi] });
+    const domain = resolveDomain(
+      axisId,
+      cfgMin,
+      cfgMax,
+      hasVisible,
+      minVal,
+      maxVal,
+      fullMin,
+      fullMax,
+    );
+    linearAxes.set(axisId, { id: axisId, type, domain });
   }
 
   // Preserve original axisBindings encounter order across category/time/numeric axes.

@@ -374,6 +374,7 @@ export function compileSceneCore(
 
     const registry = config.registry ?? createRegistry();
 
+    const stackContext = { series: options.series, tables: data.tables, samples: new Map() };
     options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
       const baseColor = s.color
         ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
@@ -403,6 +404,7 @@ export function compileSceneCore(
         encodeColor: encodeColorFor,
         paletteColor,
         adjustments,
+        stackContext,
         ...(config.fullResolution !== undefined && { fullResolution: config.fullResolution }),
       });
 

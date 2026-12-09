@@ -121,6 +121,10 @@ export function computeChartAdjustments(
     map.set(group, (map.get(group) ?? 0) + delta);
   };
 
+  function axisError(axisId: string, message: string): never {
+    throw new OrdinateError('invalid-option', message, { path: `axes.${axisId}` });
+  }
+
   const stackedSeries: Array<{
     s: NormalizedSeries;
     table: SeriesTable;
@@ -159,94 +163,65 @@ export function computeChartAdjustments(
       active: visActive,
     });
 
-    if (mode === 'percent') {
-      const ext = ensureExtent(valAxisId);
-      const totals = visPercentTotals.get(stackId) ?? new Map<string, number>();
-      for (const row of table.rows) {
-        const val = row[valF];
-        if (val === null || val === undefined) continue;
-        if (typeof val !== 'number' || !Number.isFinite(val)) {
-          throw new OrdinateError(
-            'invalid-option',
-            `Axis '${valAxisId}' (${axisType}) requires finite numeric values, got '${String(val)}'`,
-            { path: `axes.${valAxisId}` },
-          );
-        }
+    const percent = mode === 'percent';
+    const totals = percent
+      ? (visPercentTotals.get(stackId) ?? new Map<string, number>())
+      : undefined;
+    const ext = percent ? ensureExtent(valAxisId) : undefined;
+    for (const row of table.rows) {
+      const val = row[valF];
+      if (val === null || val === undefined) continue;
+      if (typeof val !== 'number' || !Number.isFinite(val)) {
+        axisError(
+          valAxisId,
+          `Axis '${valAxisId}' (${axisType}) requires finite numeric values, got '${String(val)}'`,
+        );
+      }
+      if (totals) {
         if (val < 0) {
-          throw new OrdinateError(
-            'invalid-option',
-            `Percentage stack '${stackId}' requires non-negative values`,
-            { path: `axes.${valAxisId}` },
-          );
+          axisError(valAxisId, `Percentage stack '${stackId}' requires non-negative values`);
         }
         if (visActive && val > 0) {
           const g = catKey(row[catF]);
           totals.set(g, (totals.get(g) ?? 0) + val);
         }
-      }
-      if (visActive) visPercentTotals.set(stackId, totals);
-      if (table.rows.length > 0) {
-        ext.hasFullPercent = true;
-        if (active) ext.hasPercent = true;
-      }
-    } else {
-      for (const row of table.rows) {
-        const val = row[valF];
-        if (val === null || val === undefined) continue;
-        if (typeof val !== 'number' || !Number.isFinite(val)) {
-          throw new OrdinateError(
-            'invalid-option',
-            `Axis '${valAxisId}' (${axisType}) requires finite numeric values, got '${String(val)}'`,
-            { path: `axes.${valAxisId}` },
-          );
-        }
+      } else {
         if (axisType === 'log' && val <= 0) {
-          throw new OrdinateError(
-            'invalid-option',
-            `Log axis '${valAxisId}' requires strictly positive values`,
-            { path: `axes.${valAxisId}` },
-          );
+          axisError(valAxisId, `Log axis '${valAxisId}' requires strictly positive values`);
         }
         const g = catKey(row[catF]);
         addAccum(val >= 0 ? fullStackPos : fullStackNeg, valAxisId, stackId, g, val);
         if (active) addAccum(val >= 0 ? visStackPos : visStackNeg, valAxisId, stackId, g, val);
       }
     }
+    if (totals && visActive) visPercentTotals.set(stackId, totals);
+    if (ext && table.rows.length > 0) {
+      ext.hasFullPercent = true;
+      if (active) ext.hasPercent = true;
+    }
   }
 
   // Normal stacks accumulate monotonically away from zero on each sign branch.
   // Zero plus the final totals bounds every intermediate interval on linear axes.
-  for (const [axisId, byStack] of [...fullStackPos, ...fullStackNeg]) {
-    const ext = ensureExtent(axisId);
-    if (axisTypes.get(axisId) === 'linear') {
-      ext.fullMin = Math.min(ext.fullMin, 0);
-      ext.fullMax = Math.max(ext.fullMax, 0);
-    }
-    for (const map of byStack.values()) {
-      for (const total of map.values()) {
-        if (total < ext.fullMin) ext.fullMin = total;
-        if (total > ext.fullMax) ext.fullMax = total;
+  for (const visible of [false, true]) {
+    const min = visible ? 'visMin' : 'fullMin';
+    const max = visible ? 'visMax' : 'fullMax';
+    const roots = visible ? [...visStackPos, ...visStackNeg] : [...fullStackPos, ...fullStackNeg];
+    for (const [axisId, byStack] of roots) {
+      const ext = ensureExtent(axisId);
+      const axisType = axisTypes.get(axisId) ?? 'linear';
+      if (axisTypes.get(axisId) === 'linear' || (visible && axisType === 'linear')) {
+        ext[min] = Math.min(ext[min], 0);
+        ext[max] = Math.max(ext[max], 0);
       }
-    }
-  }
-  for (const [axisId, byStack] of [...visStackPos, ...visStackNeg]) {
-    const ext = ensureExtent(axisId);
-    const axisType = axisTypes.get(axisId) ?? 'linear';
-    if (axisType === 'linear') {
-      ext.visMin = Math.min(ext.visMin, 0);
-      ext.visMax = Math.max(ext.visMax, 0);
-    }
-    for (const map of byStack.values()) {
-      for (const total of map.values()) {
-        if (axisType === 'log' && total <= 0) {
-          throw new OrdinateError(
-            'invalid-option',
-            `Log axis '${axisId}' requires strictly positive values`,
-            { path: `axes.${axisId}` },
-          );
+      for (const map of byStack.values()) {
+        for (const total of map.values()) {
+          if (visible && axisType === 'log' && total <= 0) {
+            axisError(axisId, `Log axis '${axisId}' requires strictly positive values`);
+          }
+          if (total < ext[min]) ext[min] = total;
+          if (total > ext[max]) ext[max] = total;
         }
-        if (total < ext.visMin) ext.visMin = total;
-        if (total > ext.visMax) ext.visMax = total;
       }
     }
   }
