@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.4
+
+### Patch Changes
+
+- 8a3e91c: Preserve full path vertices for stacked lines and areas so independent decimation cannot separate shared stack boundaries. Automatic dense-marker suppression remains active; coordinated stack-wide sampling is deferred.
+
 ## 0.2.3
 
 ### Patch Changes
