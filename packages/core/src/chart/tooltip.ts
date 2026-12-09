@@ -12,8 +12,9 @@ import {
   type PointHitIndex,
 } from '../scene/point-hit.js';
 import { findNearestByCoord } from '../scene/spatial-index.js';
-import type { Scene, SceneNode } from '../scene/types.js';
+import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
+import { refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -81,12 +82,7 @@ export interface TooltipIndex {
   readonly slots: readonly AxisSlot[];
   readonly formatValue: ReturnType<typeof createValueFormatter>;
 }
-const refKey = (seriesId: string, dataIndex: number): string => `${seriesId}:${dataIndex}`;
 const catKeyOf = (val: unknown): string => (val instanceof Date ? val.toISOString() : String(val));
-
-function seriesLabel(s: NormalizedSeries): string {
-  return s.name ?? (s.explicitId ? s.id : '');
-}
 
 function collectSceneAnchors(
   scene: Scene,
@@ -97,14 +93,8 @@ function collectSceneAnchors(
   const pieTotals = new Map<string, number>();
   const collected: DatumAnchor[] = [];
 
-  const visit = (node: SceneNode): void => {
-    if (node.kind === 'group') {
-      for (const child of node.children) visit(child);
-      return;
-    }
-    if (!node.ref) return;
-    if (node.kind !== 'rect' && node.kind !== 'circle' && node.kind !== 'arc') return;
-    const { seriesId, dataIndex } = node.ref;
+  visitDatumMarks(scene.root, (node, ref) => {
+    const { seriesId, dataIndex } = ref;
     const meta = seriesMeta.get(seriesId);
     const table = data.tables.get(seriesId);
     if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
@@ -122,7 +112,8 @@ function collectSceneAnchors(
       pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + value);
     }
     collected.push({
-      ...node.ref,
+      seriesId,
+      dataIndex,
       key: table.keys[dataIndex]!,
       x: node.kind === 'rect' ? node.x + node.width / 2 : node.cx,
       y: node.kind === 'rect' ? node.y + node.height / 2 : node.cy,
@@ -131,8 +122,7 @@ function collectSceneAnchors(
       value,
       ...(isPie && { pieTotal: 0 }),
     });
-  };
-  visit(scene.root);
+  });
   return collected.map((a) =>
     a.pieTotal === undefined ? a : { ...a, pieTotal: pieTotals.get(a.seriesId) ?? 0 },
   );

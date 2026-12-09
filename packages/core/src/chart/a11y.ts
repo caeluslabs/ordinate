@@ -2,8 +2,9 @@ import type { Key } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
-import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import type { CanonicalOptions } from '../normalize/types.js';
 import type { Scene, SceneNode } from '../scene/types.js';
+import { refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
 
 export interface AriaDataItem {
   readonly seriesId: string;
@@ -15,18 +16,18 @@ export interface AriaDataItem {
 }
 
 // One formatter per series, not one closure or formatted string per datum.
-class DeferredAriaItem implements AriaDataItem {
+class IndexedAriaItem implements AriaDataItem {
   constructor(
     readonly seriesId: string,
     readonly dataIndex: number,
     readonly key: Key,
     readonly x: number,
     readonly y: number,
-    private readonly announce: (index: number) => string,
+    private readonly content: string | ((index: number) => string),
   ) {}
 
   get announcement(): string {
-    return this.announce(this.dataIndex);
+    return typeof this.content === 'string' ? this.content : this.content(this.dataIndex);
   }
 }
 
@@ -57,11 +58,6 @@ export interface AriaModel {
 }
 
 const PREVIEW_LIMIT = 8;
-const refKey = (seriesId: string, dataIndex: number): string => `${seriesId}:${dataIndex}`;
-
-function seriesTitle(s: NormalizedSeries): string {
-  return s.name ?? (s.explicitId ? s.id : '');
-}
 
 function chartKindLabel(options: CanonicalOptions): string {
   const types = [...new Set(options.series.map((s) => s.type))];
@@ -74,30 +70,22 @@ function chartKindLabel(options: CanonicalOptions): string {
 
 function indexMarkAnchors(root: SceneNode): Map<string, { x: number; y: number }> {
   const anchors = new Map<string, { x: number; y: number }>();
-  const visit = (node: SceneNode): void => {
-    if (node.kind === 'group') {
-      for (const child of node.children) visit(child);
-      return;
-    }
-    if (!node.ref) return;
+  visitDatumMarks(root, (node, ref) => {
+    const key = refKey(ref.seriesId, ref.dataIndex);
     if (node.kind === 'rect') {
-      anchors.set(refKey(node.ref.seriesId, node.ref.dataIndex), {
-        x: node.x + node.width / 2,
-        y: node.y + node.height / 2,
-      });
+      anchors.set(key, { x: node.x + node.width / 2, y: node.y + node.height / 2 });
     } else if (node.kind === 'circle') {
-      anchors.set(refKey(node.ref.seriesId, node.ref.dataIndex), { x: node.cx, y: node.cy });
-    } else if (node.kind === 'arc') {
+      anchors.set(key, { x: node.cx, y: node.cy });
+    } else {
       // Polar convention: radians, 0 at 12 o'clock, increasing clockwise.
       const mid = (node.startAngle + node.endAngle) / 2;
       const midR = (node.innerRadius + node.outerRadius) / 2;
-      anchors.set(refKey(node.ref.seriesId, node.ref.dataIndex), {
+      anchors.set(key, {
         x: node.cx + midR * Math.sin(mid),
         y: node.cy - midR * Math.cos(mid),
       });
     }
-  };
-  visit(root);
+  });
   return anchors;
 }
 
@@ -148,7 +136,7 @@ export function buildAriaModel(
   for (const s of options.series) {
     const table = data.tables.get(s.id);
     if (!table) continue;
-    const sLabel = seriesTitle(s);
+    const sLabel = seriesLabel(s);
     const prefix = multiSeries && sLabel ? `${sLabel}, ` : '';
 
     if (s.spec.type === 'pie') {
@@ -174,14 +162,16 @@ export function buildAriaModel(
         const sliceName = String(row[nameField] ?? key);
         const valText = formatValue(v, undefined);
         const pct = `${Number(((v / total) * 100).toFixed(1))}%`;
-        items.push({
-          seriesId: s.id,
-          dataIndex: i,
-          key,
-          x: anchor.x,
-          y: anchor.y,
-          announcement: `${prefix}${sliceName}: ${valText} (${pct})`,
-        });
+        items.push(
+          new IndexedAriaItem(
+            s.id,
+            i,
+            key,
+            anchor.x,
+            anchor.y,
+            `${prefix}${sliceName}: ${valText} (${pct})`,
+          ),
+        );
         if (options.aria.dataTable) {
           tableRows.push(
             multiSeries ? [sLabel || s.id, sliceName, valText, pct] : [sliceName, valText, pct],
@@ -219,19 +209,14 @@ export function buildAriaModel(
       const rawCat = row[catField];
       const key = table.keys[i] ?? i;
       if (defer && (typeof rawCat === 'number' || typeof rawCat === 'string')) {
-        items.push(new DeferredAriaItem(s.id, i, key, anchor.x, anchor.y, announce));
+        items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, announce));
         added = true;
         continue;
       }
       const [catText, valText] = texts(i);
-      items.push({
-        seriesId: s.id,
-        dataIndex: i,
-        key,
-        x: anchor.x,
-        y: anchor.y,
-        announcement: `${prefix}${catText}: ${valText}`,
-      });
+      items.push(
+        new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, `${prefix}${catText}: ${valText}`),
+      );
       if (options.aria.dataTable) {
         tableRows.push(multiSeries ? [sLabel || s.id, catText, valText] : [catText, valText]);
       }
@@ -259,9 +244,7 @@ export function buildAriaModel(
   if (options.aria.dataTable) {
     let headers: string[];
     if (allPie) {
-      headers = multiSeries
-        ? ['Series', 'Category', 'Value', 'Share']
-        : ['Category', 'Value', 'Share'];
+      headers = ['Category', 'Value', 'Share'];
     } else {
       const firstCart = options.series.find((s) => s.spec.type !== 'pie');
       const horiz = firstCart?.spec.type === 'bar' && firstCart.spec.orientation === 'horizontal';
@@ -269,8 +252,9 @@ export function buildAriaModel(
       const valAxis = horiz ? firstCart?.axis?.x : firstCart?.axis?.y;
       const catHdr = (catAxis ? options.axes[catAxis]?.title : undefined) ?? 'Category';
       const valHdr = (valAxis ? options.axes[valAxis]?.title : undefined) ?? 'Value';
-      headers = multiSeries ? ['Series', catHdr, valHdr] : [catHdr, valHdr];
+      headers = [catHdr, valHdr];
     }
+    if (multiSeries) headers.unshift('Series');
     dataTable = { caption: label, headers, rows: tableRows };
   }
 
