@@ -531,7 +531,7 @@ describe('Chart', () => {
 
   it('toggles qualified legend slices across multiple pie series (#51)', async () => {
     const env = createFakeEnv(440, 280);
-    const chart = new Chart(
+    const chart = new Chart<{ id: string; name: string; value: number }>(
       '#c',
       {
         legend: { enabled: true },
