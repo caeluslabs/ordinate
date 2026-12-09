@@ -114,6 +114,23 @@ At 100k points, the initial-load median decreased by 93.49% (15.36×), from 8,15
 
 Run `pnpm build && node scripts/bench-record-keys.mjs` to measure normalization latency at 10k and 100k rows with one and three series sharing the same dataset and `dataKey`. The separate untimed instrumentation counts per-record `Object.keys` arrays and flattened intermediate arrays/entries; these are allocation counts, not retained heap bytes. Key discovery retains sorted own enumerable string keys, skips sparse array holes, and caches results by dataset identity only for the current normalization pass. Per-row `Object.keys` arrays still allocate.
 
+### Same-runner before/after comparison
+
+- **Source:** [profile-record-keys job](https://github.com/caeluslabs/ordinate/actions/runs/48306857717/job/148313391018), successful on 2026-12-09.
+- **Revisions:** baseline `ad65d9a` and optimized `a46be5e`; both built with `pnpm build`, then measured using the identical `scripts/bench-record-keys.mjs` harness.
+- **Environment:** Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz; Node `v22.23.5`; `linux/x64`.
+- **Recorded:** baseline 2026-12-09T12:56:50.351Z; optimized 2026-12-09T12:56:51.689Z.
+- **Samples:** three warmups and 15 measured iterations for 10k rows; one warmup and five measured iterations for 100k rows. Allocation counts come from a separate untimed invocation.
+
+|    Rows | Series | Before p50/p95 (ms) | After p50/p95 (ms) | p50 speedup |    Row-key arrays | Flattened arrays | Flattened entries |
+| ------: | -----: | ------------------: | -----------------: | ----------: | ----------------: | ---------------: | ----------------: |
+|  10,000 |      1 |       3.896 / 4.526 |      2.327 / 3.417 |       1.67× |   20,000 → 10,000 |            2 → 0 |        60,000 → 0 |
+|  10,000 |      3 |       7.467 / 8.933 |      4.003 / 4.286 |       1.87× |   40,000 → 10,000 |            4 → 0 |       120,000 → 0 |
+| 100,000 |      1 |     43.796 / 45.859 |    24.240 / 28.130 |       1.81× | 200,000 → 100,000 |            2 → 0 |       600,000 → 0 |
+| 100,000 |      3 |    88.590 / 100.368 |    41.075 / 41.943 |       2.16× | 400,000 → 100,000 |            4 → 0 |     1,200,000 → 0 |
+
+All flattened intermediate key arrays were eliminated. At 100k rows with three shared series, the number of per-row key arrays fell by 75% (400,000 to 100,000), eliminating 1,200,000 flattened entries and reducing median normalization latency by 53.63% (88.590 ms to 41.075 ms). Each row-key array contains three entries; the optimized path still allocates one such array per record. These measured counts are not a direct measurement of heap bytes or retained memory. Latencies are one same-runner observation, not a timing gate.
+
 ---
 
 ## Baseline (Phase 0 — Issue `#31`, commit pre-`#32`)

@@ -52,29 +52,3 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-  profile-record-keys:
-    if: github.event_name == 'pull_request' && github.head_ref == 'perf/record-keys-54'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Build identical benchmark harnesses
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ordinate-before" ad65d9a4b760b6931e13fe8129a4105d9b568e4e
-          cp scripts/bench-record-keys.mjs "$RUNNER_TEMP/ordinate-before/scripts/bench-record-keys.mjs"
-          pnpm install --frozen-lockfile
-          pnpm build
-          (cd "$RUNNER_TEMP/ordinate-before" && pnpm install --frozen-lockfile && pnpm build)
-      - name: Baseline normalization
-        working-directory: ${{ runner.temp }}/ordinate-before
-        run: node scripts/bench-record-keys.mjs
-      - name: Optimized normalization
-        run: node scripts/bench-record-keys.mjs

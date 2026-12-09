@@ -248,16 +248,15 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     const result = normalizeOptions({ data, dataKey: 'id', series });
     expect(result.series[0]!.source).toEqual({ kind: 'records', rows: data, dataKey: 'id' });
     for (const key of ['hidden', 'inherited', 'symbol', 'missing']) {
-      expectError(
-        () => normalizeOptions({ data, series: [{ type: 'line', encode: { x: 'x', y: key } }] }),
-        {
-          code: 'unknown-field',
-          path: 'series[0].encode.y',
-          message: /Available: a, id, x, y, z\./,
-        },
-      );
+      const invalid = { data, series: [{ type: 'line', encode: { x: 'x', y: key } }] };
+      expectError(() => normalizeOptions(invalid), {
+        code: 'unknown-field',
+        path: 'series[0].encode.y',
+        message: /Available: a, id, x, y, z\./,
+      });
     }
-    expect(normalizeOptions({ data: [], dataKey: 'id', series }).series[0]!.source).toEqual({
+    const empty = normalizeOptions({ data: [], dataKey: 'id', series });
+    expect(empty.series[0]!.source).toEqual({
       kind: 'records',
       rows: [],
       dataKey: 'id',
@@ -290,16 +289,17 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     }
     expect(Object.keys).toBe(original);
     Object.assign(data[0]!, { extra: 5 });
-    expect(
-      normalizeOptions({ data, series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }] })
-        .series[0]!.source,
-    ).toEqual({ kind: 'records', rows: data });
+    const updated = normalizeOptions({
+      data,
+      series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }],
+    });
+    expect(updated.series[0]!.source).toEqual({ kind: 'records', rows: data });
     Reflect.deleteProperty(data[0]!, 'extra');
-    expectError(
-      () =>
-        normalizeOptions({ data, series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }] }),
-      { code: 'unknown-field', path: 'series[0].encode.y' },
-    );
+    const invalid = { data, series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }] };
+    expectError(() => normalizeOptions(invalid), {
+      code: 'unknown-field',
+      path: 'series[0].encode.y',
+    });
   });
 });
 

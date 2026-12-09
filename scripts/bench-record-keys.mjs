@@ -43,7 +43,12 @@ function measure(n, count) {
   const rowSet = new Set(rows);
   const originalKeys = Object.keys;
   const originalFlatMap = Array.prototype.flatMap;
-  const allocations = { rowKeyArrays: 0, rowKeyEntries: 0, flattenedArrays: 0, flattenedEntries: 0 };
+  const allocations = {
+    rowKeyArrays: 0,
+    rowKeyEntries: 0,
+    flattenedArrays: 0,
+    flattenedEntries: 0,
+  };
   Object.keys = (row) => {
     const keys = originalKeys(row);
     if (rowSet.has(row)) {
