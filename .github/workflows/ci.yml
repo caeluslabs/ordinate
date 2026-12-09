@@ -21,6 +21,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Show exact Prettier diff for normalization tests
+        run: |
+          file=packages/core/src/normalize/normalize.test.ts
+          pnpm exec prettier "$file" > "$RUNNER_TEMP/normalize.test.formatted.ts"
+          diff -u "$file" "$RUNNER_TEMP/normalize.test.formatted.ts" || test "$?" -eq 1
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
