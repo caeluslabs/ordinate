@@ -1,5 +1,7 @@
 // Reproducible zero-dependency benchmark harness against built ESM artifacts (`packages/core/dist/internal.js`).
-// Usage: node scripts/bench.mjs [--stress] [--json]
+// Usage: node scripts/bench.mjs [--stress | --quick] [--json]
+import assert from 'node:assert/strict';
+import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import {
   buildAriaModel,
@@ -7,6 +9,8 @@ import {
   Chart,
   compileScene,
   createApproximateMeasurer,
+  createPointHitIndex,
+  findNearestPointHit,
   hitTest,
   layoutChart,
   normalizeOptions,
@@ -17,7 +21,10 @@ import {
 const args = new Set(process.argv.slice(2));
 const includeStress = args.has('--stress');
 const jsonOut = args.has('--json');
-const sizes = includeStress ? [1_000, 10_000, 100_000, 1_000_000] : [1_000, 10_000, 100_000];
+const quick = args.has('--quick');
+assert.ok(!(quick && includeStress), '--quick and --stress are mutually exclusive');
+const sizes = quick ? [1_000, 10_000] : [1_000, 10_000, 100_000];
+if (includeStress) sizes.push(1_000_000);
 const measurer = createApproximateMeasurer();
 
 function percentile(sorted, p) {
@@ -26,13 +33,14 @@ function percentile(sorted, p) {
   return Number(sorted[idx].toFixed(3));
 }
 
-function measureRuns(fn, warmup = 3, iterations = 15) {
-  for (let i = 0; i < warmup; i++) fn();
+function measureRuns(fn, warmup = 3, iterations = 15, validate = () => {}) {
   const samples = [];
-  for (let i = 0; i < iterations; i++) {
+  for (let i = -warmup; i < iterations; i++) {
     const t0 = performance.now();
-    fn();
-    samples.push(performance.now() - t0);
+    const result = fn();
+    const elapsed = performance.now() - t0;
+    validate(result);
+    if (i >= 0) samples.push(elapsed);
   }
   samples.sort((a, b) => a - b);
   return { p50: percentile(samples, 50), p95: percentile(samples, 95) };
@@ -74,20 +82,25 @@ function makeFakeRecordingCtx() {
   return ctx;
 }
 
-function makeBenchChart(pointCount) {
-  const data = Array.from({ length: pointCount }, (_, i) => ({
-    x: i,
-    y: Math.sin(i * 0.05) * 50 + 50,
-  }));
+function makeBenchChart(rawOptions) {
   let pointer = null;
   let lastScene = null;
   let flushTask = null;
+  let renders = 0;
+  let entered = 0;
+  let left = 0;
+  let lastEnter = null;
+  let lastLeave = null;
+  let tooltip = null;
   const ctx = makeFakeRecordingCtx();
   const host = {
     element: {},
     devicePixelRatio: 1,
     measure: () => ({ width: 800, height: 400 }),
     observeResize: () => () => {},
+    setTooltip(value) {
+      tooltip = value;
+    },
     bindPointer(handlers) {
       pointer = handlers;
       return () => {
@@ -100,6 +113,7 @@ function makeBenchChart(pointCount) {
     mount() {},
     render(scene) {
       lastScene = scene;
+      renders++;
       // Record draw pass cost deterministically without DOM Path2D dependency.
       const visit = (node) => {
         if (node.kind === 'group') {
@@ -127,30 +141,72 @@ function makeBenchChart(pointCount) {
       if (flushTask === fn) flushTask = null;
     };
   };
-  const chart = new Chart(
-    '#bench',
-    {
-      data,
-      animation: false,
-      series: [
-        {
-          id: 's',
-          type: 'line',
-          encode: { x: 'x', y: 'y' },
-          states: { hover: { stroke: '#f97316', strokeWidth: 3 } },
-        },
-      ],
-    },
-    undefined,
-    { adapter, host, schedule },
-  );
+  const chart = new Chart('#bench', rawOptions, undefined, { adapter, host, schedule });
+  chart.on('pointerenter', (event) => {
+    entered++;
+    lastEnter = event;
+  });
+  chart.on('pointerleave', (event) => {
+    left++;
+    lastLeave = event;
+  });
   const runSync = () => {
     const fn = flushTask;
     flushTask = null;
     if (fn) fn();
   };
   runSync();
-  return { chart, pointer, runSync, getScene: () => lastScene, data };
+  return {
+    chart,
+    pointer,
+    runSync,
+    state: () => ({ renders, entered, left, lastEnter, lastLeave, tooltip }),
+  };
+}
+
+function assertRef(hit, expected) {
+  assert.ok(hit, 'expected a successful datum hit');
+  assert.equal(hit.ref.seriesId, expected.seriesId);
+  assert.equal(hit.ref.dataIndex, expected.dataIndex);
+}
+
+function assertMiss(hit) {
+  assert.equal(hit, null, 'expected an intentional miss');
+}
+
+// Non-overlapping circles make the expected shape identity independent of paint-order ties.
+function shapeFixture(n) {
+  const children = Array.from({ length: n }, (_, i) => ({
+    kind: 'circle',
+    cx: (i % 400) * 6,
+    cy: Math.floor(i / 400) * 6,
+    r: 2,
+    ref: { seriesId: 'shape', dataIndex: i },
+  }));
+  const target = children[Math.floor(n / 2)];
+  return {
+    scene: () => ({
+      width: 2400,
+      height: Math.ceil(n / 400) * 6,
+      root: { kind: 'group', children },
+    }),
+    target,
+  };
+}
+
+// Exact projected coordinate ties resolve to the last anchor in painter's order.
+function targetAt(anchors, index) {
+  const candidate = anchors[index];
+  assert.ok(candidate);
+  let target = candidate;
+  for (const anchor of anchors) {
+    if (anchor.x === candidate.x && anchor.y === candidate.y) target = anchor;
+  }
+  return target;
+}
+
+function datumText(datum) {
+  return `${datum.seriesId}:${datum.dataIndex}`;
 }
 
 function benchSize(n) {
@@ -161,6 +217,7 @@ function benchSize(n) {
   const rawOptions = {
     data,
     animation: false,
+    tooltip: { trigger: 'item', formatter: (items) => items.map(datumText).join(',') },
     series: [
       {
         id: 's',
@@ -199,34 +256,80 @@ function benchSize(n) {
   );
   const aria = buildAriaModel(compiled.scene, opts, prepared, undefined, compiled.anchors);
 
-  const pt0 = compiled.anchors[0];
-  const ptMid = compiled.anchors[Math.floor(n / 2)];
-  const tooltipTiming = measureRuns(
-    () => {
-      resolveTooltip(tipIndex, ptMid ? ptMid.x : 400, ptMid ? ptMid.y : 200, null);
-    },
+  assert.equal(compiled.anchors.length, n);
+  assert.equal(aria.items.length, n);
+  const pt0 = targetAt(compiled.anchors, 0);
+  const ptMid = targetAt(compiled.anchors, Math.floor(n / 2));
+  assert.notEqual(pt0.dataIndex, ptMid.dataIndex);
+  const lookups = Math.max(iters, 30);
+  const shape = shapeFixture(n);
+  const shapeScene = shape.scene();
+  const shapeQuery = (scene) => hitTest(scene, shape.target.cx, shape.target.cy);
+  const shapeCheck = (hit) => assertRef(hit, shape.target.ref);
+  const shapeColdHit = measureRuns(() => shapeQuery(shape.scene()), warmup, iters, shapeCheck);
+  shapeCheck(shapeQuery(shapeScene));
+  const shapeWarmHit = measureRuns(() => shapeQuery(shapeScene), warmup, lookups, shapeCheck);
+  const shapeWarmMiss = measureRuns(
+    () => hitTest(shapeScene, -100, -100),
     warmup,
-    Math.max(iters, 30),
+    lookups,
+    assertMiss,
+  );
+  const markerlessShapeMiss = measureRuns(
+    () => hitTest(compiled.scene, ptMid.x, ptMid.y),
+    warmup,
+    lookups,
+    assertMiss,
   );
 
-  const benchChart = makeBenchChart(n);
-  const initialScene = benchChart.getScene();
-  const hitTestTiming = measureRuns(
-    () => {
-      if (initialScene && ptMid) hitTest(initialScene, ptMid.x, ptMid.y);
-    },
+  const pointQuery = (index) => findNearestPointHit(index, ptMid.x, ptMid.y);
+  const pointCheck = (hit) => assertRef(hit, ptMid);
+  const anchorColdHit = measureRuns(
+    () => pointQuery(createPointHitIndex(compiled.anchors)),
     warmup,
-    Math.max(iters, 20),
+    iters,
+    pointCheck,
   );
+  const pointIndex = tipIndex.pointHitIndex;
+  pointCheck(pointQuery(pointIndex));
+  const anchorWarmHit = measureRuns(() => pointQuery(pointIndex), warmup, lookups, pointCheck);
+  const anchorWarmMiss = measureRuns(
+    () => findNearestPointHit(pointIndex, -100, -100),
+    warmup,
+    lookups,
+    assertMiss,
+  );
+  const tooltipTiming = measureRuns(
+    () => resolveTooltip(tipIndex, ptMid.x, ptMid.y, null),
+    warmup,
+    lookups,
+    (tip) => assert.equal(tip?.text, datumText(ptMid)),
+  );
+
+  const benchChart = makeBenchChart(rawOptions);
   let toggle = 0;
+  let previous = null;
+  let before = benchChart.state();
   const hoverTiming = measureRuns(
     () => {
       const pt = toggle++ % 2 === 0 ? pt0 : ptMid;
-      benchChart.pointer.onMove(pt ? pt.x : 250, pt ? pt.y : 200);
+      benchChart.pointer.onMove(pt.x, pt.y);
       benchChart.runSync();
+      return pt;
     },
     warmup,
     iters,
+    (pt) => {
+      const after = benchChart.state();
+      assert.equal(after.renders - before.renders, 1, 'one actual render per hover');
+      assert.equal(after.entered - before.entered, 1, 'one pointerenter per changed hover');
+      assert.equal(after.left - before.left, previous ? 1 : 0);
+      assert.equal(datumText(after.lastEnter), datumText(pt));
+      assert.equal(after.tooltip?.text, datumText(pt));
+      if (previous) assert.equal(datumText(after.lastLeave), datumText(previous));
+      previous = pt;
+      before = after;
+    },
   );
   benchChart.chart.dispose();
 
@@ -238,8 +341,15 @@ function benchSize(n) {
     layoutChart: layoutTiming,
     compileScene: compileTiming,
     hoverCommit: hoverTiming,
-    hitTestLookup: hitTestTiming,
-    tooltipLookup: tooltipTiming,
+    samples: { warmup, iterations: iters, lookups },
+    shapeColdHit,
+    shapeWarmHit,
+    shapeWarmMiss,
+    markerlessShapeMiss,
+    anchorColdHit,
+    anchorWarmHit,
+    anchorWarmMiss,
+    itemTooltipLookup: tooltipTiming,
     heapUsedMB: memMb,
   };
 }
@@ -249,6 +359,9 @@ const report = {
   timestamp: new Date().toISOString(),
   node: process.version,
   platform: `${process.platform}/${process.arch}`,
+  cpu: cpus()[0]?.model ?? 'unknown',
+  renderer: 'headless recording adapter (no native rasterization)',
+  units: 'milliseconds; process-wide heap in MiB',
   results,
 };
 
@@ -256,14 +369,17 @@ if (jsonOut) {
   console.log(JSON.stringify(report, null, 2));
 } else {
   console.log(`Ordinate benchmark (${report.node} on ${report.platform})`);
+  console.log(`CPU: ${report.cpu}`);
+  console.log(`Renderer: ${report.renderer}`);
   for (const r of results) {
     console.log(
-      `n=${String(r.points).padEnd(7)} | prepare=${r.prepareData.p50}/${r.prepareData.p95}ms` +
-        ` | compile=${r.compileScene.p50}/${r.compileScene.p95}ms` +
-        ` | hover=${r.hoverCommit.p50}/${r.hoverCommit.p95}ms` +
-        ` | hitTest=${r.hitTestLookup.p50}/${r.hitTestLookup.p95}ms` +
-        ` | tooltip=${r.tooltipLookup.p50}/${r.tooltipLookup.p95}ms` +
-        ` | heap=${r.heapUsedMB}MB`,
+      `n=${r.points} (${r.samples.warmup} warmups, ${r.samples.iterations} samples, ${r.samples.lookups} lookup samples)`,
     );
+    for (const [name, value] of Object.entries(r)) {
+      if (value && typeof value === 'object' && 'p50' in value) {
+        console.log(`  ${name}: ${value.p50}/${value.p95} ms (p50/p95)`);
+      }
+    }
+    console.log(`  heap: ${r.heapUsedMB} MiB; aria items: ${r.ariaItems}`);
   }
 }
