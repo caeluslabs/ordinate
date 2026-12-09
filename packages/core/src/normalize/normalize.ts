@@ -259,6 +259,18 @@ function checkField(field: string, keys: readonly string[], path: string): void 
   }
 }
 
+function checkRecordIds(rows: readonly AnyRow[], key: string, path: string): void {
+  const seen = new Set<string | number>();
+  rows.forEach((row, i) => {
+    const v = row[key];
+    if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) {
+      fail('invalid-option', `Key '${key}' at row ${i} must be a string or finite number`, path);
+    }
+    if (seen.has(v)) fail('duplicate-id', `Duplicate dataKey '${String(v)}'`, path);
+    seen.add(v);
+  });
+}
+
 function checkUnknownKeys(
   obj: AnyRow,
   allowed: readonly string[],
@@ -621,19 +633,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       if (sharedData !== undefined && sharedData.length > 0) {
         const sharedKeys = keysFor(sharedData);
         checkField(sharedKey, sharedKeys, 'dataKey');
-        const seen = new Set<string | number>();
-        sharedData.forEach((row, i) => {
-          const v = row[sharedKey!];
-          if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) {
-            fail(
-              'invalid-option',
-              `Key '${sharedKey}' at row ${i} must be a string or finite number`,
-              'dataKey',
-            );
-          }
-          if (seen.has(v)) fail('duplicate-id', `Duplicate dataKey '${String(v)}'`, 'dataKey');
-          seen.add(v);
-        });
+        checkRecordIds(sharedData, sharedKey, 'dataKey');
       }
     }
   }
@@ -1090,19 +1090,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       }
       if (dataKey !== undefined && rows.length > 0) {
         const kp = raw['dataKey'] !== undefined ? joinPath(path, 'dataKey') : 'dataKey';
-        const seen = new Set<string | number>();
-        rows.forEach((row, i) => {
-          const v = row[dataKey];
-          if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) {
-            fail(
-              'invalid-option',
-              `Key '${dataKey}' at row ${i} must be a string or finite number`,
-              kp,
-            );
-          }
-          if (seen.has(v)) fail('duplicate-id', `Duplicate dataKey '${String(v)}'`, kp);
-          seen.add(v);
-        });
+        checkRecordIds(rows, dataKey, kp);
       }
       source = { kind: 'records', rows, ...(dataKey !== undefined && { dataKey }) };
 
