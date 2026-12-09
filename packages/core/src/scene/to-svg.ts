@@ -88,8 +88,10 @@ function renderNode(node: SceneNode): string {
     }
     case 'circle':
       return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${styleAttrs(node.style, true)}/>`;
-    case 'path':
-      return `<path d="${escapeXml(node.d)}"${styleAttrs(node.style, true)}/>`;
+    case 'path': {
+      const fillRule = node.style?.fill !== undefined ? ' fill-rule="evenodd"' : '';
+      return `<path d="${escapeXml(node.d)}"${fillRule}${styleAttrs(node.style, true)}/>`;
+    }
     case 'arc':
       return `<path d="${arcPath(node)}" fill-rule="evenodd"${styleAttrs(node.style, true)}/>`;
     case 'text': {
