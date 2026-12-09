@@ -4,6 +4,7 @@ import type { Key } from '../api/ordinate-api.js';
  * Scene IR: a plain-data, renderer-independent description of what to draw.
  * The visualization engine produces it; graphics adapters (Canvas) and SVG replay (`toSvg`) consume it.
  * Colors are already-resolved CSS colors (theme tokens are resolved before this stage).
+ * Filled path and arc nodes use the even-odd fill rule in Canvas and SVG.
  * Angles are radians, 0 at 12 o'clock, increasing clockwise.
  */
 export interface SceneStyle {
