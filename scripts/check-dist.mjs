@@ -249,6 +249,9 @@ for (const excluded of [
   'var pieSeriesCompiler',
   'function buildTooltipIndex',
   'function buildAriaModel',
+  'function createTooltipOverlay',
+  'function createAriaOverlay',
+  'function clampTooltipPosition',
   'function toSvg',
 ]) {
   assert.ok(!minCoreBarCode.includes(excluded), `tree-shaken core+bar+canvas leaked ${excluded}`);
@@ -303,6 +306,33 @@ for (const [name, source] of Object.entries(fixtures)) {
   );
   console.log(`  retained inputs: ${JSON.stringify(Object.fromEntries(inputs))}`);
 }
+
+const componentReport = {};
+for (const component of ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y']) {
+  const source = modular('bar', [component]);
+  const bundle = await buildVirtual(source, false);
+  const code = bundle.outputFiles[0].text;
+  for (const [name, marker] of [
+    ['tooltip', 'function createTooltipOverlay'],
+    ['a11y', 'function createAriaOverlay'],
+  ]) {
+    assert.equal(code.includes(marker), component === name, `${component}: unexpected ${marker}`);
+  }
+  const minified = await buildVirtual(source, true);
+  const bytes = minified.outputFiles[0].contents;
+  const inputs = Object.values(minified.metafile.outputs).flatMap((output) =>
+    Object.entries(output.inputs)
+      .filter(([, input]) => input.bytesInOutput > 0)
+      .map(([file, input]) => [file, input.bytesInOutput]),
+  );
+  componentReport[component] = {
+    gzip: gzipSync(bytes, { level: 9 }).length,
+    raw: bytes.length,
+    retainedInputs: Object.fromEntries(inputs),
+  };
+}
+console.log('individual component consumers: ' + JSON.stringify(componentReport));
+
 assert.ok(!consumerBudgetFailed, 'Consumer bundle size policy exceeded');
 const minMinifiedBytes = consumerSizes['bar-canvas'];
 const fullMinifiedBytes = consumerSizes.root;

@@ -35,7 +35,7 @@ Chart.use([bar, canvas]);
 const chart = new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb'], data: [100, 200] });
 ```
 
-The root and `/all` entries include built-in series and components. With `/core`, register a series and Canvas renderer; register `tooltip` and `a11y` from `/components` when explicitly enabling those options. Axis, legend, title and annotation registrations exist, but their layout/compiler code is not yet fully extracted from the core (#60). The `svg` registration enables vector export, not a live SVG adapter.
+The root and `/all` entries include built-in series and components. With `/core`, register a series and Canvas renderer; register `tooltip` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md). The `svg` registration enables vector export, not a live SVG adapter.
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 

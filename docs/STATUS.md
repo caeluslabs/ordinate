@@ -2,35 +2,35 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-**Verified against:** main `c2308c3` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below are from PR #100, whose production source is unchanged on this revision.
+**Verified against:** #60 candidate `ab13801` (2026-12-09; repository manifest `@caelushq/ordinate` v`0.3.4`, distinct from the v0.4 API contract version). Publication status is not inferred from the manifest. Runtime measurements below use the extracted runtime before policy/documentation cleanup.
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
 
-Reference measurements from [PR #100 CI run 48322159276](https://github.com/caeluslabs/ordinate/actions/runs/48322159276), measured on 2026-12-09 at `a8990cd` (Node v22.23.5, tsup 9.0.0, esbuild 0.28.2; gzip level 9). See [bundle-size regression policy](./decisions/bundle-size-regression-policy.md). Baselines are fixed historical reference values, not current measurements. The absolute entry ceilings and cumulative allowances are checked by `pnpm size`; `pnpm check:dist` also enforces six minified consumer budgets. Effective headroom is the smaller of the absolute ceiling remaining and cumulative allowance remaining (2,048 B per entry / 1,024 B per consumer).
+Reference measurements from [#60 comparison run 48334496633](https://github.com/caeluslabs/ordinate/actions/runs/48334496633), 2026-12-09 at `ab13801` (Node v22.23.5, tsup 9.0.0, esbuild 0.28.2, gzip level 9). See [bundle-size regression policy](decisions/bundle-size-regression-policy.md) and [component boundaries](decisions/component-boundaries.md). Exactly 1,769 B of baseline and absolute ceiling allocation transfers from core to components because browser overlays move between those entries. All other baselines, absolute ceilings and cumulative allowances remain unchanged.
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,130 B |    263,756 B |         65,536 B |              377 B |
-| `dist/core.js`       |      52,018 B |      53,509 B |    221,711 B |         55,296 B |              557 B |
+| `dist/index.js`      |      62,459 B |      64,192 B |    263,906 B |         65,536 B |              315 B |
+| `dist/core.js`       |      50,249 B |      49,589 B |    205,596 B |         53,527 B |            2,708 B |
 | `dist/series.js`     |      22,589 B |      23,676 B |     94,450 B |         24,576 B |              900 B |
-| `dist/components.js` |      11,753 B |      12,811 B |     48,048 B |         13,312 B |              501 B |
+| `dist/components.js` |      13,522 B |      14,580 B |     55,450 B |         15,081 B |              501 B |
 | `dist/renderers.js`  |       7,835 B |       8,165 B |     27,924 B |          9,216 B |            1,051 B |
-| `dist/all.js`        |      62,464 B |      64,134 B |    263,768 B |         65,536 B |              378 B |
-| `dist/internal.js`   |      62,994 B |      64,687 B |    266,475 B |         66,560 B |              355 B |
+| `dist/all.js`        |      62,464 B |      64,196 B |    263,918 B |         65,536 B |              316 B |
+| `dist/internal.js`   |      62,994 B |      64,805 B |    266,865 B |         66,560 B |              237 B |
 
-### Minified browser consumer bundles (`pnpm check:dist`)
+### Minified browser consumer bundles
 
-| Fixture                                      | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
-| -------------------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                         |      43,635 B |      44,571 B |    131,957 B |         46,080 B |               88 B |
-| Bar + Canvas                                 |      37,246 B |      38,148 B |    114,532 B |         39,936 B |              122 B |
-| Line + Canvas                                |      38,141 B |      39,053 B |    116,832 B |         40,960 B |              112 B |
-| Bar + Canvas + tooltip                       |      39,051 B |      39,929 B |    119,114 B |         41,984 B |              146 B |
-| Bar + Canvas + a11y                          |      38,696 B |      39,693 B |    118,670 B |         40,960 B |               27 B |
-| Bar + Canvas + axis/legend/title/annotations |      37,310 B |      38,224 B |    114,720 B |         39,936 B |              110 B |
+The same-runner comparison covers the following four budgeted consumers plus five independent component-registration fixtures documented in the component-boundaries ADR. The remaining line + Canvas and bar + Canvas + four core compatibility registrations are verified by the ordinary distribution gate. All six consumer policies remain unchanged.
 
-The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,571 B gzip). Tooltip adds 1,781 B, accessibility adds 1,545 B, and axis/legend/title/annotations registrations add 76 B relative to bar + Canvas. These are built library consumer fixtures, not whole applications. A10 subpaths are implemented, but layout/compiler code for some components remains shared; deeper extraction is tracked in #60. Consumer headroom is tight (27 B for bar + Canvas + a11y); baselines and ceilings must not be silently reset.
+| Fixture                | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
+| ---------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
+| Root                   |      43,635 B |      44,448 B |    131,875 B |         46,080 B |              211 B |
+| Bar + Canvas           |      37,246 B |      36,668 B |    110,142 B |         39,936 B |            1,602 B |
+| Bar + Canvas + tooltip |      39,051 B |      39,362 B |    117,215 B |         41,984 B |              713 B |
+| Bar + Canvas + a11y    |      38,696 B |      38,800 B |    116,098 B |         40,960 B |              920 B |
+
+Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted tooltip and ARIA DOM implementations are absent. Root, tooltip-only and ARIA-only consumers also shrink. The four core compatibility descriptors do not remove their underlying features. These are controlled consumer fixtures, not whole applications.
 
 ## Implemented
 
@@ -59,6 +59,7 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
   - Pure resolver (`buildTooltipIndex`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
   - DOM overlay (`setTooltip` in `dom-host.ts`) renders a floating card and dashed crosshair via `textContent` and style properties (no `innerHTML`); covered by stubbed DOM unit tests in `dom-host.test.ts` and real Chromium smoke tests.
 - **Interactive legend toggling (`src/chart/chart.ts`, `src/layout/layout.ts`, `src/data/engine.ts`, `src/compile/compile-scene.ts`):** Click toggles cartesian series and pie slices in transient `hiddenLegend` state (not leaked into `getOption()`), rescales visible axis domains, prunes removed IDs on `update()`, resets on `replace()`, and honors `legend.interactive: false`.
+- **Optional browser overlays (#60):** Tooltip and ARIA DOM construction and cleanup live in the matching registered components; a minimal core retains neither implementation. Existing axis, legend, title and annotation descriptors are compatible no-ops. See [component boundaries](decisions/component-boundaries.md).
 - **Optional component allocations (#56):** Skip disabled tooltip indexes and unused item-mode axis slots, reuse datum anchors, and defer eligible default numeric tooltip/ARIA formatting while retaining full-resolution event dispatch and complete semantic data tables. Same-runner Chromium profiles are recorded in [BENCHMARKS.md](BENCHMARKS.md); large-table DOM reduction is tracked separately in #98.
 - **Series `states` & interactive `selection` (`src/compile/compile-scene.ts`, `src/chart/chart.ts`):** Caches the neutral `baseScene`, `CompiledInteractionMeta`, origins, tooltip index, ARIA model, and selection mark keys; hover and selection commits schedule `Dirty.INTERACTION | Dirty.RENDER` and apply `applyInteractionStates` (`===` identity for unaffected groups/nodes, `hover > selected > base` precedence, dynamic bar corner-radius overrides, active-animation coherence) with zero geometry, tooltip, or ARIA rebuilds (`0.355 ms` p50 / `0.934 ms` p95 at 10k points, down from `459.5 ms` / `493.4 ms`). Transient state never leaks into `getOption()`.
 - **Accessibility (`aria`) & web-font reload invalidation (`src/chart/a11y.ts`, `src/chart/chart.ts`, `src/adapter/dom-host.ts`):**
@@ -88,7 +89,7 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
 
 ## Known gaps
 
-- **Component extraction and tight consumer budgets:** A10 shipped; axis/legend/title/annotation layout and compiler code still shares the core path (#60). The root and modular consumer budgets have limited cumulative headroom (see dated measurements above).
+- **Component boundaries:** Axis, legend, title and annotations are compatibility-preserving core features. Removing their implementations would change the existing modular contract; see [component boundaries](decisions/component-boundaries.md).
 - **Large semantic accessibility tables (#98):** Full optional tables eagerly materialize all rows/cells; pagination or another complete-data access strategy is not implemented.
 - **Dense stacked lines/areas (#70):** Retain full path vertices until coordinated stack-wide decimation is available.
 - **Line/area single-path morphing on record reorder:** Per-datum marks (`bar` rects, `pie` arcs, `line` point circles) reconcile by stable `dataKey`, while connected `line`/`area` `<path>` segments morph across current category order.
@@ -105,17 +106,15 @@ The measured modular bar fixture is 14.41% smaller than root (38,148 B vs. 44,57
 
 ## Open decisions
 
-- **Component boundaries (#60):** Evaluate deeper component extraction while preserving defaults, diagnostics, and tree shaking.
 - **Large accessible tables (#98):** Decide on an accessible complete-data strategy before changing the existing full-table behavior.
 - **`line` `encode.color` semantics:** Decide whether `encode.color` on a `line` splits into grouped strokes, colors point markers, or applies a gradient stroke.
 
 ## Next work (ordered)
 
-The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60, #70 and #98 remain open.
+The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 and #98 remain open.
 
-1. [#60 — Evaluate component modularization and tree shaking](https://github.com/caeluslabs/ordinate/issues/60), keeping the measured cumulative size policy intact.
-2. [#70 — Coordinated stack-wide decimation](https://github.com/caeluslabs/ordinate/issues/70).
-3. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
-4. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
+1. [#70 — Coordinated stack-wide decimation](https://github.com/caeluslabs/ordinate/issues/70).
+2. [#98 — Complete-data access for large accessibility tables](https://github.com/caeluslabs/ordinate/issues/98).
+3. Further capabilities (not committed release dates): scatter and other A5 types, log scale, live SVG renderer, zoom/pan, rounded pie corners, line color encoding, streaming, SSR/React, and a deployed playground.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational, and the optional million-point browser stress workload has not been executed in the reference run. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

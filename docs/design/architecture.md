@@ -37,4 +37,4 @@ See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplem
 
 - `axes.*.type: 'log'` is not implemented yet and is rejected with `OrdinateError('unsupported')`.
 - `renderer: 'svg'` (live) is not implemented yet and is rejected with `OrdinateError('unsupported')`, not faked.
-- A10 `Chart.use` and `/core`, `/series`, `/components`, `/renderers`, `/all` are implemented; `/server` and `/react` remain planned. Axis/legend/title/annotation code is not yet fully extracted from the core (#60).
+- A10 `Chart.use` and `/core`, `/series`, `/components`, `/renderers`, `/all` are implemented; `/server` and `/react` remain planned. Axis, legend, title and annotations remain core behavior; tooltip and ARIA browser overlays belong to their optional registrations (#60). See [component boundaries](../decisions/component-boundaries.md).

@@ -1,6 +1,7 @@
 import type { FrameRequestFn } from '../animate/reconciler.js';
-import type { AriaDataTable, AriaHostState } from '../chart/a11y.js';
-import { clampTooltipPosition, type TooltipState } from '../chart/tooltip.js';
+import type { AriaHostState } from '../chart/a11y.js';
+import type { TooltipState } from '../chart/tooltip.js';
+import type { Registry } from '../registry/registry.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 
 export interface PointerHandlers {
@@ -21,17 +22,14 @@ interface FontFaceSetLike {
   removeEventListener?(type: string, listener: () => void): void;
 }
 
-const ARIA_ATTRS = [
-  'role',
-  'aria-roledescription',
-  'aria-label',
-  'aria-description',
-  'tabindex',
-] as const;
+export interface BrowserOverlay<State> {
+  set(state: State | null): void;
+  dispose(): void;
+}
 
-const SR_ONLY_CSS =
-  'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;' +
-  'clip:rect(0,0,0,0);white-space:nowrap;border:0;';
+type OverlayComponent<State> = {
+  createOverlay(el: HTMLElement, ensureRelativePosition: () => void): BrowserOverlay<State>;
+};
 
 /**
  * Isolates all browser DOM access (selector lookup, sizing, ResizeObserver, pointer/keyboard events,
@@ -56,7 +54,10 @@ export interface HostEnvironment {
   dispose?(): void;
 }
 
-export function createBrowserHost(container: string | HTMLElement): HostEnvironment {
+export function createBrowserHost(
+  container: string | HTMLElement,
+  registry: Registry,
+): HostEnvironment {
   let element: HTMLElement | null;
   if (typeof container === 'string') {
     if (typeof document === 'undefined') {
@@ -73,12 +74,8 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
   }
 
   const el = element;
-  let tipEl: HTMLDivElement | null = null;
-  let guideEl: HTMLDivElement | null = null;
-  let liveEl: HTMLDivElement | null = null;
-  let tableEl: HTMLTableElement | null = null;
-  let lastTableRef: AriaDataTable | undefined;
-  let prevAriaAttrs: Map<string, string | null> | null = null;
+  let tip: BrowserOverlay<TooltipState> | undefined;
+  let aria: BrowserOverlay<AriaHostState> | undefined;
   let prevPosition: string | null = null;
   let prevCursor: string | null = null;
 
@@ -89,44 +86,6 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
         el.style.position = 'relative';
       }
     }
-  };
-
-  const restoreAria = (): void => {
-    liveEl?.remove();
-    tableEl?.remove();
-    liveEl = null;
-    tableEl = null;
-    lastTableRef = undefined;
-    if (prevAriaAttrs) {
-      for (const [attr, prev] of prevAriaAttrs) {
-        if (prev === null) el.removeAttribute(attr);
-        else el.setAttribute(attr, prev);
-      }
-      prevAriaAttrs = null;
-    }
-  };
-
-  const ensureOverlay = (): { tip: HTMLDivElement; guide: HTMLDivElement } => {
-    const doc = el.ownerDocument;
-    ensureRelativePosition();
-    if (!guideEl) {
-      guideEl = doc.createElement('div');
-      guideEl.setAttribute('aria-hidden', 'true');
-      guideEl.style.cssText =
-        'position:absolute;top:0;left:0;pointer-events:none;display:none;z-index:1;opacity:0.5;';
-      el.appendChild(guideEl);
-    }
-    if (!tipEl) {
-      tipEl = doc.createElement('div');
-      tipEl.setAttribute('aria-hidden', 'true');
-      tipEl.style.cssText =
-        'position:absolute;top:0;left:0;pointer-events:none;display:none;z-index:10;' +
-        'padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
-        'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
-        'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:260px;';
-      el.appendChild(tipEl);
-    }
-    return { tip: tipEl, guide: guideEl };
   };
 
   const localPoint = (e: PointerEvent | MouseEvent): [number, number] => {
@@ -232,85 +191,12 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       };
     },
     setAria(state) {
-      if (!state) {
-        restoreAria();
-        return;
+      if (state && !aria) {
+        aria = registry
+          .get<OverlayComponent<AriaHostState>>('component', 'a11y')
+          ?.createOverlay(el, ensureRelativePosition);
       }
-      if (!prevAriaAttrs) {
-        prevAriaAttrs = new Map();
-        for (const attr of ARIA_ATTRS) prevAriaAttrs.set(attr, el.getAttribute(attr));
-      }
-      el.setAttribute('role', state.role);
-      el.setAttribute('aria-roledescription', state.roleDescription);
-      el.setAttribute('aria-label', state.label);
-      if (state.description) el.setAttribute('aria-description', state.description);
-      else el.removeAttribute('aria-description');
-      if (state.focusable) {
-        el.setAttribute('tabindex', '0');
-      } else {
-        const origTab = prevAriaAttrs.get('tabindex');
-        if (origTab === null || origTab === undefined) el.removeAttribute('tabindex');
-        else el.setAttribute('tabindex', origTab);
-      }
-
-      const doc = el.ownerDocument;
-      if (state.focusable || state.announcement.length > 0) {
-        ensureRelativePosition();
-        if (!liveEl) {
-          liveEl = doc.createElement('div');
-          liveEl.setAttribute('aria-live', 'polite');
-          liveEl.setAttribute('aria-atomic', 'true');
-          liveEl.style.cssText = SR_ONLY_CSS;
-          el.appendChild(liveEl);
-        }
-        liveEl.textContent = state.announcement;
-      } else if (liveEl) {
-        liveEl.remove();
-        liveEl = null;
-      }
-
-      if (state.dataTable) {
-        if (state.dataTable !== lastTableRef || !tableEl) {
-          ensureRelativePosition();
-          if (!tableEl) {
-            tableEl = doc.createElement('table');
-            tableEl.style.cssText = SR_ONLY_CSS;
-            el.appendChild(tableEl);
-          }
-          tableEl.replaceChildren();
-          const caption = doc.createElement('caption');
-          caption.textContent = state.dataTable.caption;
-          tableEl.appendChild(caption);
-
-          const thead = doc.createElement('thead');
-          const headRow = doc.createElement('tr');
-          for (const header of state.dataTable.headers) {
-            const th = doc.createElement('th');
-            th.setAttribute('scope', 'col');
-            th.textContent = header;
-            headRow.appendChild(th);
-          }
-          thead.appendChild(headRow);
-          tableEl.appendChild(thead);
-
-          const tbody = doc.createElement('tbody');
-          for (const cells of state.dataTable.rows) {
-            const tr = doc.createElement('tr');
-            for (const cell of cells) {
-              const td = doc.createElement('td');
-              td.textContent = cell;
-              tr.appendChild(td);
-            }
-            tbody.appendChild(tr);
-          }
-          tableEl.appendChild(tbody);
-          lastTableRef = state.dataTable;
-        }
-      } else if (tableEl) {
-        tableEl.remove();
-        tableEl = null;
-        lastTableRef = undefined;
-      }
+      aria?.set(state);
     },
     onFontsReady(callback) {
       const docFonts = (el.ownerDocument as unknown as { fonts?: FontFaceSetLike } | undefined)
@@ -335,74 +221,12 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       };
     },
     setTooltip(state) {
-      if (!state) {
-        if (tipEl) tipEl.style.display = 'none';
-        if (guideEl) guideEl.style.display = 'none';
-        return;
+      if (state && !tip) {
+        tip = registry
+          .get<OverlayComponent<TooltipState>>('component', 'tooltip')
+          ?.createOverlay(el, ensureRelativePosition);
       }
-      const { tip, guide } = ensureOverlay();
-      const doc = el.ownerDocument;
-      if (state.guide) {
-        const g = state.guide;
-        const vert = g.orientation === 'vertical';
-        guide.style.display = 'block';
-        guide.style.transform = `translate3d(${Math.round(g.x)}px,${Math.round(g.y)}px,0)`;
-        guide.style.width = vert ? '0' : `${g.length}px`;
-        guide.style.height = vert ? `${g.length}px` : '0';
-        guide.style.borderLeft = vert ? `1px dashed ${state.theme.muted}` : 'none';
-        guide.style.borderTop = vert ? 'none' : `1px dashed ${state.theme.muted}`;
-      } else {
-        guide.style.display = 'none';
-      }
-
-      tip.style.background = state.theme.background;
-      tip.style.color = state.theme.text;
-      tip.style.borderColor = state.theme.border;
-      tip.replaceChildren();
-
-      if (state.text !== undefined) {
-        tip.style.whiteSpace = 'pre-line';
-        tip.textContent = state.text;
-      } else {
-        tip.style.whiteSpace = 'nowrap';
-        if (state.title !== undefined) {
-          const head = doc.createElement('div');
-          head.style.cssText = 'font-weight:600;margin-bottom:3px;';
-          head.style.color = state.theme.text;
-          head.textContent = state.title;
-          tip.appendChild(head);
-        }
-        for (const r of state.rows ?? []) {
-          const line = doc.createElement('div');
-          line.style.cssText = 'display:flex;align-items:center;gap:6px;';
-          const dot = doc.createElement('span');
-          dot.style.cssText = 'width:8px;height:8px;border-radius:50%;flex:none;';
-          dot.style.background = r.color;
-          line.appendChild(dot);
-          if (r.label) {
-            const lbl = doc.createElement('span');
-            lbl.style.color = state.theme.muted;
-            lbl.textContent = r.label;
-            line.appendChild(lbl);
-          }
-          const val = doc.createElement('span');
-          val.style.cssText = 'margin-left:auto;font-weight:600;padding-left:8px;';
-          val.textContent = r.value;
-          line.appendChild(val);
-          tip.appendChild(line);
-        }
-      }
-
-      tip.style.display = 'block';
-      const pos = clampTooltipPosition(
-        state.x,
-        state.y,
-        tip.offsetWidth,
-        tip.offsetHeight,
-        state.width,
-        state.height,
-      );
-      tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
+      tip?.set(state);
     },
     setCursor(cursor) {
       if (cursor) {
@@ -426,11 +250,10 @@ export function createBrowserHost(container: string | HTMLElement): HostEnvironm
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     dispose() {
-      tipEl?.remove();
-      guideEl?.remove();
-      tipEl = null;
-      guideEl = null;
-      restoreAria();
+      tip?.dispose();
+      aria?.dispose();
+      tip = undefined;
+      aria = undefined;
       if (prevPosition !== null) {
         el.style.position = prevPosition;
         prevPosition = null;
