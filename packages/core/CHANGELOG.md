@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.6
+
+### Patch Changes
+
+- e07fbc1: Tree-shake browser tooltip and accessibility overlays when their optional component registrations are omitted; preserve root and modular chart behavior.
+
 ## 0.3.5
 
 ### Patch Changes
