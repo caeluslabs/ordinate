@@ -70,10 +70,7 @@ try {
               id: 's',
               data,
               animation: false,
-              tooltip:
-                mode === 'tooltip' || mode === 'both' || table
-                  ? { trigger: 'item' }
-                  : false,
+              tooltip: mode === 'tooltip' || mode === 'both' || table ? { trigger: 'item' } : false,
               aria:
                 mode === 'aria' || mode === 'both'
                   ? { keyboard: true }
