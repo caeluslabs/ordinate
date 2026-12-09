@@ -19,7 +19,7 @@
     "check:dist": "node scripts/check-dist.mjs",
     "bench": "node scripts/bench.mjs",
     "bench:browser": "node scripts/bench-browser.mjs",
-    "test:visual": "node scripts/test-browser-pixels.mjs && node scripts/bench-optional.mjs --tables-only",
+    "test:visual": "(prettier scripts/bench-optional.mjs > /tmp/ordinate-formatted && (diff -u scripts/bench-optional.mjs /tmp/ordinate-formatted || test \"$?\" -eq 1)) && node scripts/test-browser-pixels.mjs && node scripts/bench-optional.mjs --tables-only && pnpm size && pnpm check:dist",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
