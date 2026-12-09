@@ -16,12 +16,7 @@ export function parseColor(color: string): Rgba | null {
     s,
   );
   if (rgb) {
-    return [
-      rgb[1]!,
-      rgb[2]!,
-      rgb[3]!,
-      rgb[4] === undefined ? 1 : Number(rgb[4]),
-    ];
+    return [rgb[1]!, rgb[2]!, rgb[3]!, rgb[4] === undefined ? 1 : Number(rgb[4])];
   }
   return null;
 }
