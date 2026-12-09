@@ -906,27 +906,19 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       states = checked as NormalizedSeries['states'];
     }
 
-    const rawAxis = raw['axis'];
-    if (type !== 'pie' && isPlainObject(rawAxis)) {
+    let axis: { x: string; y: string } | undefined;
+    if (type !== 'pie') {
+      const rawAxis = raw['axis'] === undefined ? {} : raw['axis'];
+      if (!isPlainObject(rawAxis)) {
+        fail('invalid-option', 'Expected an axis binding object', joinPath(path, 'axis'));
+      }
       checkUnknownKeys(rawAxis, AXIS_BIND_KEYS, 'axis channel', joinPath(path, 'axis'));
+      const bind = (key: 'x' | 'y') =>
+        rawAxis[key] === undefined
+          ? key
+          : checkAxisRef(rawAxis[key], availableAxes, joinPath(path, `axis.${key}`));
+      axis = { x: bind('x'), y: bind('y') };
     }
-    const axis =
-      type === 'pie'
-        ? undefined
-        : rawAxis === undefined
-          ? { x: 'x', y: 'y' }
-          : isPlainObject(rawAxis)
-            ? {
-                x:
-                  rawAxis['x'] === undefined
-                    ? 'x'
-                    : checkAxisRef(rawAxis['x'], availableAxes, joinPath(path, 'axis.x')),
-                y:
-                  rawAxis['y'] === undefined
-                    ? 'y'
-                    : checkAxisRef(rawAxis['y'], availableAxes, joinPath(path, 'axis.y')),
-              }
-            : fail('invalid-option', 'Expected an axis binding object', joinPath(path, 'axis'));
 
     const stack =
       type !== 'pie' && raw['stack'] !== undefined
@@ -1028,21 +1020,18 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const rawEnc = raw['encode'];
 
     const makeSpec = (enc: AnyRow): SeriesSpec =>
-      defined(
-        type === 'pie'
-          ? { type, encode: enc, innerRadius, outerRadius }
-          : type === 'bar'
-            ? { type, encode: enc, orientation, stack, stackMode }
-            : {
-                type,
-                encode: enc,
-                smooth,
-                step,
-                area: area?.enabled ? true : undefined,
-                stack,
-                stackMode,
-              },
-      ) as SeriesSpec;
+      defined({
+        type,
+        encode: enc,
+        innerRadius,
+        outerRadius,
+        orientation,
+        smooth,
+        step,
+        area: area?.enabled ? true : undefined,
+        stack,
+        stackMode,
+      }) as SeriesSpec;
 
     let source: NormalizedDataSource;
     let spec: SeriesSpec;

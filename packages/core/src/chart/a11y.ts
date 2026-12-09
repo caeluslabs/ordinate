@@ -197,17 +197,15 @@ export function buildAriaModel(
       const row = table.rows[i]!;
       const rawCat = row[catField];
       const key = table.keys[i] ?? i;
-      if (defer && (typeof rawCat === 'number' || typeof rawCat === 'string')) {
-        items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, announce));
-        continue;
+      let content: string | typeof announce = announce;
+      if (!defer || (typeof rawCat !== 'number' && typeof rawCat !== 'string')) {
+        const cells = texts(i);
+        content = `${prefix}${cells.join(': ')}`;
+        if (options.aria.dataTable) {
+          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : [...cells]);
+        }
       }
-      const [catText, valText] = texts(i);
-      items.push(
-        new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, `${prefix}${catText}: ${valText}`),
-      );
-      if (options.aria.dataTable) {
-        tableRows.push(multiSeries ? [sLabel || s.id, catText, valText] : [catText, valText]);
-      }
+      items.push(new IndexedAriaItem(s.id, i, key, anchor.x, anchor.y, content));
     }
     if (items.length > before) visibleSeriesCount++;
   }

@@ -2,7 +2,6 @@ import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
-import { refKey } from '../chart/mark-utils.js';
 import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -81,7 +80,8 @@ function textNode(
 }
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
-export const markStateKey = refKey;
+export const markStateKey = (seriesId: string, dataIndex: number): string =>
+  `${seriesId}:${dataIndex}`;
 
 /** Transient pointer/selection state applied via `series[].states` overrides during compilation. */
 export interface CompileInteractionState {

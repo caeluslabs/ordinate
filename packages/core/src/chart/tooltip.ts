@@ -1,5 +1,5 @@
 import type { Datum, TooltipContext } from '../api/ordinate-api.js';
-import { categoryKey, type DatumAnchor } from '../compile/series-compiler.js';
+import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
@@ -217,7 +217,7 @@ export function buildTooltipIndex(
       context,
     };
     if (mode === 'axis') {
-      const ck = categoryKey(rawCat);
+      const ck = rawCat instanceof Date ? rawCat.toISOString() : String(rawCat);
       const coord = horizontal ? my : mx;
       const bucket = slotMap.get(ck);
       if (bucket) {

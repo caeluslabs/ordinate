@@ -9,24 +9,11 @@ export function createTooltipOverlay(
   let tipEl: HTMLDivElement | null = null;
   let guideEl: HTMLDivElement | null = null;
 
-  const ensureOverlay = (): { tip: HTMLDivElement; guide: HTMLDivElement } => {
-    ensureRelativePosition();
-    if (!guideEl) {
-      guideEl = appendElement(el, 'div');
-      guideEl.setAttribute('aria-hidden', 'true');
-      guideEl.style.cssText =
-        'position:absolute;top:0;left:0;pointer-events:none;display:none;z-index:1;opacity:0.5;';
-    }
-    if (!tipEl) {
-      tipEl = appendElement(el, 'div');
-      tipEl.setAttribute('aria-hidden', 'true');
-      tipEl.style.cssText =
-        'position:absolute;top:0;left:0;pointer-events:none;display:none;z-index:10;' +
-        'padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
-        'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
-        'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:260px;';
-    }
-    return { tip: tipEl, guide: guideEl };
+  const createOverlay = (css: string): HTMLDivElement => {
+    const node = appendElement(el, 'div');
+    node.setAttribute('aria-hidden', 'true');
+    node.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;display:none;' + css;
+    return node;
   };
 
   return {
@@ -37,16 +24,24 @@ export function createTooltipOverlay(
         }
         return;
       }
-      const { tip, guide } = ensureOverlay();
+      ensureRelativePosition();
+      const guide = (guideEl ??= createOverlay('z-index:1;opacity:0.5;'));
+      const tip = (tipEl ??= createOverlay(
+        'z-index:10;padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
+          'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
+          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:260px;',
+      ));
       if (state.guide) {
         const g = state.guide;
         const vert = g.orientation === 'vertical';
         guide.style.display = 'block';
         guide.style.transform = `translate3d(${Math.round(g.x)}px,${Math.round(g.y)}px,0)`;
-        guide.style.width = vert ? '0' : `${g.length}px`;
-        guide.style.height = vert ? `${g.length}px` : '0';
-        guide.style.borderLeft = vert ? `1px dashed ${state.theme.muted}` : 'none';
-        guide.style.borderTop = vert ? 'none' : `1px dashed ${state.theme.muted}`;
+        const length = `${g.length}px`;
+        const border = `1px dashed ${state.theme.muted}`;
+        guide.style.width = vert ? '0' : length;
+        guide.style.height = vert ? length : '0';
+        guide.style.borderLeft = vert ? border : 'none';
+        guide.style.borderTop = vert ? 'none' : border;
       } else {
         guide.style.display = 'none';
       }
