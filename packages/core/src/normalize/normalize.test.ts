@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OrdinateError, type ErrorCode } from '../diagnostics/errors.js';
 import { normalizeInit, normalizeOptions, parseColorToken } from './normalize.js';
 
@@ -234,6 +234,79 @@ describe('normalizeOptions: shorthand and canonical unification', () => {
     });
     expect(result.series.map((s) => s.id)).toEqual(['__series_0', '__series_1']);
     expect(result.series.map((s) => s.explicitId)).toEqual([true, false]);
+  });
+});
+
+describe('normalizeOptions: record key discovery (#54)', () => {
+  it('discovers sorted own enumerable keys across heterogeneous records and sparse arrays', () => {
+    const prototype = { inherited: 7 };
+    const first = Object.assign(Object.create(prototype), { z: 1, x: 2, id: 'a' });
+    Object.defineProperty(first, 'hidden', { value: 8 });
+    Object.defineProperty(first, Symbol('symbol'), { value: 9, enumerable: true });
+    const data = [first, {}, { id: 'b', x: 3, y: 4, a: 5 }];
+    Reflect.deleteProperty(data, 1);
+    const series = [{ type: 'line', encode: { x: 'x', y: 'y' } }];
+    const result = normalizeOptions({ data, dataKey: 'id', series });
+    const expected = { kind: 'records', rows: data, dataKey: 'id' };
+    expect(result.series[0]!.source).toEqual(expected);
+    for (const key of ['hidden', 'inherited', 'symbol', 'missing']) {
+      const invalid = { data, series: [{ type: 'line', encode: { x: 'x', y: key } }] };
+      expectError(() => normalizeOptions(invalid), {
+        code: 'unknown-field',
+        path: 'series[0].encode.y',
+        message: /Available: a, id, x, y, z\./,
+      });
+    }
+    const empty = normalizeOptions({ data: [], dataKey: 'id', series });
+    expect(empty.series[0]!.source).toEqual({
+      kind: 'records',
+      rows: [],
+      dataKey: 'id',
+    });
+  });
+
+  it('discovers each shared dataset once per pass and refreshes after mutation', () => {
+    const data = [
+      { id: 'a', x: 1, y: 2 },
+      { id: 'b', x: 2, y: 3 },
+    ];
+    const other = [{ id: 'c', x: 1, y: 4 }];
+    const original = Object.keys;
+    const records = new Set<unknown>([...data, ...other]);
+    const spy = vi.spyOn(Object, 'keys');
+    const series = [
+      { type: 'line', encode: { x: 'x', y: 'y' } },
+      { type: 'line', data, encode: { x: 'x', y: 'y' } },
+      { type: 'line', data: other, encode: { x: 'x', y: 'y' } },
+      { type: 'line', data: other, encode: { x: 'x', y: 'y' } },
+    ];
+    const input = { data, dataKey: 'id', series };
+    try {
+      const result = normalizeOptions(input);
+      const recordCalls = spy.mock.calls.filter(([row]) => records.has(row));
+      expect(recordCalls).toHaveLength(3);
+      const expected = [data, data, other, other].map((rows) => ({
+        kind: 'records',
+        rows,
+        dataKey: 'id',
+      }));
+      expect(result.series.map((s) => s.source)).toEqual(expected);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(Object.keys).toBe(original);
+    Object.assign(data[0]!, { extra: 5 });
+    const updated = normalizeOptions({
+      data,
+      series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }],
+    });
+    expect(updated.series[0]!.source).toEqual({ kind: 'records', rows: data });
+    Reflect.deleteProperty(data[0]!, 'extra');
+    const invalid = { data, series: [{ type: 'line', encode: { x: 'x', y: 'extra' } }] };
+    expectError(() => normalizeOptions(invalid), {
+      code: 'unknown-field',
+      path: 'series[0].encode.y',
+    });
   });
 });
 
