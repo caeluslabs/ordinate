@@ -1,3 +1,4 @@
+/* global window, document, performance */
 // Real Chromium CPU, retained JS heap and DOM coverage profile (#56).
 // pnpm build && pnpm exec playwright install --with-deps --only-shell chromium
 // node scripts/bench-optional.mjs
