@@ -372,7 +372,7 @@ function formatCacheKey(options: object | undefined): string | undefined {
       value !== null &&
       typeof value !== 'string' &&
       typeof value !== 'boolean' &&
-      !Number.isFinite(value)
+      !(typeof value === 'number' && Number.isFinite(value))
     ) {
       return undefined;
     }
