@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.2.7
+
+### Patch Changes
+
+- f4fa0cd: Reject conflicting built-in registrations immediately and roll back failed batches and nested plugins atomically across package entries. Preserve modular registration and idempotent definitions.
+
 ## 0.2.6
 
 ### Patch Changes
