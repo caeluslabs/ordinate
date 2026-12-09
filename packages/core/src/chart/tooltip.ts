@@ -1,4 +1,4 @@
-import type { Datum, Format, TooltipContext } from '../api/ordinate-api.js';
+import type { Datum, TooltipContext } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
@@ -52,19 +52,17 @@ export interface TooltipState {
 interface IndexedMark {
   readonly order: number;
   readonly title?: string | number;
-  readonly titleFormat?: Format | undefined;
   readonly label: string;
   readonly color: string;
   readonly value: string | number;
-  readonly valueFormat?: Format | undefined;
   readonly context: TooltipContext<AnyRow>;
 }
 
 interface AxisSlot {
-  readonly coord: number;
+  coord: number;
   readonly order: number;
   readonly first: IndexedMark;
-  readonly marks: readonly IndexedMark[];
+  readonly marks: IndexedMark[];
 }
 
 export interface TooltipIndex {
@@ -145,20 +143,19 @@ export function buildTooltipIndex(
     border: theme.tokens['border'] ?? '#e2e8f0',
   };
   const cartesian = options.series.filter((s) => s.spec.type !== 'pie');
-  const hasLine = cartesian.some((s) => s.spec.type === 'line');
   const horizontal =
     cartesian.length > 0 &&
     cartesian.every((s) => s.spec.type === 'bar' && s.spec.orientation === 'horizontal');
   const mode: 'item' | 'axis' =
     options.tooltip.trigger === 'auto'
-      ? cartesian.length > 0 && (hasLine || cartesian.length > 1)
+      ? cartesian.length > 1 || cartesian.some((s) => s.spec.type === 'line')
         ? 'axis'
         : 'item'
       : options.tooltip.trigger;
 
   const formatValue = createValueFormatter(options.locale);
   const byRef = new Map<string, IndexedMark>();
-  const slotMap = new Map<string, { first: IndexedMark; sum: number; marks: IndexedMark[] }>();
+  const slotMap = new Map<string, AxisSlot>();
   const seriesMeta = new Map<string, { series: NormalizedSeries; order: number }>();
   options.series.forEach((series, order) => {
     seriesMeta.set(series.id, { series, order });
@@ -209,21 +206,15 @@ export function buildTooltipIndex(
     const rawCat = rawRow[catField];
     const catFmt = catAxisId ? axisFormats.get(catAxisId) : undefined;
     const valFmt = valAxisId ? axisFormats.get(valAxisId) : undefined;
-    // Keep custom callbacks and nonnumeric categories eager; native numeric formatting
-    // only runs when a default tooltip actually needs the value.
+    // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
-      typeof rawCat === 'number' && typeof catFmt !== 'function'
-        ? rawCat
-        : formatValue(rawCat, catFmt);
-    const valText =
-      value === null ? '—' : typeof valFmt === 'function' ? formatValue(value, valFmt) : value;
+      typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);
+    const valText = value === null ? '—' : valFmt === undefined ? value : formatValue(value, valFmt);
     const markForSlot: IndexedMark = {
       order,
       title,
-      titleFormat: catFmt,
       label: seriesLabel(series),
       value: valText,
-      valueFormat: valFmt,
       color,
       context,
     };
@@ -232,25 +223,24 @@ export function buildTooltipIndex(
       const coord = horizontal ? my : mx;
       const bucket = slotMap.get(ck);
       if (bucket) {
-        bucket.sum += coord;
+        bucket.coord += coord;
         bucket.marks.push(markForSlot);
       } else {
-        slotMap.set(ck, { first: markForSlot, sum: coord, marks: [markForSlot] });
+        slotMap.set(ck, {
+          coord,
+          order: slotMap.size,
+          first: markForSlot,
+          marks: [markForSlot],
+        });
       }
     }
     byRef.set(refKey(seriesId, dataIndex), markForSlot);
   }
 
-  const slots: AxisSlot[] = [];
-  let slotOrder = 0;
-  for (const bucket of slotMap.values()) {
-    bucket.marks.sort((a, b) => a.order - b.order);
-    slots.push({
-      coord: bucket.sum / bucket.marks.length,
-      order: slotOrder++,
-      first: bucket.first,
-      marks: bucket.marks,
-    });
+  const slots = [...slotMap.values()];
+  for (const slot of slots) {
+    slot.coord /= slot.marks.length;
+    slot.marks.sort((a, b) => a.order - b.order);
   }
   slots.sort((a, b) => a.coord - b.coord || a.order - b.order);
 
@@ -279,7 +269,6 @@ function finalizeTooltip(
   guide: TooltipGuide | undefined,
   onError?: (error: Error) => void,
 ): TooltipState | null {
-  if (marks.length === 0) return null;
   const base = {
     x,
     y,
@@ -298,16 +287,14 @@ function finalizeTooltip(
     }
     return text.length === 0 ? null : { ...base, text };
   }
-  const { title, titleFormat } = first;
+  const { title } = first;
   return {
     ...base,
-    ...(title !== undefined && {
-      title: typeof title === 'number' ? index.formatValue(title, titleFormat) : title,
-    }),
+    ...(title !== undefined && { title: index.formatValue(title, undefined) }),
     rows: marks.map((m) => ({
       label: m.label,
       color: m.color,
-      value: typeof m.value === 'number' ? index.formatValue(m.value, m.valueFormat) : m.value,
+      value: index.formatValue(m.value, undefined),
     })),
   };
 }

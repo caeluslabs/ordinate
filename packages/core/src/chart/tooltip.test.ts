@@ -95,6 +95,7 @@ describe('tooltip resolution', () => {
       axes: { y: { min: 0 }, y2: { position: 'right', format: { style: 'percent' } } },
     });
     expect(index.mode).toBe('axis');
+    expect(index.byRef.get('margin:1')?.value).toBe('32%');
     const febDot = flatten(scene.root).find(
       (n): n is CircleNode => n.kind === 'circle' && n.ref?.dataIndex === 1,
     )!;

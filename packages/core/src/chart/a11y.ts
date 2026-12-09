@@ -191,8 +191,7 @@ export function buildAriaModel(
       ] as const;
     };
     const announce = (i: number) => `${prefix}${texts(i).join(': ')}`;
-    const defer =
-      !options.aria.dataTable && typeof catFmt !== 'function' && typeof valFmt !== 'function';
+    const defer = !options.aria.dataTable && catFmt === undefined && valFmt === undefined;
 
     for (let i = 0; i < table.rows.length; i++) {
       const anchor = anchorMap.get(refKey(s.id, i));
