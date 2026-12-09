@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.3.4
+
+### Patch Changes
+
+- 7f3676b: Avoid unused tooltip indexes and defer native numeric tooltip values and Cartesian accessibility announcements while retaining full accessible data coverage.
+
 ## 0.3.3
 
 ### Patch Changes
