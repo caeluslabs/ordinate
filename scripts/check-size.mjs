@@ -3,7 +3,7 @@
 // Enforce both the absolute ceiling and cumulative growth from a reviewed baseline.
 import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { assertSameKeys, evaluateSize, readSizePolicy } from './size-policy.mjs';
@@ -14,6 +14,14 @@ const budgets = JSON.parse(
 
 const policy = readSizePolicy();
 assertSameKeys(budgets, policy.entries, 'Entry budget and baseline keys must match');
+const pkg = JSON.parse(
+  readFileSync(new URL('../packages/core/package.json', import.meta.url), 'utf8'),
+);
+const publicEntries = Object.fromEntries(
+  Object.values(pkg.exports).map((entry) => [entry.import.default.slice(2), true]),
+);
+assertSameKeys(budgets, publicEntries, 'Every exported ESM entry requires a budget');
+const growthLimit = policy.entryGrowthBytes;
 
 function collectReachableBuffers(entryUrl) {
   const seen = new Set();
@@ -42,18 +50,13 @@ for (const [file, limitBytes] of Object.entries(budgets)) {
   const { raw, files } = collectReachableBuffers(entryUrl);
   const size = gzipSync(raw, { level: 9 }).length;
   const baseline = policy.entries[file];
-  const { ok, delta: growth, headroom } = evaluateSize(
-    size,
-    baseline,
-    limitBytes,
-    policy.entryGrowthBytes,
-  );
+  const { ok, delta: growth, headroom } = evaluateSize(size, baseline, limitBytes, growthLimit);
   failed ||= !ok;
   const delta = headroom >= 0 ? `${headroom} B headroom` : `${-headroom} B over`;
   const chunkNote = files.length > 1 ? ` (${files.length} files)` : '';
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (ceiling ${limitBytes} B, ${delta}; baseline ${baseline} B, delta ${growth} B, growth limit ${policy.entryGrowthBytes} B)`,
+    `${ok ? 'ok  ' : 'FAIL'} ${file}: ${size} B gzip / ${raw.length} B raw${chunkNote} (ceiling ${limitBytes} B, ${delta}; baseline ${baseline} B, delta ${growth} B, growth limit ${growthLimit} B)`,
   );
-  console.log(`  reachable files: ${files.map((path) => path.split('/').pop()).join(', ')}`);
+  console.log(`  reachable files: ${files.map((file) => basename(file)).join(', ')}`);
 }
 process.exit(failed ? 1 : 0);
