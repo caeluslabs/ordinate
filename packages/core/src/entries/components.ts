@@ -18,7 +18,9 @@ export const a11y: Registration = /* @__PURE__ */ builtin('component', 'a11y', {
 });
 
 /** Interactive legend component registration for `Chart.use(legend)`. */
-export const legend: Registration = /* @__PURE__ */ builtin('component', 'legend', { id: 'legend' });
+export const legend: Registration = /* @__PURE__ */ builtin('component', 'legend', {
+  id: 'legend',
+});
 
 /** Cartesian axis component registration for `Chart.use(axis)`. */
 export const axis: Registration = /* @__PURE__ */ builtin('component', 'axis', { id: 'axis' });

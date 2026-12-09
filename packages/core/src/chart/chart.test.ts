@@ -137,7 +137,8 @@ describe('Chart', () => {
         r.register(extra);
       },
     };
-    expect(() => Chart.use([plugin, { ...bar, definition: {} }] as never)).toThrow(OrdinateError);
+    const conflict = { ...bar, definition: {} };
+    expect(() => Chart.use([plugin, conflict] as never)).toThrow(OrdinateError);
     // The same plugin identity can be retried, and is not replayed on each instance.
     BuiltinChart.use(plugin as never);
     Chart.use(plugin as never);
