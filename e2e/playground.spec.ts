@@ -412,9 +412,10 @@ test.describe('Ordinate playground browser smoke', () => {
         .map((point) => point.trim().split(' ').map(Number));
     const a = vertices((await lower.getAttribute('d'))!);
     const b = vertices((await upper.getAttribute('d'))!);
-    expect(a).toHaveLength(2000);
-    expect(b).toHaveLength(4000);
-    expect(b.slice(2000).reverse()).toEqual(a);
+    expect(a.length).toBeGreaterThan(2);
+    expect(a.length).toBeLessThan(2000);
+    expect(b).toHaveLength(a.length * 2);
+    expect(b.slice(a.length).reverse()).toEqual(a);
     const base = svg.locator('path[fill="#2563eb"]');
     await expect(base).toHaveCount(1);
     const baseVertices = vertices((await base.getAttribute('d'))!);
@@ -430,7 +431,7 @@ test.describe('Ordinate playground browser smoke', () => {
       expect(y!).toBeGreaterThanOrEqual(top - 0.001);
       expect(y!).toBeLessThanOrEqual(bottom + 0.001);
     }
-    const baseline = baseVertices.slice(2000);
+    const baseline = baseVertices.slice(a.length);
     expect(baseline.every((v) => Math.abs(v[1]! - bottom) < 0.001)).toBe(true);
     await expect(svg.locator('circle')).toHaveCount(0);
   });

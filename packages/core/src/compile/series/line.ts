@@ -1,6 +1,7 @@
 import type { Curve } from '../../model/composition.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
 import { decimatePoints } from '../decimate.js';
+import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
   resolveStyleColors,
@@ -188,11 +189,16 @@ export const lineSeriesCompiler: SeriesCompiler = {
     for (const seg of segments) totalPoints += seg.length;
 
     const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
+    const sample = allowDecimate && lineSpec.stack ? stackSample(ctx, lineSpec.stack) : undefined;
     let anyDecimated = false;
     const drawSegments = segments.map((seg) => {
-      // Independent samples can separate shared stack boundaries; retain every vertex until
-      // stack-wide sampling is available. Dense-marker suppression remains independent.
-      if (!allowDecimate || lineSpec.stack || seg.length <= 2) return seg;
+      if (!allowDecimate || seg.length <= 2) return seg;
+      if (lineSpec.stack) {
+        if (!sample) return seg;
+        const points = seg.filter((pt) => sample.has(pt.dataIndex));
+        anyDecimated ||= points.length < seg.length;
+        return points;
+      }
       const segSpan = Math.max(
         1,
         Math.min(plot.width, Math.abs(seg[seg.length - 1]!.x - seg[0]!.x)),

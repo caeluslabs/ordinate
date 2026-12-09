@@ -30,7 +30,7 @@ function vertices(d: string): number[][] {
     .map((pair) => pair.trim().split(' ').map(Number));
 }
 
-describe('stacked line and area decimation (#44)', () => {
+describe('stacked line and area decimation (#44, #70)', () => {
   it.each(['positive', 'negative', 'mixed', 'percent'] as const)(
     'preserves the shared boundary for %s stacks',
     (mode) => {
@@ -62,15 +62,21 @@ describe('stacked line and area decimation (#44)', () => {
       const off = options('off');
       const reference = compileScene(off, prepareData(off), config);
       for (const id of ['a', 'b']) {
-        expect(paths(result.scene, id)).toEqual(paths(reference.scene, id));
+        if (mode === 'mixed') expect(paths(result.scene, id)).toEqual(paths(reference.scene, id));
         expect(group(result.scene, id).children.filter((n) => n.kind === 'circle')).toHaveLength(0);
       }
 
       const lower = vertices(paths(result.scene, 'a').find((p) => p.id === 'line-0')!.d);
       const upper = vertices(paths(result.scene, 'b').find((p) => p.id === 'area-0')!.d);
-      expect(lower).toHaveLength(count);
-      expect(upper).toHaveLength(count * 2);
-      expect(upper.slice(count).reverse()).toEqual(lower);
+      if (mode === 'mixed') expect(lower).toHaveLength(count);
+      else expect(lower.length).toBeLessThan(count);
+      expect(upper).toHaveLength(lower.length * 2);
+      expect(upper.slice(lower.length).reverse()).toEqual(lower);
+      const fullLower = vertices(paths(reference.scene, 'a').find((p) => p.id === 'line-0')!.d);
+      expect(lower[0]).toEqual(fullLower[0]);
+      expect(lower.at(-1)).toEqual(fullLower.at(-1));
+      expect(Math.min(...lower.map((p) => p[1]!))).toBe(Math.min(...fullLower.map((p) => p[1]!)));
+      expect(Math.max(...lower.map((p) => p[1]!))).toBe(Math.max(...fullLower.map((p) => p[1]!)));
       expect(result.anchors).toEqual(reference.anchors);
       expect(result.anchors.filter((a) => a.seriesId === 'a').map((a) => a.key)).toEqual(
         data.map((row) => row.id),
@@ -165,6 +171,83 @@ describe('stacked line and area decimation (#44)', () => {
       expect((ay - zeroY) * (by - zeroY)).toBeLessThan(0);
       expect(lower[i]![0]).toBe(upper[i]![0]);
     }
+    expect(auto.anchors).toEqual(full.anchors);
+  });
+
+  it.each(['shifted', 'duplicate', 'reordered', 'short', 'step', 'smooth'] as const)(
+    'falls back for incompatible %s grids or interpolation',
+    (kind) => {
+      const a = Array.from({ length: count }, (_, i) => [i, 20 + Math.sin(i / 10)]);
+      const b = a.map((p) => [...p]);
+      if (kind === 'shifted') b[100]![0] = 100.5;
+      if (kind === 'duplicate') b[100]![0] = 99;
+      if (kind === 'reordered') [b[100], b[101]] = [b[101]!, b[100]!];
+      if (kind === 'short') b.pop();
+      const opts = normalizeOptions({
+        series: [
+          { id: 'a', type: 'line', stack: 's', area: true, data: a },
+          {
+            id: 'b',
+            type: 'line',
+            stack: 's',
+            area: true,
+            data: b,
+            ...(kind === 'step' && { step: 'before' }),
+            ...(kind === 'smooth' && { smooth: true }),
+          },
+        ],
+      });
+      const data = prepareData(opts);
+      const auto = compileScene(opts, data, config);
+      const full = compileScene(opts, data, { ...config, fullResolution: true });
+      for (const id of ['a', 'b']) expect(paths(auto.scene, id)).toEqual(paths(full.scene, id));
+      expect(auto.anchors).toEqual(full.anchors);
+    },
+  );
+
+  it('coordinates visible members independently of another stack and hidden off members', () => {
+    const a = Array.from({ length: count }, (_, i) => [i, 20 + Math.sin(i / 10)]);
+    const b = a.map(([x, y]) => [x, 2 * y!]);
+    const opts = normalizeOptions({
+      series: [
+        { id: 'a', type: 'line', stack: 's', area: true, data: a },
+        { id: 'b', type: 'line', stack: 's', area: true, data: b },
+        { id: 'hidden', type: 'line', stack: 's', decimation: 'off', data: b },
+        { id: 'c', type: 'line', stack: 't', decimation: 'off', data: a },
+        { id: 'd', type: 'line', stack: 't', area: true, data: b },
+      ],
+    });
+    const hidden = new Set(['hidden']);
+    const data = prepareData(opts, hidden);
+    const auto = compileScene(opts, data, { ...config, hidden });
+    const full = compileScene(opts, data, { ...config, hidden, fullResolution: true });
+    const lower = vertices(paths(auto.scene, 'a').find((p) => p.id === 'line-0')!.d);
+    const upper = vertices(paths(auto.scene, 'b').find((p) => p.id === 'area-0')!.d);
+    expect(lower.length).toBeLessThan(count);
+    expect(upper.slice(lower.length).reverse()).toEqual(lower);
+    for (const id of ['c', 'd']) expect(paths(auto.scene, id)).toEqual(paths(full.scene, id));
+    expect(auto.anchors).toEqual(full.anchors);
+    expect(auto.anchors.every((p) => p.seriesId !== 'hidden')).toBe(true);
+  });
+
+  it('coordinates fixed opposite-sign members without joining their sign branches', () => {
+    const a = Array.from({ length: count }, (_, i) => [i, 20 + Math.sin(i / 10)]);
+    const b = a.map(([x, y]) => [x, -y!]);
+    const opts = normalizeOptions({
+      series: [
+        { id: 'a', type: 'line', stack: 's', area: true, data: a },
+        { id: 'b', type: 'line', stack: 's', area: true, data: b },
+      ],
+    });
+    const data = prepareData(opts);
+    const auto = compileScene(opts, data, config);
+    const full = compileScene(opts, data, { ...config, fullResolution: true });
+    const lower = vertices(paths(auto.scene, 'a').find((p) => p.id === 'area-0')!.d);
+    const upper = vertices(paths(auto.scene, 'b').find((p) => p.id === 'area-0')!.d);
+    const n = lower.length / 2;
+    expect(n).toBeLessThan(count);
+    expect(upper.length).toBe(lower.length);
+    expect(upper.slice(n)).toEqual(lower.slice(n));
     expect(auto.anchors).toEqual(full.anchors);
   });
 

@@ -188,6 +188,16 @@ At 100k points with both enabled, initial load fell from 548.4 ms to 238.3 ms an
 
 ---
 
+## Coordinated stacked-area sampling (#70)
+
+Run `pnpm --filter @caelushq/ordinate build` and install Chromium as described below, then `node scripts/bench-stack-decimation.mjs`. The harness uses two complete aligned, positive, linear stacked areas (10k/100k rows per layer), an 800×400 CSS-pixel plot host at DPR 2, two warmups and seven timed samples. Data preparation and layout are outside compile timing; rendering measures real Canvas 2D draw plus pixel readback, not compositor presentation. Each sample checks the shared boundary, full anchor coverage and nonempty pixels. Compare the same harness on the previous full-path auto-mode runtime to avoid introducing full-resolution markers into the baseline.
+
+Sampling preserves the union of each visible member's per-bucket cumulative-end extrema and endpoints, retaining original indices/order. With fixed sign per member and complete identical monotonic projected grids, a start boundary is zero or another member's end, so identical samples retain identical shared linear geometry. Null gaps, sign changes, duplicate or incompatible grids, curved or stepped lines, and mixed auto/off modes fall back to the original paths; full-resolution exports bypass sampling. Many independently varying members can require most or all points, limiting savings.
+
+Reference measurements pending.
+
+---
+
 ## Real browser rendering (#57)
 
 Run `pnpm --filter @caelushq/ordinate build && pnpm exec playwright install --with-deps --only-shell chromium`, then `pnpm bench:browser`. Default workloads use 1k, 10k and 100k numeric line points, one warmup and five samples per size; `--quick` uses 1k and three samples, and `--stress` adds 1M points (high memory cost). The manually dispatched browser-performance workflow runs these workloads independently of ordinary CI.
