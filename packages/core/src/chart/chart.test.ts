@@ -1725,6 +1725,32 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('renders a 200,000-point line and dispatches a click on the final datum', async () => {
+    const env = createFakeEnv();
+    const last = 199_999;
+    const data = Array.from({ length: last + 1 }, (_, i) => [i, i === last ? 1 : 0] as const);
+    const chart = new Chart(
+      '#chart',
+      { type: 'line', id: 'dense', data, animation: false, tooltip: false, aria: false },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    try {
+      const click = vi.fn();
+      chart.on('click', click);
+      await chart.flush();
+      const series = env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+      const line = series.children.find((n) => n.kind === 'path')!;
+      const [x, y] = line.d.split(' ').slice(-2).map(Number);
+      env.pointer!.onClick(x!, y!);
+      expect(click).toHaveBeenCalledWith(expect.objectContaining({ dataIndex: last, value: 1 }));
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {
     const env = createFakeEnv(320, 200);
     const pts = Array.from({ length: 1200 }, (_, i) => [i, Math.sin(i * 0.1) * 20 + 40] as const);

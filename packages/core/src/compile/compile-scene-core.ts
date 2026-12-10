@@ -423,7 +423,7 @@ export function compileSceneCore(
 
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
-      if (result.anchors.length > 0) anchors.push(...result.anchors);
+      for (const anchor of result.anchors) anchors.push(anchor);
       if (result.legendColors) {
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }
