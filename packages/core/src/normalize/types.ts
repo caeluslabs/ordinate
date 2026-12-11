@@ -131,7 +131,7 @@ export interface CanonicalOptions {
   readonly legend: NormalizedLegend;
   readonly tooltip: NormalizedTooltip;
   readonly theme: string | ThemeOptions;
-  readonly palette?: readonly Color[];
+  readonly palette?: readonly Color[] | undefined;
   readonly animation: NormalizedAnimation;
   readonly responsive: NormalizedResponsive;
   readonly aria: NormalizedAria;

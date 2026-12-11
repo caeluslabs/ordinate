@@ -18,6 +18,7 @@ import { OrdinateError, type ErrorCode } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { resolveCurve } from '../model/curve.js';
 import { compose, type SeriesSpec } from '../model/from-series.js';
+import { isPlainObject } from './option-object.js';
 import type {
   AnyRow,
   CanonicalOptions,
@@ -137,9 +138,6 @@ const LINE_STYLE_KEYS = ['stroke', 'strokeWidth', 'opacity', 'lineDash'] as cons
 const TOKEN_RE = /^\$([A-Za-z][A-Za-z0-9_-]*)(?:\/(\d+(?:\.\d+)?))?$/;
 const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
 
-const isPlainObject = (v: unknown): v is AnyRow =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date);
-
 const joinPath = (base: string, key: string): string => (base ? `${base}.${key}` : key);
 
 // Only used on newly constructed objects, never on caller-owned options.
@@ -251,6 +249,20 @@ export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
     }
   }
   return rawTheme as ThemeOptions;
+}
+
+/** Shared by full normalization and appearance-only chart patches. */
+export function normalizeAppearance(input: AnyRow) {
+  const raw = input['theme'];
+  const theme =
+    raw === undefined
+      ? 'light'
+      : typeof raw === 'string'
+        ? checkString(raw, 'theme')
+        : normalizeThemeOptions(raw);
+  const palette =
+    input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
+  return { theme, palette };
 }
 
 function checkAxisRef(value: unknown, availableAxes: readonly string[], path: string): string {
@@ -674,8 +686,6 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
 
   const title = normalizeTitle(input['title'], 'title');
   const subtitle = normalizeTitle(input['subtitle'], 'subtitle');
-  const palette =
-    input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
 
   const rawLegend = input['legend'];
   const legendObj: AnyRow =
@@ -713,14 +723,6 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           : fail('invalid-option', 'Expected a formatter function', 'tooltip.formatter'),
     }),
   };
-
-  const rawTheme = input['theme'];
-  let theme: string | ThemeOptions = 'light';
-  if (typeof rawTheme === 'string') {
-    theme = checkString(rawTheme, 'theme');
-  } else if (rawTheme !== undefined) {
-    theme = normalizeThemeOptions(rawTheme);
-  }
 
   const rawResp = input['responsive'];
   const responsive: NormalizedResponsive =
@@ -1295,8 +1297,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     axes,
     legend,
     tooltip,
-    theme,
-    palette,
+    ...normalizeAppearance(input),
     animation: normalizeAnimation(input['animation']),
     responsive,
     aria,

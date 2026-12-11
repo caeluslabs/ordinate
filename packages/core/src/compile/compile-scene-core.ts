@@ -1,5 +1,6 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
+import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
@@ -21,7 +22,7 @@ import type {
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 import {
-  categoryKey,
+  barRadii,
   mapCoord,
   resolveStyleColors,
   round,
@@ -675,17 +676,7 @@ export function applyInteractionStates(
                 : sMeta.borderRadius;
         const radiusChanged = mask !== undefined && activeRadius !== sMeta.borderRadius;
         if (nextStyle === baseStyle && !radiusChanged) return child;
-        const nextRadius: CornerRadii | undefined =
-          radiusChanged && activeRadius !== undefined && activeRadius > 0
-            ? [
-                mask[0] * activeRadius,
-                mask[1] * activeRadius,
-                mask[2] * activeRadius,
-                mask[3] * activeRadius,
-              ]
-            : radiusChanged
-              ? undefined
-              : child.radius;
+        const nextRadius = radiusChanged ? barRadii(mask, activeRadius) : child.radius;
         groupChanged = true;
         if (nextRadius === undefined) {
           const rest = { ...child, style: nextStyle };

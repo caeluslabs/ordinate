@@ -1,15 +1,13 @@
 import { OrdinateError } from '../diagnostics/errors.js';
+import { isPlainObject } from '../normalize/option-object.js';
 import type { AnyRow } from '../normalize/types.js';
-
-const isPlainObject = (v: unknown): v is AnyRow =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 /**
  * Returns a detached snapshot of user options: clones plain objects and non-data arrays,
  * while sharing data array and function references (per `docs/design/api-spec.md`).
  */
 export function cloneOptionSnapshot<T>(value: T, key?: string): T {
-  if (key === 'data' || typeof value === 'function' || value instanceof Date) return value;
+  if (key === 'data') return value;
   if (Array.isArray(value)) {
     return value.map((item) => cloneOptionSnapshot(item)) as unknown as T;
   }
@@ -38,8 +36,6 @@ function mergeObject(base: AnyRow, patch: AnyRow): AnyRow {
     }
     if (isPlainObject(val) && isPlainObject(out[key])) {
       out[key] = mergeObject(out[key] as AnyRow, val);
-    } else if (key === 'data' || typeof val === 'function' || val instanceof Date) {
-      out[key] = val;
     } else {
       out[key] = cloneOptionSnapshot(val, key);
     }
@@ -51,12 +47,12 @@ function mergeObject(base: AnyRow, patch: AnyRow): AnyRow {
  * Applies a `ChartPatch` to a raw public-shape options object without mutating `current`.
  * Implements the patch semantics of `docs/design/api-spec.md` §3.
  */
-export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
+export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached = false): AnyRow {
   if (!isPlainObject(patch)) {
     throw new OrdinateError('invalid-option', 'update() patch must be an object');
   }
   const isShorthand = current['type'] !== undefined;
-  const next = cloneOptionSnapshot(current);
+  const next = alreadyDetached ? current : cloneOptionSnapshot(current);
 
   const { series: seriesPatches, ...rest } = patch;
   let merged = mergeObject(next, rest);
@@ -68,9 +64,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown): AnyRow {
     });
   }
 
-  const list = Array.isArray(merged['series'])
-    ? (merged['series'] as AnyRow[]).map((s) => ({ ...s }))
-    : [];
+  const list: AnyRow[] = Array.isArray(merged['series']) ? [...merged['series']] : [];
 
   for (let i = 0; i < seriesPatches.length; i++) {
     const sp = seriesPatches[i];

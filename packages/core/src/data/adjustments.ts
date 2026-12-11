@@ -1,6 +1,7 @@
 import { OrdinateError } from '../diagnostics/errors.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { AxisType } from '../api/ordinate-api.js';
+import { categoryKey } from './category.js';
 import type { SeriesTable } from './types.js';
 
 export interface StackRange {
@@ -30,9 +31,6 @@ export interface ChartAdjustments {
   readonly stackOuterNeg: ReadonlyMap<string, ReadonlyMap<string, string>>;
   readonly stackAxisExtents: ReadonlyMap<string, AxisStackExtent>;
 }
-
-const catKey = (value: unknown): string =>
-  value instanceof Date ? value.toISOString() : String(value);
 
 /**
  * Shared pure adjustment pass for cartesian dodge groups, stacked `[start, end]` intervals,
@@ -128,10 +126,8 @@ export function computeChartAdjustments(
   const stackedSeries: Array<{
     s: NormalizedSeries;
     table: SeriesTable;
-    horiz: boolean;
     catF: string;
     valF: string;
-    valAxisId: string;
     stackId: string;
     mode: 'normal' | 'percent';
     active: boolean;
@@ -154,10 +150,8 @@ export function computeChartAdjustments(
     stackedSeries.push({
       s,
       table,
-      horiz,
       catF,
       valF,
-      valAxisId,
       stackId,
       mode,
       active: visActive,
@@ -182,14 +176,14 @@ export function computeChartAdjustments(
           axisError(valAxisId, `Percentage stack '${stackId}' requires non-negative values`);
         }
         if (visActive && val > 0) {
-          const g = catKey(row[catF]);
+          const g = categoryKey(row[catF]);
           totals.set(g, (totals.get(g) ?? 0) + val);
         }
       } else {
         if (axisType === 'log' && val <= 0) {
           axisError(valAxisId, `Log axis '${valAxisId}' requires strictly positive values`);
         }
-        const g = catKey(row[catF]);
+        const g = categoryKey(row[catF]);
         addAccum(val >= 0 ? fullStackPos : fullStackNeg, valAxisId, stackId, g, val);
         if (active) addAccum(val >= 0 ? visStackPos : visStackNeg, valAxisId, stackId, g, val);
       }
@@ -242,7 +236,7 @@ export function computeChartAdjustments(
     table.rows.forEach((row, i) => {
       const v = row[valF];
       if (typeof v !== 'number' || !Number.isFinite(v)) return;
-      const g = catKey(row[catF]);
+      const g = categoryKey(row[catF]);
       if (mode === 'percent') {
         const total = visPercentTotals.get(stackId)?.get(g) ?? 0;
         if (total <= 0) return;

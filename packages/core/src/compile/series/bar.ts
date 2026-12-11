@@ -1,24 +1,15 @@
-import type { CornerRadii, SceneNode } from '../../scene/types.js';
+import { categoryKey } from '../../data/category.js';
+import type { SceneNode } from '../../scene/types.js';
 import {
-  categoryKey,
+  barRadii,
   mapCoord,
   resolveStyleColors,
   round,
+  type BarCornerMask,
   type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-
-function barCornerRadii(
-  r: number | undefined,
-  horiz: boolean,
-  p0: number,
-  p1: number,
-): CornerRadii | undefined {
-  if (r === undefined || r <= 0 || p0 === p1) return undefined;
-  if (horiz) return p1 > p0 ? [0, r, r, 0] : [r, 0, 0, r];
-  return p1 < p0 ? [r, r, 0, 0] : [0, 0, r, r];
-}
 
 /** Registered Scene IR compiler for cartesian `bar` series (vertical, horizontal, dodged, stacked). */
 export const barSeriesCompiler: SeriesCompiler = {
@@ -70,7 +61,7 @@ export const barSeriesCompiler: SeriesCompiler = {
     const baseVal = Math.min(Math.max(0, valBuilt.scale.domain[0]), valBuilt.scale.domain[1]);
     const origin = { horiz, basePx: round(valBuilt.scale(baseVal)) };
 
-    const outerBarMasks = new Map<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>();
+    const outerBarMasks = new Map<number, BarCornerMask>();
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
 
@@ -109,13 +100,18 @@ export const barSeriesCompiler: SeriesCompiler = {
           : v < 0
             ? adjustments.stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
             : false);
+      let mask: BarCornerMask | undefined;
       if (isOuter && p0 !== p1) {
-        outerBarMasks.set(
-          i,
-          horiz ? (p1 > p0 ? [0, 1, 1, 0] : [1, 0, 0, 1]) : p1 < p0 ? [1, 1, 0, 0] : [0, 0, 1, 1],
-        );
+        mask = horiz
+          ? p1 > p0
+            ? [0, 1, 1, 0]
+            : [1, 0, 0, 1]
+          : p1 < p0
+            ? [1, 1, 0, 0]
+            : [0, 0, 1, 1];
+        outerBarMasks.set(i, mask);
       }
-      const radius = isOuter ? barCornerRadii(borderRadius, horiz, p0, p1) : undefined;
+      const radius = barRadii(mask, borderRadius);
       const style = { fill, ...explicitStyle };
 
       nodes.push({

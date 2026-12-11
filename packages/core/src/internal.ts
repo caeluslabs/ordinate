@@ -8,7 +8,12 @@ export * from './model/composition.js';
 export * from './model/curve.js';
 export * from './model/from-series.js';
 export * from './normalize/types.js';
-export * from './normalize/normalize.js';
+export {
+  normalizeInit,
+  normalizeOptions,
+  normalizeThemeOptions,
+  parseColorToken,
+} from './normalize/normalize.js';
 export * from './data/types.js';
 export * from './data/engine.js';
 export * from './scales/linear.js';

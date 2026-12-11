@@ -1,3 +1,5 @@
+import type { DataRow } from '../data/types.js';
+import type { SeriesSpec } from '../model/from-series.js';
 import type { NormalizedSeries } from '../normalize/types.js';
 import type { ArcNode, CircleNode, NodeRef, RectNode, SceneNode } from '../scene/types.js';
 
@@ -5,6 +7,17 @@ export const refKey = (seriesId: string, dataIndex: number): string => `${series
 
 export function seriesLabel(s: NormalizedSeries): string {
   return s.name ?? (s.explicitId ? s.id : '');
+}
+
+/** Numeric value reported for the same datum in pointer events and tooltip contexts. */
+export function datumValue(spec: SeriesSpec, row: DataRow): number | null {
+  const value =
+    spec.type === 'pie'
+      ? row[spec.encode.value]
+      : spec.type === 'bar' && spec.orientation === 'horizontal'
+        ? row[spec.encode.x]
+        : row[spec.encode.y];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** Visit only referenced datum marks, in scene traversal order. */

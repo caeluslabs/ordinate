@@ -119,6 +119,118 @@ describe('Chart', () => {
     Chart.use(BUILTIN_USABLES as never);
   });
 
+  it('reuses prepared rows and tooltip formatting on appearance-only updates', async () => {
+    const env = createFakeEnv();
+    const readValue = vi.fn(() => 17);
+    const format = vi.fn((value: unknown) => String(value));
+    const data = [
+      {
+        category: 'Jan',
+        get amount() {
+          return readValue();
+        },
+      },
+    ];
+    const chart = new BuiltinChart<(typeof data)[number]>(
+      '#c',
+      {
+        type: 'bar',
+        id: 'sales',
+        data,
+        encode: { x: 'category', y: 'amount' },
+        axes: { y: { min: 0, max: 100, format } },
+        aria: { dataTable: true },
+        tooltip: { trigger: 'item' },
+        theme: { tokens: { 'accent-1': '#123456' }, palette: ['$accent-1'] },
+      },
+      undefined,
+      env,
+    );
+    try {
+      await chart.flush();
+      expect(format).toHaveBeenCalledWith(17);
+      readValue.mockClear();
+      format.mockClear();
+      chart.update({ theme: { tokens: { 'accent-1': '#abcdef' } }, palette: ['#654321'] });
+      await chart.flush();
+      expect(readValue).not.toHaveBeenCalled();
+      expect(format).not.toHaveBeenCalledWith(17);
+      const firstBar = () => {
+        const group = env.lastScene!.root.children.find(
+          (n): n is GroupNode => n.id === 'series-sales' && n.kind === 'group',
+        );
+        return group!.children[0] as RectNode;
+      };
+      const bar = firstBar();
+      expect(bar.style?.fill).toBe('#654321');
+      env.pointer!.onMove(bar.x + bar.width / 2, bar.y + bar.height / 2);
+      expect(env.tooltips.at(-1)?.rows?.[0]).toMatchObject({ color: '#654321', value: '17' });
+      expect(() => chart.update({ palette: ['$unknown'] })).toThrow(OrdinateError);
+      expect(chart.getOption().palette).toEqual(['#654321']);
+      chart.update({ palette: null });
+      await chart.flush();
+      expect(firstBar().style?.fill).toBe('#abcdef');
+      readValue.mockReturnValue(30);
+      chart.update({ data });
+      chart.update({ theme: 'dark' });
+      await chart.flush();
+      expect(readValue).toHaveBeenCalled();
+      const updated = firstBar();
+      env.pointer!.onMove(updated.x + updated.width / 2, updated.y + updated.height / 2);
+      expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('30');
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('keeps selection and pending legend visibility when a theme update also remeasures the host', async () => {
+    const env = createFakeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        responsive: false,
+        legend: true,
+        animation: false,
+        interaction: { selection: 'single' },
+        series: [
+          { type: 'bar', id: 'first', data: [1, 2], states: { selected: { fill: '#abcd00' } } },
+          { type: 'bar', id: 'second', data: [3, 4] },
+        ],
+      },
+      undefined,
+      env,
+    );
+    const group = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id);
+    const click = (rect: RectNode) =>
+      env.pointer!.onClick(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    try {
+      await chart.flush();
+      click(group('series-first')!.children[1] as RectNode);
+      const swatch = (group('legend')!.children[1] as GroupNode).children[0] as RectNode;
+      click(swatch);
+      chart.update({ theme: 'dark' });
+      await chart.flush();
+      expect(group('series-second')).toBeUndefined();
+      const selected = group('series-first')!.children[1] as RectNode;
+      expect(selected.style?.fill).toBe('#abcd00');
+      env.setSize(800, 300);
+      chart.update({ palette: ['#fed321'] });
+      await chart.flush();
+      const resized = group('series-first')!.children[1] as RectNode;
+      expect(resized.x).toBeGreaterThan(selected.x + 100);
+      expect(resized.style?.fill).toBe('#abcd00');
+      const onClick = vi.fn();
+      chart.on('click', onClick);
+      click(resized);
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ seriesId: 'first', dataIndex: 1 }),
+      );
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('uses registered themes across creation, updates, interactions, and export (#50)', async () => {
     const env = createFakeEnv();
     const chart = new BuiltinChart(

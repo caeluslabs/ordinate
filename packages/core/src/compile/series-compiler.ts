@@ -1,6 +1,7 @@
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { Format, GraphicStyle, Key } from '../api/ordinate-api.js';
 import type { ChartAdjustments } from '../data/adjustments.js';
+import { categoryKey } from '../data/category.js';
 import type { DataRow, SeriesTable } from '../data/types.js';
 import type { Rect } from '../layout/types.js';
 import type { NormalizedSeries } from '../normalize/types.js';
@@ -12,6 +13,13 @@ import { resolveColor, type ResolvedTheme } from '../theme/theme.js';
 
 export const TAU = Math.PI * 2;
 export const round = (n: number): number => Math.round(n * 100) / 100;
+
+export type BarCornerMask = readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1];
+
+export function barRadii(mask: BarCornerMask | undefined, radius: number | undefined) {
+  if (!mask || radius === undefined || radius <= 0) return undefined;
+  return [mask[0] * radius, mask[1] * radius, mask[2] * radius, mask[3] * radius] as const;
+}
 
 export type BuiltAxisScale =
   | {
@@ -47,7 +55,7 @@ export interface SeriesInteractionMeta {
   readonly type: string;
   readonly states: ResolvedSeriesStates;
   readonly borderRadius?: number;
-  readonly outerBarMasks?: ReadonlyMap<number, readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1]>;
+  readonly outerBarMasks?: ReadonlyMap<number, BarCornerMask>;
   readonly baseAreaOpacity?: number;
   readonly baseLineStroke?: string;
   readonly backgroundColor?: string;
@@ -135,8 +143,4 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
     return Number.isFinite(ms) ? built.scale(ms) : undefined;
   }
   return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
-}
-
-export function categoryKey(val: unknown): string {
-  return val instanceof Date ? val.toISOString() : String(val);
 }
