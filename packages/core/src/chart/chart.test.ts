@@ -713,6 +713,37 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('toggles numeric and string pie keys independently across a reorder', async () => {
+    const env = createFakeEnv();
+    const data = [
+      { id: 1, name: 'Numeric', value: 2 },
+      { id: '1', name: 'String', value: 3 },
+    ];
+    const chart = new Chart<(typeof data)[number]>(
+      '#c',
+      { type: 'pie', id: 'p', data, dataKey: 'id', encode: { name: 'name', value: 'value' } },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const children = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id)
+        ?.children ?? [];
+    try {
+      await chart.flush();
+      const item = children('legend')[0] as GroupNode;
+      const swatch = item.children[0] as RectNode;
+      env.pointer!.onClick(swatch.x + 5, swatch.y + 5);
+      await chart.flush();
+      expect(children('series-p').map((node) => node.ref?.key)).toEqual(['1']);
+      chart.update({ data: [...data].reverse() });
+      await chart.flush();
+      expect(children('legend').map((node) => node.style?.opacity)).toEqual([undefined, 0.4]);
+      expect(children('series-p').map((node) => node.ref?.key)).toEqual(['1']);
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('toggles qualified legend slices across multiple pie series (#51)', async () => {
     const env = createFakeEnv(440, 280);
     const chart = new Chart<{ id: string; name: string; value: number }>(

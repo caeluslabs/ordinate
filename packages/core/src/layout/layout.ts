@@ -47,7 +47,7 @@ function alignX(box: Rect, align: 'left' | 'center' | 'right'): number {
 
 /** Stable legend identifier for a pie/donut slice row. */
 export const pieLegendId = (seriesId: string, key: string | number): string =>
-  `slice:${seriesId}:${String(key)}`;
+  `slice:${JSON.stringify([seriesId, key])}`;
 
 /** Returns the legend item under `(x, y)` (with small pointer padding), or `null`. */
 export function hitTestLegend(
