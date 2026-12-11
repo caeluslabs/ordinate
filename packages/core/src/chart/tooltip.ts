@@ -4,6 +4,7 @@ import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import { containsPoint } from '../scene/bounds.js';
 import type { HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
@@ -252,7 +253,7 @@ export function buildTooltipIndex(
     theme: tipTheme,
     ...(options.tooltip.formatter !== undefined && { formatter: options.tooltip.formatter }),
     byRef,
-    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors),
+    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors, scene),
     slots,
     formatValue,
   };
@@ -309,15 +310,7 @@ export function resolveTooltip(
 
   if (index.mode === 'axis') {
     const { plot, slots, horizontal } = index;
-    if (
-      slots.length === 0 ||
-      plot.width <= 0 ||
-      plot.height <= 0 ||
-      x < plot.x ||
-      x > plot.x + plot.width ||
-      y < plot.y ||
-      y > plot.y + plot.height
-    ) {
+    if (slots.length === 0 || plot.width <= 0 || plot.height <= 0 || !containsPoint(plot, x, y)) {
       return null;
     }
     const target = horizontal ? y : x;

@@ -174,6 +174,26 @@ await withBrowser(async ({ newPage, url }) => {
             );
           const fixtures = {};
           const parity = {};
+          const bounded = lib.normalizeOptions({
+            ...common,
+            type: 'bar',
+            title: 'Revenue',
+            labels: ['A', 'B'],
+            data: [20, 5],
+            axes: { y: { min: 0, max: 10 } },
+          });
+          const boundedBars = lib.compileScene(bounded, lib.prepareData(bounded), {
+            width,
+            height,
+            measurer: lib.createApproximateMeasurer(),
+          });
+          for (const markup of [undefined, lib.toSvg(boundedBars.scene)]) {
+            const pixels = await raster(boundedBars.scene, markup);
+            const x = boundedBars.anchors[0].x;
+            const y = boundedBars.layout.plot.y;
+            check(matches(pixels, x, y + 4, colors.B), 'bounded bar missing inside the plot');
+            check(matches(pixels, x, y - 4, colors.W), 'bounded bar painted above the plot');
+          }
           for (const [name, scene] of Object.entries(scenes)) {
             const markup = lib.toSvg(scene);
             const a = await raster(scene);

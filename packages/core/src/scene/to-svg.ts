@@ -83,7 +83,13 @@ function renderNode(node: SceneNode): string {
   switch (node.kind) {
     case 'group': {
       const attrs = styleAttrs(node.style, false);
-      return `<g${attrs}>${node.children.map(renderNode).join('')}</g>`;
+      const children = node.children.map(renderNode).join('');
+      if (node.clip) {
+        const { x, y, width, height } = node.clip;
+        // A nested viewport clips in scene coordinates without document-global SVG IDs.
+        return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}" overflow="hidden"${attrs}>${children}</svg>`;
+      }
+      return `<g${attrs}>${children}</g>`;
     }
     case 'rect': {
       const [tl, tr, br, bl] = normalizeCornerRadii(node.radius, node.width, node.height);

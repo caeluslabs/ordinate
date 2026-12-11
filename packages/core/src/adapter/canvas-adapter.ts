@@ -56,7 +56,15 @@ function drawNode(
 ): void {
   const alpha = parentAlpha * (node.style?.opacity ?? 1);
   if (node.kind === 'group') {
+    if (node.clip) {
+      const { x, y, width, height } = node.clip;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, width, height);
+      ctx.clip();
+    }
     for (const child of node.children) drawNode(ctx, child, alpha, createPath);
+    if (node.clip) ctx.restore();
     return;
   }
   const filled = node.style?.fill !== undefined;

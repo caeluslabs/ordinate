@@ -1,4 +1,5 @@
 import type { Key } from '../api/ordinate-api.js';
+import type { Rect } from '../layout/types.js';
 
 /**
  * Scene IR: a plain-data, renderer-independent description of what to draw.
@@ -32,6 +33,8 @@ interface NodeBase {
 export interface GroupNode extends NodeBase {
   readonly kind: 'group';
   readonly children: readonly SceneNode[];
+  /** Bounds in scene coordinates shared by drawing and pointer hits on descendants. */
+  readonly clip?: Rect;
 }
 /** Corner radii: uniform `r` or `[topLeft, topRight, bottomRight, bottomLeft]`. */
 export type CornerRadii = number | readonly [number, number, number, number];

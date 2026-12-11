@@ -3,6 +3,7 @@ import type { DataEngineResult, InferredAxis } from '../data/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
+import { containsPoint } from '../scene/bounds.js';
 import type { TextFont, TextMeasurer } from '../text/measurer.js';
 import type {
   AxisLayout,
@@ -58,12 +59,7 @@ export function hitTestLegend(
   const items = layout?.legend?.items;
   if (!items) return null;
   for (const item of items) {
-    if (
-      x >= item.x - pad &&
-      x <= item.x + item.width + pad &&
-      y >= item.y - pad &&
-      y <= item.y + item.height + pad
-    ) {
+    if (containsPoint(item, x, y, pad)) {
       return item;
     }
   }

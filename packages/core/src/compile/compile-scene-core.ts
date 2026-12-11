@@ -428,7 +428,18 @@ export function compileSceneCore(
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }
       if (result.nodes.length > 0) {
-        nodes.push({ kind: 'group', id: `series-${s.id}`, children: result.nodes });
+        const bounded =
+          s.axis &&
+          [s.axis.x, s.axis.y].some((id) => {
+            const axis = options.axes[id];
+            return axis?.min !== undefined || axis?.max !== undefined;
+          });
+        nodes.push({
+          kind: 'group',
+          id: `series-${s.id}`,
+          children: result.nodes,
+          ...(bounded && { clip: plot }),
+        });
       }
     });
 

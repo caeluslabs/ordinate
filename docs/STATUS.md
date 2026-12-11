@@ -35,6 +35,7 @@ Minimal bar + Canvas is 1,493 B smaller than the #59 baseline (3.91%); omitted t
 ## Implemented
 
 - **Large series:** Scene compilation collects full-resolution anchors in series and datum order. A 200,000-point line regression exercises rendering and pointer activation of the final datum.
+- **Explicit axis bounds:** Canvas and SVG clip Cartesian series to the plot when either bound axis specifies a minimum or maximum. Pointer hits respect the same boundary, including markerless lines. Full-resolution data stays available for accessibility.
 
 - **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `line`, `pie`), `/components` (`tooltip`, `a11y`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 

@@ -536,7 +536,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.baseScene = compiled.scene;
       this.interactionMeta = compiled.interactionMeta;
       this.anchors = compiled.anchors;
-      this.pointHitIndex = createPointHitIndex(this.anchors);
+      this.pointHitIndex = createPointHitIndex(this.anchors, this.baseScene);
       this.origins = compiled.origins;
       const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
       this.tooltipIndex =
