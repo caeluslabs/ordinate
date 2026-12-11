@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+const chartSvg = '.stage-layer > svg';
+
 /** A mounted canvas is not necessarily rendered; wait for the first committed revision. */
 async function waitForChartsReady(page: Page, settleAnimation = false): Promise<void> {
   await expect(page.locator('.card')).toHaveCount(7);
@@ -18,7 +20,7 @@ async function svgMarkCenter(
 ): Promise<[number, number]> {
   const viewBtn = card.locator('[data-action="view"]');
   await viewBtn.click();
-  const svg = card.locator('svg');
+  const svg = card.locator(chartSvg);
   await expect(svg).toBeVisible();
   const target = svg.locator(selector).nth(index);
   await expect(target).toBeVisible();
@@ -206,15 +208,15 @@ test.describe('Ordinate playground browser smoke', () => {
 
     await toggleAll.click();
     await expect(toggleAll).toHaveText('View all Canvas');
-    await expect(page.locator('.card svg')).toHaveCount(7);
+    await expect(page.locator(chartSvg)).toHaveCount(7);
 
-    const firstSvgBox = (await page.locator('.card svg').first().boundingBox())!;
+    const firstSvgBox = (await page.locator(chartSvg).first().boundingBox())!;
     expect(firstSvgBox).toEqual(firstCanvasBox);
 
     const dualSvg = await page
       .locator('.card')
       .nth(1)
-      .locator('svg')
+      .locator(chartSvg)
       .evaluate((el) => el.outerHTML);
     expect(dualSvg).toContain('dominant-baseline="alphabetic"');
     expect(dualSvg).toContain('transform="rotate(-90 ');
@@ -357,7 +359,7 @@ test.describe('Ordinate playground browser smoke', () => {
     const host = card.locator('.stage-layer').first();
     const view = card.locator('[data-action="view"]');
     await view.click();
-    const svg = card.locator('svg');
+    const svg = card.locator(chartSvg);
     const firstBar = svg.locator('path[fill]:not([fill="none"])').first();
     const svgBox = (await svg.boundingBox())!;
     const bar = (await firstBar.boundingBox())!;
@@ -398,7 +400,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await waitForChartsReady(page);
     const card = page.locator('.card').nth(4);
     await card.locator('[data-action="view"]').click();
-    const svg = card.locator('svg');
+    const svg = card.locator(chartSvg);
     const lower = svg.locator('path[stroke="#2563eb"]');
     const upper = svg.locator('path[fill="#f97316"]');
     await expect(lower).toHaveCount(1);
@@ -444,7 +446,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
-    const svg = card.locator('svg');
+    const svg = card.locator(chartSvg);
     await expect(svg.locator('circle[fill="#2563eb"]')).toHaveCount(3);
     await expect(svg.locator('path[stroke="#2563eb"]')).toHaveCount(2);
     await view.click();
@@ -490,7 +492,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
-    const svg = card.locator('svg');
+    const svg = card.locator(chartSvg);
     const circles = svg.locator('circle[fill="#2563eb"]');
     await expect(circles).toHaveCount(3);
     const xs = await circles.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('cx'))));

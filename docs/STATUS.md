@@ -36,7 +36,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 ## Implemented
 
 - **Large series:** Scene compilation collects full-resolution anchors in series and datum order. A 200,000-point line regression exercises rendering and pointer activation of the final datum.
-- **Explicit axis bounds:** Canvas and SVG clip Cartesian series to the plot when either bound axis specifies a minimum or maximum. Pointer hits respect the same boundary, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility.
+- **Explicit axis bounds:** Canvas and SVG clip Cartesian series to the plot when either bound axis specifies a minimum or maximum. Pointer hits respect the same boundary, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility. The playground applies chart dimensions to the outer SVG so each series keeps its own clipping bounds.
 - **Pie legends:** Slice toggles retain both the series ID and the type of the datum key across reorders. For example, hiding numeric `1` leaves string `"1"` visible.
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
