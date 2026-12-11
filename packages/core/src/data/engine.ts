@@ -281,7 +281,7 @@ function resolveDomain(
 interface AxisBindingEntry {
   readonly series: NormalizedSeries;
   readonly table: SeriesTable;
-  readonly channel: 'x' | 'y';
+  readonly isValue: boolean;
   readonly field: string;
 }
 
@@ -303,16 +303,17 @@ export function prepareData(
   for (const series of options.series) {
     if (series.spec.type === 'pie' || !series.axis) continue;
     const table = tables.get(series.id)!;
-    const addBinding = (axisId: string, channel: 'x' | 'y', field: string) => {
+    const horizontal = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
+    const addBinding = (axisId: string, field: string, isValue: boolean) => {
       let list = axisBindings.get(axisId);
       if (!list) {
         list = [];
         axisBindings.set(axisId, list);
       }
-      list.push({ series, table, channel, field });
+      list.push({ series, table, field, isValue });
     };
-    addBinding(series.axis.x, 'x', series.spec.encode.x);
-    addBinding(series.axis.y, 'y', series.spec.encode.y);
+    addBinding(series.axis.x, series.spec.encode.x, horizontal);
+    addBinding(series.axis.y, series.spec.encode.y, !horizontal);
   }
 
   const categoryAndTimeAxes = new Map<string, InferredAxis>();
@@ -329,6 +330,11 @@ export function prepareData(
     }
 
     const type = inferScaleType(allValues, axisCfg?.type);
+    if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
+      throw new OrdinateError('invalid-option', `Bar values require a linear axis, got '${type}'`, {
+        path: `axes.${axisId}.type`,
+      });
+    }
 
     if (type === 'category') {
       for (const key of ['min', 'max'] as const) {
@@ -457,10 +463,8 @@ export function prepareData(
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
       const active = !hasVisible || !hiddenSeries.has(b.series.id);
-      const horizontal = spec.type === 'bar' && spec.orientation === 'horizontal';
-      const isValueChannel = horizontal ? b.channel === 'x' : b.channel === 'y';
-      if (spec.type === 'bar' && isValueChannel) hasBarValueAxis = true;
-      if (spec.stack && isValueChannel) continue;
+      if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
+      if (spec.stack && b.isValue) continue;
 
       for (const row of b.table.rows) {
         const val = row[b.field];

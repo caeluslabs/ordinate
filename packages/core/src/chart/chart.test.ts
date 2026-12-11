@@ -925,6 +925,23 @@ describe('Chart', () => {
     expect(pendingFrame).toBeNull();
   });
 
+  it('rejects an incompatible bar value axis before committing an update', async () => {
+    const env = createFakeEnv();
+    const chart = new Chart('#c', { type: 'bar', data: [1, 2] }, undefined, env);
+    try {
+      await chart.flush();
+      const scene = env.lastScene;
+      expect(() => chart.update({ axes: { y: { type: 'category' } } })).toThrowError(
+        expect.objectContaining({ code: 'invalid-option', path: 'axes.y.type' }),
+      );
+      await chart.flush();
+      expect(env.lastScene).toBe(scene);
+      expect(chart.getOption().axes).toBeUndefined();
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('rejects unknown color tokens, log axes, and invalid locales synchronously without mutating state', async () => {
     const env = createFakeEnv(400, 260);
     expect(

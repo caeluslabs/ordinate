@@ -91,6 +91,27 @@ describe('materializeSeries', () => {
 });
 
 describe('prepareData', () => {
+  it.each(['category', 'time'])('rejects a %s value axis on a horizontal bar', (type) => {
+    const opts = normalizeOptions({
+      series: [{ type: 'bar', orientation: 'horizontal', data: [1, 2], axis: { x: 'amount' } }],
+      axes: { amount: { type } },
+    });
+    expect(() => prepareData(opts)).toThrowError(
+      expect.objectContaining({ code: 'invalid-option', path: 'axes.amount.type' }),
+    );
+  });
+
+  it('rejects a category value axis inferred from bar records', () => {
+    const opts = normalizeOptions({
+      type: 'bar',
+      data: [{ category: 'Jan', value: 'high' }],
+      encode: { x: 'category', y: 'value' },
+    });
+    expect(() => prepareData(opts)).toThrowError(
+      expect.objectContaining({ code: 'invalid-option', path: 'axes.y.type' }),
+    );
+  });
+
   it('infers category x and zero-anchored linear y for vertical bars', () => {
     const opts = normalizeOptions({
       type: 'bar',
