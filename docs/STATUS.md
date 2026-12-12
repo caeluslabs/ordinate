@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-11 against the correctness and theme updates based on `35b7cb3` (package version 0.3.8, API contract v0.4).
+Verified on 2026-12-12 against the correctness and theme updates based on `35b7cb3` (package version 0.3.8, API contract v0.4).
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,374 B |    256,059 B |         65,536 B |              133 B |
-| `dist/core.js`       |      50,249 B |      49,222 B |    196,924 B |         53,527 B |            3,075 B |
-| `dist/series.js`     |      22,589 B |      24,006 B |     93,520 B |         24,576 B |              570 B |
-| `dist/components.js` |      13,522 B |      14,947 B |     54,418 B |         15,081 B |              134 B |
+| `dist/index.js`      |      62,459 B |      64,433 B |    255,782 B |         65,536 B |               74 B |
+| `dist/core.js`       |      50,249 B |      49,286 B |    196,693 B |         53,527 B |            3,011 B |
+| `dist/series.js`     |      22,589 B |      23,922 B |     92,735 B |         24,576 B |              654 B |
+| `dist/components.js` |      13,522 B |      14,866 B |     53,587 B |         15,081 B |              215 B |
 | `dist/renderers.js`  |       7,835 B |       8,467 B |     29,049 B |          9,216 B |              749 B |
-| `dist/all.js`        |      62,464 B |      64,375 B |    256,071 B |         65,536 B |              137 B |
-| `dist/internal.js`   |      62,994 B |      64,957 B |    259,018 B |         66,560 B |               85 B |
+| `dist/all.js`        |      62,464 B |      64,435 B |    255,794 B |         65,536 B |               77 B |
+| `dist/internal.js`   |      62,994 B |      65,017 B |    258,741 B |         66,560 B |               25 B |
 
 ### Minified browser consumer bundles
 
@@ -26,18 +26,18 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      43,635 B |      44,462 B |    126,586 B |         46,080 B |              197 B |
-| Bar + Canvas                        |      37,246 B |      36,173 B |    104,454 B |         39,936 B |            2,097 B |
-| Line + Canvas                       |      38,141 B |      37,510 B |    107,971 B |         40,960 B |            1,655 B |
-| Bar + Canvas + tooltip              |      39,051 B |      38,787 B |    111,054 B |         41,984 B |            1,288 B |
-| Bar + Canvas + a11y                 |      38,696 B |      38,424 B |    110,262 B |         40,960 B |            1,296 B |
-| Bar + Canvas + four core components |      37,310 B |      36,229 B |    104,642 B |         39,936 B |            2,105 B |
+| Root                                |      43,635 B |      44,558 B |    126,402 B |         46,080 B |              101 B |
+| Bar + Canvas                        |      37,246 B |      36,260 B |    104,352 B |         39,936 B |            2,010 B |
+| Line + Canvas                       |      38,141 B |      37,588 B |    107,861 B |         40,960 B |            1,577 B |
+| Bar + Canvas + tooltip              |      39,051 B |      38,875 B |    110,951 B |         41,984 B |            1,200 B |
+| Bar + Canvas + a11y                 |      38,696 B |      38,525 B |    110,081 B |         40,960 B |            1,195 B |
+| Bar + Canvas + four core components |      37,310 B |      36,322 B |    104,540 B |         39,936 B |            2,012 B |
 
 ## Implemented
 
 - **Large series:** Scene compilation collects full-resolution anchors in series and datum order. A 200,000-point line regression exercises rendering and pointer activation of the final datum.
 - **Explicit axis bounds:** Canvas and SVG clip Cartesian series to the plot when either bound axis specifies a minimum or maximum. Pointer hits respect the same boundary, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility. The playground applies chart dimensions to the outer SVG so each series keeps its own clipping bounds.
-- **Pie legends:** Slice toggles retain both the series ID and the type of the datum key across reorders. For example, hiding numeric `1` leaves string `"1"` visible.
+- **Pie legends:** Slice toggles retain both the series ID and the type of the datum key across reorders. For example, hiding numeric `1` leaves string `"1"` visible. In mixed charts, slice visibility and swatch colors stay independent of Cartesian series IDs, including IDs that match a generated slice ID.
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 

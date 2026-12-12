@@ -37,7 +37,8 @@ import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
-import { hitTestLegend, layoutChart, pieLegendId } from '../layout/layout.js';
+import { hitTestLegend, layoutChart } from '../layout/layout.js';
+import { pieLegendId } from '../layout/legend.js';
 import type { ChartLayout } from '../layout/types.js';
 import { normalizeAppearance, normalizeInit, normalizeOptions } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
@@ -125,6 +126,11 @@ interface ListenerEntry {
   readonly handler: (payload: never) => void;
 }
 
+class HiddenLegend {
+  readonly series = new Set<string>();
+  readonly slices = new Set<string>();
+}
+
 /**
  * The main Ordinate chart controller implementing the v0.4 public contract.
  * Coordinates normalization, data engine, layout, scene compilation, scheduling,
@@ -169,7 +175,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private hovered: { seriesId: string; dataIndex: number } | null = null;
   private focusedIndex: number | null = null;
   private selectedKeys = new Set<string>();
-  private hiddenLegend = new Set<string>();
+  private hiddenLegend = new HiddenLegend();
   private legendHovered = false;
   private skipNextAnimation = false;
   private disposed = false;
@@ -352,19 +358,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private visibleSelection(
     options: CanonicalOptions,
     data: DataEngineResult,
-    hidden: ReadonlySet<string>,
+    hidden: HiddenLegend,
   ): Map<string, string> {
     const marks = new Map<string, string>();
     if (!this.selectedKeys.size) return marks;
     for (const s of options.series) {
-      if (s.spec.type !== 'pie' && hidden.has(s.id)) continue;
+      if (s.spec.type !== 'pie' && hidden.series.has(s.id)) continue;
       const table = data.tables.get(s.id);
       if (!table) continue;
       for (let i = 0; i < table.keys.length; i++) {
         const key = table.keys[i]!;
         const token = selectionToken(s.id, key);
         if (!this.selectedKeys.has(token)) continue;
-        if (s.spec.type === 'pie' && hidden.has(pieLegendId(s.id, key))) continue;
+        if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) continue;
         marks.set(token, markStateKey(s.id, i));
       }
     }
@@ -394,7 +400,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private pruneSelection(
     options: CanonicalOptions,
     data: DataEngineResult,
-    hidden: ReadonlySet<string>,
+    hidden: HiddenLegend,
   ): Set<string> {
     if (options.interaction.selection === 'none' || this.selectedKeys.size === 0) {
       return new Set();
@@ -480,13 +486,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private compileScene(fullResolution = false) {
     this.syncGlobalUsables();
+    const { series, slices } = this.hiddenLegend;
     return compileSceneCore(this.canonical, this.dataResult, {
       width: this.width,
       height: this.height,
       measurer: this.adapter.measurer,
       layout: this.layout!,
       registry: this.registry,
-      ...(this.hiddenLegend.size > 0 && { hidden: this.hiddenLegend }),
+      ...((series.size || slices.size) && { hidden: series, hiddenSlices: slices }),
       ...(fullResolution && { fullResolution }),
     });
   }
@@ -494,7 +501,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private commit(flags: number, revision: number): void {
     this.handleDprChange();
     if (flags & Dirty.DATA) {
-      this.dataResult = prepareData(this.canonical, this.hiddenLegend, this.dataResult.tables);
+      this.dataResult = prepareData(
+        this.canonical,
+        this.hiddenLegend.series,
+        this.dataResult.tables,
+      );
       this.selectionDirty = true;
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.layout;
@@ -536,8 +547,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           this.baseScene,
           this.canonical,
           this.dataResult,
-          this.hiddenLegend,
+          this.hiddenLegend.series,
           compiled.anchors,
+          this.hiddenLegend.slices,
         );
       }
       if (
@@ -588,20 +600,21 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.host.setCursor?.('');
   }
 
-  private retainedLegendIds(options: CanonicalOptions, data: DataEngineResult): Set<string> {
-    const ids = new Set<string>();
-    if (!this.hiddenLegend.size) return ids;
-    const retain = (id: string) => {
-      if (this.hiddenLegend.has(id)) ids.add(id);
-    };
+  private retainedLegendIds(options: CanonicalOptions, data: DataEngineResult): HiddenLegend {
+    const retained = new HiddenLegend();
+    const { series, slices } = this.hiddenLegend;
     for (const s of options.series) {
       if (s.spec.type === 'pie') {
-        for (const key of data.tables.get(s.id)!.keys) retain(pieLegendId(s.id, key));
-      } else {
-        retain(s.id);
+        if (!slices.size) continue;
+        for (const key of data.tables.get(s.id)!.keys) {
+          const id = pieLegendId(s.id, key);
+          if (slices.has(id)) retained.slices.add(id);
+        }
+      } else if (series.has(s.id)) {
+        retained.series.add(s.id);
       }
     }
-    return ids;
+    return retained;
   }
 
   private buildDataEvent(hit: HitResult, event?: Event): DataEvent<Row> | null {
@@ -641,8 +654,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       const item = hitTestLegend(this.layout, x, y);
       if (item) {
         const id = item.id ?? item.label;
-        if (this.hiddenLegend.has(id)) this.hiddenLegend.delete(id);
-        else this.hiddenLegend.add(id);
+        const hidden = this.hiddenLegend[this.layout?.legend?.scope ?? 'series'];
+        if (!hidden.delete(id)) hidden.add(id);
         this.selectedKeys = this.pruneSelection(this.canonical, this.dataResult, this.hiddenLegend);
         this.selectionDirty = true;
         this.invalidateGeometry();
@@ -851,9 +864,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!onlyTheme) {
       const full = prepareData(candidateCanonical);
       const hidden = replacing
-        ? new Set<string>()
+        ? new HiddenLegend()
         : this.retainedLegendIds(candidateCanonical, full);
-      const data = hidden.size ? prepareData(candidateCanonical, hidden, full.tables) : full;
+      const data = hidden.series.size
+        ? prepareData(candidateCanonical, hidden.series, full.tables)
+        : full;
       this.selectedKeys = replacing
         ? new Set()
         : this.pruneSelection(candidateCanonical, data, hidden);
@@ -1062,7 +1077,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.stopKeyboard = null;
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
-    this.hiddenLegend.clear();
+    this.hiddenLegend = new HiddenLegend();
     this.selectedKeys.clear();
     this.clearLegendHover();
     this.hideTooltip();

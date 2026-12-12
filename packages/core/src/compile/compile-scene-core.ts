@@ -4,6 +4,7 @@ import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
+import { legendScope } from '../layout/legend.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { createRegistry, type Registry } from '../registry/registry.js';
@@ -100,8 +101,10 @@ export interface CompileSceneConfig {
   readonly padding?: number | Padding;
   readonly targetTicks?: number;
   readonly layout?: ChartLayout;
-  /** Transient hidden legend item ids (`series.id` or `pieLegendId(...)`). */
+  /** Hidden series IDs. Also accepts slice IDs when hiddenSlices is omitted. */
   readonly hidden?: ReadonlySet<string>;
+  /** Hidden slice IDs, independent of raw series IDs. */
+  readonly hiddenSlices?: ReadonlySet<string>;
   /** Transient hover/selection state for `series[].states` styling. */
   readonly interaction?: CompileInteractionState;
   /** Series compiler registry; must have required series types registered before compilation. */
@@ -348,7 +351,8 @@ export function compileSceneCore(
     }
 
     // 5. Series geometry
-    const hidden = config.hidden;
+    const { hidden, hiddenSlices = hidden } = config;
+    const sliceLegend = (layout.legend?.scope ?? legendScope(options)) === 'slices';
     const adjustments =
       data.adjustments ??
       computeChartAdjustments(
@@ -371,8 +375,8 @@ export function compileSceneCore(
       return c;
     };
 
-    const seriesColors: string[] = [];
     const colorByLegendId = new Map<string, string>();
+    const seriesColorByLabelOrIndex = new Map<string | number, string>();
     const resolveStates = (s: NormalizedSeries, idx: number): ResolvedSeriesStates => {
       const out: { -readonly [K in keyof ResolvedSeriesStates]: ResolvedSeriesStates[K] } = {};
       for (const key of ['hover', 'selected', 'dimmed'] as const) {
@@ -393,8 +397,11 @@ export function compileSceneCore(
       const baseColor = s.color
         ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
         : paletteColor(seriesIdx);
-      seriesColors.push(baseColor);
-      colorByLegendId.set(s.id, baseColor);
+      if (!sliceLegend) {
+        colorByLegendId.set(s.id, baseColor);
+        seriesColorByLabelOrIndex.set(s.name ?? s.id, baseColor);
+        seriesColorByLabelOrIndex.set(seriesIdx, baseColor);
+      }
       const table = data.tables.get(s.id);
       if (!table || table.rows.length === 0) return;
       const states = resolveStates(s, seriesIdx);
@@ -404,6 +411,8 @@ export function compileSceneCore(
           : { seriesId: s.id, dataIndex: i };
 
       const compiler = registry.require<SeriesCompiler>('series', s.type);
+      const isPie = s.spec.type === 'pie';
+      const hiddenItems = isPie ? hiddenSlices : hidden;
       const result = compiler.compile({
         series: s,
         seriesIndex: seriesIdx,
@@ -413,7 +422,7 @@ export function compileSceneCore(
         theme,
         plot,
         scales,
-        ...(hidden !== undefined && { hidden }),
+        ...(hiddenItems !== undefined && { hidden: hiddenItems }),
         nodeRef,
         encodeColor: encodeColorFor,
         paletteColor,
@@ -425,7 +434,7 @@ export function compileSceneCore(
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
       for (const anchor of result.anchors) anchors.push(anchor);
-      if (result.legendColors) {
+      if (result.legendColors && isPie === sliceLegend) {
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }
       if (result.nodes.length > 0) {
@@ -446,21 +455,15 @@ export function compileSceneCore(
 
     // 6. Legend
     if (layout.legend) {
-      const legendNodes: SceneNode[] = [];
-      const isPie = options.series.some((s) => s.spec.type === 'pie');
-      const labelToColor = new Map<string, string>();
-      options.series.forEach((s, idx) => {
-        const label = s.name ?? s.id;
-        labelToColor.set(label, seriesColors[idx] ?? paletteColor(idx));
-      });
-      layout.legend.items.forEach((item, i) => {
+      const hiddenItems = sliceLegend ? hiddenSlices : hidden;
+      const legendNodes = layout.legend.items.map((item, i): GroupNode => {
         const itemId = item.id ?? item.label;
-        const isHidden = hidden?.has(itemId) === true;
+        const isHidden = hiddenItems?.has(itemId) === true;
         const swatchColor =
           colorByLegendId.get(itemId) ??
-          (isPie
-            ? paletteColor(i)
-            : (labelToColor.get(item.label) ?? seriesColors[i] ?? paletteColor(i)));
+          seriesColorByLabelOrIndex.get(item.label) ??
+          seriesColorByLabelOrIndex.get(i) ??
+          paletteColor(i);
         const cy = item.y + item.height / 2;
         const itemNodes: SceneNode[] = [
           {
@@ -481,11 +484,11 @@ export function compileSceneCore(
             style: { stroke: textColor, strokeWidth: 1 },
           });
         }
-        legendNodes.push({
+        return {
           kind: 'group',
           ...(isHidden && { style: { opacity: 0.4 } }),
           children: itemNodes,
-        });
+        };
       });
       nodes.push({ kind: 'group', id: 'legend', children: legendNodes });
     }

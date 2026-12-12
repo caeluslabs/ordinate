@@ -856,6 +856,63 @@ describe('Chart', () => {
     }
   });
 
+  it('keeps a pie legend item independent of a Cartesian series with the same ID', async () => {
+    const env = createFakeEnv();
+    const ariaStates: Array<AriaHostState | null> = [];
+    const barId = 'slice:["p",0]';
+    const pie = {
+      type: 'pie' as const,
+      id: 'p',
+      color: '#123456',
+      data: [
+        { name: 'A', value: 1 },
+        { name: 'B', value: 1 },
+      ],
+    };
+    const chart = new Chart(
+      '#c',
+      {
+        animation: false,
+        aria: { dataTable: true },
+        legend: { enabled: true },
+        series: [pie, { type: 'bar', id: barId, color: '#abcdef', data: [7, 8] }],
+      },
+      undefined,
+      { adapter: env.adapter, host: { ...env.host, setAria: (state) => ariaStates.push(state) } },
+    );
+    const children = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id)
+        ?.children ?? [];
+    const swatch = () => (children('legend')[0] as GroupNode).children[0] as RectNode;
+    const toggle = async () => {
+      const rect = swatch();
+      env.pointer!.onClick(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await chart.flush();
+    };
+    try {
+      await chart.flush();
+      await toggle();
+      expect(children(`series-${barId}`)).toHaveLength(2);
+      expect(children('series-p').map((node) => node.ref?.dataIndex)).toEqual([1]);
+      expect(swatch().style?.fill).toBe(pie.color);
+      const rows = ariaStates.at(-1)!.dataTable!.rows;
+      expect(rows[0]).toEqual(['p', 'B', '1', '100%']);
+      expect(rows.slice(1).map((row) => row[0])).toEqual([barId, barId]);
+
+      chart.update({ series: [{ id: 'p', remove: true }] });
+      await chart.flush();
+      expect(children(`series-${barId}`)).toHaveLength(2);
+      chart.update({ series: [pie] });
+      // The Cartesian swatch is still on screen until the queued update renders.
+      await toggle();
+      expect(children(`series-${barId}`)).toHaveLength(0);
+      expect(children('series-p')).toHaveLength(2);
+      expect(children('legend')[0]?.style?.opacity).toBeUndefined();
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('toggles qualified legend slices across multiple pie series (#51)', async () => {
     const env = createFakeEnv(440, 280);
     const chart = new Chart<{ id: string; name: string; value: number }>(

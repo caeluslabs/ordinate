@@ -104,6 +104,7 @@ export function buildAriaModel(
   data: DataEngineResult,
   hidden?: ReadonlySet<string>,
   anchors?: readonly DatumAnchor[],
+  hiddenSlices = hidden,
 ): AriaModel {
   if (!options.aria.enabled) {
     return { enabled: false, keyboard: false, label: '', description: '', items: [] };
@@ -134,23 +135,22 @@ export function buildAriaModel(
     if (s.spec.type === 'pie') {
       const valField = s.spec.encode.value;
       const nameField = s.spec.encode.name;
-      let total = 0;
-      for (let i = 0; i < table.rows.length; i++) {
-        if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) continue;
-        const v = table.rows[i]?.[valField];
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
-      }
+      const sliceValue = (i: number): number => {
+        const v = table.rows[i]![valField];
+        if (hiddenSlices?.has(pieLegendId(s.id, table.keys[i] ?? i))) return 0;
+        return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+      };
+      const total = table.rows.reduce((sum, _, i) => sum + sliceValue(i), 0);
       if (total <= 0) continue;
       visibleSeriesCount++;
 
       for (let i = 0; i < table.rows.length; i++) {
         const key = table.keys[i] ?? i;
-        if (hidden?.has(pieLegendId(s.id, key))) continue;
+        const v = sliceValue(i);
+        if (!v) continue;
         const anchor = anchorMap.get(refKey(s.id, i));
         if (!anchor) continue;
         const row = table.rows[i]!;
-        const v = row[valField];
-        if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
         const sliceName = String(row[nameField] ?? key);
         const valText = formatValue(v, undefined);
         const pct = `${Number(((v / total) * 100).toFixed(1))}%`;
