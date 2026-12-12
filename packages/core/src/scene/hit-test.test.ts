@@ -40,6 +40,29 @@ describe('hitTest', () => {
     expect(hitTest(s, 60, 60)).toBeNull();
   });
 
+  it('reveals the underlying mark when a linked group acquires a smaller clip', () => {
+    const rect: RectNode = {
+      kind: 'rect',
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 50,
+      ref: { seriesId: 'back', dataIndex: 0 },
+    };
+    const front: GroupNode = {
+      kind: 'group',
+      children: Array.from({ length: 80 }, (_, dataIndex) => ({
+        ...rect,
+        ref: { seriesId: 'front', dataIndex },
+      })),
+    };
+    const base = scene([rect, front]);
+    const linked = scene([rect, { ...front, clip: { x: 10, y: 10, width: 10, height: 10 } }]);
+    linkHitTestScene(linked, base);
+    expect(hitTest(linked, 5, 5)?.ref.seriesId).toBe('back');
+    expect(hitTest(linked, 12, 12)?.ref).toEqual({ seriesId: 'front', dataIndex: 79 });
+  });
+
   it('hits arcs by angle and radius, including the donut hole and wrap-around', () => {
     const arc = (startAngle: number, endAngle: number, innerRadius = 0): Scene =>
       scene([

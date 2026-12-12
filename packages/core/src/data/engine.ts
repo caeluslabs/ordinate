@@ -3,17 +3,13 @@ import { OrdinateError } from '../diagnostics/errors.js';
 import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { computeChartAdjustments } from './adjustments.js';
+import { categoryKey } from './category.js';
 import type { DataEngineResult, DataRow, InferredAxis, SeriesTable } from './types.js';
 
 const ISO_DATE_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 const ROW_INDEX = Symbol('rowIndex');
-
-function categoryLabel(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return String(value);
-}
 
 function parseIsoDate(value: string): number {
   const m = ISO_DATE_RE.exec(value);
@@ -99,14 +95,14 @@ export function applyTransforms(
       case 'normalize': {
         const totals = new Map<string, number>();
         for (const row of current) {
-          const group = transform.groupBy ? categoryLabel(row[transform.groupBy]) : '__all';
+          const group = transform.groupBy ? categoryKey(row[transform.groupBy]) : '__all';
           const val = row[transform.field];
           if (typeof val === 'number' && Number.isFinite(val)) {
             totals.set(group, (totals.get(group) ?? 0) + Math.abs(val));
           }
         }
         current = current.map((row) => {
-          const group = transform.groupBy ? categoryLabel(row[transform.groupBy]) : '__all';
+          const group = transform.groupBy ? categoryKey(row[transform.groupBy]) : '__all';
           const total = totals.get(group) ?? 0;
           const val = row[transform.field];
           if (typeof val === 'number' && Number.isFinite(val)) {
@@ -243,7 +239,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
  * - `Date` -> `'time'`; `string` -> `'category'`; `number` -> `'linear'`.
  * - ISO date strings stay `'category'` unless `declaredType: 'time'` is explicitly configured.
  */
-export function inferScaleType(values: readonly unknown[], declaredType?: AxisType): AxisType {
+export function inferScaleType(values: Iterable<unknown>, declaredType?: AxisType): AxisType {
   if (declaredType !== undefined) return declaredType;
   for (const value of values) {
     if (value === null || value === undefined) continue;
@@ -254,21 +250,32 @@ export function inferScaleType(values: readonly unknown[], declaredType?: AxisTy
   return 'linear';
 }
 
+/** A finite extent of raw values, epoch times, or stack endpoints. */
+class Extent {
+  min = Infinity;
+  max = -Infinity;
+
+  include(low: number, high = low): void {
+    if (Number.isFinite(low) && low < this.min) this.min = low;
+    if (Number.isFinite(high) && high > this.max) this.max = high;
+  }
+}
+
 function resolveDomain(
   axisId: string,
   min: number | undefined,
   max: number | undefined,
   visible: boolean,
-  visMin: number,
-  visMax: number,
-  fullMin: number,
-  fullMax: number,
+  shown: Extent,
+  full: Extent,
 ): readonly [number, number] {
-  let lo = min ?? (Number.isFinite(visMin) ? visMin : Number.isFinite(fullMin) ? fullMin : 0);
-  let hi = max ?? (Number.isFinite(visMax) ? visMax : Number.isFinite(fullMax) ? fullMax : lo);
+  let lo =
+    min ?? (Number.isFinite(shown.min) ? shown.min : Number.isFinite(full.min) ? full.min : 0);
+  let hi =
+    max ?? (Number.isFinite(shown.max) ? shown.max : Number.isFinite(full.max) ? full.max : lo);
   if (visible && lo > hi) {
-    if (min !== undefined && max === undefined && Number.isFinite(fullMax)) hi = fullMax;
-    if (max !== undefined && min === undefined && Number.isFinite(fullMin)) lo = fullMin;
+    if (min !== undefined && max === undefined && Number.isFinite(full.max)) hi = full.max;
+    if (max !== undefined && min === undefined && Number.isFinite(full.min)) lo = full.min;
   }
   if (lo > hi) {
     throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
@@ -281,8 +288,15 @@ function resolveDomain(
 interface AxisBindingEntry {
   readonly series: NormalizedSeries;
   readonly table: SeriesTable;
-  readonly channel: 'x' | 'y';
+  readonly isValue: boolean;
+  readonly visible: boolean;
   readonly field: string;
+}
+
+function* boundValues(bindings: readonly AxisBindingEntry[]): Iterable<unknown> {
+  for (const { table, field } of bindings) {
+    for (const row of table.rows) yield row[field];
+  }
 }
 
 /**
@@ -303,32 +317,36 @@ export function prepareData(
   for (const series of options.series) {
     if (series.spec.type === 'pie' || !series.axis) continue;
     const table = tables.get(series.id)!;
-    const addBinding = (axisId: string, channel: 'x' | 'y', field: string) => {
-      let list = axisBindings.get(axisId);
-      if (!list) {
-        list = [];
-        axisBindings.set(axisId, list);
-      }
-      list.push({ series, table, channel, field });
-    };
-    addBinding(series.axis.x, 'x', series.spec.encode.x);
-    addBinding(series.axis.y, 'y', series.spec.encode.y);
+    const valueChannel =
+      series.spec.type === 'bar' && series.spec.orientation === 'horizontal' ? 'x' : 'y';
+    const visible = !hiddenSeries?.has(series.id);
+    for (const channel of ['x', 'y'] as const) {
+      const id = series.axis[channel];
+      const bindings = axisBindings.get(id) ?? [];
+      bindings.push({
+        series,
+        table,
+        visible,
+        field: series.spec.encode[channel],
+        isValue: channel === valueChannel,
+      });
+      axisBindings.set(id, bindings);
+    }
   }
 
-  const categoryAndTimeAxes = new Map<string, InferredAxis>();
-  const linearAxes = new Map<string, InferredAxis>();
+  const resolvedAxes = new Map<string, InferredAxis>();
   const numericAxisTypes = new Map<string, AxisType>();
-  const numericEntries: Array<{ axisId: string; type: AxisType; bindings: AxisBindingEntry[] }> =
-    [];
+  const hasVisibleBindings = (bindings: readonly AxisBindingEntry[]) =>
+    Boolean(hiddenSeries?.size) && bindings.some((b) => b.visible);
 
   for (const [axisId, bindings] of axisBindings) {
     const axisCfg = options.axes[axisId];
-    const allValues: unknown[] = [];
-    for (const b of bindings) {
-      for (const row of b.table.rows) allValues.push(row[b.field]);
+    const type = inferScaleType(boundValues(bindings), axisCfg?.type);
+    if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
+      throw new OrdinateError('invalid-option', `Bar values require a linear axis, got '${type}'`, {
+        path: `axes.${axisId}.type`,
+      });
     }
-
-    const type = inferScaleType(allValues, axisCfg?.type);
 
     if (type === 'category') {
       for (const key of ['min', 'max'] as const) {
@@ -340,42 +358,28 @@ export function prepareData(
           );
         }
       }
-      const seen = new Set<string>();
-      const categories: string[] = [];
-      for (const val of allValues) {
+      const categories = new Set<string>();
+      for (const val of boundValues(bindings)) {
         if (val === null || val === undefined) continue;
-        const label = categoryLabel(val);
-        if (!seen.has(label)) {
-          seen.add(label);
-          categories.push(label);
-        }
+        categories.add(categoryKey(val));
       }
-      categoryAndTimeAxes.set(axisId, { id: axisId, type, categories });
+      resolvedAxes.set(axisId, { id: axisId, type, categories: [...categories] });
       continue;
     }
 
     if (type === 'time') {
-      const hasVisible =
-        hiddenSeries !== undefined &&
-        hiddenSeries.size > 0 &&
-        bindings.some((b) => !hiddenSeries.has(b.series.id));
-      let minMs = Infinity;
-      let maxMs = -Infinity;
-      let fullMinMs = Infinity;
-      let fullMaxMs = -Infinity;
+      const hasVisible = hasVisibleBindings(bindings);
+      const shown = new Extent();
+      const full = new Extent();
       const allowIso = axisCfg?.type === 'time';
       for (const b of bindings) {
-        const active = !hasVisible || !hiddenSeries.has(b.series.id);
+        const active = !hasVisible || b.visible;
         for (let i = 0; i < b.table.rows.length; i++) {
           const val = b.table.rows[i]?.[b.field];
           if (val === null || val === undefined) continue;
           const ms = toTimestamp(val, allowIso, `axes.${axisId}`);
-          if (ms < fullMinMs) fullMinMs = ms;
-          if (ms > fullMaxMs) fullMaxMs = ms;
-          if (active) {
-            if (ms < minMs) minMs = ms;
-            if (ms > maxMs) maxMs = ms;
-          }
+          full.include(ms);
+          if (active) shown.include(ms);
         }
       }
       const cfgMin =
@@ -386,17 +390,8 @@ export function prepareData(
         axisCfg?.max !== undefined
           ? toTimestamp(axisCfg.max, true, `axes.${axisId}.max`)
           : undefined;
-      const [lo, hi] = resolveDomain(
-        axisId,
-        cfgMin,
-        cfgMax,
-        hasVisible,
-        minMs,
-        maxMs,
-        fullMinMs,
-        fullMaxMs,
-      );
-      categoryAndTimeAxes.set(axisId, {
+      const [lo, hi] = resolveDomain(axisId, cfgMin, cfgMax, hasVisible, shown, full);
+      resolvedAxes.set(axisId, {
         id: axisId,
         type,
         timeDomain: [new Date(lo), new Date(hi)],
@@ -405,21 +400,16 @@ export function prepareData(
     }
 
     numericAxisTypes.set(axisId, type);
-    numericEntries.push({ axisId, type, bindings });
   }
 
   const adjustments = computeChartAdjustments(options, tables, numericAxisTypes, hiddenSeries);
 
-  for (const { axisId, type, bindings } of numericEntries) {
+  for (const [axisId, type] of numericAxisTypes) {
+    const bindings = axisBindings.get(axisId)!;
     const axisCfg = options.axes[axisId];
-    const hasVisible =
-      hiddenSeries !== undefined &&
-      hiddenSeries.size > 0 &&
-      bindings.some((b) => !hiddenSeries.has(b.series.id));
-    let minVal = Infinity;
-    let maxVal = -Infinity;
-    let fullMin = Infinity;
-    let fullMax = -Infinity;
+    const hasVisible = hasVisibleBindings(bindings);
+    const shown = new Extent();
+    const full = new Extent();
     let hasBarValueAxis = false;
 
     const requireFiniteNumber = (val: unknown): number => {
@@ -433,7 +423,7 @@ export function prepareData(
       return val;
     };
 
-    const validateLog = (n: number) => {
+    const recordVal = (n: number, active: boolean) => {
       if (type === 'log' && n <= 0) {
         throw new OrdinateError(
           'invalid-option',
@@ -441,26 +431,16 @@ export function prepareData(
           { path: `axes.${axisId}` },
         );
       }
-    };
-
-    const recordVal = (n: number, active: boolean) => {
-      validateLog(n);
-      if (n < fullMin) fullMin = n;
-      if (n > fullMax) fullMax = n;
-      if (active) {
-        if (n < minVal) minVal = n;
-        if (n > maxVal) maxVal = n;
-      }
+      full.include(n);
+      if (active) shown.include(n);
     };
 
     for (const b of bindings) {
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
-      const active = !hasVisible || !hiddenSeries.has(b.series.id);
-      const horizontal = spec.type === 'bar' && spec.orientation === 'horizontal';
-      const isValueChannel = horizontal ? b.channel === 'x' : b.channel === 'y';
-      if (spec.type === 'bar' && isValueChannel) hasBarValueAxis = true;
-      if (spec.stack && isValueChannel) continue;
+      const active = !hasVisible || b.visible;
+      if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
+      if (spec.stack && b.isValue) continue;
 
       for (const row of b.table.rows) {
         const val = row[b.field];
@@ -471,29 +451,20 @@ export function prepareData(
 
     const stackExt = adjustments.stackAxisExtents.get(axisId);
     if (stackExt) {
-      if (Number.isFinite(stackExt.fullMin) && stackExt.fullMin < fullMin)
-        fullMin = stackExt.fullMin;
-      if (Number.isFinite(stackExt.fullMax) && stackExt.fullMax > fullMax)
-        fullMax = stackExt.fullMax;
+      full.include(stackExt.fullMin, stackExt.fullMax);
       // If every binding on this axis is hidden, use its full extent even when another axis is visible.
-      const stackMin = hasVisible ? stackExt.visMin : stackExt.fullMin;
-      const stackMax = hasVisible ? stackExt.visMax : stackExt.fullMax;
-      if (Number.isFinite(stackMin) && stackMin < minVal) minVal = stackMin;
-      if (Number.isFinite(stackMax) && stackMax > maxVal) maxVal = stackMax;
+      shown.include(
+        hasVisible ? stackExt.visMin : stackExt.fullMin,
+        hasVisible ? stackExt.visMax : stackExt.fullMax,
+      );
       if (stackExt.hasFullPercent) {
         recordVal(0, !hasVisible || stackExt.hasPercent);
         recordVal(100, !hasVisible || stackExt.hasPercent);
       }
     }
     if (hasBarValueAxis && type === 'linear') {
-      if (Number.isFinite(fullMin)) {
-        if (fullMin > 0) fullMin = 0;
-        if (fullMax < 0) fullMax = 0;
-      }
-      if (Number.isFinite(minVal)) {
-        if (minVal > 0) minVal = 0;
-        if (maxVal < 0) maxVal = 0;
-      }
+      if (Number.isFinite(full.min)) full.include(0);
+      if (Number.isFinite(shown.min)) shown.include(0);
     }
 
     const checkNumericBound = (
@@ -519,25 +490,12 @@ export function prepareData(
     };
     const cfgMin = checkNumericBound(axisCfg?.min, 'min');
     const cfgMax = checkNumericBound(axisCfg?.max, 'max');
-    const domain = resolveDomain(
-      axisId,
-      cfgMin,
-      cfgMax,
-      hasVisible,
-      minVal,
-      maxVal,
-      fullMin,
-      fullMax,
-    );
-    linearAxes.set(axisId, { id: axisId, type, domain });
+    const domain = resolveDomain(axisId, cfgMin, cfgMax, hasVisible, shown, full);
+    resolvedAxes.set(axisId, { id: axisId, type, domain });
   }
 
   // Preserve original axisBindings encounter order across category/time/numeric axes.
-  const axes = new Map<string, InferredAxis>();
-  for (const axisId of axisBindings.keys()) {
-    const resolved = categoryAndTimeAxes.get(axisId) ?? linearAxes.get(axisId);
-    if (resolved) axes.set(axisId, resolved);
-  }
+  const axes = new Map(Array.from(axisBindings.keys(), (id) => [id, resolvedAxes.get(id)!]));
 
   return { tables, axes, adjustments };
 }

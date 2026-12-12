@@ -9,11 +9,16 @@ import {
   createValueFormatter,
   formatValue,
   layoutChart,
+  pieLegendId,
   resolveAxisFormat,
   resolveAxisTicks,
 } from './layout.js';
 
 const measurer = createApproximateMeasurer();
+
+it('preserves separators within a pie series ID or data key', () => {
+  expect(pieLegendId('a:b', 'c')).not.toBe(pieLegendId('a', 'b:c'));
+});
 
 describe('scoped Intl formatter reuse (#53)', () => {
   it('constructs equivalent number and date formatters once per pass', () => {

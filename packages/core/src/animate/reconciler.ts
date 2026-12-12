@@ -539,7 +539,13 @@ export function reconcileScene(
       const exited = group.children
         .map((ch) => exitNode(ch, ep, origin))
         .filter((ch): ch is SceneNode => ch !== null);
-      if (exited.length > 0) exitingGroups.push({ kind: 'group', children: exited });
+      if (exited.length > 0) {
+        exitingGroups.push({
+          kind: 'group',
+          children: exited,
+          ...(group.clip && { clip: group.clip }),
+        });
+      }
     }
   }
 

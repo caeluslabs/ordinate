@@ -2,6 +2,18 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Theme and palette updates
+
+`node scripts/bench-browser.mjs` measures a dark-theme update on a dense line with item tooltips, keyboard accessibility and a selected point. The table reports median time from calling `update()` until `flush()` resolves. Each size uses one warmup and five measured runs on the same Apple M4, Node v22.23.5 and Chromium 159.0.8154.6 at DPR 2.
+
+|  Points | 0.3.8 (`35b7cb3`) | With theme reuse |
+| ------: | ----------------: | ---------------: |
+|   1,000 |            1.9 ms |           0.7 ms |
+|  10,000 |            7.1 ms |           1.3 ms |
+| 100,000 |           70.3 ms |           8.0 ms |
+
+At 100,000 points, the synchronous part of `update()` fell from 19.2 ms to 0.1 ms. Replacing the data and flushing took 70.0 ms and 68.7 ms respectively. These local timings were collected December 10–11, 2026. The benchmark checks rendered revisions and pixel changes on every run.
+
 ## Historical command & methodology
 
 ```bash

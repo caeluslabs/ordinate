@@ -1,3 +1,5 @@
+import type { Rect } from '../layout/types.js';
+import { containsPoint } from './bounds.js';
 import { normalizeCornerRadii } from './corner-radii.js';
 import {
   createGridIndex,
@@ -33,6 +35,7 @@ interface OverlayHit {
 interface SceneHitIndex {
   readonly nodes: readonly HitLeaf[];
   readonly grid: GridIndex2D;
+  readonly clips: readonly Rect[];
   readonly groupCounts?: ReadonlyMap<GroupNode, number>;
   readonly superseded?: ReadonlySet<number>;
   readonly overlay?: readonly OverlayHit[];
@@ -134,9 +137,11 @@ function ensureHitIndex(scene: Scene): SceneHitIndex | null {
   let cached = hitIndexCache.get(scene);
   if (cached !== undefined) return cached;
   const nodes: HitLeaf[] = [];
+  const clips = new Set<Rect>();
   const groupCounts = new Map<GroupNode, number>();
   const collect = (n: SceneNode): void => {
     if (n.kind === 'group') {
+      if (n.clip) clips.add(n.clip);
       const start = nodes.length;
       for (const child of n.children) collect(child);
       groupCounts.set(n, nodes.length - start);
@@ -146,7 +151,7 @@ function ensureHitIndex(scene: Scene): SceneHitIndex | null {
   };
   collect(scene.root);
   const grid = createGridIndex(nodes.length, (i, out) => writeNodeBox(nodes[i]!, out));
-  cached = grid ? { nodes, grid, groupCounts } : null;
+  cached = grid ? { nodes, grid, groupCounts, clips: [...clips] } : null;
   hitIndexCache.set(scene, cached);
   return cached;
 }
@@ -167,6 +172,10 @@ export function linkHitTestScene(target: Scene, source: Scene): void {
   const superseded = new Set<number>();
   const overlay: OverlayHit[] = [];
   const counts = srcIdx.groupCounts;
+  let clips = srcIdx.clips;
+  const trackClip = (group: GroupNode): void => {
+    if (group.clip && !clips.includes(group.clip)) clips = [...clips, group.clip];
+  };
   let cursor = 0;
   let lastPos = -1;
   let sub = 0;
@@ -189,6 +198,7 @@ export function linkHitTestScene(target: Scene, source: Scene): void {
 
   const pushOverlay = (n: SceneNode): void => {
     if (n.kind === 'group') {
+      trackClip(n);
       for (const child of n.children) pushOverlay(child);
     } else if (isHitLeaf(n)) {
       overlay.push({ node: n, basePos: lastPos, subOrder: ++sub });
@@ -196,6 +206,7 @@ export function linkHitTestScene(target: Scene, source: Scene): void {
   };
 
   const diff = (src: GroupNode, dst: GroupNode): void => {
+    trackClip(dst);
     const shared = Math.min(src.children.length, dst.children.length);
     for (let i = 0; i < shared; i++) {
       const s = src.children[i]!;
@@ -223,14 +234,15 @@ export function linkHitTestScene(target: Scene, source: Scene): void {
   if (source.root !== target.root) diff(source.root, target.root);
   hitIndexCache.set(
     target,
-    superseded.size === 0 && overlay.length === 0
+    superseded.size === 0 && overlay.length === 0 && clips === srcIdx.clips
       ? srcIdx
-      : { nodes: srcIdx.nodes, grid: srcIdx.grid, superseded, overlay },
+      : { nodes: srcIdx.nodes, grid: srcIdx.grid, clips, superseded, overlay },
   );
 }
 
 function visit(node: SceneNode, x: number, y: number): SceneNode | null {
   if (node.kind === 'group') {
+    if (node.clip && !containsPoint(node.clip, x, y)) return null;
     for (let i = node.children.length - 1; i >= 0; i--) {
       const found = visit(node.children[i]!, x, y);
       if (found) return found;
@@ -243,7 +255,8 @@ function visit(node: SceneNode, x: number, y: number): SceneNode | null {
 /** Topmost data-linked mark under `(x, y)` using pure Scene IR geometry (rects, circles, arcs). */
 export function hitTest(scene: Scene, x: number, y: number): HitResult | null {
   const indexed = ensureHitIndex(scene);
-  if (!indexed) {
+  // Outside a viewport, skip its whole subtree while still considering other groups in paint order.
+  if (!indexed || indexed.clips.some((clip) => !containsPoint(clip, x, y))) {
     const node = visit(scene.root, x, y);
     return node?.ref ? { ref: node.ref, x, y } : null;
   }

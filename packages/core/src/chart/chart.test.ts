@@ -119,6 +119,118 @@ describe('Chart', () => {
     Chart.use(BUILTIN_USABLES as never);
   });
 
+  it('reuses prepared rows and tooltip formatting on appearance-only updates', async () => {
+    const env = createFakeEnv();
+    const readValue = vi.fn(() => 17);
+    const format = vi.fn((value: unknown) => String(value));
+    const data = [
+      {
+        category: 'Jan',
+        get amount() {
+          return readValue();
+        },
+      },
+    ];
+    const chart = new BuiltinChart<(typeof data)[number]>(
+      '#c',
+      {
+        type: 'bar',
+        id: 'sales',
+        data,
+        encode: { x: 'category', y: 'amount' },
+        axes: { y: { min: 0, max: 100, format } },
+        aria: { dataTable: true },
+        tooltip: { trigger: 'item' },
+        theme: { tokens: { 'accent-1': '#123456' }, palette: ['$accent-1'] },
+      },
+      undefined,
+      env,
+    );
+    try {
+      await chart.flush();
+      expect(format).toHaveBeenCalledWith(17);
+      readValue.mockClear();
+      format.mockClear();
+      chart.update({ theme: { tokens: { 'accent-1': '#abcdef' } }, palette: ['#654321'] });
+      await chart.flush();
+      expect(readValue).not.toHaveBeenCalled();
+      expect(format).not.toHaveBeenCalledWith(17);
+      const firstBar = () => {
+        const group = env.lastScene!.root.children.find(
+          (n): n is GroupNode => n.id === 'series-sales' && n.kind === 'group',
+        );
+        return group!.children[0] as RectNode;
+      };
+      const bar = firstBar();
+      expect(bar.style?.fill).toBe('#654321');
+      env.pointer!.onMove(bar.x + bar.width / 2, bar.y + bar.height / 2);
+      expect(env.tooltips.at(-1)?.rows?.[0]).toMatchObject({ color: '#654321', value: '17' });
+      expect(() => chart.update({ palette: ['$unknown'] })).toThrow(OrdinateError);
+      expect(chart.getOption().palette).toEqual(['#654321']);
+      chart.update({ palette: null });
+      await chart.flush();
+      expect(firstBar().style?.fill).toBe('#abcdef');
+      readValue.mockReturnValue(30);
+      chart.update({ data });
+      chart.update({ theme: 'dark' });
+      await chart.flush();
+      expect(readValue).toHaveBeenCalled();
+      const updated = firstBar();
+      env.pointer!.onMove(updated.x + updated.width / 2, updated.y + updated.height / 2);
+      expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('30');
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('keeps selection and pending legend visibility when a theme update also remeasures the host', async () => {
+    const env = createFakeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        responsive: false,
+        legend: true,
+        animation: false,
+        interaction: { selection: 'single' },
+        series: [
+          { type: 'bar', id: 'first', data: [1, 2], states: { selected: { fill: '#abcd00' } } },
+          { type: 'bar', id: 'second', data: [3, 4] },
+        ],
+      },
+      undefined,
+      env,
+    );
+    const group = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id);
+    const click = (rect: RectNode) =>
+      env.pointer!.onClick(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    try {
+      await chart.flush();
+      click(group('series-first')!.children[1] as RectNode);
+      const swatch = (group('legend')!.children[1] as GroupNode).children[0] as RectNode;
+      click(swatch);
+      chart.update({ theme: 'dark' });
+      await chart.flush();
+      expect(group('series-second')).toBeUndefined();
+      const selected = group('series-first')!.children[1] as RectNode;
+      expect(selected.style?.fill).toBe('#abcd00');
+      env.setSize(800, 300);
+      chart.update({ palette: ['#fed321'] });
+      await chart.flush();
+      const resized = group('series-first')!.children[1] as RectNode;
+      expect(resized.x).toBeGreaterThan(selected.x + 100);
+      expect(resized.style?.fill).toBe('#abcd00');
+      const onClick = vi.fn();
+      chart.on('click', onClick);
+      click(resized);
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ seriesId: 'first', dataIndex: 1 }),
+      );
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('uses registered themes across creation, updates, interactions, and export (#50)', async () => {
     const env = createFakeEnv();
     const chart = new BuiltinChart(
@@ -713,6 +825,94 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('toggles numeric and string pie keys independently across a reorder', async () => {
+    const env = createFakeEnv();
+    const data = [
+      { id: 1, name: 'Numeric', value: 2 },
+      { id: '1', name: 'String', value: 3 },
+    ];
+    const chart = new Chart<(typeof data)[number]>(
+      '#c',
+      { type: 'pie', id: 'p', data, dataKey: 'id', encode: { name: 'name', value: 'value' } },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const children = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id)
+        ?.children ?? [];
+    try {
+      await chart.flush();
+      const item = children('legend')[0] as GroupNode;
+      const swatch = item.children[0] as RectNode;
+      env.pointer!.onClick(swatch.x + 5, swatch.y + 5);
+      await chart.flush();
+      expect(children('series-p').map((node) => node.ref?.key)).toEqual(['1']);
+      chart.update({ data: [...data].reverse() });
+      await chart.flush();
+      expect(children('legend').map((node) => node.style?.opacity)).toEqual([undefined, 0.4]);
+      expect(children('series-p').map((node) => node.ref?.key)).toEqual(['1']);
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('keeps a pie legend item independent of a Cartesian series with the same ID', async () => {
+    const env = createFakeEnv();
+    const ariaStates: Array<AriaHostState | null> = [];
+    const barId = 'slice:["p",0]';
+    const pie = {
+      type: 'pie' as const,
+      id: 'p',
+      color: '#123456',
+      data: [
+        { name: 'A', value: 1 },
+        { name: 'B', value: 1 },
+      ],
+    };
+    const chart = new Chart(
+      '#c',
+      {
+        animation: false,
+        aria: { dataTable: true },
+        legend: { enabled: true },
+        series: [pie, { type: 'bar', id: barId, color: '#abcdef', data: [7, 8] }],
+      },
+      undefined,
+      { adapter: env.adapter, host: { ...env.host, setAria: (state) => ariaStates.push(state) } },
+    );
+    const children = (id: string) =>
+      env.lastScene!.root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === id)
+        ?.children ?? [];
+    const swatch = () => (children('legend')[0] as GroupNode).children[0] as RectNode;
+    const toggle = async () => {
+      const rect = swatch();
+      env.pointer!.onClick(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await chart.flush();
+    };
+    try {
+      await chart.flush();
+      await toggle();
+      expect(children(`series-${barId}`)).toHaveLength(2);
+      expect(children('series-p').map((node) => node.ref?.dataIndex)).toEqual([1]);
+      expect(swatch().style?.fill).toBe(pie.color);
+      const rows = ariaStates.at(-1)!.dataTable!.rows;
+      expect(rows[0]).toEqual(['p', 'B', '1', '100%']);
+      expect(rows.slice(1).map((row) => row[0])).toEqual([barId, barId]);
+
+      chart.update({ series: [{ id: 'p', remove: true }] });
+      await chart.flush();
+      expect(children(`series-${barId}`)).toHaveLength(2);
+      chart.update({ series: [pie] });
+      // The Cartesian swatch is still on screen until the queued update renders.
+      await toggle();
+      expect(children(`series-${barId}`)).toHaveLength(0);
+      expect(children('series-p')).toHaveLength(2);
+      expect(children('legend')[0]?.style?.opacity).toBeUndefined();
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('toggles qualified legend slices across multiple pie series (#51)', async () => {
     const env = createFakeEnv(440, 280);
     const chart = new Chart<{ id: string; name: string; value: number }>(
@@ -892,6 +1092,23 @@ describe('Chart', () => {
     chart.dispose();
     expect(cancelSpy).toHaveBeenCalled();
     expect(pendingFrame).toBeNull();
+  });
+
+  it('rejects an incompatible bar value axis before committing an update', async () => {
+    const env = createFakeEnv();
+    const chart = new Chart('#c', { type: 'bar', data: [1, 2] }, undefined, env);
+    try {
+      await chart.flush();
+      const scene = env.lastScene;
+      expect(() => chart.update({ axes: { y: { type: 'category' } } })).toThrowError(
+        expect.objectContaining({ code: 'invalid-option', path: 'axes.y.type' }),
+      );
+      await chart.flush();
+      expect(env.lastScene).toBe(scene);
+      expect(chart.getOption().axes).toBeUndefined();
+    } finally {
+      chart.dispose();
+    }
   });
 
   it('rejects unknown color tokens, log axes, and invalid locales synchronously without mutating state', async () => {
@@ -1723,6 +1940,32 @@ describe('Chart', () => {
     expect(chart.getOption().labels).toEqual(labels);
     expect(bars()).toHaveLength(labels.length);
     chart.dispose();
+  });
+
+  it('renders a 200,000-point line and dispatches a click on the final datum', async () => {
+    const env = createFakeEnv();
+    const last = 199_999;
+    const data = Array.from({ length: last + 1 }, (_, i) => [i, i === last ? 1 : 0] as const);
+    const chart = new Chart(
+      '#chart',
+      { type: 'line', id: 'dense', data, animation: false, tooltip: false, aria: false },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    try {
+      const click = vi.fn();
+      chart.on('click', click);
+      await chart.flush();
+      const series = env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+      const line = series.children.find((n) => n.kind === 'path')!;
+      const [x, y] = line.d.split(' ').slice(-2).map(Number);
+      env.pointer!.onClick(x!, y!);
+      expect(click).toHaveBeenCalledWith(expect.objectContaining({ dataIndex: last, value: 1 }));
+    } finally {
+      chart.dispose();
+    }
   });
 
   it('exports full-resolution un-decimated SVG and raster scenes when fullResolution: true (#37)', async () => {

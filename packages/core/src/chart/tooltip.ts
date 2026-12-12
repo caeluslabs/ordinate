@@ -1,9 +1,11 @@
 import type { Datum, TooltipContext } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
+import { categoryKey } from '../data/category.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import { containsPoint } from '../scene/bounds.js';
 import type { HitResult } from '../scene/hit-test.js';
 import {
   createPointHitIndex,
@@ -14,7 +16,7 @@ import {
 import { findNearestByCoord } from '../scene/spatial-index.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import { refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
+import { datumValue, refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -53,7 +55,7 @@ interface IndexedMark {
   readonly order: number;
   readonly title?: string | number;
   readonly label: string;
-  readonly color: string;
+  readonly anchorIndex: number;
   readonly value: string | number;
   readonly context: TooltipContext<AnyRow>;
 }
@@ -75,6 +77,7 @@ export interface TooltipIndex {
   readonly theme: TooltipTheme;
   readonly formatter?: (items: readonly TooltipContext<AnyRow>[]) => string;
   readonly byRef: ReadonlyMap<string, IndexedMark>;
+  readonly anchors: readonly DatumAnchor[];
   readonly pointHitIndex: PointHitIndex;
   readonly slots: readonly AxisSlot[];
   readonly formatValue: ReturnType<typeof createValueFormatter>;
@@ -95,15 +98,8 @@ function collectSceneAnchors(
     const table = data.tables.get(seriesId);
     if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
     const { series, order } = meta;
-    const spec = series.spec;
-    const isPie = spec.type === 'pie';
-    const field = isPie
-      ? spec.encode.value
-      : spec.type === 'bar' && spec.orientation === 'horizontal'
-        ? spec.encode.x
-        : spec.encode.y;
-    const raw = table.rows[dataIndex]![field];
-    const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+    const isPie = series.spec.type === 'pie';
+    const value = datumValue(series.spec, table.rows[dataIndex]!);
     if (node.kind === 'arc' && isPie && value !== null && value > 0) {
       pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + value);
     }
@@ -134,6 +130,7 @@ export function buildTooltipIndex(
   theme: ResolvedTheme,
   anchors?: readonly DatumAnchor[],
   pointHitIndex?: PointHitIndex,
+  previousGeometry?: TooltipIndex | null,
 ): TooltipIndex {
   const tipTheme: TooltipTheme = {
     background: theme.background,
@@ -141,6 +138,9 @@ export function buildTooltipIndex(
     muted: theme.mutedText,
     border: theme.tokens['border'] ?? '#e2e8f0',
   };
+  if (previousGeometry && anchors) {
+    return { ...previousGeometry, theme: tipTheme, anchors };
+  }
   const cartesian = options.series.filter((s) => s.spec.type !== 'pie');
   const horizontal =
     cartesian.length > 0 &&
@@ -165,8 +165,8 @@ export function buildTooltipIndex(
     ? (anchors ?? collectSceneAnchors(scene, seriesMeta, data, theme))
     : [];
 
-  for (const anchor of sourceAnchors) {
-    const { seriesId, dataIndex, x: mx, y: my, color, value, pieTotal } = anchor;
+  for (let anchorIndex = 0; anchorIndex < sourceAnchors.length; anchorIndex++) {
+    const { seriesId, dataIndex, x: mx, y: my, value, pieTotal } = sourceAnchors[anchorIndex]!;
     const meta = seriesMeta.get(seriesId);
     const table = data.tables.get(seriesId);
     if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) continue;
@@ -193,7 +193,7 @@ export function buildTooltipIndex(
         ...(series.name !== undefined && { title: series.name }),
         label: sliceName,
         value: `${numText}${pctText}`,
-        color,
+        anchorIndex,
         context,
       });
       continue;
@@ -213,11 +213,16 @@ export function buildTooltipIndex(
       title,
       label: seriesLabel(series),
       value: valText,
-      color,
+      anchorIndex,
       context,
     };
-    if (mode === 'axis') {
-      const ck = rawCat instanceof Date ? rawCat.toISOString() : String(rawCat);
+    byRef.set(refKey(seriesId, dataIndex), markForSlot);
+    const plot = layout.plot;
+    if (
+      mode === 'axis' &&
+      containsPoint(plot, horizontal ? plot.x : mx, horizontal ? my : plot.y)
+    ) {
+      const ck = categoryKey(rawCat);
       const coord = horizontal ? my : mx;
       const bucket = slotMap.get(ck);
       if (bucket) {
@@ -232,7 +237,6 @@ export function buildTooltipIndex(
         });
       }
     }
-    byRef.set(refKey(seriesId, dataIndex), markForSlot);
   }
 
   const slots = [...slotMap.values()];
@@ -252,7 +256,8 @@ export function buildTooltipIndex(
     theme: tipTheme,
     ...(options.tooltip.formatter !== undefined && { formatter: options.tooltip.formatter }),
     byRef,
-    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors),
+    anchors: sourceAnchors,
+    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors, scene),
     slots,
     formatValue,
   };
@@ -291,7 +296,7 @@ function finalizeTooltip(
     ...(title !== undefined && { title: index.formatValue(title, undefined) }),
     rows: marks.map((m) => ({
       label: m.label,
-      color: m.color,
+      color: index.anchors[m.anchorIndex]!.color,
       value: index.formatValue(m.value, undefined),
     })),
   };
@@ -309,15 +314,7 @@ export function resolveTooltip(
 
   if (index.mode === 'axis') {
     const { plot, slots, horizontal } = index;
-    if (
-      slots.length === 0 ||
-      plot.width <= 0 ||
-      plot.height <= 0 ||
-      x < plot.x ||
-      x > plot.x + plot.width ||
-      y < plot.y ||
-      y > plot.y + plot.height
-    ) {
+    if (slots.length === 0 || plot.width <= 0 || plot.height <= 0 || !containsPoint(plot, x, y)) {
       return null;
     }
     const target = horizontal ? y : x;

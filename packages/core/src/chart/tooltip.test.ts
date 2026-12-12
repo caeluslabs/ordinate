@@ -22,6 +22,21 @@ function setup(raw: unknown, width = 440, height = 280) {
 }
 
 describe('tooltip resolution', () => {
+  it('keeps axis guides on visible categories when the x domain clips line points', () => {
+    const { index, layout } = setup({
+      type: 'line',
+      data: [
+        [-1, 10],
+        [8, 30],
+      ],
+      axes: { x: { min: 0, max: 10 } },
+      tooltip: { trigger: 'axis' },
+    });
+    const tip = resolveTooltip(index, layout.plot.x + 1, layout.plot.y + 1, null);
+    expect(tip?.title).toBe('8');
+    expect(tip!.guide!.x).toBeGreaterThan(layout.plot.x);
+  });
+
   it('does not build unused slots or disabled mark indexes and defers numeric display (#56)', () => {
     const raw = {
       type: 'line',

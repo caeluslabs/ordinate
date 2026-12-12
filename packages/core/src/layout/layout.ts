@@ -3,7 +3,9 @@ import type { DataEngineResult, InferredAxis } from '../data/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
+import { containsPoint } from '../scene/bounds.js';
 import type { TextFont, TextMeasurer } from '../text/measurer.js';
+import { legendScope, pieLegendId } from './legend.js';
 import type {
   AxisLayout,
   ChartLayout,
@@ -17,6 +19,8 @@ import type {
   Rect,
   TitleLayout,
 } from './types.js';
+
+export { pieLegendId } from './legend.js';
 
 const DEFAULT_FONT = 'Inter, system-ui, sans-serif';
 const GAP = 8;
@@ -44,10 +48,6 @@ function alignX(box: Rect, align: 'left' | 'center' | 'right'): number {
   return box.x;
 }
 
-/** Stable legend identifier for a pie/donut slice row. */
-export const pieLegendId = (seriesId: string, key: string | number): string =>
-  `slice:${seriesId}:${String(key)}`;
-
 /** Returns the legend item under `(x, y)` (with small pointer padding), or `null`. */
 export function hitTestLegend(
   layout: ChartLayout | null,
@@ -55,111 +55,63 @@ export function hitTestLegend(
   y: number,
   pad = 2,
 ): LegendItemLayout | null {
-  const items = layout?.legend?.items;
-  if (!items) return null;
-  for (const item of items) {
-    if (
-      x >= item.x - pad &&
-      x <= item.x + item.width + pad &&
-      y >= item.y - pad &&
-      y <= item.y + item.height + pad
-    ) {
-      return item;
-    }
-  }
-  return null;
+  return layout?.legend?.items.find((item) => containsPoint(item, x, y, pad)) ?? null;
 }
 
 function layoutLegend(
-  input: LayoutLegendInput,
+  { items, ids, position, scope }: LayoutLegendInput,
   box: { left: number; top: number; right: number; bottom: number },
   font: TextFont,
   measurer: TextMeasurer,
 ): LegendLayout | undefined {
-  if (input.items.length === 0) return undefined;
-  const measured = input.items.map((label, i) => {
+  if (items.length === 0) return undefined;
+  const horizontal = position === 'top' || position === 'bottom';
+  const availWidth = Math.max(0, box.right - box.left);
+  type Row = { items: Omit<LegendItemLayout, 'x' | 'y'>[]; width: number; height: number };
+  const rows: Row[] = [];
+  let row: Row | undefined;
+  for (const [i, label] of items.entries()) {
     const size = measurer.measure(label, font);
-    const id = input.ids?.[i];
-    return {
+    const id = ids?.[i];
+    const item = {
       ...(id !== undefined && { id }),
       label,
       width: SWATCH_SIZE + SWATCH_GAP + size.width,
       height: Math.max(SWATCH_SIZE, size.height),
     };
-  });
-
-  const horizontal = input.position === 'top' || input.position === 'bottom';
-  const availWidth = Math.max(0, box.right - box.left);
-
-  if (horizontal) {
-    const rows: { items: typeof measured; width: number; height: number }[] = [];
-    let rowItems: typeof measured = [];
-    let rowW = 0;
-    let rowH = 0;
-    for (const item of measured) {
-      const nextW = rowItems.length === 0 ? item.width : rowW + LEGEND_ITEM_GAP + item.width;
-      if (rowItems.length > 0 && nextW > availWidth) {
-        rows.push({ items: rowItems, width: rowW, height: rowH });
-        rowItems = [item];
-        rowW = item.width;
-        rowH = item.height;
-      } else {
-        rowItems.push(item);
-        rowW = nextW;
-        rowH = Math.max(rowH, item.height);
-      }
+    if (!row || !horizontal || row.width + LEGEND_ITEM_GAP + item.width > availWidth) {
+      row = { items: [], width: 0, height: 0 };
+      rows.push(row);
     }
-    if (rowItems.length > 0) rows.push({ items: rowItems, width: rowW, height: rowH });
-
-    const totalH =
-      rows.reduce((sum, r) => sum + r.height, 0) + Math.max(0, rows.length - 1) * LEGEND_ROW_GAP;
-    const y0 = input.position === 'top' ? box.top : box.bottom - totalH;
-    if (input.position === 'top') box.top += totalH + GAP;
-    else box.bottom -= totalH + GAP;
-
-    const placed: LegendItemLayout[] = [];
-    let curY = y0;
-    for (const r of rows) {
-      let curX = box.left;
-      for (const item of r.items) {
-        placed.push({
-          ...item,
-          x: curX,
-          y: curY,
-        });
-        curX += item.width + LEGEND_ITEM_GAP;
-      }
-      curY += r.height + LEGEND_ROW_GAP;
-    }
-    return {
-      position: input.position,
-      box: { x: box.left, y: y0, width: availWidth, height: totalH },
-      items: placed,
-    };
+    if (row.items.length) row.width += LEGEND_ITEM_GAP;
+    row.items.push(item);
+    row.width += item.width;
+    row.height = Math.max(row.height, item.height);
   }
 
-  // Vertical legend on left or right
-  const maxW = measured.reduce((m, item) => Math.max(m, item.width), 0);
-  const totalH =
-    measured.reduce((sum, item) => sum + item.height, 0) +
-    Math.max(0, measured.length - 1) * LEGEND_ROW_GAP;
-  const x0 = input.position === 'left' ? box.left : box.right - maxW;
-  if (input.position === 'left') box.left += maxW + GAP;
-  else box.right -= maxW + GAP;
+  const width = horizontal ? availWidth : rows.reduce((max, r) => Math.max(max, r.width), 0);
+  const height = rows.reduce((sum, r) => sum + r.height, 0) + (rows.length - 1) * LEGEND_ROW_GAP;
+  const x = position === 'right' ? box.right - width : box.left;
+  const y = position === 'bottom' ? box.bottom - height : box.top;
+  if (position === 'top') box.top += height + GAP;
+  else if (position === 'bottom') box.bottom -= height + GAP;
+  else if (position === 'left') box.left += width + GAP;
+  else box.right -= width + GAP;
 
   const placed: LegendItemLayout[] = [];
-  let curY = box.top;
-  for (const item of measured) {
-    placed.push({
-      ...item,
-      x: x0,
-      y: curY,
-    });
-    curY += item.height + LEGEND_ROW_GAP;
+  let curY = y;
+  for (const r of rows) {
+    let curX = x;
+    for (const item of r.items) {
+      placed.push({ ...item, x: curX, y: curY });
+      curX += item.width + LEGEND_ITEM_GAP;
+    }
+    curY += r.height + LEGEND_ROW_GAP;
   }
   return {
-    position: input.position,
-    box: { x: x0, y: box.top, width: maxW, height: totalH },
+    position,
+    ...(scope && { scope }),
+    box: { x, y, width, height },
     items: placed,
   };
 }
@@ -533,9 +485,10 @@ export function layoutChart(
 
   let legend: LayoutLegendInput | undefined;
   if (options.legend.enabled !== false) {
+    const scope = legendScope(options);
     let items: string[] = [];
     let ids: string[] = [];
-    if (options.series.some((s) => s.spec.type === 'pie')) {
+    if (scope === 'slices') {
       for (const series of options.series) {
         if (series.spec.type !== 'pie') continue;
         const table = data.tables.get(series.id);
@@ -552,9 +505,7 @@ export function layoutChart(
         ids = options.series.map((s) => s.id);
       }
     }
-    if (items.length > 0) {
-      legend = { position: options.legend.position, items, ids };
-    }
+    legend = { position: options.legend.position, scope, items, ids };
   }
 
   return computeLayout(

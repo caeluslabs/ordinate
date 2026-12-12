@@ -104,6 +104,7 @@ export function buildAriaModel(
   data: DataEngineResult,
   hidden?: ReadonlySet<string>,
   anchors?: readonly DatumAnchor[],
+  hiddenSlices = hidden,
 ): AriaModel {
   if (!options.aria.enabled) {
     return { enabled: false, keyboard: false, label: '', description: '', items: [] };
@@ -136,7 +137,7 @@ export function buildAriaModel(
       const nameField = s.spec.encode.name;
       let total = 0;
       for (let i = 0; i < table.rows.length; i++) {
-        if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) continue;
+        if (hiddenSlices?.has(pieLegendId(s.id, table.keys[i] ?? i))) continue;
         const v = table.rows[i]?.[valField];
         if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
       }
@@ -145,7 +146,7 @@ export function buildAriaModel(
 
       for (let i = 0; i < table.rows.length; i++) {
         const key = table.keys[i] ?? i;
-        if (hidden?.has(pieLegendId(s.id, key))) continue;
+        if (hiddenSlices?.has(pieLegendId(s.id, key))) continue;
         const anchor = anchorMap.get(refKey(s.id, i));
         if (!anchor) continue;
         const row = table.rows[i]!;

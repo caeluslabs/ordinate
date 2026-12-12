@@ -45,7 +45,6 @@ export const pieSeriesCompiler: SeriesCompiler = {
     const colorField = s.spec.encode.color;
     let total = 0;
     let visibleSlices = 0;
-    const sliceColors: string[] = [];
     const legendColors: Array<readonly [string, string]> = [];
 
     table.rows.forEach((r, i) => {
@@ -55,7 +54,6 @@ export const pieSeriesCompiler: SeriesCompiler = {
         : s.color
           ? baseColor
           : paletteColor(i);
-      sliceColors.push(sc);
       legendColors.push([sliceId, sc]);
       if (hidden?.has(sliceId)) return;
       const v = r[valField];
@@ -89,12 +87,12 @@ export const pieSeriesCompiler: SeriesCompiler = {
     const midR = (rInner + rOuter) / 2;
     let angle = 0;
     table.rows.forEach((row, i) => {
-      if (hidden?.has(pieLegendId(s.id, table.keys[i] ?? i))) return;
+      const [sliceId, color] = legendColors[i]!;
+      if (hidden?.has(sliceId)) return;
       const v = row[valField];
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
       const sweep = (v / total) * TAU;
       const mid = angle + sweep / 2;
-      const color = sliceColors[i] ?? paletteColor(i);
       const fill = explicitStyle.fill ?? color;
       nodes.push({
         kind: 'arc',
