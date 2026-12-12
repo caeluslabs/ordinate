@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-12 against the full fix set based on `35b7cb3` (package version 0.3.8, API contract v0.4).
+Verified on 2026-12-12 against the full fix set based on `f540878` (package version 0.3.9, API contract v0.4).
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,424 B |    255,873 B |         65,536 B |              339 B |
-| `dist/core.js`       |      50,249 B |      49,282 B |    196,703 B |         53,527 B |            3,271 B |
-| `dist/series.js`     |      22,589 B |      23,918 B |     92,736 B |         24,576 B |              658 B |
+| `dist/index.js`      |      62,459 B |      64,490 B |    255,790 B |         65,536 B |              273 B |
+| `dist/core.js`       |      50,249 B |      49,365 B |    196,596 B |         53,527 B |            3,188 B |
+| `dist/series.js`     |      22,589 B |      23,820 B |     92,001 B |         24,576 B |              756 B |
 | `dist/components.js` |      13,522 B |      14,851 B |     53,669 B |         15,081 B |              230 B |
-| `dist/renderers.js`  |       7,835 B |       8,467 B |     29,049 B |          9,216 B |              749 B |
-| `dist/all.js`        |      62,464 B |      64,426 B |    255,885 B |         65,536 B |              342 B |
-| `dist/internal.js`   |      62,994 B |      65,009 B |    258,822 B |         66,560 B |              289 B |
+| `dist/renderers.js`  |       7,835 B |       8,453 B |     29,073 B |          9,216 B |              763 B |
+| `dist/all.js`        |      62,464 B |      64,490 B |    255,802 B |         65,536 B |              278 B |
+| `dist/internal.js`   |      62,994 B |      65,075 B |    258,749 B |         66,560 B |              223 B |
 
 ### Minified browser consumer bundles
 
@@ -26,17 +26,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      43,635 B |      44,558 B |    126,475 B |         46,080 B |              357 B |
-| Bar + Canvas                        |      37,246 B |      36,256 B |    104,343 B |         39,936 B |            2,270 B |
-| Line + Canvas                       |      38,141 B |      37,586 B |    107,852 B |         40,960 B |            1,835 B |
-| Bar + Canvas + tooltip              |      39,051 B |      38,874 B |    110,942 B |         41,984 B |            1,457 B |
-| Bar + Canvas + a11y                 |      38,696 B |      38,521 B |    110,154 B |         40,960 B |            1,455 B |
-| Bar + Canvas + four core components |      37,310 B |      36,318 B |    104,531 B |         39,936 B |            2,272 B |
+| Root                                |      43,635 B |      44,626 B |    126,360 B |         46,080 B |              289 B |
+| Bar + Canvas                        |      37,246 B |      36,327 B |    104,195 B |         39,936 B |            2,199 B |
+| Line + Canvas                       |      38,141 B |      37,647 B |    107,710 B |         40,960 B |            1,774 B |
+| Bar + Canvas + tooltip              |      39,051 B |      38,954 B |    110,798 B |         41,984 B |            1,377 B |
+| Bar + Canvas + a11y                 |      38,696 B |      38,600 B |    110,012 B |         40,960 B |            1,376 B |
+| Bar + Canvas + four core components |      37,310 B |      36,383 B |    104,383 B |         39,936 B |            2,207 B |
 
 ## Implemented
 
 - **Large series:** Scene compilation collects full-resolution anchors in series and datum order. A 200,000-point line regression exercises rendering and pointer activation of the final datum.
-- **Explicit axis bounds:** Canvas and SVG clip Cartesian series to the plot when either bound axis specifies a minimum or maximum. Pointer hits respect the same boundary, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility. The playground applies chart dimensions to the outer SVG so each series keeps its own clipping bounds.
+- **Explicit axis bounds:** Canvas and SVG clip Cartesian series when a bounded series has anchors or rectangular marks extending outside the plot. Numeric Bezier lines and stacked areas are also conservatively clipped because their control points or filled ranges can extend beyond the plot while anchors remain inside. Other endpoints and markers on `min`/`max` remain whole when their geometry stays within the plot. Pointer hits respect actual clip boundaries, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility. The playground applies chart dimensions to the outer SVG so each series keeps its own clipping bounds.
 - **Pie legends:** Slice toggles retain both the series ID and the type of the datum key across reorders. For example, hiding numeric `1` leaves string `"1"` visible. In mixed charts, slice visibility and swatch colors stay independent of Cartesian series IDs, including IDs that match a generated slice ID.
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)

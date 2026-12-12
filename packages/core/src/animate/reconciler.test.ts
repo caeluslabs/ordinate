@@ -95,6 +95,39 @@ describe('easing, reduced motion, color & path interpolation', () => {
 });
 
 describe('reconcileScene', () => {
+  it('preserves a clipped viewport on an exiting series group', () => {
+    const clip = { x: 10, y: 12, width: 80, height: 60 };
+    const from: Scene = {
+      width: 100,
+      height: 90,
+      root: {
+        kind: 'group',
+        children: [
+          {
+            kind: 'group',
+            id: 'series-clipped',
+            clip,
+            children: [
+              {
+                kind: 'rect',
+                x: 20,
+                y: 20,
+                width: 30,
+                height: 30,
+                style: { fill: '#123456' },
+                ref: { seriesId: 'clipped', dataIndex: 0 },
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const to: Scene = { width: 100, height: 90, root: { kind: 'group', children: [] } };
+    const frame = reconcileScene(from, to, 50, baseAnim({ exit: { duration: 100 } }));
+
+    expect(frame.root.children[0]).toMatchObject({ kind: 'group', clip });
+  });
+
   it('grows entering bars from baseline with stagger and supports horizontal/negative origins', () => {
     const origins = new Map<string, SeriesOrigin>([['s', { horiz: false, basePx: 100 }]]);
     const target = barScene([80, 40]);

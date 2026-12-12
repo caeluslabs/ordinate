@@ -886,7 +886,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.canonical = candidateCanonical;
     this.syncResizeObserver();
     this.syncKeyboard();
-    if (this.syncAutoSize() || replacing) this.layout = null;
+    if (this.syncAutoSize() || replacing) {
+      this.invalidateGeometry();
+      this.layout = null;
+    }
     this.hovered = null;
     this.focusedIndex = null;
     this.skipNextAnimation = false;
