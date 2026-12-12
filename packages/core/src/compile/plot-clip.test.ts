@@ -47,4 +47,39 @@ describe('explicit axis bounds', () => {
     expect(findNearestPointHit(index, x, layout.plot.y)?.ref.dataIndex).not.toBe(250);
     expect(findNearestPointHit(index, anchors[400]!.x, layout.plot.y)?.ref.dataIndex).toBe(400);
   });
+
+  it('keeps bounded endpoint markers unclipped when their anchors stay within min and max', () => {
+    const { scene, anchors } = compile({
+      type: 'line',
+      labels: ['start', 'end'],
+      data: [0, 10],
+      axes: { y: { min: 0, max: 10 } },
+    });
+    const series = scene.root.children.find(
+      (node) => node.kind === 'group' && node.id === 'series-__series_0',
+    );
+
+    expect(series?.kind).toBe('group');
+    if (series?.kind !== 'group') return;
+    expect(series.clip).toBeUndefined();
+    for (const anchor of anchors) {
+      expect(hitTest(scene, anchor.x, anchor.y)?.ref.dataIndex).toBe(anchor.dataIndex);
+    }
+  });
+
+  it('omits clips from explicit bounds when bar rectangles remain inside the plot', () => {
+    const { scene } = compile({
+      type: 'bar',
+      labels: ['Jan', 'Feb', 'Mar'],
+      data: [25, 55, 80],
+      axes: { y: { min: 10, max: 90 } },
+    });
+    const series = scene.root.children.find(
+      (node) => node.kind === 'group' && node.id === 'series-__series_0',
+    );
+
+    expect(series?.kind).toBe('group');
+    if (series?.kind !== 'group') return;
+    expect(series.clip).toBeUndefined();
+  });
 });

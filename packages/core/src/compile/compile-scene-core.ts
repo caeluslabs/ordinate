@@ -3,6 +3,7 @@ import { computeChartAdjustments } from '../data/adjustments.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
+import { containsPoint } from '../scene/bounds.js';
 import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
 import { legendScope } from '../layout/legend.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
@@ -55,6 +56,17 @@ const crossPlot = (plot: ChartLayout['plot'], horizontal: boolean, coord: number
   horizontal
     ? linePath(coord, plot.y, coord, plot.y + plot.height)
     : linePath(plot.x, coord, plot.x + plot.width, coord);
+
+function rectangleOverflowsPlot(node: SceneNode, plot: ChartLayout['plot']): boolean {
+  if (node.kind === 'group')
+    return node.children.some((child) => rectangleOverflowsPlot(child, plot));
+  // Rounded x/y and width/height can shift an endpoint by one hundredth when added.
+  return (
+    node.kind === 'rect' &&
+    (!containsPoint(plot, node.x, node.y, 0.01) ||
+      !containsPoint(plot, node.x + node.width, node.y + node.height, 0.01))
+  );
+}
 
 function textNode(
   x: number,
@@ -440,15 +452,18 @@ export function compileSceneCore(
       if (result.nodes.length > 0) {
         const bounded =
           s.axis &&
-          [s.axis.x, s.axis.y].some((id) => {
-            const axis = options.axes[id];
-            return axis?.min !== undefined || axis?.max !== undefined;
-          });
+          [s.axis.x, s.axis.y].some(
+            (id) => options.axes[id]?.min !== undefined || options.axes[id]?.max !== undefined,
+          );
+        const overflows =
+          bounded &&
+          (result.anchors.some((anchor) => !containsPoint(plot, anchor.x, anchor.y)) ||
+            result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({
           kind: 'group',
           id: `series-${s.id}`,
           children: result.nodes,
-          ...(bounded && { clip: plot }),
+          ...(overflows && { clip: plot }),
         });
       }
     });

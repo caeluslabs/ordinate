@@ -37,103 +37,60 @@ import type {
   ParsedColorToken,
 } from './types.js';
 
-const SERIES_TYPES = ['bar', 'line', 'pie'] as const;
-const AXIS_TYPES = ['category', 'linear', 'time', 'log'] as const;
-const POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
-const ALIGNS = ['left', 'center', 'right'] as const;
-const ORIENTATIONS = ['vertical', 'horizontal'] as const;
-const STACK_MODES = ['normal', 'percent'] as const;
-const STEP_POSITIONS = ['before', 'middle', 'after'] as const;
-const EASINGS: readonly Easing[] = [
-  'linear',
-  'quadIn',
-  'quadOut',
-  'quadInOut',
-  'cubicIn',
-  'cubicOut',
-  'cubicInOut',
-];
-const REDUCED_MOTIONS = ['system', 'always', 'never'] as const;
-const TOOLTIP_TRIGGERS = ['auto', 'item', 'axis'] as const;
-const SELECTIONS = ['none', 'single', 'multiple'] as const;
-const DECIMATIONS = ['auto', 'off'] as const;
+type Words<S extends string> = S extends `${infer Head} ${infer Tail}` ? Head | Words<Tail> : S;
+const words = <const S extends string>(value: S): readonly Words<S>[] =>
+  value.split(' ') as unknown as readonly Words<S>[];
+
+const SERIES_TYPES = words('bar line pie');
+const AXIS_TYPES = words('category linear time log');
+const POSITIONS = words('left right top bottom');
+const ALIGNS = words('left center right');
+const ORIENTATIONS = words('vertical horizontal');
+const STACK_MODES = words('normal percent');
+const STEP_POSITIONS = words('before middle after');
+const EASINGS: readonly Easing[] = words(
+  'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
+);
+const REDUCED_MOTIONS = words('system always never');
+const TOOLTIP_TRIGGERS = words('auto item axis');
+const SELECTIONS = words('none single multiple');
+const DECIMATIONS = words('auto off');
 
 const FORBIDDEN_KEYS: Record<'bar' | 'line' | 'pie', readonly string[]> = {
-  bar: ['smooth', 'step', 'area', 'decimation', 'innerRadius', 'outerRadius'],
-  line: ['orientation', 'innerRadius', 'outerRadius'],
-  pie: ['axis', 'orientation', 'stack', 'stackMode', 'smooth', 'step', 'area', 'decimation'],
+  bar: words('smooth step area decimation innerRadius outerRadius'),
+  line: words('orientation innerRadius outerRadius'),
+  pie: words('axis orientation stack stackMode smooth step area decimation'),
 };
 
-const SHORTHAND_SERIES_KEYS = [
-  'id',
-  'name',
-  'type',
-  'color',
-  'style',
-  'states',
-  'data',
-  'dataKey',
-  'encode',
-  'axis',
-  'orientation',
-  'stack',
-  'stackMode',
-  'smooth',
-  'step',
-  'area',
-  'decimation',
-  'innerRadius',
-  'outerRadius',
-] as const;
-
-const COMMON_KEYS = [
-  'title',
-  'subtitle',
-  'locale',
-  'axes',
-  'legend',
-  'tooltip',
-  'theme',
-  'palette',
-  'animation',
-  'responsive',
-  'aria',
-  'zoom',
-  'interaction',
-  'annotations',
-  'labels',
-] as const;
-
-const CANONICAL_TOP_KEYS = [...COMMON_KEYS, 'data', 'dataKey', 'series'] as const;
-const SHORTHAND_TOP_KEYS = [...COMMON_KEYS, ...SHORTHAND_SERIES_KEYS] as const;
-const INIT_KEYS = ['renderer', 'width', 'height', 'devicePixelRatio'] as const;
-const AXIS_KEYS = ['type', 'position', 'title', 'min', 'max', 'format', 'grid'] as const;
-const TITLE_KEYS = ['text', 'align'] as const;
-const LEGEND_KEYS = ['enabled', 'position', 'interactive'] as const;
-const TOOLTIP_KEYS = ['enabled', 'trigger', 'formatter'] as const;
-const THEME_KEYS = ['tokens', 'palette', 'background'] as const;
-const ANIM_KEYS = [
-  'duration',
-  'easing',
-  'reducedMotion',
-  'enter',
-  'update',
-  'exit',
-  'stagger',
-] as const;
-const PHASE_KEYS = ['duration', 'delay', 'easing'] as const;
-const RESP_KEYS = ['aspectRatio', 'minHeight'] as const;
-const ARIA_KEYS = ['description', 'keyboard', 'dataTable'] as const;
-const ZOOM_KEYS = ['axes', 'wheel', 'pan'] as const;
-const INT_KEYS = ['hover', 'selection'] as const;
-const ANN_KEYS = ['id', 'type', 'axis', 'value', 'label'] as const;
-const STATE_KEYS = ['hover', 'selected', 'dimmed'] as const;
-const AXIS_BIND_KEYS = ['x', 'y'] as const;
-const CART_ENCODE_KEYS = ['x', 'y', 'color'] as const;
-const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
-const GRAPHIC_STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'lineDash'] as const;
-const BAR_PIE_STYLE_KEYS = [...GRAPHIC_STYLE_KEYS, 'borderRadius'] as const;
-const LINE_STYLE_KEYS = ['stroke', 'strokeWidth', 'opacity', 'lineDash'] as const;
+const SHORTHAND_SERIES_KEYS = words(
+  'id name type color style states data dataKey encode axis orientation stack stackMode smooth step area decimation innerRadius outerRadius',
+);
+const CANONICAL_TOP_KEYS = words(
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels data dataKey series',
+);
+const SHORTHAND_TOP_KEYS = words(
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels id name type color style states data dataKey encode axis orientation stack stackMode smooth step area decimation innerRadius outerRadius',
+);
+const INIT_KEYS = words('renderer width height devicePixelRatio');
+const AXIS_KEYS = words('type position title min max format grid');
+const TITLE_KEYS = words('text align');
+const LEGEND_KEYS = words('enabled position interactive');
+const TOOLTIP_KEYS = words('enabled trigger formatter');
+const THEME_KEYS = words('tokens palette background');
+const ANIM_KEYS = words('duration easing reducedMotion enter update exit stagger');
+const PHASE_KEYS = words('duration delay easing');
+const RESP_KEYS = words('aspectRatio minHeight');
+const ARIA_KEYS = words('description keyboard dataTable');
+const ZOOM_KEYS = words('axes wheel pan');
+const INT_KEYS = words('hover selection');
+const ANN_KEYS = words('id type axis value label');
+const STATE_KEYS = words('hover selected dimmed');
+const AXIS_BIND_KEYS = words('x y');
+const CART_ENCODE_KEYS = words('x y color');
+const PIE_ENCODE_KEYS = words('name value color');
+const GRAPHIC_STYLE_KEYS = words('fill stroke strokeWidth opacity lineDash');
+const BAR_PIE_STYLE_KEYS = words('fill stroke strokeWidth opacity lineDash borderRadius');
+const LINE_STYLE_KEYS = words('stroke strokeWidth opacity lineDash');
 
 const TOKEN_RE = /^\$([A-Za-z][A-Za-z0-9_-]*)(?:\/(\d+(?:\.\d+)?))?$/;
 const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
@@ -237,18 +194,23 @@ function checkPalette(value: unknown, path: string): readonly Color[] {
 
 /** Shared validation for inline and registered theme options. */
 export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
-  if (!isPlainObject(rawTheme)) fail('invalid-option', 'Expected a theme name or object', 'theme');
-  checkUnknownKeys(rawTheme, THEME_KEYS, 'theme option', 'theme');
-  if (rawTheme['background'] !== undefined) checkColor(rawTheme['background'], 'theme.background');
-  if (rawTheme['palette'] !== undefined) checkPalette(rawTheme['palette'], 'theme.palette');
-  if (rawTheme['tokens'] !== undefined) {
-    if (!isPlainObject(rawTheme['tokens']))
+  const theme = checkObj(
+    rawTheme,
+    THEME_KEYS,
+    'theme option',
+    'theme',
+    'Expected a theme name or object',
+  );
+  if (theme['background'] !== undefined) checkColor(theme['background'], 'theme.background');
+  if (theme['palette'] !== undefined) checkPalette(theme['palette'], 'theme.palette');
+  if (theme['tokens'] !== undefined) {
+    if (!isPlainObject(theme['tokens']))
       fail('invalid-option', 'Expected an object', 'theme.tokens');
-    for (const [k, v] of Object.entries(rawTheme['tokens'])) {
+    for (const [k, v] of Object.entries(theme['tokens'])) {
       if (v !== undefined) checkColor(v, `theme.tokens.${k}`);
     }
   }
-  return rawTheme as ThemeOptions;
+  return theme as ThemeOptions;
 }
 
 /** Shared by full normalization and appearance-only chart patches. */
@@ -304,6 +266,18 @@ function checkUnknownKeys(
   }
 }
 
+function checkObj(
+  value: unknown,
+  allowed: readonly string[],
+  what: string,
+  path: string,
+  msg: string,
+): AnyRow {
+  if (!isPlainObject(value)) fail('invalid-option', msg, path);
+  checkUnknownKeys(value, allowed, what, path);
+  return value;
+}
+
 function checkStyle(
   value: unknown,
   path: string,
@@ -324,7 +298,7 @@ function checkStyle(
         ? BAR_PIE_STYLE_KEYS
         : GRAPHIC_STYLE_KEYS;
   checkUnknownKeys(value, allowed, 'style property', path);
-  for (const key of ['fill', 'stroke'] as const) {
+  for (const key of words('fill stroke')) {
     if (value[key] !== undefined) checkColor(value[key], joinPath(path, key));
   }
   if (value['strokeWidth'] !== undefined) {
@@ -352,18 +326,34 @@ function checkStyle(
   return value as BarStyle;
 }
 
+function checkStyleOption(
+  value: unknown,
+  what: string,
+  path: string,
+): boolean | { readonly style?: GraphicStyle } {
+  if (typeof value === 'boolean') return value;
+  const option = checkObj(
+    value,
+    words('style'),
+    `${what} option`,
+    path,
+    'Expected boolean or { style? }',
+  );
+  return option['style'] === undefined
+    ? {}
+    : { style: checkStyle(option['style'], joinPath(path, 'style'), 'graphic') };
+}
+
 function componentObject(value: unknown, keys: readonly string[], name: string): AnyRow {
-  if (!isPlainObject(value)) {
-    fail(
-      'invalid-option',
-      name === 'legend'
-        ? 'Expected boolean, "auto", or legend object'
-        : `Expected boolean or ${name} object`,
-      name,
-    );
-  }
-  checkUnknownKeys(value, keys, `${name} option`, name);
-  return value;
+  return checkObj(
+    value,
+    keys,
+    `${name} option`,
+    name,
+    name === 'legend'
+      ? 'Expected boolean, "auto", or legend object'
+      : `Expected boolean or ${name} object`,
+  );
 }
 
 function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefined {
@@ -381,33 +371,27 @@ function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefin
 }
 
 function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptions {
-  if (!isPlainObject(value)) fail('invalid-option', 'Expected an axis options object', path);
-  checkUnknownKeys(value, AXIS_KEYS, 'axis option', path);
+  const axis = checkObj(value, AXIS_KEYS, 'axis option', path, 'Expected an axis options object');
   const out: AxisOptions = {};
-  if (value['type'] !== undefined) {
-    out.type = checkEnum(
-      value['type'],
-      AXIS_TYPES,
-      'axis type',
-      joinPath(path, 'type'),
-    ) as AxisType;
+  if (axis['type'] !== undefined) {
+    out.type = checkEnum(axis['type'], AXIS_TYPES, 'axis type', joinPath(path, 'type')) as AxisType;
   }
-  if (value['position'] !== undefined) {
+  if (axis['position'] !== undefined) {
     out.position = checkEnum(
-      value['position'],
+      axis['position'],
       POSITIONS,
       'axis position',
       joinPath(path, 'position'),
     );
   }
-  if (value['title'] !== undefined) {
-    if (typeof value['title'] !== 'string') {
+  if (axis['title'] !== undefined) {
+    if (typeof axis['title'] !== 'string') {
       fail('invalid-option', 'Expected a string', joinPath(path, 'title'));
     }
-    out.title = value['title'];
+    out.title = axis['title'];
   }
-  for (const key of ['min', 'max'] as const) {
-    const bound = value[key];
+  for (const key of words('min max')) {
+    const bound = axis[key];
     if (bound === undefined) continue;
     const isNum = typeof bound === 'number' && Number.isFinite(bound);
     const isDate = bound instanceof Date && Number.isFinite(bound.getTime());
@@ -437,8 +421,8 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
       fail('invalid-option', 'Axis min must be <= max', path);
     }
   }
-  if (value['format'] !== undefined) {
-    const fmt = value['format'];
+  if (axis['format'] !== undefined) {
+    const fmt = axis['format'];
     if (typeof fmt === 'string') {
       fail(
         'unsupported',
@@ -456,7 +440,7 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
     if (isPlainObject(fmt)) {
       const fmtPath = joinPath(path, 'format');
       if ('date' in fmt) {
-        checkUnknownKeys(fmt, ['date'], 'date format option', fmtPath);
+        checkUnknownKeys(fmt, words('date'), 'date format option', fmtPath);
         if (!isPlainObject(fmt['date'])) {
           fail(
             'invalid-option',
@@ -479,32 +463,26 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
     }
     out.format = fmt as Format;
   }
-  if (value['grid'] !== undefined) {
-    const grid = value['grid'];
-    if (typeof grid === 'boolean') {
-      out.grid = grid;
-    } else if (isPlainObject(grid)) {
-      checkUnknownKeys(grid, ['style'], 'grid option', joinPath(path, 'grid'));
-      out.grid =
-        grid['style'] === undefined
-          ? {}
-          : { style: checkStyle(grid['style'], joinPath(path, 'grid.style'), 'graphic') };
-    } else {
-      fail('invalid-option', 'Expected boolean or { style? }', joinPath(path, 'grid'));
-    }
+  if (axis['grid'] !== undefined) {
+    out.grid = checkStyleOption(axis['grid'], 'grid', joinPath(path, 'grid'));
   }
   return out;
 }
 
 function normalizePhase(value: unknown, path: string): AnimationPhase {
-  if (!isPlainObject(value)) fail('invalid-option', 'Expected a phase object', path);
-  checkUnknownKeys(value, PHASE_KEYS, 'animation phase option', path);
+  const input = checkObj(
+    value,
+    PHASE_KEYS,
+    'animation phase option',
+    path,
+    'Expected a phase object',
+  );
   const phase: AnimationPhase = {};
-  for (const key of ['duration', 'delay'] as const) {
-    if (value[key] !== undefined) phase[key] = checkNumber(value[key], joinPath(path, key), 0);
+  for (const key of words('duration delay')) {
+    if (input[key] !== undefined) phase[key] = checkNumber(input[key], joinPath(path, key), 0);
   }
-  if (value['easing'] !== undefined) {
-    phase.easing = checkEnum(value['easing'], EASINGS, 'easing', joinPath(path, 'easing'));
+  if (input['easing'] !== undefined) {
+    phase.easing = checkEnum(input['easing'], EASINGS, 'easing', joinPath(path, 'easing'));
   }
   return phase;
 }
@@ -512,36 +490,40 @@ function normalizePhase(value: unknown, path: string): AnimationPhase {
 function normalizeAnimation(value: unknown): NormalizedAnimation {
   const enabled = value !== false;
   if (value === undefined || typeof value === 'boolean') value = {};
-  if (!isPlainObject(value))
-    fail('invalid-option', 'Expected boolean or animation object', 'animation');
-  checkUnknownKeys(value, ANIM_KEYS, 'animation option', 'animation');
+  const animation = checkObj(
+    value,
+    ANIM_KEYS,
+    'animation option',
+    'animation',
+    'Expected boolean or animation object',
+  );
   const out: Record<string, unknown> = {
     enabled,
     duration:
-      value['duration'] === undefined
+      animation['duration'] === undefined
         ? enabled
           ? 400
           : 0
-        : checkNumber(value['duration'], 'animation.duration', 0),
+        : checkNumber(animation['duration'], 'animation.duration', 0),
     easing:
-      value['easing'] === undefined
+      animation['easing'] === undefined
         ? 'cubicOut'
-        : checkEnum(value['easing'], EASINGS, 'easing', 'animation.easing'),
+        : checkEnum(animation['easing'], EASINGS, 'easing', 'animation.easing'),
     reducedMotion:
-      value['reducedMotion'] === undefined
+      animation['reducedMotion'] === undefined
         ? 'system'
         : checkEnum(
-            value['reducedMotion'],
+            animation['reducedMotion'],
             REDUCED_MOTIONS,
             'reducedMotion',
             'animation.reducedMotion',
           ),
   };
-  if (value['stagger'] !== undefined) {
-    out['stagger'] = checkNumber(value['stagger'], 'animation.stagger', 0);
+  if (animation['stagger'] !== undefined) {
+    out['stagger'] = checkNumber(animation['stagger'], 'animation.stagger', 0);
   }
-  for (const key of ['enter', 'update', 'exit'] as const) {
-    if (value[key] !== undefined) out[key] = normalizePhase(value[key], `animation.${key}`);
+  for (const key of words('enter update exit')) {
+    if (animation[key] !== undefined) out[key] = normalizePhase(animation[key], `animation.${key}`);
   }
   return out as unknown as NormalizedAnimation;
 }
@@ -566,30 +548,35 @@ function parseRadius(
 /** Validates `InitOptions`. Rejects live `'svg'` renderer explicitly rather than falling back. */
 export function normalizeInit(init?: unknown): NormalizedInit {
   if (init === undefined) return { renderer: 'canvas', width: 'auto', height: 'auto' };
-  if (!isPlainObject(init)) fail('invalid-option', 'Expected an init options object', 'init');
-  checkUnknownKeys(init, INIT_KEYS, 'init option', 'init');
-  if (init['renderer'] === 'svg') {
+  const options = checkObj(
+    init,
+    INIT_KEYS,
+    'init option',
+    'init',
+    'Expected an init options object',
+  );
+  if (options['renderer'] === 'svg') {
     fail(
       'unsupported',
       "Live 'svg' renderer is not yet supported; use 'canvas' with export('svg')",
       'init.renderer',
     );
   }
-  if (init['renderer'] !== undefined && init['renderer'] !== 'canvas') {
+  if (options['renderer'] !== undefined && options['renderer'] !== 'canvas') {
     fail(
       'invalid-option',
-      unknownMessage('renderer', String(init['renderer']), ['canvas', 'svg']),
+      unknownMessage('renderer', String(options['renderer']), words('canvas svg')),
       'init.renderer',
     );
   }
   const dim = (key: 'width' | 'height'): number | 'auto' =>
-    init[key] === undefined || init[key] === 'auto'
+    options[key] === undefined || options[key] === 'auto'
       ? 'auto'
-      : checkPositive(init[key], `init.${key}`);
+      : checkPositive(options[key], `init.${key}`);
   const dpr =
-    init['devicePixelRatio'] === undefined
+    options['devicePixelRatio'] === undefined
       ? undefined
-      : checkPositive(init['devicePixelRatio'], 'init.devicePixelRatio');
+      : checkPositive(options['devicePixelRatio'], 'init.devicePixelRatio');
   return defined({
     renderer: 'canvas',
     width: dim('width'),
@@ -682,7 +669,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       if (raw !== undefined) axes[id] = normalizeAxis(raw, `axes.${id}`, locale);
     }
   }
-  const availableAxes = [...new Set(['x', 'y', ...Object.keys(axes)])];
+  const availableAxes = [...new Set([...words('x y'), ...Object.keys(axes)])];
 
   const title = normalizeTitle(input['title'], 'title');
   const subtitle = normalizeTitle(input['subtitle'], 'subtitle');
@@ -779,11 +766,13 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   }
 
   const rawInt = input['interaction'];
-  if (isPlainObject(rawInt)) {
-    checkUnknownKeys(rawInt, INT_KEYS, 'interaction option', 'interaction');
-  }
-  const int = rawInt === undefined ? {} : rawInt;
-  if (!isPlainObject(int)) fail('invalid-option', 'Expected an interaction object', 'interaction');
+  const int = checkObj(
+    rawInt === undefined ? {} : rawInt,
+    INT_KEYS,
+    'interaction option',
+    'interaction',
+    'Expected an interaction object',
+  );
   const interaction: NormalizedInteraction = {
     hover: checkBool(int['hover'], true, 'interaction.hover'),
     selection:
@@ -799,24 +788,31 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const seenAnn = new Set<string>();
     input['annotations'].forEach((raw, i) => {
       const p = `annotations[${i}]`;
-      if (!isPlainObject(raw)) fail('invalid-option', 'Expected an annotation object', p);
-      checkUnknownKeys(raw, ANN_KEYS, 'annotation option', p);
-      const id = checkString(raw['id'], `${p}.id`);
+      const annotation = checkObj(
+        raw,
+        ANN_KEYS,
+        'annotation option',
+        p,
+        'Expected an annotation object',
+      );
+      const id = checkString(annotation['id'], `${p}.id`);
       if (seenAnn.has(id)) fail('duplicate-id', `Duplicate annotation id '${id}'`, `${p}.id`);
       seenAnn.add(id);
-      if (raw['type'] !== 'line') {
+      if (annotation['type'] !== 'line') {
         fail(
           'unknown-type',
-          unknownMessage('annotation type', String(raw['type']), ['line']),
+          unknownMessage('annotation type', String(annotation['type']), words('line')),
           `${p}.type`,
         );
       }
       annotations.push({
         id,
         type: 'line',
-        axis: checkAxisRef(raw['axis'], availableAxes, `${p}.axis`),
-        value: checkNumber(raw['value'], `${p}.value`),
-        ...(raw['label'] !== undefined && { label: checkString(raw['label'], `${p}.label`) }),
+        axis: checkAxisRef(annotation['axis'], availableAxes, `${p}.axis`),
+        value: checkNumber(annotation['value'], `${p}.value`),
+        ...(annotation['label'] !== undefined && {
+          label: checkString(annotation['label'], `${p}.label`),
+        }),
       });
     });
   }
@@ -897,12 +893,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     let states: NormalizedSeries['states'];
     if (raw['states'] !== undefined) {
       const sp = joinPath(path, 'states');
-      if (!isPlainObject(raw['states'])) fail('invalid-option', 'Expected an object', sp);
-      checkUnknownKeys(raw['states'], STATE_KEYS, 'state name', sp);
+      const rawStates = checkObj(raw['states'], STATE_KEYS, 'state name', sp, 'Expected an object');
       const checked: Record<string, BarStyle> = {};
       for (const k of STATE_KEYS) {
-        if (raw['states'][k] !== undefined) {
-          checked[k] = checkStyle(raw['states'][k], `${sp}.${k}`, type);
+        if (rawStates[k] !== undefined) {
+          checked[k] = checkStyle(rawStates[k], `${sp}.${k}`, type);
         }
       }
       states = checked as NormalizedSeries['states'];
@@ -910,11 +905,14 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
 
     let axis: { x: string; y: string } | undefined;
     if (type !== 'pie') {
-      const rawAxis = raw['axis'] === undefined ? {} : raw['axis'];
-      if (!isPlainObject(rawAxis)) {
-        fail('invalid-option', 'Expected an axis binding object', joinPath(path, 'axis'));
-      }
-      checkUnknownKeys(rawAxis, AXIS_BIND_KEYS, 'axis channel', joinPath(path, 'axis'));
+      const axisPath = joinPath(path, 'axis');
+      const rawAxis = checkObj(
+        raw['axis'] === undefined ? {} : raw['axis'],
+        AXIS_BIND_KEYS,
+        'axis channel',
+        axisPath,
+        'Expected an axis binding object',
+      );
       const bind = (key: 'x' | 'y') =>
         rawAxis[key] === undefined
           ? key
@@ -978,19 +976,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         throw err;
       }
       if (raw['area'] !== undefined) {
-        if (typeof raw['area'] === 'boolean') {
-          area = { enabled: raw['area'] };
-        } else if (isPlainObject(raw['area'])) {
-          checkUnknownKeys(raw['area'], ['style'], 'area option', joinPath(path, 'area'));
-          area = {
-            enabled: true,
-            ...(raw['area']['style'] !== undefined && {
-              style: checkStyle(raw['area']['style'], joinPath(path, 'area.style'), 'graphic'),
-            }),
-          };
-        } else {
-          fail('invalid-option', 'Expected boolean or { style? }', joinPath(path, 'area'));
-        }
+        const parsedArea = checkStyleOption(raw['area'], 'area', joinPath(path, 'area'));
+        area =
+          typeof parsedArea === 'boolean'
+            ? { enabled: parsedArea }
+            : { enabled: true, ...parsedArea };
       }
     }
 
@@ -1039,12 +1029,12 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     let spec: SeriesSpec;
 
     if (rawEnc !== undefined) {
-      if (!isPlainObject(rawEnc)) fail('invalid-option', 'Expected an encode object', encodePath);
-      checkUnknownKeys(
+      const encoding = checkObj(
         rawEnc,
         type === 'pie' ? PIE_ENCODE_KEYS : CART_ENCODE_KEYS,
         'encoding channel',
         encodePath,
+        'Expected an encode object',
       );
       const rowsRaw = localData !== undefined ? localData : sharedData;
       if (rowsRaw === undefined) fail('invalid-option', 'Series requires a data source', dataPath);
@@ -1070,9 +1060,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       source = defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource;
 
       const colorField =
-        rawEnc['color'] === undefined
+        encoding['color'] === undefined
           ? undefined
-          : checkString(rawEnc['color'], `${encodePath}.color`);
+          : checkString(encoding['color'], `${encodePath}.color`);
       if (colorField !== undefined) {
         checkField(colorField, keys, `${encodePath}.color`);
         if (type === 'line') {
@@ -1083,9 +1073,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           );
         }
       }
-      const [k1, k2] = type === 'pie' ? (['name', 'value'] as const) : (['x', 'y'] as const);
-      const f1 = checkString(rawEnc[k1], `${encodePath}.${k1}`);
-      const f2 = checkString(rawEnc[k2], `${encodePath}.${k2}`);
+      const k1 = type === 'pie' ? 'name' : 'x';
+      const k2 = type === 'pie' ? 'value' : 'y';
+      const f1 = checkString(encoding[k1], `${encodePath}.${k1}`);
+      const f2 = checkString(encoding[k2], `${encodePath}.${k2}`);
       checkField(f1, keys, `${encodePath}.${k1}`);
       checkField(f2, keys, `${encodePath}.${k2}`);
       if (type === 'pie') rows.forEach((r, i) => checkNumber(r[f2], `${dataPath}[${i}].${f2}`, 0));
@@ -1160,17 +1151,19 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     }
 
     return {
-      id,
-      explicitId,
-      name,
-      type,
-      color,
-      style,
-      states,
-      axis,
-      area,
-      decimation,
-      source,
+      base: {
+        id,
+        explicitId,
+        name,
+        type,
+        color,
+        style,
+        states,
+        axis,
+        area,
+        decimation,
+        source,
+      },
       spec,
       orientation,
       stack,
@@ -1184,15 +1177,15 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       fail('unsupported', 'Log scale is not yet implemented', `axes.${id}.type`);
     }
   }
-  if (labels !== undefined && !pending.some((s) => s.source.kind === 'numeric')) {
+  if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
     fail('invalid-option', "'labels' is only valid with positional numeric data", 'labels');
   }
   if (annotations.length > 0) {
     const boundAxes = new Set<string>();
     for (const s of pending) {
-      if (s.axis) {
-        boundAxes.add(s.axis.x);
-        boundAxes.add(s.axis.y);
+      if (s.base.axis) {
+        boundAxes.add(s.base.axis.x);
+        boundAxes.add(s.base.axis.y);
       }
     }
     annotations.forEach((ann, i) => {
@@ -1214,11 +1207,12 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
   const barGroups = new Map<string, number>();
 
   for (const s of pending) {
+    const base = s.base;
     if (s.stack !== undefined) {
       const m = s.stackMode ?? 'normal';
       const prev = stacks.get(s.stack);
       if (prev) {
-        if (prev.x !== s.axis?.x || prev.y !== s.axis?.y || prev.orient !== s.orientation) {
+        if (prev.x !== base.axis?.x || prev.y !== base.axis?.y || prev.orient !== s.orientation) {
           fail(
             'invalid-binding',
             `Stack '${s.stack}' members must share compatible axes`,
@@ -1233,7 +1227,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           );
         }
       } else {
-        stacks.set(s.stack, { x: s.axis!.x, y: s.axis!.y, orient: s.orientation, mode: m });
+        stacks.set(s.stack, { x: base.axis!.x, y: base.axis!.y, orient: s.orientation, mode: m });
       }
 
       if (m === 'percent' && s.spec.type !== 'pie') {
@@ -1247,11 +1241,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
             );
           }
         };
-        if (s.source.kind === 'numeric') s.source.values.forEach(rejectNegative);
-        else if (s.source.kind === 'points')
-          s.source.points.forEach((pt, i) => rejectNegative(pt[1], i));
-        else if (s.source.kind === 'records') {
-          s.source.rows.forEach((r, i) => {
+        if (base.source.kind === 'numeric') base.source.values.forEach(rejectNegative);
+        else if (base.source.kind === 'points')
+          base.source.points.forEach((pt, i) => rejectNegative(pt[1], i));
+        else if (base.source.kind === 'records') {
+          base.source.rows.forEach((r, i) => {
             const v = r[vf];
             if (v !== null && v !== undefined) {
               checkNumber(v, joinPath(s.path, `data[${i}].${vf}`), 0);
@@ -1259,8 +1253,8 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           });
         }
       }
-    } else if (s.type === 'bar') {
-      const key = `${s.orientation}:${s.axis!.x}:${s.axis!.y}`;
+    } else if (base.type === 'bar') {
+      const key = `${s.orientation}:${base.axis!.x}:${base.axis!.y}`;
       barGroups.set(key, (barGroups.get(key) ?? 0) + 1);
     }
   }
@@ -1269,21 +1263,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const spec =
       s.spec.type === 'bar' &&
       s.stack === undefined &&
-      (barGroups.get(`${s.orientation}:${s.axis!.x}:${s.axis!.y}`) ?? 0) > 1
+      (barGroups.get(`${s.orientation}:${s.base.axis!.x}:${s.base.axis!.y}`) ?? 0) > 1
         ? { ...s.spec, grouped: true }
         : s.spec;
     return defined({
-      id: s.id,
-      explicitId: s.explicitId,
-      name: s.name,
-      type: s.type,
-      color: s.color,
-      style: s.style,
-      states: s.states,
-      axis: s.axis,
-      area: s.area,
-      decimation: s.decimation,
-      source: s.source,
+      ...s.base,
       spec,
       composition: compose(spec),
     }) as NormalizedSeries;

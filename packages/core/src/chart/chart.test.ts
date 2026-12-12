@@ -10,7 +10,7 @@ import { bar, line } from '../entries/series.js';
 import { createRegistry, type Plugin } from '../registry/registry.js';
 import { hitTest } from '../scene/hit-test.js';
 import * as spatialIndex from '../scene/spatial-index.js';
-import type { GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
+import type { ArcNode, CircleNode, GroupNode, RectNode, Scene, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { token } from '../theme/theme.js';
 import { Chart, defineOptions } from './chart.js';
@@ -108,6 +108,10 @@ function createFakeEnv(initialWidth = 400, initialHeight = 260) {
       height = h;
       resizeCb?.();
     },
+    setMeasuredSize(w: number, h: number) {
+      width = w;
+      height = h;
+    },
     get pointer() {
       return pointer;
     },
@@ -180,6 +184,143 @@ describe('Chart', () => {
       expect(env.tooltips.at(-1)?.rows?.[0]?.value).toBe('30');
     } finally {
       chart.dispose();
+    }
+  });
+
+  it('invalidates hit and tooltip geometry when an appearance update discovers a host resize', async () => {
+    const env = createFakeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'line',
+        id: 'series',
+        labels: ['A', 'B'],
+        data: [1, 2],
+        tooltip: { trigger: 'item' },
+      },
+      { width: 'auto', height: 'auto' },
+      env,
+    );
+    const findLastMarker = (node: SceneNode): CircleNode | undefined => {
+      if (node.kind === 'group') {
+        for (const child of node.children) {
+          const found = findLastMarker(child);
+          if (found) return found;
+        }
+      } else if (node.kind === 'circle' && node.ref?.dataIndex === 1) {
+        return node;
+      }
+      return undefined;
+    };
+
+    try {
+      await chart.flush();
+      const oldMarker = findLastMarker(env.lastScene!.root)!;
+      env.setMeasuredSize(800, 260);
+      chart.update({ palette: ['#123456'] });
+      env.pointer!.onMove(oldMarker.cx, oldMarker.cy);
+      expect(env.tooltips.at(-1)).toBeNull();
+      await chart.flush();
+      expect(env.lastScene?.width).toBe(800);
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('refreshes axis and pie tooltip swatch colors on appearance updates without reformatting values', async () => {
+    const axisEnv = createFakeEnv();
+    const valueFormat = vi.fn((value: unknown) => `value:${String(value)}`);
+    const axisChart = new BuiltinChart(
+      '#c',
+      {
+        type: 'line',
+        id: 'axis-line',
+        labels: ['A', 'B'],
+        data: [17, 23],
+        axes: { y: { min: 0, max: 100, format: valueFormat } },
+        tooltip: { trigger: 'axis' },
+        palette: ['#123456'],
+      },
+      undefined,
+      axisEnv,
+    );
+    const firstCircle = (node: SceneNode): CircleNode | undefined => {
+      if (node.kind === 'group') {
+        for (const child of node.children) {
+          const found = firstCircle(child);
+          if (found) return found;
+        }
+      } else if (node.kind === 'circle' && node.ref?.seriesId === 'axis-line') {
+        return node;
+      }
+      return undefined;
+    };
+
+    try {
+      await axisChart.flush();
+      const marker = firstCircle(axisEnv.lastScene!.root)!;
+      axisEnv.pointer!.onMove(marker.cx, marker.cy);
+      expect(axisEnv.tooltips.at(-1)?.rows?.[0]?.color).toBe('#123456');
+      expect(valueFormat).toHaveBeenCalledWith(17);
+      valueFormat.mockClear();
+      axisChart.update({ palette: ['#abcdef'] });
+      await axisChart.flush();
+      expect(valueFormat).not.toHaveBeenCalledWith(17);
+      expect(valueFormat).not.toHaveBeenCalledWith(23);
+      axisEnv.pointer!.onMove(marker.cx, marker.cy);
+      expect(axisEnv.tooltips.at(-1)?.rows?.[0]?.color).toBe('#abcdef');
+    } finally {
+      axisChart.dispose();
+    }
+
+    const pieEnv = createFakeEnv();
+    const pieChart = new BuiltinChart(
+      '#c',
+      {
+        type: 'pie',
+        id: 'pie',
+        data: [
+          { name: 'A', value: 1 },
+          { name: 'B', value: 2 },
+        ],
+        tooltip: true,
+      },
+      undefined,
+      pieEnv,
+    );
+    const firstArc = (node: SceneNode): ArcNode | undefined => {
+      if (node.kind === 'group') {
+        for (const child of node.children) {
+          const found = firstArc(child);
+          if (found) return found;
+        }
+      } else if (node.kind === 'arc' && node.ref?.dataIndex === 0) {
+        return node;
+      }
+      return undefined;
+    };
+
+    try {
+      await pieChart.flush();
+      const arc = firstArc(pieEnv.lastScene!.root)!;
+      const pointerOnArc = () => {
+        const angle = (arc.startAngle + arc.endAngle) / 2;
+        const radius = (arc.innerRadius + arc.outerRadius) / 2;
+        pieEnv.pointer!.onMove(
+          arc.cx + Math.sin(angle) * radius,
+          arc.cy - Math.cos(angle) * radius,
+        );
+      };
+      pointerOnArc();
+      const oldColor = pieEnv.tooltips.at(-1)?.rows?.[0]?.color;
+      pieChart.update({ theme: 'dark' });
+      await pieChart.flush();
+      const updatedArc = firstArc(pieEnv.lastScene!.root)!;
+      pointerOnArc();
+      expect(updatedArc.style?.fill).not.toBe(oldColor);
+      expect(pieEnv.tooltips.at(-1)?.rows?.[0]?.color).toBe(updatedArc.style?.fill);
+    } finally {
+      pieChart.dispose();
     }
   });
 

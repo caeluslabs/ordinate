@@ -87,7 +87,7 @@ function renderNode(node: SceneNode): string {
       if (node.clip) {
         const { x, y, width, height } = node.clip;
         // A nested viewport clips in scene coordinates without document-global SVG IDs.
-        return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}" overflow="hidden"${attrs}>${children}</svg>`;
+        return `<svg x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" viewBox="${n(x)} ${n(y)} ${n(width)} ${n(height)}" overflow="hidden"${attrs}>${children}</svg>`;
       }
       return `<g${attrs}>${children}</g>`;
     }
