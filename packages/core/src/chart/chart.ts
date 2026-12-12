@@ -126,10 +126,12 @@ interface ListenerEntry {
   readonly handler: (payload: never) => void;
 }
 
-class HiddenLegend {
-  readonly series = new Set<string>();
-  readonly slices = new Set<string>();
+interface HiddenLegend {
+  readonly series: Set<string>;
+  readonly slices: Set<string>;
 }
+
+const createHiddenLegend = (): HiddenLegend => ({ series: new Set(), slices: new Set() });
 
 /**
  * The main Ordinate chart controller implementing the v0.4 public contract.
@@ -175,7 +177,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private hovered: { seriesId: string; dataIndex: number } | null = null;
   private focusedIndex: number | null = null;
   private selectedKeys = new Set<string>();
-  private hiddenLegend = new HiddenLegend();
+  private hiddenLegend = createHiddenLegend();
   private legendHovered = false;
   private skipNextAnimation = false;
   private disposed = false;
@@ -601,7 +603,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private retainedLegendIds(options: CanonicalOptions, data: DataEngineResult): HiddenLegend {
-    const retained = new HiddenLegend();
+    const retained = createHiddenLegend();
     const { series, slices } = this.hiddenLegend;
     for (const s of options.series) {
       if (s.spec.type === 'pie') {
@@ -864,7 +866,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!onlyTheme) {
       const full = prepareData(candidateCanonical);
       const hidden = replacing
-        ? new HiddenLegend()
+        ? createHiddenLegend()
         : this.retainedLegendIds(candidateCanonical, full);
       const data = hidden.series.size
         ? prepareData(candidateCanonical, hidden.series, full.tables)
@@ -1077,7 +1079,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.stopKeyboard = null;
     while (this.teardowns.length > 0) this.teardowns.pop()!();
     this.listeners.clear();
-    this.hiddenLegend = new HiddenLegend();
+    this.hiddenLegend = createHiddenLegend();
     this.selectedKeys.clear();
     this.clearLegendHover();
     this.hideTooltip();

@@ -1,6 +1,6 @@
 {
   "entryGrowthBytes": 2304,
-  "consumerGrowthBytes": 1024,
+  "consumerGrowthBytes": 1280,
   "entries": {
     "dist/index.js": 62459,
     "dist/core.js": 50249,

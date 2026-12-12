@@ -13,5 +13,6 @@
 | [`package-scope-caelushq.md`](./package-scope-caelushq.md)               | accepted                        | Moves published npm package scope to `@caelushq/ordinate` (owned on npmjs.com) while keeping GitHub hosting at `github.com/caeluslabs/ordinate`.                 |
 | [`bundle-size-regression-policy.md`](./bundle-size-regression-policy.md) | accepted                        | Absolute ceilings plus cumulative entry and minified consumer regression limits.                                                                                 |
 | [`chart-correctness-size-growth.md`](./chart-correctness-size-growth.md) | accepted                        | Records a measured increase to the cumulative built-entry growth allowance for the chart correctness fixes.                                                      |
+| [`chart-consumer-size-growth.md`](./chart-consumer-size-growth.md)       | accepted                        | Records a measured increase to the cumulative consumer growth allowance for the root chart bundle.                                                               |
 
 _Note: ADRs in this directory use unnumbered kebab-case slugs (`renderer.md`, `package-name-and-size-budget.md`). Keep naming consistent when adding new ADRs._
