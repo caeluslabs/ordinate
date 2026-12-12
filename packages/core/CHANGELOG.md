@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.3.11
+
+### Patch Changes
+
+- 858a2c2: Use a ten-color palette for the default light theme. Series, pie slices and categorical color encodings repeat the palette after ten colors. The first two accent tokens now resolve to blue and red. Custom palettes and the dark theme keep their existing colors. Sparse palettes now report the missing color's option path.
+- 858a2c2: Support `style.borderRadius` and interaction state radii on pie and donut slices. Canvas, SVG export, animation and pointer selection share the rounded geometry. The playground now lets you randomize data, add datasets, switch between pie and donut, and adjust the corner radius.
+
 ## 0.3.10
 
 ### Patch Changes
