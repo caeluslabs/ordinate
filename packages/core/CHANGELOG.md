@@ -1,5 +1,15 @@
 # @caelushq/ordinate
 
+## 0.3.9
+
+### Patch Changes
+
+- 267d244: Speed up theme and palette updates by reusing prepared data and built-in interaction indexes. Chart marks, tooltips and exports pick up the new colors while selection and hidden legend items keep their state.
+- 267d244: Report an incompatible bar value axis during chart creation and updates. The error identifies the affected axis and a failed update preserves the previous chart.
+- 267d244: Keep Cartesian marks and their pointer targets inside the plot when an axis has explicit bounds. This applies to Canvas, SVG, and exported images.
+- 267d244: Fix rendering of large series whose full-resolution datum anchors exceed the JavaScript function argument limit.
+- 267d244: Distinguish numeric and string pie slice keys in the legend and preserve slice identity when series IDs or keys contain separators. In mixed charts, pie swatches keep their slice colors and toggling a slice leaves Cartesian series with matching IDs visible.
+
 ## 0.3.8
 
 ### Patch Changes
