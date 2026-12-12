@@ -4,6 +4,27 @@ import { createRegistry } from '../registry/registry.js';
 import { resolveColor, resolveTheme, token } from './theme.js';
 
 describe('theme tokens and resolution', () => {
+  it('uses the ten default colors in order and matches the first two accent tokens', () => {
+    const light = resolveTheme('light');
+    expect(light.palette).toEqual([
+      '#5AA5FF',
+      '#F06565',
+      '#FFB454',
+      '#F5D76E',
+      '#65C98A',
+      '#45C4C4',
+      '#A78BFA',
+      '#F08AB5',
+      '#7895B2',
+      '#A3A3A3',
+    ]);
+    expect(light.tokens['accent-1']).toBe(light.palette[0]);
+    expect(light.tokens['accent-2']).toBe(light.palette[1]);
+    expect(resolveColor(token('accent-1', 0.5), light.tokens)).toBe('rgba(90, 165, 255, 0.5)');
+    expect(resolveTheme({ background: '#eee' }).palette).toEqual(light.palette);
+    expect(resolveTheme('light', ['#123456']).palette).toEqual(['#123456']);
+  });
+
   it('formats token() references and validates opacity bounds', () => {
     expect(token('accent-1')).toBe('$accent-1');
     expect(token('accent-2', 0.5)).toBe('$accent-2/50');

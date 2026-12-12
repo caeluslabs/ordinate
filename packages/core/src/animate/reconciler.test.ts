@@ -252,6 +252,18 @@ describe('reconcileScene', () => {
         ],
       },
     };
+    const pieGroup = pieTo.root.children[0] as GroupNode;
+    const sector = pieGroup.children[0] as ArcNode;
+    const rounded: Scene = {
+      ...pieTo,
+      root: {
+        ...pieTo.root,
+        children: [{ ...pieGroup, children: [{ ...sector, cornerRadius: 12 }] }],
+      },
+    };
+    const halfway = reconcileScene(pieTo, rounded, 100, baseAnim({ duration: 200 }));
+    expect((halfway.root.children[0] as GroupNode).children[0]).toMatchObject({ cornerRadius: 6 });
+
     const pieInitial = reconcileScene(null, pieTo, 100, baseAnim({ duration: 200 }));
     const a0 = (pieInitial.root.children[0] as GroupNode).children[0] as ArcNode;
     expect(a0.startAngle).toBeCloseTo(0.5);

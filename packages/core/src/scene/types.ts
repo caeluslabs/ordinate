@@ -64,6 +64,7 @@ export interface ArcNode extends NodeBase {
   readonly cy: number;
   readonly innerRadius: number;
   readonly outerRadius: number;
+  readonly cornerRadius?: number;
   readonly startAngle: number;
   readonly endAngle: number;
 }

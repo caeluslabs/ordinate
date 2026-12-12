@@ -85,6 +85,20 @@ describe('normalizeInit', () => {
 });
 
 describe('normalizeOptions: shorthand and canonical unification', () => {
+  it('reports the exact missing slot in sparse chart and theme palettes', () => {
+    const palette = new Array<string>(2);
+    palette[1] = '#fff';
+    const bar = { type: 'bar', data: [1] };
+    expectError(() => normalizeOptions({ ...bar, palette }), {
+      code: 'invalid-option',
+      path: 'palette[0]',
+    });
+    expectError(() => normalizeOptions({ ...bar, theme: { palette } }), {
+      code: 'invalid-option',
+      path: 'theme.palette[0]',
+    });
+  });
+
   it('normalizes shorthand bar with labels into canonical form feeding compose', () => {
     const input = { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] };
     const result = normalizeOptions(input);
@@ -637,7 +651,7 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
     expect(() => normalizeOptions({ type: 'line', data: [1, 2], aria: false })).not.toThrow();
     expect(() => normalizeOptions({ type: 'line', data: [1, 2], aria: true })).not.toThrow();
 
-    // Line states reject fill; pie states reject borderRadius; invalid keys are still rejected.
+    // Line states reject fill; pie states reject negative radii; invalid keys are still rejected.
     expectError(
       () => normalizeOptions({ type: 'line', data: [1, 2], states: { hover: { fill: '#000' } } }),
       { code: 'invalid-option', path: 'states.hover.fill' },
@@ -647,9 +661,9 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
         normalizeOptions({
           type: 'pie',
           data: [{ name: 'A', value: 1 }],
-          states: { hover: { borderRadius: 4 } },
+          states: { hover: { borderRadius: -1 } },
         }),
-      { code: 'unsupported', path: 'states.hover.borderRadius' },
+      { code: 'invalid-option', path: 'states.hover.borderRadius' },
     );
     expectError(() => normalizeOptions({ type: 'bar', data: [1, 2], states: { focused: {} } }), {
       code: 'invalid-option',
@@ -673,9 +687,9 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
         normalizeOptions({
           type: 'pie',
           data: [{ name: 'A', value: 10 }],
-          style: { borderRadius: 4 },
+          style: { borderRadius: Infinity },
         }),
-      { code: 'unsupported', path: 'style.borderRadius' },
+      { code: 'invalid-option', path: 'style.borderRadius' },
     );
     expectError(
       () =>

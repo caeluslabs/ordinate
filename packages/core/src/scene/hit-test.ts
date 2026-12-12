@@ -1,4 +1,5 @@
 import type { Rect } from '../layout/types.js';
+import { arcCorner } from './arc-corner.js';
 import { containsPoint } from './bounds.js';
 import { normalizeCornerRadii } from './corner-radii.js';
 import {
@@ -77,7 +78,21 @@ function contains(n: SceneNode, x: number, y: number): boolean {
     const sweep = n.endAngle - n.startAngle;
     if (Math.abs(sweep) >= TAU - 1e-9) return true;
     const a = Math.atan2(dx, -dy);
-    return sweep >= 0 ? mod(a - n.startAngle) <= sweep : mod(n.startAngle - a) <= -sweep;
+    const angle = sweep >= 0 ? mod(a - n.startAngle) : mod(n.startAngle - a);
+    const nearest = Math.min(angle, Math.abs(sweep) - angle);
+    if (nearest < 0) return false;
+    if (n.cornerRadius && nearest < Math.PI / 2) {
+      // Project onto the nearer radial side, then test the tangent circle
+      // only past the point where that side ends.
+      const along = r * Math.cos(nearest);
+      // At half thickness the two tangency points meet at the geometric mean.
+      const outer = along * along >= n.innerRadius * n.outerRadius;
+      const { radius, edge, offset } = arcCorner(n, outer);
+      if (nearest < offset && (outer ? along > edge : along < edge)) {
+        return Math.hypot(along - edge, r * Math.sin(nearest) - radius) <= radius;
+      }
+    }
+    return true;
   }
   return false;
 }
@@ -126,6 +141,7 @@ function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
   if (a.kind === 'circle') return a.r === (b as CircleNode).r;
   const ba = b as ArcNode;
   return (
+    a.cornerRadius === ba.cornerRadius &&
     a.innerRadius === ba.innerRadius &&
     a.outerRadius === ba.outerRadius &&
     a.startAngle === ba.startAngle &&

@@ -338,6 +338,9 @@ function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
         cy: lerp(f.cy, to.cy, p),
         innerRadius: lerp(f.innerRadius, to.innerRadius, p),
         outerRadius: lerp(f.outerRadius, to.outerRadius, p),
+        ...((f.cornerRadius || to.cornerRadius) && {
+          cornerRadius: lerp(f.cornerRadius ?? 0, to.cornerRadius ?? 0, p),
+        }),
         startAngle: lerp(f.startAngle, to.startAngle, p),
         endAngle: lerp(f.endAngle, to.endAngle, p),
         ...(style !== undefined && { style }),

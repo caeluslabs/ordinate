@@ -39,6 +39,42 @@ The root and `/all` entries include built-in series and components. With `/core`
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
+### Pie and donut charts
+
+Set `innerRadius` to open a hole in a pie chart. Use `style.borderRadius` to round the slice corners in CSS pixels. Ordinate reduces the radius where needed to fit narrow slices and thin rings.
+
+```ts
+new Chart('#chart', {
+  type: 'pie',
+  innerRadius: '60%',
+  style: { borderRadius: 12 },
+  data: [
+    { name: 'Desktop', value: 48 },
+    { name: 'Mobile', value: 36 },
+    { name: 'Tablet', value: 16 },
+  ],
+});
+```
+
+### Colors and themes
+
+The default light theme cycles through ten colors in order for series, pie slices and color categories. Set `palette` to supply your own colors. The light theme’s `$accent-1` and `$accent-2` tokens match the first two default colors.
+
+```ts
+[
+  '#5AA5FF',
+  '#F06565',
+  '#FFB454',
+  '#F5D76E',
+  '#65C98A',
+  '#45C4C4',
+  '#A78BFA',
+  '#F08AB5',
+  '#7895B2',
+  '#A3A3A3',
+];
+```
+
 Named themes are registered once and then selected by ID:
 
 ```ts
@@ -99,6 +135,8 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
+Open any playground example to randomize its values or add a dataset in the next palette color. In the device chart, **Add dataset** adds a slice. Switch between **Pie** and **Donut** and move **Corner radius** to see the effect. **View code** shows the current options, and **Reset** restores the original example.
+
 Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package.json`) and pnpm `12.26.0` (see `packageManager`).
 
 ## Repository map
@@ -107,7 +145,7 @@ Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package
 packages/core/       @caelushq/ordinate (src/adapter, animate, api, chart, compile, data,
                      diagnostics, layout, model, normalize, registry, scales, scene, scheduler,
                      text, theme)
-apps/playground/     Vite app: 7 live new Chart() demos with Canvas/SVG toggle and SVG/PNG export
+apps/playground/     Searchable chart gallery with live demos, copyable code and SVG/PNG export
 docs/design/         contract, architecture, v0.4 amendments
 docs/decisions/      short architecture decision records (ADRs)
 scripts/             bundle checks, headless/browser benchmarks and pixel regressions

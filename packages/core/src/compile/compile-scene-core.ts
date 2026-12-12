@@ -374,8 +374,7 @@ export function compileSceneCore(
         hidden,
       );
     const colorMap = new Map<string, string>();
-    const paletteColor = (i: number): string =>
-      theme.palette[i % theme.palette.length] ?? '#6366f1';
+    const paletteColor = (i: number): string => theme.palette[i % theme.palette.length]!;
     const encodeColorFor = (row: DataRow, field: string | undefined, fallback: string): string => {
       if (!field) return fallback;
       const key = categoryKey(row[field]);
@@ -684,17 +683,19 @@ export function applyInteractionStates(
         isSelected,
       );
 
+      const activeRadius =
+        !isHovered && !isSelected
+          ? states.dimmedRadius
+          : isHovered && states.hoverRadius !== undefined
+            ? states.hoverRadius
+            : isSelected
+              ? states.selectedRadius
+              : undefined;
+
       if (child.kind === 'rect') {
         const mask = sMeta.outerBarMasks?.get(child.ref.dataIndex);
-        const activeRadius =
-          !isHovered && !isSelected
-            ? (states.dimmedRadius ?? sMeta.borderRadius)
-            : isHovered && states.hoverRadius !== undefined
-              ? states.hoverRadius
-              : isSelected && states.selectedRadius !== undefined
-                ? states.selectedRadius
-                : sMeta.borderRadius;
-        const radiusChanged = mask !== undefined && activeRadius !== sMeta.borderRadius;
+        const radiusChanged =
+          mask !== undefined && activeRadius !== undefined && activeRadius !== sMeta.borderRadius;
         if (nextStyle === baseStyle && !radiusChanged) return child;
         const nextRadius = radiusChanged ? barRadii(mask, activeRadius) : child.radius;
         groupChanged = true;
@@ -706,9 +707,10 @@ export function applyInteractionStates(
         return { ...child, radius: nextRadius, style: nextStyle };
       }
 
-      if (nextStyle === baseStyle) return child;
+      const cornerRadius = activeRadius ?? child.cornerRadius;
+      if (nextStyle === baseStyle && cornerRadius === child.cornerRadius) return child;
       groupChanged = true;
-      return { ...child, style: nextStyle };
+      return { ...child, ...(cornerRadius !== undefined && { cornerRadius }), style: nextStyle };
     });
 
     let outChildren = nextChildren;
