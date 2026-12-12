@@ -8,17 +8,17 @@ Verified on 2026-12-13 with the playground, palette and rounded pie changes base
 
 ## Bundle size (`pnpm size`)
 
-Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
+Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. The animation reconciler shares mark matching between duration calculation and frame rendering, and computes update and exit progress once per frame. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,668 B |    256,142 B |         65,536 B |               95 B |
-| `dist/core.js`       |      50,249 B |      49,371 B |    196,269 B |         53,527 B |            3,182 B |
+| `dist/index.js`      |      62,459 B |      64,355 B |    254,419 B |         65,536 B |              408 B |
+| `dist/core.js`       |      50,249 B |      49,062 B |    194,546 B |         53,527 B |            3,491 B |
 | `dist/series.js`     |      22,589 B |      23,457 B |     90,460 B |         24,576 B |            1,119 B |
 | `dist/components.js` |      13,522 B |      14,851 B |     53,678 B |         15,081 B |              230 B |
 | `dist/renderers.js`  |       7,835 B |       8,938 B |     30,727 B |          9,216 B |              278 B |
-| `dist/all.js`        |      62,464 B |      64,670 B |    256,154 B |         65,536 B |               98 B |
-| `dist/internal.js`   |      62,994 B |      65,259 B |    259,101 B |         66,560 B |               39 B |
+| `dist/all.js`        |      62,464 B |      64,357 B |    254,431 B |         65,536 B |              411 B |
+| `dist/internal.js`   |      62,994 B |      64,938 B |    257,378 B |         66,560 B |              360 B |
 
 ### Minified browser consumer bundles
 
@@ -26,12 +26,12 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      43,635 B |      44,769 B |    126,448 B |         46,080 B |              146 B |
-| Bar + Canvas                        |      37,246 B |      36,470 B |    104,201 B |         39,936 B |            2,056 B |
-| Line + Canvas                       |      38,141 B |      37,801 B |    107,713 B |         40,960 B |            1,620 B |
-| Bar + Canvas + tooltip              |      39,051 B |      39,120 B |    110,797 B |         41,984 B |            1,211 B |
-| Bar + Canvas + a11y                 |      38,696 B |      38,776 B |    110,013 B |         40,960 B |            1,200 B |
-| Bar + Canvas + four core components |      37,310 B |      36,558 B |    104,389 B |         39,936 B |            2,032 B |
+| Root                                |      43,635 B |      44,578 B |    125,690 B |         46,080 B |              337 B |
+| Bar + Canvas                        |      37,246 B |      36,280 B |    103,450 B |         39,936 B |            2,246 B |
+| Line + Canvas                       |      38,141 B |      37,603 B |    106,962 B |         40,960 B |            1,818 B |
+| Bar + Canvas + tooltip              |      39,051 B |      38,916 B |    110,046 B |         41,984 B |            1,415 B |
+| Bar + Canvas + a11y                 |      38,696 B |      38,572 B |    109,258 B |         40,960 B |            1,404 B |
+| Bar + Canvas + four core components |      37,310 B |      36,362 B |    103,638 B |         39,936 B |            2,228 B |
 
 ## Implemented
 

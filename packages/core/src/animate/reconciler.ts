@@ -29,10 +29,7 @@ export type FrameRequestFn = (cb: (timestamp: number) => void) => () => void;
 
 const clamp01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const fmt = (v: number): string => {
-  const r = Math.round(v * 1000) / 1000;
-  return String(Math.abs(r) < 1e-6 ? 0 : r);
-};
+const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
 
 /** Evaluates any of the 7 v0.4 contract easing curves on `t` clamped to `[0, 1]`. */
 export function evaluateEasing(name: Easing, t: number): number {
@@ -57,10 +54,11 @@ export function evaluateEasing(name: Easing, t: number): number {
 
 /** Whether animation should run given the normalized config and OS reduced-motion preference. */
 export function shouldAnimate(config: NormalizedAnimation, systemReducedMotion: boolean): boolean {
-  if (!config.enabled) return false;
-  if (config.reducedMotion === 'always') return false;
-  if (config.reducedMotion === 'system' && systemReducedMotion) return false;
-  return true;
+  return (
+    config.enabled &&
+    config.reducedMotion !== 'always' &&
+    (config.reducedMotion !== 'system' || !systemReducedMotion)
+  );
 }
 
 function resolvePhase(
@@ -89,12 +87,10 @@ export function interpolateColor(a: string, b: string, t: number): string {
   const pa = parseColor(a);
   const pb = parseColor(b);
   if (!pa || !pb) return t < 0.5 ? a : b;
-  const r = Math.round(lerp(Number(pa[0]), Number(pb[0]), t));
-  const g = Math.round(lerp(Number(pa[1]), Number(pb[1]), t));
-  const bl = Math.round(lerp(Number(pa[2]), Number(pb[2]), t));
-  const al = lerp(pa[3], pb[3], t);
-  if (al >= 0.9995) return `rgb(${r}, ${g}, ${bl})`;
-  return `rgba(${r}, ${g}, ${bl}, ${fmt(clamp01(al))})`;
+  const channel = (i: 0 | 1 | 2) => Math.round(lerp(Number(pa[i]), Number(pb[i]), t));
+  const rgb = `${channel(0)}, ${channel(1)}, ${channel(2)}`;
+  const alpha = lerp(pa[3], pb[3], t);
+  return alpha >= 0.9995 ? `rgb(${rgb})` : `rgba(${rgb}, ${fmt(clamp01(alpha))})`;
 }
 
 const TOKEN_RE = /[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
@@ -108,8 +104,7 @@ function flattenPathY(d: string, baseY: number): string | null {
   const baseStr = fmt(baseY);
   for (const tok of tokens) {
     if (/^[A-Za-z]$/.test(tok)) {
-      const upper = tok.toUpperCase();
-      if (upper !== 'M' && upper !== 'L' && upper !== 'C' && upper !== 'Z') return null;
+      if (!/^[MLCZ]$/i.test(tok)) return null;
       coordIdx = 0;
       out.push(tok);
     } else {
@@ -145,9 +140,8 @@ export function interpolatePathD(d0: string, d1: string, t: number): string | nu
   return out.join(' ');
 }
 
-function toTuple(r: CornerRadii | undefined): readonly [number, number, number, number] {
-  if (r === undefined) return [0, 0, 0, 0];
-  return typeof r === 'number' ? [r, r, r, r] : r;
+function corner(radii: CornerRadii | undefined, i: number): number {
+  return typeof radii === 'number' ? radii : (radii?.[i] ?? 0);
 }
 
 function lerpRadii(
@@ -158,14 +152,9 @@ function lerpRadii(
   if (a === undefined && b === undefined) return undefined;
   if (t <= 0) return a;
   if (t >= 1) return b;
-  const [a0, a1, a2, a3] = toTuple(a);
-  const [b0, b1, b2, b3] = toTuple(b);
-  const r0 = lerp(a0, b0, t);
-  const r1 = lerp(a1, b1, t);
-  const r2 = lerp(a2, b2, t);
-  const r3 = lerp(a3, b3, t);
-  if (r0 === 0 && r1 === 0 && r2 === 0 && r3 === 0) return undefined;
-  return r0 === r1 && r1 === r2 && r2 === r3 ? r0 : [r0, r1, r2, r3];
+  const radii: [number, number, number, number] = [0, 0, 0, 0];
+  for (let i = 0; i < radii.length; i++) radii[i] = lerp(corner(a, i), corner(b, i), t);
+  return radii.every((r) => r === radii[0]) ? radii[0] || undefined : radii;
 }
 
 function lerpStyle(
@@ -211,13 +200,6 @@ function collapsedRect(rect: RectNode, origin: SeriesOrigin | undefined): RectNo
   }
   const neg = origin !== undefined && rect.y >= origin.basePx - 0.5;
   return { ...rect, y: neg ? rect.y : rect.y + rect.height, height: 0 };
-}
-
-function stripRef<T extends SceneNode>(node: T): T {
-  if (!('ref' in node) || node.ref === undefined) return node;
-  const copy = { ...node };
-  delete (copy as { ref?: unknown }).ref;
-  return copy;
 }
 
 function interpolateRect(from: RectNode, to: RectNode, p: number) {
@@ -266,40 +248,26 @@ function enterNode(
         if (morphed)
           return { ...node, d: morphed, style: withOpacity(node.style, Math.min(1, p * 1.4)) };
       }
-      return { ...node, style: withOpacity(node.style, p) };
     }
-    case 'text':
-    case 'group':
-      return { ...node, style: withOpacity(node.style, p) };
   }
+  return { ...node, style: withOpacity(node.style, p) };
 }
 
-function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined): SceneNode | null {
-  if (p >= 1) return null;
-  const inv = 1 - p;
-  const clean = stripRef(node);
+function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined): SceneNode {
+  // Exiting marks have no interactive data reference.
+  const clean = { ...node, style: withOpacity(node.style, 1 - p) };
+  delete clean.ref;
   switch (clean.kind) {
-    case 'rect': {
-      const base = collapsedRect(clean, origin);
-      return {
-        ...clean,
-        ...interpolateRect(clean, base, p),
-        style: withOpacity(clean.style, inv),
-      };
-    }
+    case 'rect':
+      return { ...clean, ...interpolateRect(clean, collapsedRect(clean, origin), p) };
     case 'circle':
-      return { ...clean, r: clean.r * inv, style: withOpacity(clean.style, inv) };
+      clean.r *= 1 - p;
+      break;
     case 'arc':
-      return {
-        ...clean,
-        endAngle: lerp(clean.endAngle, clean.startAngle, p),
-        style: withOpacity(clean.style, inv),
-      };
-    case 'path':
-    case 'text':
-    case 'group':
-      return { ...clean, style: withOpacity(clean.style, inv) };
+      clean.endAngle = lerp(clean.endAngle, clean.startAngle, p);
+      break;
   }
+  return clean;
 }
 
 function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
@@ -379,38 +347,43 @@ function seriesIdFromGroup(id: string | undefined): string | null {
   return id?.startsWith('series-') ? id.slice(7) : null;
 }
 
+// Duration and rendering must consume duplicate keys in the same order.
+function previousMarks(group: GroupNode | undefined) {
+  const queues = new Map<string, SceneNode[]>();
+  for (const child of group?.children ?? []) {
+    const key = markKey(child);
+    if (!key) continue;
+    const queue = queues.get(key);
+    if (queue) queue.push(child);
+    else queues.set(key, [child]);
+  }
+  return (node: SceneNode) => {
+    const key = markKey(node);
+    return key ? queues.get(key)?.shift() : undefined;
+  };
+}
+
 function reconcileSeriesGroup(
-  from: GroupNode | null,
+  from: GroupNode | undefined,
   to: GroupNode,
   elapsedMs: number,
   enter: ResolvedPhase,
-  update: ResolvedPhase,
-  exit: ResolvedPhase,
+  updateProgress: number,
+  exitProgress: number,
   stagger: number,
   origin: SeriesOrigin | undefined,
   initialMount: boolean,
 ): GroupNode {
-  const prevQueues = new Map<string, SceneNode[]>();
+  const takePrevious = previousMarks(from);
   const matchedPrev = new Set<SceneNode>();
-  if (from) {
-    for (const child of from.children) {
-      const k = markKey(child);
-      if (!k) continue;
-      const q = prevQueues.get(k);
-      if (q) q.push(child);
-      else prevQueues.set(k, [child]);
-    }
-  }
   const children: SceneNode[] = [];
   let enterIdx = 0;
 
   for (const child of to.children) {
-    const k = markKey(child);
-    const q = k ? prevQueues.get(k) : undefined;
-    const prev = q && q.length > 0 ? q.shift() : undefined;
+    const prev = takePrevious(child);
     if (prev) {
       matchedPrev.add(prev);
-      children.push(updateNode(prev, child, phaseProgress(elapsedMs, update)));
+      children.push(updateNode(prev, child, updateProgress));
     } else {
       const extraDelay = child.ref ? enterIdx++ * stagger : 0;
       children.push(
@@ -419,14 +392,9 @@ function reconcileSeriesGroup(
     }
   }
 
-  if (from && exit.duration + exit.delay > 0) {
-    const ep = phaseProgress(elapsedMs, exit);
-    if (ep < 1) {
-      for (const child of from.children) {
-        if (matchedPrev.has(child)) continue;
-        const out = exitNode(child, ep, origin);
-        if (out) children.push(out);
-      }
+  if (from && exitProgress < 1) {
+    for (const child of from.children) {
+      if (!matchedPrev.has(child)) children.push(exitNode(child, exitProgress, origin));
     }
   }
 
@@ -465,34 +433,18 @@ export function computeTransitionDuration(
     if (node.kind !== 'group' || !seriesIdFromGroup(node.id)) continue;
     seenSeries.add(node.id!);
     const prev = prevSeries.get(node.id!);
-    const prevCounts = new Map<string, number>();
-    if (prev) {
-      for (const ch of prev.children) {
-        const k = markKey(ch);
-        if (k) prevCounts.set(k, (prevCounts.get(k) ?? 0) + 1);
-      }
-    }
+    const takePrevious = previousMarks(prev);
     let enteringMarks = 0;
-    let hasEntering = false;
-    let hasUpdating = false;
     let matchedCount = 0;
-    for (const ch of node.children) {
-      const k = markKey(ch);
-      const rem = k ? (prevCounts.get(k) ?? 0) : 0;
-      if (k && rem > 0) {
-        prevCounts.set(k, rem - 1);
-        matchedCount++;
-        hasUpdating = true;
-      } else {
-        hasEntering = true;
-        if (ch.ref) enteringMarks++;
-      }
+    for (const child of node.children) {
+      if (takePrevious(child)) matchedCount++;
+      else if (child.ref) enteringMarks++;
     }
-    if (hasEntering) {
+    if (matchedCount < node.children.length) {
       const stag = Math.max(0, enteringMarks - 1) * stagger;
       maxMs = Math.max(maxMs, enter.delay + stag + enter.duration);
     }
-    if (hasUpdating) {
+    if (matchedCount > 0) {
       maxMs = Math.max(maxMs, update.delay + update.duration);
     }
     if (prev && matchedCount < prev.children.length) {
@@ -530,18 +482,16 @@ export function reconcileScene(
   const prevSeries = indexSeriesGroups(from);
 
   const up = phaseProgress(elapsedMs, update);
-  const ep = phaseProgress(elapsedMs, exit);
+  const ep = exit.duration + exit.delay > 0 ? phaseProgress(elapsedMs, exit) : 1;
   const children: SceneNode[] = [];
   const exitingGroups: SceneNode[] = [];
 
   for (const [id, group] of prevSeries) {
     const stillPresent = to.root.children.some((n) => n.kind === 'group' && n.id === id);
-    if (!stillPresent && ep < 1 && exit.duration + exit.delay > 0) {
+    if (!stillPresent && ep < 1) {
       const sid = seriesIdFromGroup(id)!;
       const origin = prevOrigins?.get(sid) ?? origins?.get(sid);
-      const exited = group.children
-        .map((ch) => exitNode(ch, ep, origin))
-        .filter((ch): ch is SceneNode => ch !== null);
+      const exited = group.children.map((ch) => exitNode(ch, ep, origin));
       if (exited.length > 0) {
         exitingGroups.push({
           kind: 'group',
@@ -563,12 +513,12 @@ export function reconcileScene(
       if (sid !== null) {
         children.push(
           reconcileSeriesGroup(
-            prevSeries.get(node.id!) ?? null,
+            prevSeries.get(node.id!),
             node,
             elapsedMs,
             enter,
-            update,
-            exit,
+            up,
+            ep,
             stagger,
             origins?.get(sid),
             initialMount,
@@ -639,13 +589,7 @@ export function createAnimator(options: AnimatorOptions): Animator {
       stop();
       currentOrigins = origins;
 
-      if (immediate) {
-        currentScene = target;
-        options.onFrame(target);
-        return;
-      }
-
-      const totalMs = computeTransitionDuration(from, target, config);
+      const totalMs = immediate ? 0 : computeTransitionDuration(from, target, config);
       if (totalMs <= 0) {
         currentScene = target;
         options.onFrame(target);
@@ -654,8 +598,6 @@ export function createAnimator(options: AnimatorOptions): Animator {
 
       const startTime = options.now();
       active = true;
-      currentScene = reconcileScene(from, target, 0, config, origins, prevOrigins);
-      options.onFrame(currentScene);
 
       const step = (ts: number): void => {
         cancelPending = null;
@@ -672,7 +614,7 @@ export function createAnimator(options: AnimatorOptions): Animator {
         cancelPending = options.requestFrame(step);
       };
 
-      cancelPending = options.requestFrame(step);
+      step(startTime);
     },
     cancel: stop,
     reset() {
