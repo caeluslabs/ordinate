@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { prepareData } from '../data/engine.js';
 import { normalizeOptions } from '../normalize/normalize.js';
+import { containsPoint } from '../scene/bounds.js';
 import { hitTest, linkHitTestScene } from '../scene/hit-test.js';
 import { createPointHitIndex, findNearestPointHit } from '../scene/point-hit.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
@@ -81,5 +82,77 @@ describe('explicit axis bounds', () => {
     expect(series?.kind).toBe('group');
     if (series?.kind !== 'group') return;
     expect(series.clip).toBeUndefined();
+  });
+
+  it('clips stacked area geometry whose lower edge falls below a bounded axis', () => {
+    const { scene, layout, anchors } = compile({
+      axes: { y: { min: 50, max: 100 } },
+      series: [
+        {
+          id: 'lower',
+          type: 'line',
+          stack: 'total',
+          data: [
+            [0, 20],
+            [1, 20],
+          ],
+        },
+        {
+          id: 'upper',
+          type: 'line',
+          stack: 'total',
+          area: true,
+          data: [
+            [0, 40],
+            [1, 40],
+          ],
+        },
+      ],
+    });
+    const upper = scene.root.children.find(
+      (node) => node.kind === 'group' && node.id === 'series-upper',
+    );
+
+    expect(upper?.kind).toBe('group');
+    if (upper?.kind !== 'group') return;
+    const upperAnchors = anchors.filter((anchor) => anchor.seriesId === 'upper');
+    expect(upperAnchors).toHaveLength(2);
+    expect(upperAnchors.every((anchor) => containsPoint(layout.plot, anchor.x, anchor.y))).toBe(
+      true,
+    );
+    const area = upper.children.find((node) => node.kind === 'path' && node.id === 'area-0');
+    expect(area?.kind).toBe('path');
+    if (area?.kind !== 'path') return;
+    const areaValues = area.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    expect(Math.max(...areaValues.filter((_, index) => index % 2 === 1))).toBeGreaterThan(
+      layout.plot.y + layout.plot.height,
+    );
+    expect(upper.clip).toEqual(layout.plot);
+  });
+
+  it('clips numeric bezier paths that can overshoot bounded anchors', () => {
+    const { scene, layout, anchors } = compile({
+      type: 'line',
+      data: [
+        [0, 0],
+        [1, 10],
+        [2, 8],
+      ],
+      smooth: 0.8,
+      axes: { y: { min: 0, max: 10 } },
+    });
+    const series = scene.root.children.find(
+      (node) => node.kind === 'group' && node.id === 'series-__series_0',
+    );
+
+    expect(series?.kind).toBe('group');
+    if (series?.kind !== 'group') return;
+    expect(anchors.every((anchor) => containsPoint(layout.plot, anchor.x, anchor.y))).toBe(true);
+    const line = series.children.find((node) => node.kind === 'path' && node.id === 'line-0');
+    expect(line?.kind).toBe('path');
+    if (line?.kind !== 'path') return;
+    const values = line.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    expect(Math.min(...values.filter((_, index) => index % 2 === 1))).toBeLessThan(layout.plot.y);
+    expect(series.clip).toEqual(layout.plot);
   });
 });

@@ -457,7 +457,9 @@ export function compileSceneCore(
           );
         const overflows =
           bounded &&
-          (result.anchors.some((anchor) => !containsPoint(plot, anchor.x, anchor.y)) ||
+          ((s.spec.type === 'line' &&
+            (typeof s.spec.smooth === 'number' || (s.area?.enabled && s.spec.stack))) ||
+            result.anchors.some((anchor) => !containsPoint(plot, anchor.x, anchor.y)) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({
           kind: 'group',
