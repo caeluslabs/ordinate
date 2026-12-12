@@ -76,6 +76,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
         { path: `series[${idx}].innerRadius` },
       );
     }
+    const cornerRadius = s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
     const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
 
     const nodes: SceneNode[] = [];
@@ -100,6 +101,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
         cy: rCy,
         innerRadius: rInner,
         outerRadius: rOuter,
+        ...(cornerRadius && { cornerRadius }),
         startAngle: angle,
         endAngle: angle + sweep,
         style: {

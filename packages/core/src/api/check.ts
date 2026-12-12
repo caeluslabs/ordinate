@@ -41,6 +41,10 @@ new Chart('#c',{data,dataKey:'id',series:[{type:'bar',encode:{x:'month',y:'reven
 new Chart('#c',{type:'line',encode:{x:'a',y:'b'}});
 
 // ---- v0.4 additions ----
+const donut = new Chart('#c', { type: 'pie', id: 'd', data: [4, 6], innerRadius: '60%', style: { borderRadius: 8 }, states: { hover: { borderRadius: 12 } } });
+donut.update({ series: [{ id: 'd', innerRadius: 0, style: { borderRadius: null } }] });
+// @ts-expect-error corner radius uses CSS pixels
+new Chart('#c', { type: 'pie', data: [4, 6], style: { borderRadius: '10%' } });
 new Chart('#c', { type: 'line', data: [1, 2], subtitle: 'FY26', step: 'after' });
 new Chart('#c', { type: 'line', data: [1, 2], smooth: 0.4 });
 new Chart('#c', { type: 'line', data: [1, 2], smooth: true });

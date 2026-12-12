@@ -61,6 +61,7 @@ export interface GraphicStyle {
 }
 export interface BarStyle extends GraphicStyle { borderRadius?: number; }
 export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
+/** Slice borderRadius is a non-negative CSS pixel radius, clamped to fit each rim. */
 export interface PieStyle extends GraphicStyle { borderRadius?: number; }
 export type AxisType = 'category' | 'linear' | 'time' | 'log';
 export interface AxisOptions {

@@ -1,18 +1,26 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { examples } from '../apps/playground/src/examples.js';
 
 const chartSvg = '.stage-layer > svg';
 
 /** A mounted canvas is not necessarily rendered; wait for the first committed revision. */
 async function waitForChartsReady(page: Page, settleAnimation = false): Promise<void> {
-  await expect(page.locator('.card')).toHaveCount(7);
-  await expect(page.locator('.card canvas')).toHaveCount(7);
-  await expect(page.locator('.card[data-rendered-revision]')).toHaveCount(7);
+  await expect(page.locator('.card')).toHaveCount(examples.length);
+  await expect(page.locator('.card canvas')).toHaveCount(examples.length);
+  await expect(page.locator('.card[data-rendered-revision]')).toHaveCount(examples.length);
   // The rendered event is a commit signal, not an animation-completion event.
   // Keep the original enter-animation margin for live animated Canvas probes.
   if (settleAnimation) await page.waitForTimeout(650);
 }
 
-/** Reads the pixel bounding center of a rendered SVG shape relative to the card's stage-frame. */
+async function expand(page: Page, slug: string): Promise<Locator> {
+  const card = page.locator('#' + slug);
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  return card;
+}
+
+/** Read SVG coordinates relative to the same stage used for Canvas. */
 async function svgMarkCenter(
   card: Locator,
   selector: string,
@@ -32,7 +40,7 @@ async function svgMarkCenter(
 }
 
 test.describe('Ordinate playground browser smoke', () => {
-  test('renders all 7 public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
+  test('renders all public-entry charts on DPR-scaled Canvas with zero console/page errors', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -45,34 +53,46 @@ test.describe('Ordinate playground browser smoke', () => {
     await waitForChartsReady(page, true);
 
     const headings = await page.locator('.card h2').allTextContents();
-    expect(headings).toEqual([
-      'End-to-end Line + Area (shorthand)',
-      'Dual-Axis Business Performance (canonical)',
-      'Grouped Bars (automatic dodge + selection & states)',
-      'Donut Chart (polar arc + single selection)',
-      'Dense Stacked Areas (shared boundaries)',
-      'Dense Line (isolated valid points)',
-      'Time Axis (explicit epoch bounds)',
-    ]);
+    expect(headings).toEqual(examples.map((example) => example.title));
+    expect(headings).toEqual(
+      expect.arrayContaining([
+        'Smooth area',
+        'Grouped bars',
+        'Donut',
+        'Dual axis',
+        'Stacked areas',
+        'Line with gaps',
+        'Time axis',
+      ]),
+    );
 
-    // Every canvas is mounted at 2x DPR (880x560 backing pixels) and has non-uniform drawn pixels.
+    // Compare backing pixels with each responsive stage at DPR 2.
     const stats = await page.locator('.card canvas').evaluateAll((canvases) =>
       canvases.map((node) => {
         const c = node as HTMLCanvasElement;
         const ctx = c.getContext('2d');
-        if (!ctx) return { w: 0, h: 0, distinct: 0 };
+        if (!ctx) throw new Error('Missing Canvas context');
         const data = ctx.getImageData(0, 0, c.width, c.height).data;
         const colors = new Set<number>();
         for (let i = 0; i < data.length; i += 64) {
           colors.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
           if (colors.size > 12) break;
         }
-        return { w: c.width, h: c.height, distinct: colors.size };
+        const box = c.parentElement!.getBoundingClientRect();
+        return {
+          w: c.width,
+          h: c.height,
+          cssWidth: box.width,
+          cssHeight: box.height,
+          distinct: colors.size,
+        };
       }),
     );
     for (const s of stats) {
-      expect(s.w).toBe(880);
-      expect(s.h).toBe(560);
+      expect(s.cssWidth).toBeGreaterThan(300);
+      expect(s.cssHeight).toBeGreaterThan(200);
+      expect(s.w).toBe(Math.round(s.cssWidth * 2));
+      expect(s.h).toBe(Math.round(s.cssHeight * 2));
       expect(s.distinct).toBeGreaterThan(5);
     }
     expect(errors).toEqual([]);
@@ -87,40 +107,42 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page);
 
-    const lineCard = page.locator('.card').nth(0);
-    const curveBtn = lineCard.locator('[data-action="curve"]');
+    const lineCard = await expand(page, 'line-area');
+    const curve = lineCard.getByLabel('Curve');
     const viewBtn = lineCard.locator('[data-action="view"]');
 
     await viewBtn.click();
     const readPaths = () =>
-      lineCard.locator('svg path').evaluateAll((els) => els.map((e) => e.getAttribute('d') ?? ''));
+      lineCard
+        .locator(chartSvg + ' path')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('d') ?? ''));
 
-    expect(await curveBtn.textContent()).toBe('Curve: smooth');
+    await expect(curve).toHaveValue('smooth');
     expect((await readPaths()).some((d) => d.includes(' C '))).toBe(true);
 
     // Regression test for shorthand `series` null-reset (patch.ts)
-    await curveBtn.click();
-    await expect(curveBtn).toHaveText('Curve: step');
+    await curve.selectOption('step');
+    await expect(curve).toHaveValue('step');
     await expect
       .poll(async () => {
         const paths = await readPaths();
-        const hasSteps = paths.some((d) => (d.match(/ L /g) ?? []).length >= 10);
+        const hasSteps = paths.some((d) => (d.match(/ L /g) ?? []).length === 22);
         return hasSteps && !paths.some((d) => d.includes(' C '));
       })
       .toBe(true);
     const stepPaths = await readPaths();
     expect(stepPaths.some((d) => d.includes(' C '))).toBe(false);
-    expect(stepPaths.some((d) => (d.match(/ L /g) ?? []).length >= 10)).toBe(true);
+    expect(stepPaths.some((d) => (d.match(/ L /g) ?? []).length === 22)).toBe(true);
 
-    await curveBtn.click();
-    await expect(curveBtn).toHaveText('Curve: linear');
+    await curve.selectOption('linear');
+    await expect(curve).toHaveValue('linear');
     await expect.poll(readPaths).not.toEqual(stepPaths);
     const linearPaths = await readPaths();
     expect(linearPaths.some((d) => d.includes(' C '))).toBe(false);
     expect(linearPaths).not.toEqual(stepPaths);
 
-    await curveBtn.click();
-    await expect(curveBtn).toHaveText('Curve: smooth');
+    await curve.selectOption('smooth');
+    await expect(curve).toHaveValue('smooth');
     await expect.poll(async () => (await readPaths()).some((d) => d.includes(' C '))).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -132,10 +154,10 @@ test.describe('Ordinate playground browser smoke', () => {
     await waitForChartsReady(page, true);
 
     // Dual-axis card: hover plot center -> axis guide + tooltip visible inside bounds
-    const dualCard = page.locator('.card').nth(1);
+    const dualCard = page.locator('#dual-axis-performance');
     const dualHost = dualCard.locator('.stage-layer').first();
     const dualBox = (await dualHost.boundingBox())!;
-    await page.mouse.move(dualBox.x + 220, dualBox.y + 140);
+    await page.mouse.move(dualBox.x + dualBox.width / 2, dualBox.y + dualBox.height / 2);
     const dualOverlays = dualHost.locator('[aria-hidden="true"]');
     await expect(dualOverlays).toHaveCount(2);
     await expect(dualOverlays.nth(0)).toBeVisible();
@@ -147,14 +169,14 @@ test.describe('Ordinate playground browser smoke', () => {
     await expect(dualOverlays.nth(1)).toBeHidden();
 
     // Grouped bars: hover & multi-selection via real coordinates from SVG replay
-    const barCard = page.locator('.card').nth(2);
+    const barCard = await expand(page, 'grouped-bars');
     const barHost = barCard.locator('.stage-layer').first();
     const [b0x, b0y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 0);
     const [b1x, b1y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 1);
     const barBox = (await barHost.boundingBox())!;
 
     await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
-    await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
+    await expect(barCard).toHaveAttribute('data-click', /^y2025:/);
     await page.mouse.click(barBox.x + b1x, barBox.y + b1y);
     // Export flushes pending selection updates.
 
@@ -182,17 +204,24 @@ test.describe('Ordinate playground browser smoke', () => {
     await barCard.locator('[data-action="view"]').click();
     await expect(barCard.locator('svg path[fill]:not([fill="none"])')).toHaveCount(8);
 
+    await barCard.getByRole('button', { name: 'Close example' }).click();
     // Donut single selection + deselect
-    const donutCard = page.locator('.card').nth(3);
+    const donutCard = await expand(page, 'donut-devices');
     const donutHost = donutCard.locator('.stage-layer').first();
     const donutBox = (await donutHost.boundingBox())!;
     // Desktop slice (48%) starts at 12 o'clock and sweeps right -> probe ~3 o'clock on the ring
-    await page.mouse.click(donutBox.x + 295, donutBox.y + 150);
-    await expect(page.locator('#readout')).toContainText('Clicked: series=devices');
+    await page.mouse.click(
+      donutBox.x + donutBox.width / 2 + donutBox.height * 0.32,
+      donutBox.y + donutBox.height / 2,
+    );
+    await expect(donutCard).toHaveAttribute('data-click', /^devices:/);
     await donutCard.locator('[data-action="view"]').click();
     await expect(donutCard.locator('svg path[fill-rule="evenodd"][opacity="0.45"]')).toHaveCount(2);
     await donutCard.locator('[data-action="view"]').click();
-    await page.mouse.click(donutBox.x + 295, donutBox.y + 150);
+    await page.mouse.click(
+      donutBox.x + donutBox.width / 2 + donutBox.height * 0.32,
+      donutBox.y + donutBox.height / 2,
+    );
     await donutCard.locator('[data-action="view"]').click();
     await expect(donutCard.locator('svg path[fill-rule="evenodd"][opacity="0.45"]')).toHaveCount(0);
   });
@@ -203,39 +232,41 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page);
 
-    const toggleAll = page.locator('#toggle-all-view');
+    const svgMode = page.locator('[data-mode="svg"]');
+    const canvasMode = page.locator('[data-mode="canvas"]');
     const firstCanvasBox = (await page.locator('.card canvas').first().boundingBox())!;
 
-    await toggleAll.click();
-    await expect(toggleAll).toHaveText('View all Canvas');
-    await expect(page.locator(chartSvg)).toHaveCount(7);
+    await svgMode.click();
+    await expect(svgMode).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(chartSvg)).toHaveCount(examples.length);
 
     const firstSvgBox = (await page.locator(chartSvg).first().boundingBox())!;
     expect(firstSvgBox).toEqual(firstCanvasBox);
 
     const dualSvg = await page
-      .locator('.card')
-      .nth(1)
+      .locator('#dual-axis-performance')
       .locator(chartSvg)
       .evaluate((el) => el.outerHTML);
     expect(dualSvg).toContain('dominant-baseline="alphabetic"');
     expect(dualSvg).toContain('transform="rotate(-90 ');
     expect(dualSvg).toContain('transform="rotate(90 ');
 
-    await toggleAll.click();
-    await expect(toggleAll).toHaveText('View all SVG');
+    await canvasMode.click();
+    await expect(canvasMode).toHaveAttribute('aria-pressed', 'true');
 
     // Trigger SVG and PNG downloads via real Canvas.toBlob()
-    const lineCard = page.locator('.card').first();
+    const lineCard = page.locator('#line-area');
+    await lineCard.locator('summary').click();
     const [svgDownload] = await Promise.all([
       page.waitForEvent('download'),
       lineCard.locator('[data-action="svg"]').click(),
     ]);
     expect(svgDownload.suggestedFilename()).toBe('line-area.svg');
 
+    await lineCard.locator('summary').click();
     const [pngDownload] = await Promise.all([
       page.waitForEvent('download'),
-      lineCard.locator('[data-action="png"]').click(),
+      lineCard.locator('[data-scale="4"]').click(),
     ]);
     expect(pngDownload.suggestedFilename()).toBe('line-area-4x.png');
     const pngPath = await pngDownload.path();
@@ -249,19 +280,23 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page);
 
-    const hosts = page.locator('.card .stage-layer:first-child');
-    await expect(hosts.nth(0)).toHaveAttribute('role', 'img');
-    await expect(hosts.nth(0)).toHaveAttribute('aria-roledescription', 'chart');
-    await expect(hosts.nth(0)).toHaveAttribute('tabindex', '0');
-    await expect(hosts.nth(1)).toHaveAttribute('role', 'img');
+    const areaHost = page.locator('#line-area .stage-layer').first();
+    await expect(areaHost).toHaveAttribute('role', 'img');
+    await expect(areaHost).toHaveAttribute('aria-roledescription', 'chart');
+    await expect(areaHost).toHaveAttribute('tabindex', '0');
+    await expect(page.locator('#dual-axis-performance .stage-layer').first()).toHaveAttribute(
+      'role',
+      'img',
+    );
 
-    const barHost = hosts.nth(2);
+    const barHost = page.locator('#grouped-bars .stage-layer').first();
     await expect(barHost).toHaveAttribute('role', 'region');
-    await expect(barHost).toHaveAttribute('aria-label', 'Quarterly comparison');
-    await expect(barHost.locator('table caption')).toHaveText('Quarterly comparison');
+    await expect(barHost).toHaveAttribute('aria-label', 'Bar chart');
+    await expect(barHost).toHaveAccessibleDescription(/Quarterly comparison/);
+    await expect(barHost.locator('table caption')).toHaveText('Bar chart');
     await expect(barHost.locator('table tbody tr')).toHaveCount(8);
 
-    const donutHost = hosts.nth(3);
+    const donutHost = page.locator('#donut-devices .stage-layer').first();
     await expect(donutHost).toHaveAttribute('role', 'region');
     await expect(donutHost.locator('table tbody tr')).toHaveCount(3);
 
@@ -284,7 +319,7 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page, true);
 
-    const barCard = page.locator('.card').nth(2);
+    const barCard = await expand(page, 'grouped-bars');
     const barHost = barCard.locator('.stage-layer').first();
     const [b0x, b0y] = await svgMarkCenter(barCard, 'path[fill]:not([fill="none"])', 0);
 
@@ -308,53 +343,40 @@ test.describe('Ordinate playground browser smoke', () => {
         };
       });
 
-    expect(await readCanvasMetrics()).toMatchObject({
-      dpr: 2,
-      width: 880,
-      height: 560,
-      cssWidth: '440px',
-      cssHeight: '280px',
+    const barBox = (await barHost.boundingBox())!;
+    const metrics = (dpr: number) => ({
+      dpr,
+      width: Math.round(barBox.width * dpr),
+      height: Math.round(barBox.height * dpr),
+      cssWidth: barBox.width + 'px',
+      cssHeight: barBox.height + 'px',
     });
-
+    expect(await readCanvasMetrics()).toMatchObject(metrics(2));
     const cdp = await page.context().newCDPSession(page);
 
-    // Decrease DPR 2 -> 1 without changing the 440x280 chart container dimensions
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1124,
-      height: 900,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-    await expect
-      .poll(readCanvasMetrics)
-      .toMatchObject({ dpr: 1, width: 440, height: 280, cssWidth: '440px', cssHeight: '280px' });
-    expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+    // The expanded preview stays the same size across these viewport changes.
+    for (const scale of [1, 3]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1122 + scale * 2,
+        height: 900,
+        deviceScaleFactor: scale,
+        mobile: false,
+      });
+      await expect.poll(readCanvasMetrics).toMatchObject(metrics(scale));
+      expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+    }
 
-    // Increase DPR 1 -> 3 without changing the 440x280 chart container dimensions
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1128,
-      height: 900,
-      deviceScaleFactor: 3,
-      mobile: false,
-    });
-    await expect
-      .poll(readCanvasMetrics)
-      .toMatchObject({ dpr: 3, width: 1320, height: 840, cssWidth: '440px', cssHeight: '280px' });
-    expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
-
-    // CSS-coordinate hit testing remains accurate at 3x DPR
-    const barBox = (await barHost.boundingBox())!;
-    expect(barBox.width).toBe(440);
-    expect(barBox.height).toBe(280);
-    await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
-    await expect(page.locator('#readout')).toContainText('Clicked: series=y2025');
+    // CSS-coordinate hit testing remains accurate at 3x DPR.
+    const moved = (await barHost.boundingBox())!;
+    await page.mouse.click(moved.x + b0x, moved.y + b0y);
+    await expect(barCard).toHaveAttribute('data-click', /^y2025:/);
   });
 
   test('retains rounded-bar hover but rejects corner clicks (#43)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await waitForChartsReady(page);
-    const card = page.locator('.card').nth(2);
+    const card = await expand(page, 'grouped-bars');
     await card.scrollIntoViewIfNeeded();
     const host = card.locator('.stage-layer').first();
     const view = card.locator('[data-action="view"]');
@@ -367,10 +389,9 @@ test.describe('Ordinate playground browser smoke', () => {
     const hostBox = (await host.boundingBox())!;
     const x = hostBox.x + bar.x - svgBox.x + 3;
     const y = hostBox.y + bar.y - svgBox.y + 1.5;
-    const readout = page.locator('#readout');
     const revision = Number(await card.getAttribute('data-rendered-revision'));
     await page.mouse.move(x, y);
-    await expect(readout).toContainText('Hover: series=y2025, index=0');
+    await expect(card).toHaveAttribute('data-hover', 'y2025:0');
     // Wait for the changed hover geometry, not an arbitrary wall-clock delay.
     await expect
       .poll(async () => Number(await card.getAttribute('data-rendered-revision')))
@@ -383,26 +404,27 @@ test.describe('Ordinate playground browser smoke', () => {
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
           }),
       );
-      await expect(readout).toContainText('Hover: series=y2025, index=0');
+      await expect(card).toHaveAttribute('data-hover', 'y2025:0');
     }
     await page.mouse.click(x, y);
-    await expect(readout).toContainText('Hover: series=y2025, index=0');
+    await expect(card).not.toHaveAttribute('data-click');
+    await expect(card).toHaveAttribute('data-hover', 'y2025:0');
     await page.mouse.click(
       hostBox.x + bar.x - svgBox.x + bar.width / 2,
       hostBox.y + bar.y - svgBox.y + bar.height / 2,
     );
-    await expect(readout).toContainText('Clicked: series=y2025');
+    await expect(card).toHaveAttribute('data-click', /^y2025:/);
   });
 
   test('preserves stacked-area geometry (#44, #46)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
     await waitForChartsReady(page);
-    const card = page.locator('.card').nth(4);
+    const card = await expand(page, 'stacked-areas');
     await card.locator('[data-action="view"]').click();
     const svg = card.locator(chartSvg);
-    const lower = svg.locator('path[stroke="#2563eb"]');
-    const upper = svg.locator('path[fill="#f97316"]');
+    const lower = svg.locator('path[stroke="#5AA5FF"]');
+    const upper = svg.locator('path[fill="#F06565"]');
     await expect(lower).toHaveCount(1);
     await expect(upper).toHaveCount(1);
     const vertices = (d: string) =>
@@ -418,7 +440,7 @@ test.describe('Ordinate playground browser smoke', () => {
     expect(a.length).toBeLessThan(2000);
     expect(b).toHaveLength(a.length * 2);
     expect(b.slice(a.length).reverse()).toEqual(a);
-    const base = svg.locator('path[fill="#2563eb"]');
+    const base = svg.locator('path[fill="#5AA5FF"]');
     await expect(base).toHaveCount(1);
     const baseVertices = vertices((await base.getAttribute('d'))!);
     const grid = svg.locator('path[stroke="#e2e8f0"]');
@@ -442,16 +464,16 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await waitForChartsReady(page);
-    const card = page.locator('.card').nth(5);
+    const card = await expand(page, 'isolated-points');
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
     const svg = card.locator(chartSvg);
-    await expect(svg.locator('circle[fill="#2563eb"]')).toHaveCount(3);
-    await expect(svg.locator('path[stroke="#2563eb"]')).toHaveCount(2);
+    await expect(svg.locator('circle[fill="#5AA5FF"]')).toHaveCount(3);
+    await expect(svg.locator('path[stroke="#5AA5FF"]')).toHaveCount(2);
     await view.click();
 
-    const [x, y] = await svgMarkCenter(card, 'circle[fill="#2563eb"]', 1);
+    const [x, y] = await svgMarkCenter(card, 'circle[fill="#5AA5FF"]', 1);
     const host = card.locator('.stage-layer').first();
     const canvas = card.locator('canvas');
     const pixel = await canvas.evaluate(
@@ -470,30 +492,30 @@ test.describe('Ordinate playground browser smoke', () => {
       },
       [x, y],
     );
-    expect(pixel).toEqual([37, 99, 235, 255]);
+    expect(pixel).toEqual([90, 165, 255, 255]);
 
     const box = (await host.boundingBox())!;
     await page.mouse.click(box.x + x, box.y + y);
-    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=499');
+    await expect(card).toHaveAttribute('data-click', 'isolated:499');
     await host.focus();
     await page.keyboard.press('Home');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=0');
+    await expect(card).toHaveAttribute('data-click', 'isolated:0');
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#readout')).toContainText('Clicked: series=isolated, key=999');
+    await expect(card).toHaveAttribute('data-click', 'isolated:999');
   });
 
   test('preserves numeric time bounds in SVG and Canvas interaction (#47)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
     await page.goto('/');
     await waitForChartsReady(page);
-    const card = page.locator('.card').nth(6);
+    const card = await expand(page, 'time-bounds');
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
     const svg = card.locator(chartSvg);
-    const circles = svg.locator('circle[fill="#2563eb"]');
+    const circles = svg.locator('circle[fill="#5AA5FF"]');
     await expect(circles).toHaveCount(3);
     const xs = await circles.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('cx'))));
     const grid = svg.locator('path[stroke="#e2e8f0"]');
@@ -508,10 +530,236 @@ test.describe('Ordinate playground browser smoke', () => {
     expect(xs[2]).toBeCloseTo(right, 2);
     await view.click();
 
-    const [x, y] = await svgMarkCenter(card, 'circle[fill="#2563eb"]', 1);
+    const [x, y] = await svgMarkCenter(card, 'circle[fill="#5AA5FF"]', 1);
     const host = card.locator('.stage-layer').first();
     const box = (await host.boundingBox())!;
     await page.mouse.click(box.x + x, box.y + y);
-    await expect(page.locator('#readout')).toContainText('Clicked: series=time, key=1');
+    await expect(card).toHaveAttribute('data-click', 'time:1');
+  });
+});
+
+test.describe('Playground gallery', () => {
+  test('combines search and category filters and recovers from empty results', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto('/');
+    await waitForChartsReady(page);
+
+    await page.getByRole('button', { name: /^Area / }).click();
+    await expect(page.locator('h1')).toHaveText('Area charts');
+    const visible = page.locator('#grid .card:visible');
+    await expect(visible).toHaveCount(examples.filter((e) => e.category === 'Area').length);
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox');
+    await expect(search).toBeFocused();
+    await search.fill('STACKED');
+    await expect(visible).toHaveId('stacked-areas');
+    await search.fill('donut');
+    await expect(visible).toHaveCount(0);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(search).toHaveValue('');
+    await expect(visible).toHaveCount(examples.length);
+    await expect(page.locator('.error')).toHaveText(Array(examples.length).fill(''));
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('copies live options and keeps edits until reset across dialog visits', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = page.locator('#line-area');
+    const trigger = card.getByRole('button', { name: 'View code' });
+    await trigger.click();
+    const code = card.locator('code');
+    const initial = await code.textContent();
+    expect(initial).toMatch(/^import \{ Chart \} from '@caelushq\/ordinate';/);
+    await card.getByLabel('Curve').selectOption('step');
+    await expect(code).toContainText('step: "after"');
+    await expect(code).not.toContainText('smooth:');
+    const stepped = await code.textContent();
+    await card.getByRole('button', { name: 'Randomize data' }).click();
+    await expect(code).not.toHaveText(stepped!);
+    const edited = await code.textContent();
+    await card.getByRole('button', { name: 'Copy code' }).click();
+    await expect(card.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
+
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(code).toHaveText(edited!);
+    await card.getByRole('button', { name: 'Reset' }).click();
+    await expect(code).toHaveText(initial!);
+    await expect(card.getByLabel('Curve')).toHaveValue('smooth');
+  });
+
+  test('randomizes and appends in palette order on every chart, then restores its original data', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Repeatable inputs avoid an accidental redraw of the same three time values.
+    await page.addInitScript(() => {
+      let seed = 42;
+      Math.random = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      };
+    });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const colors = ['#5AA5FF', '#F06565', '#FFB454', '#F5D76E', '#65C98A'];
+
+    for (const example of examples) {
+      await test.step(example.title, async () => {
+        const options = example.options();
+        const count = options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
+        const card = await expand(page, example.slug);
+        await card.locator('[data-action="view"]').click();
+        const svg = card.locator(chartSvg);
+        await expect(svg).toBeVisible();
+        const before = await svg.innerHTML();
+        const randomize = card.getByRole('button', { name: 'Randomize data' });
+        const add = card.getByRole('button', { name: 'Add dataset' });
+        await randomize.click();
+        await expect.poll(() => svg.innerHTML()).not.toEqual(before);
+        for (const color of colors.slice(count, count + 2)) {
+          await add.click();
+          await expect.poll(() => svg.innerHTML()).toContain(color);
+        }
+        const added = await svg.innerHTML();
+        await randomize.click();
+        await expect.poll(() => svg.innerHTML()).not.toEqual(added);
+        for (const color of colors.slice(0, count + 2))
+          expect(await svg.innerHTML()).toContain(color);
+        await card.getByRole('button', { name: 'Reset' }).click();
+        await expect.poll(() => svg.innerHTML()).toEqual(before);
+        await expect(card.locator('.error')).toBeEmpty();
+        await card.getByRole('button', { name: 'Close example' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      });
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps live data and curve settings when promoting a single line to multiple series', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = await expand(page, 'line-area');
+    await card.getByRole('button', { name: 'View code' }).click();
+    await card.getByLabel('Curve').selectOption('step');
+    await card.getByRole('button', { name: 'Randomize data' }).click();
+    const code = card.locator('code');
+    const values = (await code.textContent())!.match(/data: \[([^\]]+)\]/)![1]!.replace(/\s/g, '');
+    await card.getByRole('button', { name: 'Add dataset' }).click();
+    expect((await code.textContent())!.replace(/\s/g, '')).toContain(values);
+    expect((await code.textContent())!.match(/step: "after"/g)).toHaveLength(2);
+    await card.getByLabel('Curve').selectOption('smooth');
+    expect((await code.textContent())!.match(/smooth: true/g)).toHaveLength(2);
+    await expect(code).not.toContainText('step:');
+  });
+
+  test('switches between pie and donut with rounded corners, live source and a cycling palette', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    const card = await expand(page, 'donut-devices');
+    const radius = card.getByRole('slider', { name: 'Corner radius' });
+    const shape = card.getByRole('group', { name: 'Chart shape' });
+    const pie = shape.getByRole('button', { name: 'Pie' });
+    const donut = shape.getByRole('button', { name: 'Donut' });
+    await expect(donut).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.locator('#inspect').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await radius.fill('16');
+    await expect(card.locator('output')).toHaveText('16 px');
+    await card.locator('[data-action="view"]').click();
+    const slices = card.locator(chartSvg + ' path[fill-rule="evenodd"]');
+    const arcs = async () => (await slices.first().getAttribute('d'))?.match(/A /g)?.length;
+    await expect.poll(arcs).toBe(6);
+    await pie.click();
+    await expect.poll(arcs).toBe(3);
+    await expect(pie).toHaveAttribute('aria-pressed', 'true');
+    await card.getByRole('button', { name: 'View code' }).click();
+    await expect(card.locator('code')).toContainText('innerRadius: 0');
+    await expect(card.locator('code')).toContainText('borderRadius: 16');
+    await donut.click();
+    await expect.poll(arcs).toBe(6);
+    await expect(card.locator('code')).toContainText('innerRadius: "60%"');
+    for (let i = 3; i < 11; i++) await card.getByRole('button', { name: 'Add dataset' }).click();
+    await expect(slices).toHaveCount(11);
+    await expect(slices.nth(9)).toHaveAttribute('fill', '#A3A3A3');
+    await expect(slices.nth(10)).toHaveAttribute('fill', '#5AA5FF');
+    await expect(card.locator('table tbody tr')).toHaveCount(11);
+    await pie.click();
+    await card.getByRole('button', { name: 'Reset' }).click();
+    await expect(donut).toHaveAttribute('aria-pressed', 'true');
+    await expect(radius).toHaveValue('0');
+    await expect(slices).toHaveCount(3);
+    await expect.poll(arcs).toBe(2);
+    await expect(card.locator('code')).not.toContainText('borderRadius');
+  });
+
+  test('keeps the light scheme and resizes filtered SVG and Canvas on narrow screens', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await waitForChartsReady(page);
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+    await expect(page.locator('.card').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const select = page.getByLabel('Chart type', { exact: true });
+    await select.selectOption('Pie');
+    await page.locator('[data-mode="svg"]').click();
+    await expect(page.locator('#donut-devices ' + chartSvg)).toBeVisible();
+    await select.selectOption('All');
+    await expect(page.locator(chartSvg + ':visible')).toHaveCount(examples.length);
+
+    for (const width of [320, 768, 1280]) {
+      await page.setViewportSize({ width, height: 860 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBe(width);
+      await expect
+        .poll(() =>
+          page.locator(chartSvg).evaluateAll((svgs) =>
+            svgs.every((svg) => {
+              const bounds = svg.getBoundingClientRect();
+              return (
+                bounds.width > 200 &&
+                Math.abs(Number(svg.getAttribute('width')) - bounds.width) < 0.1
+              );
+            }),
+          ),
+        )
+        .toBe(true);
+    }
+    await page.locator('[data-mode="canvas"]').click();
+    await expect(page.locator('.stage canvas:visible')).toHaveCount(examples.length);
+    const area = page.locator('#line-area');
+    const box = (await area.locator('canvas').boundingBox())!;
+    await area.locator('summary').click();
+    for (const scale of [2, 4, 6]) {
+      await expect(area.locator(`[data-scale="${scale}"] span`)).toHaveText(
+        `${Math.round(box.width * scale)} × ${Math.round(box.height * scale)}`,
+      );
+    }
+    await page.keyboard.press('Escape');
+    await expect(area.locator('.formats')).toBeHidden();
   });
 });

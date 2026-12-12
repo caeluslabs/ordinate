@@ -95,6 +95,28 @@ describe('easing, reduced motion, color & path interpolation', () => {
 });
 
 describe('reconcileScene', () => {
+  it('uses distinct phase times and only staggers the new marks', () => {
+    const one = barScene([40]);
+    const three = barScene([80, 50, 20]);
+    const config = baseAnim({
+      update: { duration: 100 },
+      enter: { duration: 200, delay: 20 },
+      exit: { duration: 300, delay: 30 },
+      stagger: 40,
+    });
+    expect(computeTransitionDuration(one, one, config)).toBe(100);
+    expect(computeTransitionDuration(one, three, config)).toBe(260);
+    expect(computeTransitionDuration(three, one, config)).toBe(330);
+    const heights = (from: Scene, to: Scene, time: number) => {
+      const frame = reconcileScene(from, to, time, config);
+      const group = frame.root.children[0] as GroupNode;
+      return group.children.map((node) => (node as RectNode).height);
+    };
+    expect(heights(one, three, 120)).toEqual([80, 25, 6]);
+    expect(heights(three, one, 180)).toEqual([40, 25, 10]);
+    expect(heights(three, one, 330)).toEqual([40]);
+  });
+
   it('preserves a clipped viewport on an exiting series group', () => {
     const clip = { x: 10, y: 12, width: 80, height: 60 };
     const from: Scene = {
@@ -252,6 +274,18 @@ describe('reconcileScene', () => {
         ],
       },
     };
+    const pieGroup = pieTo.root.children[0] as GroupNode;
+    const sector = pieGroup.children[0] as ArcNode;
+    const rounded: Scene = {
+      ...pieTo,
+      root: {
+        ...pieTo.root,
+        children: [{ ...pieGroup, children: [{ ...sector, cornerRadius: 12 }] }],
+      },
+    };
+    const halfway = reconcileScene(pieTo, rounded, 100, baseAnim({ duration: 200 }));
+    expect((halfway.root.children[0] as GroupNode).children[0]).toMatchObject({ cornerRadius: 6 });
+
     const pieInitial = reconcileScene(null, pieTo, 100, baseAnim({ duration: 200 }));
     const a0 = (pieInitial.root.children[0] as GroupNode).children[0] as ArcNode;
     expect(a0.startAngle).toBeCloseTo(0.5);
@@ -431,6 +465,9 @@ describe('createAnimator', () => {
       { key: 'dup', x: 60, h: 80 },
     ]);
     const dupTo = keyedScene([{ key: 'dup', x: 10, h: 20 }]);
+    const durations = baseAnim({ update: { duration: 100 }, exit: { duration: 300 } });
+    expect(computeTransitionDuration(dupFrom, dupFrom, durations)).toBe(100);
+    expect(computeTransitionDuration(dupFrom, dupTo, durations)).toBe(300);
     const dupMid = (
       reconcileScene(
         dupFrom,

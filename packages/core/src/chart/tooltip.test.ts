@@ -22,6 +22,22 @@ function setup(raw: unknown, width = 440, height = 280) {
 }
 
 describe('tooltip resolution', () => {
+  it('uses the slice index for tooltip colors when pie marks have no explicit fill', () => {
+    const options = normalizeOptions({ type: 'pie', data: [1, 2, 3] });
+    const data = prepareData(options);
+    const { scene, layout, theme } = compileScene(options, data, {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    const arcs = flatten(scene.root)
+      .filter((node) => node.kind === 'arc')
+      .map((node) => ({ ...node, style: {} }));
+    const unstyled = { ...scene, root: { ...scene.root, children: arcs } };
+    const index = buildTooltipIndex(unstyled, options, data, layout, theme);
+    expect(index.anchors.map((anchor) => anchor.color)).toEqual(['#5AA5FF', '#F06565', '#FFB454']);
+  });
+
   it('keeps axis guides on visible categories when the x domain clips line points', () => {
     const { index, layout } = setup({
       type: 'line',

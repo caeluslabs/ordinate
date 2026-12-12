@@ -136,6 +136,31 @@ describe('category axis label thinning (#59)', () => {
 });
 
 describe('compileScene', () => {
+  it('cycles the default palette after ten series, slices or encoded categories', () => {
+    const rows = Array.from({ length: 11 }, (_, i) => ({ name: String(i), value: i + 1 }));
+    for (const input of [
+      { series: rows.map(({ name, value }) => ({ name, type: 'bar', data: [value] })) },
+      { type: 'pie', data: rows },
+      { type: 'bar', data: rows, encode: { x: 'name', y: 'value', color: 'name' } },
+    ]) {
+      const options = normalizeOptions(input);
+      const { scene, anchors, theme } = compileScene(options, prepareData(options), {
+        width: 640,
+        height: 320,
+        measurer,
+      });
+      const expected = [...theme.palette, '#5AA5FF'];
+      const marks = flatten(scene.root).filter((node) => node.ref);
+      expect(marks.map((node) => node.style?.fill)).toEqual(expected);
+      expect(anchors.map((anchor) => anchor.color)).toEqual(expected);
+      if (!('encode' in input)) {
+        const legend = scene.root.children.find((node) => node.id === 'legend')!;
+        const swatches = flatten(legend).filter((node) => node.kind === 'rect');
+        expect(swatches.map((node) => node.style?.fill)).toEqual(expected);
+      }
+    }
+  });
+
   it('compiles line + area charts with null gaps and resolves $tokens cleanly', () => {
     const opts = normalizeOptions({
       title: 'Users',
@@ -482,6 +507,33 @@ describe('compileScene', () => {
     expect(donutSvg).toContain('>Mobile</text>');
   });
 
+  it('resolves donut corner radii in the base scene and interaction states', () => {
+    const opts = normalizeOptions({
+      type: 'pie',
+      id: 'd',
+      data: [20, 30, 50],
+      innerRadius: '60%',
+      style: { borderRadius: 5 },
+      states: {
+        hover: { borderRadius: 12 },
+        selected: { borderRadius: 8 },
+        dimmed: { borderRadius: 0 },
+      },
+    });
+    const compiled = compileScene(opts, prepareData(opts), { width: 300, height: 300, measurer });
+    const corners = (root: SceneNode) =>
+      flatten(root)
+        .filter((n): n is ArcNode => n.kind === 'arc')
+        .map((n) => n.cornerRadius);
+    expect(corners(compiled.scene.root)).toEqual([5, 5, 5]);
+    const active = applyInteractionStates(compiled.scene, compiled.interactionMeta, {
+      hovered: { seriesId: 'd', dataIndex: 0 },
+      selected: new Set([markStateKey('d', 0), markStateKey('d', 1)]),
+    });
+    expect(corners(active.root)).toEqual([12, 8, 0]);
+    expect(corners(compiled.scene.root)).toEqual([5, 5, 5]);
+  });
+
   it('applies series states (hover, selected, dimmed) across bar, line, and pie with precedence hover > selected > base', () => {
     const barOpts = normalizeOptions({
       type: 'bar',
@@ -510,7 +562,7 @@ describe('compileScene', () => {
     // Bar 0: selected only
     expect(rects[0]?.style).toMatchObject({ fill: '#f59e0b', stroke: '#111111', strokeWidth: 3 });
     // Bar 1: both selected and hovered -> hover overrides fill & borderRadius, keeps selected stroke
-    expect(rects[1]?.style).toMatchObject({ fill: '#14b8a6', stroke: '#111111', strokeWidth: 3 });
+    expect(rects[1]?.style).toMatchObject({ fill: '#F06565', stroke: '#111111', strokeWidth: 3 });
     expect(rects[1]?.radius).toEqual([8, 8, 0, 0]);
     // Bar 2: neither -> dimmed
     expect(rects[2]?.style?.opacity).toBe(0.25);

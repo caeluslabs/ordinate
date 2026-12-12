@@ -1,3 +1,4 @@
+import { arcCorner } from './arc-corner.js';
 import { normalizeCornerRadii } from './corner-radii.js';
 import type { ArcNode, RectNode, Scene, SceneNode, SceneStyle } from './types.js';
 
@@ -40,13 +41,22 @@ export function arcPath(arc: ArcNode): string {
     return r0 > 0 ? `${circle(r1, 1)} ${circle(r0, 0)}` : circle(r1, 1);
   }
 
-  const large = Math.abs(sweep) > Math.PI ? 1 : 0;
   const forward = sweep >= 0 ? 1 : 0;
-  const outer = `M ${point(r1, arc.startAngle)} ${arcTo(r1, large, forward, point(r1, arc.endAngle))}`;
-  if (r0 > 0) {
-    return `${outer} L ${point(r0, arc.endAngle)} ${arcTo(r0, large, 1 - forward, point(r0, arc.startAngle))} Z`;
-  }
-  return `${outer} L ${n(cx)} ${n(cy)} Z`;
+  const rim = (r: number, start: number, end: number, outer: boolean): string => {
+    const corner = arc.cornerRadius && r > 0 ? arcCorner(arc, outer) : undefined;
+    const offset = corner?.offset ?? 0;
+    const delta = end >= start ? offset : -offset;
+    const large = Math.abs(sweep) - 2 * offset > Math.PI ? 1 : 0;
+    const curve = arcTo(r, large, outer ? forward : 1 - forward, point(r, end - delta));
+    if (!corner?.radius) return `${point(r, start)} ${curve}`;
+    const { radius, edge } = corner;
+    const first = arcTo(radius, 0, forward, point(r, start + delta));
+    const last = arcTo(radius, 0, forward, point(edge, end));
+    return `${point(edge, start)} ${first} ${curve} ${last}`;
+  };
+  const outer = rim(r1, arc.startAngle, arc.endAngle, true);
+  const inner = r0 > 0 ? rim(r0, arc.endAngle, arc.startAngle, false) : point(0, 0);
+  return `M ${outer} L ${inner} Z`;
 }
 
 /** SVG path data for a rectangle with per-corner rounded radii `[tl, tr, br, bl]`. */

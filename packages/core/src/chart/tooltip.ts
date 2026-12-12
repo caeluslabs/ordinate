@@ -109,7 +109,7 @@ function collectSceneAnchors(
       key: table.keys[dataIndex]!,
       x: node.kind === 'rect' ? node.x + node.width / 2 : node.cx,
       y: node.kind === 'rect' ? node.y + node.height / 2 : node.cy,
-      color: node.style?.fill ?? theme.palette[order % theme.palette.length] ?? '#6366f1',
+      color: node.style?.fill ?? theme.palette[(isPie ? dataIndex : order) % theme.palette.length]!,
       kind: node.kind,
       value,
       ...(isPie && { pieTotal: 0 }),

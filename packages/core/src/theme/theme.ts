@@ -12,15 +12,28 @@ export interface ResolvedTheme {
   readonly mutedText: string;
 }
 
+const DEFAULT_PALETTE = [
+  '#5AA5FF',
+  '#F06565',
+  '#FFB454',
+  '#F5D76E',
+  '#65C98A',
+  '#45C4C4',
+  '#A78BFA',
+  '#F08AB5',
+  '#7895B2',
+  '#A3A3A3',
+] as const;
+
 const LIGHT_THEME: ResolvedTheme = {
   tokens: {
-    'accent-1': '#6366f1',
-    'accent-2': '#14b8a6',
+    'accent-1': DEFAULT_PALETTE[0],
+    'accent-2': DEFAULT_PALETTE[1],
     background: '#ffffff',
     text: '#334155',
     border: '#e2e8f0',
   },
-  palette: ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#3b82f6', '#8b5cf6'],
+  palette: DEFAULT_PALETTE,
   background: '#ffffff',
   mutedText: '#64748b',
 };

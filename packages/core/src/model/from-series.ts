@@ -37,9 +37,6 @@ export type SeriesSpec =
       outerRadius?: number | `${number}%`;
     };
 
-const withColor = (encode: CartesianEncode, base: { x: string; y: string }) =>
-  encode.color === undefined ? base : { ...base, color: encode.color };
-
 /**
  * The mapping from public series options to compositions. This is the one place that says
  * what `bar`, `line` and `pie` *are*; new chart types arrive as new recipes here.
@@ -57,14 +54,12 @@ export function compose(spec: SeriesSpec): Composition<AnyRow> {
       return {
         coordinate: horizontal ? { type: 'cartesian', transpose: true } : { type: 'cartesian' },
         ...(adjustments.length > 0 && { adjustments }),
-        marks: [
-          { type: 'rect', encode: withColor(spec.encode, { x: spec.encode.x, y: spec.encode.y }) },
-        ],
+        marks: [{ type: 'rect', encode: { ...spec.encode } }],
       };
     }
     case 'line': {
       const curve = resolveCurve({ smooth: spec.smooth, step: spec.step });
-      const encode = withColor(spec.encode, { x: spec.encode.x, y: spec.encode.y });
+      const encode = { ...spec.encode };
       const line: Mark<AnyRow> = { type: 'line', encode, curve };
       const marks: [Mark<AnyRow>, ...Mark<AnyRow>[]] = spec.area
         ? [{ type: 'area', encode, curve }, line]
