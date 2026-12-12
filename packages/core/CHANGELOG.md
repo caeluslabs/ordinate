@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.3.10
+
+### Patch Changes
+
+- a95a6ab: Clip bounded stacked areas and numerically smoothed lines when their painted geometry may extend beyond the plot despite in-range data anchors.
+- a95a6ab: Keep hit testing and tooltips current across host resizes and appearance updates, and avoid clipping bounded chart markers that sit on their axis endpoints.
+
 ## 0.3.9
 
 ### Patch Changes
