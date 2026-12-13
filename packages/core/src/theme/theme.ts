@@ -1,6 +1,6 @@
 import type { Color, ThemeOptions, ThemeTokens } from '../api/ordinate-api.js';
 import { parseColor } from './parse-color.js';
-import { OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { normalizeThemeOptions, parseColorToken } from '../normalize/normalize.js';
 import type { Registry } from '../registry/registry.js';
@@ -60,10 +60,7 @@ const BUILTIN_THEMES: Record<string, ResolvedTheme> = {
 export function token(name: keyof ThemeTokens, opacity?: number): Color {
   if (opacity === undefined) return `$${name}`;
   if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-    throw new OrdinateError(
-      'invalid-option',
-      `token() opacity must be between 0 and 1, got ${opacity}`,
-    );
+    invalidOption(`token() opacity must be between 0 and 1, got ${opacity}`);
   }
   const pct = Number((opacity * 100).toPrecision(6));
   return `$${name}/${pct}`;
@@ -90,17 +87,11 @@ export function resolveColor(
   const parsed = parseColorToken(color, path);
   if (!parsed) return color;
   if (seen.has(parsed.name)) {
-    throw new OrdinateError('invalid-option', `Cyclic theme token reference '$${parsed.name}'`, {
-      ...(path !== undefined && { path }),
-    });
+    invalidOption(`Cyclic theme token reference '$${parsed.name}'`, path);
   }
   const target = Object.hasOwn(tokens, parsed.name) ? tokens[parsed.name] : undefined;
   if (target === undefined) {
-    throw new OrdinateError(
-      'invalid-option',
-      unknownMessage('theme token', parsed.name, Object.keys(tokens).sort()),
-      { ...(path !== undefined && { path }) },
-    );
+    invalidOption(unknownMessage('theme token', parsed.name, Object.keys(tokens).sort()), path);
   }
   seen.add(parsed.name);
   const base = resolveColor(target, tokens, path, seen);
@@ -111,20 +102,15 @@ export function resolveColor(
 /** Validate and snapshot a registered theme before it becomes visible to any chart. */
 export function registerThemeDefinition(id: string, definition: unknown): ThemeOptions {
   if (typeof id !== 'string' || !id.trim() || id !== id.trim()) {
-    throw new OrdinateError('invalid-option', 'Expected a non-empty trimmed theme ID', {
-      path: 'theme',
-    });
+    invalidOption('Expected a non-empty trimmed theme ID', 'theme');
   }
   if (Object.hasOwn(BUILTIN_THEMES, id)) {
     throw new OrdinateError('duplicate-id', `A theme named '${id}' is reserved for Ordinate`);
   }
   const options = normalizeThemeOptions(definition);
-  const plain = (value: object) =>
-    Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null;
+  const plain = (value: object) => [Object.prototype, null].includes(Object.getPrototypeOf(value));
   if (!plain(options) || (options.tokens && !plain(options.tokens))) {
-    throw new OrdinateError('invalid-option', 'Expected plain theme and token objects', {
-      path: 'theme',
-    });
+    invalidOption('Expected plain theme and token objects', 'theme');
   }
   const snapshot: ThemeOptions = Object.freeze({
     ...(options.tokens !== undefined && { tokens: Object.freeze({ ...options.tokens }) }),
@@ -141,7 +127,7 @@ export function resolveTheme(
   paletteOverride?: readonly Color[],
   registry?: Pick<Registry, 'get' | 'list'>,
 ): ResolvedTheme {
-  let base: ResolvedTheme;
+  let base = LIGHT_THEME;
   let overrides: ThemeOptions | undefined;
   if (typeof theme === 'string') {
     if (Object.hasOwn(BUILTIN_THEMES, theme)) {
@@ -149,20 +135,17 @@ export function resolveTheme(
     } else {
       overrides = registry?.get<ThemeOptions>('theme', theme);
       if (!overrides) {
-        throw new OrdinateError(
-          'invalid-option',
+        invalidOption(
           unknownMessage(
             'theme',
             theme,
             [...Object.keys(BUILTIN_THEMES), ...(registry?.list('theme') ?? [])].sort(),
           ),
-          { path: 'theme' },
+          'theme',
         );
       }
-      base = LIGHT_THEME;
     }
   } else {
-    base = LIGHT_THEME;
     overrides = theme;
   }
 

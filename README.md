@@ -39,6 +39,30 @@ The root and `/all` entries include built-in series and components. With `/core`
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
+### Scatter plots
+
+Each point supplies a numeric X and Y. Use pairs for independent observations, including repeated X values.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  data: [
+    [1, 48],
+    [2, 51],
+    [2, 64],
+    [4, 72],
+    [5, 70],
+  ],
+  axes: { x: { title: 'Practice (hours)' }, y: { title: 'Score' } },
+  style: { shape: 'circle', radius: 5, opacity: 0.8 },
+  interaction: { selection: 'multiple' },
+});
+```
+
+Both axes are linear. The default marker is a circle with a 4 px radius. Set `style.shape` to `'square'` or `'diamond'` for other outlines. The radius is half the marker width. Add several `type: 'scatter'` series to compare datasets. Hover shows one observation by default. Use `tooltip: { trigger: 'axis' }` to compare observations at the same X value.
+
+For record data, set `encode: { x: 'hours', y: 'score', color: 'class' }` to map field names. The optional color field assigns palette colors by category. Set `dataKey` to a unique field to preserve selections when rows move. Modular users can import `scatter` from `@caelushq/ordinate/series` and register it with `Chart.use([scatter, canvas])`.
+
 ### Pie and donut charts
 
 Set `innerRadius` to open a hole in a pie chart. Use `style.borderRadius` to round the slice corners in CSS pixels. Ordinate reduces the radius where needed to fit narrow slices and thin rings.
@@ -105,7 +129,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
@@ -117,7 +141,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
 - [ ] Playground deployment
-- [ ] additional chart families (`scatter`, etc.), log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
+- [ ] additional chart families, log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
 
 ## Development
 
@@ -135,7 +159,9 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Open any of the 11 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+Open any of the 13 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+
+In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**.
 
 Use the controls below the plot to rotate bars, change line curves or switch area fill on and off. In **Stacked bars** and **Stacked areas**, switch from **Normal** to **100%** to compare shares. The table and tooltips keep the original counts. Hide a series in the legend to recalculate the shares.
 

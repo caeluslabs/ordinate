@@ -1,6 +1,6 @@
 import { OrdinateError } from '../diagnostics/errors.js';
 import { hitTest } from '../scene/hit-test.js';
-import { arcPath, normalizeCornerRadii } from '../scene/to-svg.js';
+import { arcPath, markerPath, normalizeCornerRadii } from '../scene/to-svg.js';
 import type { RectNode, Scene, SceneNode, SceneStyle } from '../scene/types.js';
 import {
   createCanvasMeasurer,
@@ -78,14 +78,18 @@ function drawNode(
       if (stroked) ctx.stroke();
       break;
     case 'circle':
-      ctx.beginPath();
-      ctx.arc(node.cx, node.cy, node.r, 0, Math.PI * 2);
-      if (filled) ctx.fill();
-      if (stroked) ctx.stroke();
-      break;
     case 'path':
     case 'arc': {
-      const path = createPath(node.kind === 'path' ? node.d : arcPath(node));
+      if (node.kind === 'circle' && (!node.shape || node.shape === 'circle')) {
+        ctx.beginPath();
+        ctx.arc(node.cx, node.cy, node.r, 0, Math.PI * 2);
+        if (filled) ctx.fill();
+        if (stroked) ctx.stroke();
+        break;
+      }
+      const path = createPath(
+        node.kind === 'path' ? node.d : node.kind === 'circle' ? markerPath(node) : arcPath(node),
+      );
       if (filled) ctx.fill(path, 'evenodd');
       if (stroked) ctx.stroke(path);
       break;

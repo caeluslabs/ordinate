@@ -69,7 +69,17 @@ function rectContains(r: RectNode, x: number, y: number): boolean {
 
 function contains(n: SceneNode, x: number, y: number): boolean {
   if (n.kind === 'rect') return rectContains(n, x, y);
-  if (n.kind === 'circle') return Math.hypot(x - n.cx, y - n.cy) <= n.r;
+  if (n.kind === 'circle') {
+    const dx = Math.abs(x - n.cx);
+    const dy = Math.abs(y - n.cy);
+    return (
+      (n.shape === 'diamond'
+        ? dx + dy
+        : n.shape === 'square'
+          ? Math.max(dx, dy)
+          : Math.hypot(dx, dy)) <= n.r
+    );
+  }
   if (n.kind === 'arc') {
     const dx = x - n.cx;
     const dy = y - n.cy;
@@ -138,7 +148,8 @@ function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
   }
   if (a.cx !== (b as CircleNode | ArcNode).cx || a.cy !== (b as CircleNode | ArcNode).cy)
     return false;
-  if (a.kind === 'circle') return a.r === (b as CircleNode).r;
+  if (a.kind === 'circle')
+    return a.r === (b as CircleNode).r && a.shape === (b as CircleNode).shape;
   const ba = b as ArcNode;
   return (
     a.cornerRadius === ba.cornerRadius &&

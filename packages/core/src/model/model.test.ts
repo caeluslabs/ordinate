@@ -29,6 +29,14 @@ describe('resolveCurve', () => {
 });
 
 describe('compose: the public-to-composition mapping', () => {
+  it('scatter maps independent coordinates and optional colors to point marks', () => {
+    const encode = { x: 'length', y: 'weight', color: 'species' };
+    expect(compose({ type: 'scatter', encode })).toEqual({
+      coordinate: { type: 'cartesian' },
+      marks: [{ type: 'point', encode }],
+    });
+  });
+
   it('column = rect + cartesian, nothing else', () => {
     expect(compose({ type: 'bar', encode: xy })).toEqual({
       coordinate: { type: 'cartesian' },

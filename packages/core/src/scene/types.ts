@@ -1,4 +1,4 @@
-import type { Key } from '../api/ordinate-api.js';
+import type { Key, ScatterStyle } from '../api/ordinate-api.js';
 import type { Rect } from '../layout/types.js';
 
 /**
@@ -49,6 +49,8 @@ export interface RectNode extends NodeBase {
 }
 export interface CircleNode extends NodeBase {
   readonly kind: 'circle';
+  /** Optional marker outline, centered and animated by the same radius. */
+  readonly shape?: ScatterStyle['shape'];
   readonly cx: number;
   readonly cy: number;
   readonly r: number;

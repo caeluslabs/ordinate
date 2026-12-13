@@ -13,6 +13,7 @@ import { createBandScale } from '../scales/band.js';
 import { createLinearScale } from '../scales/linear.js';
 import { createTimeScale } from '../scales/time.js';
 import type {
+  CircleNode,
   CornerRadii,
   GroupNode,
   NodeRef,
@@ -303,9 +304,7 @@ export function compileSceneCore(
         : pos === 'left'
           ? plot.x
           : plot.x + plot.width;
-      const lineD = isHoriz
-        ? linePath(plot.x, edge, plot.x + plot.width, edge)
-        : linePath(edge, plot.y, edge, plot.y + plot.height);
+      const lineD = crossPlot(plot, !isHoriz, edge);
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
       if (cfg?.title && axisLayout.titlePos) {
@@ -528,25 +527,39 @@ function applyMarkStateStyle(
   hasSelection: boolean,
   isHovered: boolean,
   isSelected: boolean,
-  lineStroke = false,
+  kind: 'mark' | 'stroke' | 'marker' = 'mark',
 ): SceneStyle {
+  // A line marker takes its fill from the stroke of its parent line.
+  const marker = kind === 'marker';
+  const merge = (style: SceneStyle, state: SceneStyle) =>
+    marker ? mergePointStyle(style, state) : { ...style, ...state };
   if (!isHovered && !isSelected) {
-    if (states.dimmed) return { ...base, ...states.dimmed };
+    if (states.dimmed)
+      return marker ? mergePointStyle(base, states.dimmed, false) : { ...base, ...states.dimmed };
     if (hasSelection) {
-      return { ...base, opacity: round((base.opacity ?? 1) * DEFAULT_DIMMED_OPACITY) };
+      return {
+        ...base,
+        opacity: marker
+          ? DEFAULT_DIMMED_OPACITY
+          : round((base.opacity ?? 1) * DEFAULT_DIMMED_OPACITY),
+      };
     }
     return base;
   }
   let out = base;
   if (isSelected) {
     out = states.selected
-      ? { ...out, ...states.selected }
-      : lineStroke
+      ? merge(out, states.selected)
+      : kind === 'stroke'
         ? { ...out, strokeWidth: Math.max(3, (out.strokeWidth ?? 2) + 1) }
-        : { ...out, stroke: textColor, strokeWidth: Math.max(2, (out.strokeWidth ?? 0) + 1) };
+        : {
+            ...out,
+            stroke: textColor,
+            strokeWidth: marker ? 2 : Math.max(2, (out.strokeWidth ?? 0) + 1),
+          };
   }
   if (isHovered && states.hover) {
-    out = { ...out, ...states.hover };
+    out = merge(out, states.hover);
   }
   return out;
 }
@@ -558,31 +571,6 @@ function mergePointStyle(base: SceneStyle, state: SceneStyle, withWidth = true):
     ...(withWidth && state.strokeWidth !== undefined && { strokeWidth: state.strokeWidth }),
     ...(state.opacity !== undefined && { opacity: state.opacity }),
   };
-}
-
-function applyPointMarkerStyle(
-  baseStyle: SceneStyle,
-  baseR: number,
-  states: ResolvedSeriesStates,
-  textColor: string,
-  hasSelection: boolean,
-  isHovered: boolean,
-  isSelected: boolean,
-): { readonly r: number; readonly style: SceneStyle } {
-  const nextR = isSelected ? baseR + 1.5 : isHovered && states.hover ? baseR + 1 : baseR;
-  let ptStyle = baseStyle;
-  if (!isHovered && !isSelected) {
-    if (states.dimmed) ptStyle = mergePointStyle(ptStyle, states.dimmed, false);
-    else if (hasSelection) ptStyle = { ...ptStyle, opacity: DEFAULT_DIMMED_OPACITY };
-    return { r: nextR, style: ptStyle };
-  }
-  if (isSelected) {
-    ptStyle = states.selected
-      ? mergePointStyle(ptStyle, states.selected)
-      : { ...ptStyle, stroke: textColor, strokeWidth: 2 };
-  }
-  if (isHovered && states.hover) ptStyle = mergePointStyle(ptStyle, states.hover);
-  return { r: nextR, style: ptStyle };
 }
 
 /**
@@ -621,7 +609,27 @@ export function applyInteractionStates(
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
 
     let groupChanged = false;
+    const point = (child: CircleNode): CircleNode => {
+      const i = child.ref!.dataIndex;
+      const hovered = seriesHovered && hoveredRef!.dataIndex === i;
+      const selected = selectedSet?.has(markStateKey(seriesId, i)) === true;
+      const base = child.style ?? {};
+      const style = applyMarkStateStyle(
+        base,
+        states,
+        meta.textColor,
+        hasSelection,
+        hovered,
+        selected,
+        sMeta.type === 'line' ? 'marker' : 'mark',
+      );
+      const r = child.r + (selected ? 1.5 : hovered && states.hover ? 1 : 0);
+      if (style === base && r === child.r) return child;
+      groupChanged = true;
+      return { ...child, r, style };
+    };
     const nextChildren = topNode.children.map((child): SceneNode => {
+      if (child.kind === 'circle' && child.ref) return point(child);
       if (sMeta.type === 'line') {
         if (child.kind === 'path' && child.id?.startsWith('area-')) {
           if (seriesHovered || seriesSelected) return child;
@@ -645,27 +653,11 @@ export function applyInteractionStates(
             hasSelection,
             seriesHovered,
             seriesSelected,
-            true,
+            'stroke',
           );
           if (nextStyle === baseStyle) return child;
           groupChanged = true;
           return { ...child, style: nextStyle };
-        }
-        if (child.kind === 'circle' && child.ref) {
-          const isHovered = seriesHovered && hoveredRef!.dataIndex === child.ref.dataIndex;
-          const isSelected = selectedSet?.has(markStateKey(seriesId, child.ref.dataIndex)) === true;
-          const next = applyPointMarkerStyle(
-            child.style ?? {},
-            child.r,
-            states,
-            meta.textColor,
-            hasSelection,
-            isHovered,
-            isSelected,
-          );
-          if (next.r === child.r && next.style === child.style) return child;
-          groupChanged = true;
-          return { ...child, r: next.r, style: next.style };
         }
         return child;
       }
@@ -722,44 +714,32 @@ export function applyInteractionStates(
       sMeta.markerlessAnchors &&
       (seriesHovered || seriesSelected)
     ) {
-      const activeIndices = new Set<number>();
-      if (seriesHovered && hoveredRef) activeIndices.add(hoveredRef.dataIndex);
-      for (const index of selectedIndices) activeIndices.add(index);
-      if (activeIndices.size > 0) {
-        const basePtStyle: SceneStyle = {
-          fill: sMeta.baseLineStroke ?? meta.textColor,
-          stroke: sMeta.backgroundColor ?? '#ffffff',
-          strokeWidth: 1.5,
-        };
-        const extras: SceneNode[] = [];
-        for (const di of activeIndices) {
-          const anchor = sMeta.markerlessAnchors.get(di);
-          if (!anchor) continue;
-          const isHovered = seriesHovered && hoveredRef?.dataIndex === di;
-          const isSelected = selectedSet?.has(markStateKey(seriesId, di)) === true;
-          const next = applyPointMarkerStyle(
-            basePtStyle,
-            3.5,
-            states,
-            meta.textColor,
-            hasSelection,
-            isHovered,
-            isSelected,
+      const active = new Set(
+        seriesHovered ? [hoveredRef!.dataIndex, ...selectedIndices] : selectedIndices,
+      );
+      const extras: SceneNode[] = [];
+      for (const di of active) {
+        const anchor = sMeta.markerlessAnchors.get(di);
+        if (anchor)
+          extras.push(
+            point({
+              kind: 'circle',
+              id: `active-marker-${di}`,
+              cx: anchor.x,
+              cy: anchor.y,
+              r: 3.5,
+              style: {
+                fill: sMeta.baseLineStroke ?? meta.textColor,
+                stroke: sMeta.backgroundColor ?? '#ffffff',
+                strokeWidth: 1.5,
+              },
+              ref: { seriesId, dataIndex: di },
+            }),
           );
-          extras.push({
-            kind: 'circle',
-            id: `active-marker-${di}`,
-            cx: anchor.x,
-            cy: anchor.y,
-            r: next.r,
-            style: next.style,
-            ref: { seriesId, dataIndex: di },
-          });
-        }
-        if (extras.length > 0) {
-          outChildren = [...nextChildren, ...extras];
-          groupChanged = true;
-        }
+      }
+      if (extras.length) {
+        outChildren = [...nextChildren, ...extras];
+        groupChanged = true;
       }
     }
 

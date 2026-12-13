@@ -2812,3 +2812,47 @@ describe('Chart', () => {
     chart.dispose();
   });
 });
+
+it('tracks selected scatter records by key through updates and rejects invalid patches atomically', async () => {
+  const data = [
+    { id: 'alpha', a: 5, b: 3 },
+    { id: 'beta', a: 4, b: 8 },
+  ];
+  const env = createFakeEnv();
+  const chart = new BuiltinChart(
+    '#c',
+    {
+      type: 'scatter',
+      id: 'sample',
+      data,
+      dataKey: 'id',
+      encode: { x: 'a', y: 'b' },
+      interaction: { selection: 'single' },
+      animation: false,
+    },
+    undefined,
+    { adapter: env.adapter, host: env.host },
+  );
+  await chart.flush();
+  const points = () =>
+    (env.lastScene!.root.children.find((n) => n.id === 'series-sample') as GroupNode)
+      .children as readonly CircleNode[];
+  const first = points()[0]!;
+  const click = vi.fn();
+  chart.on('click', { series: 'sample', key: 'alpha' }, click);
+  env.pointer!.onClick(first.cx, first.cy);
+  await chart.flush();
+  expect(click).toHaveBeenCalledWith(
+    expect.objectContaining({ datum: data[0], key: 'alpha', value: 3, dataIndex: 0 }),
+  );
+  chart.update({ data: [...data].reverse() });
+  await chart.flush();
+  expect(points().map((p) => p.r)).toEqual([4, 5.5]);
+  expect(() => chart.update({ series: [{ id: 'sample', style: { radius: -1 } }] })).toThrow(
+    /style.radius/,
+  );
+  expect(await chart.export('svg')).toContain('r="5.5"');
+  await chart.export('png');
+  expect(env.blobRequests).toHaveLength(1);
+  chart.dispose();
+});

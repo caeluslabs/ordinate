@@ -86,13 +86,16 @@ export function renderTable(
     note.textContent = 'Edit this data layout directly in Code.';
     return;
   }
-  note.textContent = grid.slices
-    ? 'Edit slice names and values. Values must be zero or greater.'
-    : grid.columns.some((c) => c.percent)
-      ? 'Enter margins as percentages. Leave a value blank for a gap.'
-      : grid.columns.every((c) => c.percentStack)
-        ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
-        : 'Edit a cell to update the chart. Leave a value blank for a gap.';
+  const scatter = Boolean(grid.columns[0]?.coordinate);
+  note.textContent = scatter
+    ? 'Edit X or Y to move a point in its dataset.'
+    : grid.slices
+      ? 'Edit slice names and values. Values must be zero or greater.'
+      : grid.columns.some((c) => c.percent)
+        ? 'Enter margins as percentages. Leave a value blank for a gap.'
+        : grid.columns.every((c) => c.percentStack)
+          ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
+          : 'Edit a cell to update the chart. Leave a value blank for a gap.';
   const table = document.createElement('table');
   table.setAttribute('aria-label', 'Edit chart data');
   const header = table.createTHead().insertRow();
@@ -105,12 +108,17 @@ export function renderTable(
     header.append(th);
     return inner;
   }
-  heading(grid.labelTitle);
+  if (!scatter) heading(grid.labelTitle);
   grid.columns.forEach((column, i) => {
-    const h = heading(column.name + (column.percent ? ' (%)' : ''));
+    const h = heading(
+      column.coordinate
+        ? column.name + ' · ' + column.coordinate
+        : column.name + (column.percent ? ' (%)' : ''),
+    );
     if (!grid.slices) {
-      h.prepend(dot(palette[i % palette.length]!));
-      if (grid.count > 1) h.append(removal(column.name, i, edits));
+      const index = scatter ? Math.floor(i / 2) : i;
+      h.prepend(dot(palette[index % palette.length]!));
+      if (grid.count > 1 && column.coordinate !== 'X') h.append(removal(column.name, index, edits));
     }
   });
   if (grid.slices && grid.count > 1) heading('');
@@ -126,49 +134,61 @@ export function renderTable(
       const original = grid.labels[i]!;
       const label =
         original instanceof Date ? original.toISOString().slice(0, 19) : String(original);
-      const field = inputField(grid.labelTitle + ' ' + (i + 1), label, (input) => {
-        const text = input.value.trim();
-        if (!text) throw new Error('Enter a label.');
-        const next =
-          original instanceof Date
-            ? new Date(text + 'Z')
-            : typeof original === 'number'
-              ? numberValue(text)
-              : text;
-        if (next instanceof Date && !Number.isFinite(next.getTime()))
-          throw new Error('Enter a valid date.');
-        edits.cell(input, i, -1, next);
-        row
-          .querySelectorAll('input.numeric')
-          .forEach((item, j) =>
-            item.setAttribute('aria-label', grid.columns[j]!.name + ', ' + text),
-          );
-        const remove = row.querySelector<HTMLButtonElement>('.delete');
-        if (remove) {
-          remove.title = 'Remove ' + text;
-          remove.setAttribute('aria-label', remove.title);
+      if (!scatter) {
+        const field = inputField(grid.labelTitle + ' ' + (i + 1), label, (input) => {
+          const text = input.value.trim();
+          if (!text) throw new Error('Enter a label.');
+          const next =
+            original instanceof Date
+              ? new Date(text + 'Z')
+              : typeof original === 'number'
+                ? numberValue(text)
+                : text;
+          if (next instanceof Date && !Number.isFinite(next.getTime()))
+            throw new Error('Enter a valid date.');
+          edits.cell(input, i, -1, next);
+          row
+            .querySelectorAll('input.numeric')
+            .forEach((item, j) =>
+              item.setAttribute('aria-label', grid.columns[j]!.name + ', ' + text),
+            );
+          const remove = row.querySelector<HTMLButtonElement>('.delete');
+          if (remove) {
+            remove.title = 'Remove ' + text;
+            remove.setAttribute('aria-label', remove.title);
+          }
+        });
+        if (original instanceof Date) {
+          field.type = 'datetime-local';
+          field.step = '1';
         }
-      });
-      if (original instanceof Date) {
-        field.type = 'datetime-local';
-        field.step = '1';
+        const labelCell = row.insertCell();
+        if (grid.slices) labelCell.append(dot(palette[i % palette.length]!));
+        labelCell.append(field);
       }
-      const labelCell = row.insertCell();
-      if (grid.slices) labelCell.append(dot(palette[i % palette.length]!));
-      labelCell.append(field);
       grid.columns.forEach((column, j) => {
+        if (i >= column.values.length) {
+          row.insertCell();
+          return;
+        }
         const number = column.values[i];
         const value =
           number == null
             ? ''
             : String(column.percent ? Number((number * 100).toPrecision(12)) : number);
-        const cell = inputField(`${column.name}, ${label}`, value, (input) => {
-          const raw = input.value.trim();
-          const number = raw || grid.slices ? numberValue(raw) : null;
-          if ((grid.slices || column.percentStack) && number !== null && number < 0)
-            throw new Error('Enter a positive value or zero.');
-          edits.cell(input, i, j, number !== null && column.percent ? number / 100 : number);
-        });
+        const cell = inputField(
+          column.coordinate
+            ? `${column.name}, ${column.coordinate} ${label}`
+            : `${column.name}, ${label}`,
+          value,
+          (input) => {
+            const raw = input.value.trim();
+            const number = raw || grid.slices || scatter ? numberValue(raw) : null;
+            if ((grid.slices || column.percentStack) && number !== null && number < 0)
+              throw new Error('Enter a positive value or zero.');
+            edits.cell(input, i, j, number !== null && column.percent ? number / 100 : number);
+          },
+        );
         cell.inputMode = 'decimal';
         cell.placeholder = '—';
         cell.className = 'numeric';
@@ -208,6 +228,7 @@ export function renderPalette(
   const list = panel.querySelector<HTMLElement>('.colors')!;
   list.replaceChildren();
   const ctx = document.createElement('canvas').getContext('2d')!;
+  const datasets = grid?.columns.filter((c) => c.coordinate !== 'Y');
   colors.forEach((color, i) => {
     const row = document.createElement('div');
     const picker = document.createElement('input');
@@ -236,7 +257,7 @@ export function renderPalette(
     };
     const label = document.createElement('span');
     label.textContent = String(
-      (grid?.slices ? grid.labels[i] : grid?.columns[i]?.name) ?? 'Color ' + index,
+      (grid?.slices ? grid.labels[i] : datasets?.[i]?.name) ?? 'Color ' + index,
     );
     row.append(picker, label, text);
     list.append(row);

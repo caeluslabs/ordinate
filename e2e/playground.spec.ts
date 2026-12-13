@@ -812,3 +812,37 @@ test.describe('Playground gallery', () => {
     await expect(area.locator('.formats')).toBeHidden();
   });
 });
+
+test('scatter resolves one point under the pointer, selects by keyboard and hides a dataset', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await waitForChartsReady(page);
+  const card = await expand(page, 'multiple-scatter');
+  const host = card.locator('.stage-layer').first();
+  await expect(host).toHaveAttribute('aria-label', 'Scatter chart');
+  await expect(host.locator('table tbody tr')).toHaveCount(36);
+  const [x, y] = await svgMarkCenter(card, 'path[fill="#F06565"]');
+  const [lx, ly] = await svgMarkCenter(card, 'rect[width="10"][height="10"]', 1);
+  const box = (await host.boundingBox())!;
+  await page.mouse.move(box.x + x, box.y + y);
+  await expect(card).toHaveAttribute('data-hover', 'van:0');
+  const tip = host.locator('[aria-hidden="true"]').last();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText('Van');
+  await expect(tip).toContainText('22');
+  await expect(tip).not.toContainText('Bike');
+  await page.mouse.click(box.x + x, box.y + y);
+  await expect(card).toHaveAttribute('data-click', 'van:0');
+  await page.mouse.click(box.x + lx, box.y + ly);
+  await expect(host.locator('table tbody tr')).toHaveCount(18);
+  await host.focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveAttribute('data-click', 'bike:0');
+  await expect(host.locator('[aria-live="polite"]')).toContainText('selected');
+  await card.locator('[data-action="view"]').click();
+  await expect(card.locator(chartSvg + ' path[fill="#F06565"]')).toHaveCount(0);
+  await expect(card.locator(chartSvg + ' circle[stroke-width="2"]')).toHaveCount(1);
+});

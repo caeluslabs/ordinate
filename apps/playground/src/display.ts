@@ -1,4 +1,4 @@
-import type { AxisOptions, ChartPatch, LineSeriesOption } from '@caelushq/ordinate';
+import type { AxisOptions, ChartPatch, LineSeriesOption, ScatterStyle } from '@caelushq/ordinate';
 import { resizeData, type Options, type PointStore, type Preview } from './datasets.js';
 import type { Example, ExampleRow } from './examples.js';
 
@@ -109,6 +109,9 @@ export function createDisplay(
     card.querySelector<T>(selector)!;
   const button = (name: string) => get<HTMLButtonElement>(`[data-action="${name}"]`);
   const toggle = (key: string) => get<HTMLInputElement>(`[data-display="${key}"]`);
+  const shape = get<HTMLSelectElement>('.marker-shape select');
+  const markerSize = get<HTMLInputElement>('.marker-size input');
+  const markerOpacity = get<HTMLInputElement>('.marker-opacity input');
   const curve = get<HTMLSelectElement>('.curves select');
   const fill = get<HTMLInputElement>('.area-fill input');
   const opacity = get<HTMLInputElement>('.area-opacity input');
@@ -156,6 +159,27 @@ export function createDisplay(
       update((options) => setStack(options, mode === 'percent'));
     };
   }
+  function changeMarkers(style: ScatterStyle, field?: HTMLInputElement) {
+    perform(() => {
+      const { options } = state();
+      const scatter = (options.series ?? [options]).filter((s) => s.type === 'scatter');
+      if (scatter.every((s) => s.id)) {
+        chart.update({ series: scatter.map((s) => ({ id: s.id!, style })) });
+      } else if (options.series) {
+        const series = options.series.map((s) =>
+          s.type === 'scatter' ? { ...s, style: { ...s.style, ...style } } : s,
+        );
+        chart.replace({ ...options, series: [series[0]!, ...series.slice(1)] });
+      } else if (options.type === 'scatter') {
+        chart.replace({ ...options, style: { ...options.style, ...style } });
+      }
+    }, field);
+  }
+  shape.onchange = () =>
+    changeMarkers({ shape: shape.value as NonNullable<ScatterStyle['shape']> });
+  markerSize.oninput = () => changeMarkers({ radius: markerSize.valueAsNumber }, markerSize);
+  markerOpacity.oninput = () =>
+    changeMarkers({ opacity: markerOpacity.valueAsNumber / 100 }, markerOpacity);
   curve.onchange = () =>
     update((options) => {
       const settings =
@@ -193,7 +217,12 @@ export function createDisplay(
   grid.onchange = () =>
     update((options) => ({
       axes: {
-        x: { grid: grid.checked && horizontal(options) },
+        x: {
+          grid:
+            grid.checked &&
+            (horizontal(options) ||
+              (options.series ?? [options]).some((s) => s.type === 'scatter')),
+        },
         y: { grid: grid.checked && !horizontal(options) },
       },
     }));
@@ -215,7 +244,32 @@ export function createDisplay(
     get('.x-axis').hidden = !canSwitchAxis;
     button('category').setAttribute('aria-pressed', String(!time));
     button('time').setAttribute('aria-pressed', String(time));
-    get('.variants').hidden = !canRotate && !line && !stacked;
+    const scatter = all.filter((s) => s.type === 'scatter');
+    const markers = scatter.length > 0;
+    get('.variants').hidden = !canRotate && !line && !stacked && !markers;
+    get('.marker-shape').hidden =
+      get('.marker-size').hidden =
+      get('.marker-opacity').hidden =
+        !markers;
+    if (markers) {
+      const shapes = scatter.map((s) => s.style?.shape ?? 'circle');
+      shape.value = shapes.every((v) => v === shapes[0]) ? shapes[0]! : 'mixed';
+      const setMarker = (input: HTMLInputElement, values: number[], suffix: string) => {
+        const first = values[0]!;
+        const reading = values.every((v) => v === first) ? first + suffix : 'Mixed';
+        input.value = String(first);
+        input.setAttribute('aria-valuetext', reading);
+        input.parentElement!.querySelector('.reading')!.textContent = reading;
+      };
+      const sizes = scatter.map((s) => s.style?.radius ?? 4);
+      markerSize.max = String(Math.max(16, ...sizes));
+      setMarker(markerSize, sizes, ' px');
+      setMarker(
+        markerOpacity,
+        scatter.map((s) => Math.round(100 * (s.style?.opacity ?? 1))),
+        '%',
+      );
+    }
     get('.orientation').hidden = !canRotate;
     button('vertical').setAttribute('aria-pressed', String(!rotated));
     button('horizontal').setAttribute('aria-pressed', String(rotated));

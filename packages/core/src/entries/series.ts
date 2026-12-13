@@ -2,6 +2,7 @@ import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
+import { scatterSeriesCompiler } from '../compile/series/scatter.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 
 export type { Registration } from '../api/ordinate-api.js';
@@ -14,3 +15,10 @@ export const line: Registration = /* @__PURE__ */ builtin('series', 'line', line
 
 /** Pie & donut chart series compiler registration for `Chart.use(pie)`. */
 export const pie: Registration = /* @__PURE__ */ builtin('series', 'pie', pieSeriesCompiler);
+
+/** Scatter plot registration for `Chart.use(scatter)`. */
+export const scatter: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'scatter',
+  scatterSeriesCompiler,
+);

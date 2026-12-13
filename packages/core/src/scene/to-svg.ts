@@ -1,11 +1,17 @@
 import { arcCorner } from './arc-corner.js';
 import { normalizeCornerRadii } from './corner-radii.js';
-import type { ArcNode, RectNode, Scene, SceneNode, SceneStyle } from './types.js';
+import type { ArcNode, CircleNode, RectNode, Scene, SceneNode, SceneStyle } from './types.js';
 
 export { normalizeCornerRadii } from './corner-radii.js';
 
 /** Deterministic number formatting so output is stable across runs and platforms. */
 const n = (value: number): string => String(Math.round(value * 1000) / 1000);
+
+export function markerPath({ cx: x, cy: y, r, shape }: CircleNode): string {
+  return shape === 'diamond'
+    ? `M${n(x)} ${n(y - r)}L${n(x + r)} ${n(y)}L${n(x)} ${n(y + r)}L${n(x - r)} ${n(y)}Z`
+    : `M${n(x - r)} ${n(y - r)}H${n(x + r)}V${n(y + r)}H${n(x - r)}Z`;
+}
 
 const escapeXml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -111,6 +117,8 @@ function renderNode(node: SceneNode): string {
       return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}"${radius}${styleAttrs(node.style, true)}/>`;
     }
     case 'circle':
+      if (node.shape && node.shape !== 'circle')
+        return `<path d="${markerPath(node)}"${styleAttrs(node.style, true)}/>`;
       return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${styleAttrs(node.style, true)}/>`;
     case 'path': {
       const fillRule = node.style?.fill !== undefined ? ' fill-rule="evenodd"' : '';

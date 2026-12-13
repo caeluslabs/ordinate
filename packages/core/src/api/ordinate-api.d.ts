@@ -40,6 +40,7 @@ export type Key = string | number;
 export type Category = string | number | Date;
 export type NumericData = readonly (number | null)[];
 export type PointData = readonly (readonly [Category, number | null])[];
+export type ScatterData = readonly (readonly [number, number])[];
 export type PieData = readonly { readonly name: string; readonly value: number }[];
 export type Color = string; // CSS color or $theme-token[/0..100]; checked at runtime.
 export interface ThemeTokens {
@@ -62,6 +63,7 @@ export interface GraphicStyle {
 export interface BarStyle extends GraphicStyle { borderRadius?: number; }
 export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
 /** Slice borderRadius is a non-negative CSS pixel radius, clamped to fit each rim. */
+export interface ScatterStyle extends GraphicStyle { radius?: number; shape?: 'circle' | 'square' | 'diamond'; }
 export interface PieStyle extends GraphicStyle { borderRadius?: number; }
 export type AxisType = 'category' | 'linear' | 'time' | 'log';
 export interface AxisOptions {
@@ -160,12 +162,18 @@ export type LineSeriesOption<Row, A extends string = string, I extends string = 
     decimation?: 'auto' | 'off';
     orientation?: never; innerRadius?: never;
   };
+export type ScatterSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, GraphicStyle> & (RecordSource<Row, CartesianEncoding<Row>> | PositionalSource<ScatterData>) & {
+    type: 'scatter'; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
+    stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
+    orientation?: never; innerRadius?: never; outerRadius?: never;
+  };
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
   type: 'pie'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I>;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I>;
 type RequireData<S> = S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
@@ -213,7 +221,7 @@ export type Unsubscribe = () => void;
 export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
-  name?: string; color?: Color; style?: BarStyle; states?: SeriesBase<string, BarStyle>['states'];
+  name?: string; color?: Color; style?: BarStyle | ScatterStyle; states?: SeriesBase<string, BarStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData; dataKey?: Field<Row>;
   encode?: Partial<CartesianEncoding<Row> & PieEncoding<Row>>;
   axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; stack?: string;

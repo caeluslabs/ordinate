@@ -357,7 +357,7 @@ test('code editor maps syntax and chart errors to lines and preserves the last v
 test('Basic line changes x spacing without losing edited values, dates or run names', async ({
   page,
 }) => {
-  await expect(page.locator('#grid .card')).toHaveCount(11);
+  await expect(page.locator('#grid .card')).toHaveCount(13);
   await page.getByRole('searchbox').fill('time axis');
   await expect(page.locator('#grid .card:visible')).toHaveId('basic-line');
   const { action, rows, svg, card, tab } = await open(page, 'basic-line');
@@ -683,4 +683,73 @@ test('area opacity follows Code, preserves custom colors and only edits filled l
   await action('Undo').click();
   await expect(svg.locator('path[fill="#118855"]')).toHaveAttribute('opacity', '0.31');
   await expect(svg.locator('path[opacity="0.15"]')).toHaveCount(1);
+});
+
+test('scatter edits independent X and Y values and restores shape, radius and opacity', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: /^Scatter / }).click();
+  await expect(page.locator('#grid .card:visible h2')).toHaveText([
+    'Basic scatter',
+    'Multiple scatter',
+  ]);
+  const { card, tab, action, svg, code } = await open(page, 'multiple-scatter');
+  await action('Show SVG').click();
+  const bike = svg.locator('circle[fill="#5AA5FF"]').nth(1);
+  const van = svg.locator('path[fill="#F06565"]').first();
+  const x = await bike.getAttribute('cx');
+  const y = await bike.getAttribute('cy');
+  const path = await van.getAttribute('d');
+  const xCell = card.getByLabel('Bike, X 2', { exact: true });
+  await xCell.fill('3.5');
+  await expect(bike).not.toHaveAttribute('cx', x!);
+  await expect(bike).toHaveAttribute('cy', y!);
+  await expect(van).toHaveAttribute('d', path!);
+  const yCell = card.getByLabel('Bike, Y 2', { exact: true });
+  await yCell.fill('');
+  await expect(yCell).toHaveAttribute('aria-invalid', 'true');
+  await yCell.fill('16');
+  await expect(bike).not.toHaveAttribute('cy', y!);
+  await expect(van).toHaveAttribute('d', path!);
+  await tab('Display');
+  await card.getByLabel('Point radius').fill('8');
+  await card.getByLabel('Point opacity').fill('44');
+  await expect(bike).toHaveAttribute('r', '8');
+  await expect(van).toHaveAttribute('opacity', '0.44');
+  const shape = card.getByLabel('Point shape');
+  await expect(shape).toHaveValue('mixed');
+  await shape.selectOption('square');
+  await expect(svg.locator('path[fill="#5AA5FF"]')).toHaveCount(18);
+  await expect(van).toHaveAttribute('d', /H.*V/);
+  await action('Undo').click();
+  await expect(shape).toHaveValue('mixed');
+  await expect(bike).toBeVisible();
+  await tab('Code');
+  await expect(code).toHaveValue(/\[3\.5, 16\]/);
+  await expect(code).toHaveValue(/opacity: 0\.44/);
+  await tab('Data');
+  await action('Remove Bike').click();
+  await expect(card.getByLabel('Van, X 1', { exact: true })).toHaveValue('0.7');
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('scatter accepts pasted series without IDs or shared row counts', async ({ page }) => {
+  const { card, tab, code, rows, action, svg } = await open(page, 'basic-scatter');
+  await tab('Code');
+  await code.fill(
+    "{series:[{type:'scatter',data:[[1,3]]},{type:'scatter',data:[[2,4],[4,2],[5,6]]}]}",
+  );
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+  await tab('Data');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last().locator('input')).toHaveCount(2);
+  await rows.last().locator('input').last().fill('12');
+  await action('Add dataset').click();
+  await action('Show SVG').click();
+  await expect(svg.locator('circle')).toHaveCount(7);
+  await card.getByLabel('Point shape').selectOption('diamond');
+  await expect(svg.locator('path[fill="#FFB454"]')).toHaveCount(3);
+  await tab('Code');
+  await expect(code).toHaveValue(/\[5, 12\]/);
+  await expect(card.locator('.error')).toBeEmpty();
 });

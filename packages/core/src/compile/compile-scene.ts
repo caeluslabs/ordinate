@@ -11,6 +11,7 @@ import {
 } from './compile-scene-core.js';
 import { barSeriesCompiler } from './series/bar.js';
 import { lineSeriesCompiler } from './series/line.js';
+import { scatterSeriesCompiler } from './series/scatter.js';
 import { pieSeriesCompiler } from './series/pie.js';
 
 export { buildCurvePath } from './series/line.js';
@@ -33,12 +34,17 @@ export type {
   SeriesInteractionMeta,
 } from './series-compiler.js';
 
-/** Creates an isolated default series registry containing the built-in `bar`, `line`, and `pie` compilers. */
+/** Creates an isolated default series registry containing all built-in compilers. */
 export function createDefaultSeriesRegistry(): Registry {
   const registry = createRegistry();
-  registry.register({ kind: 'series', id: 'bar', definition: barSeriesCompiler });
-  registry.register({ kind: 'series', id: 'line', definition: lineSeriesCompiler });
-  registry.register({ kind: 'series', id: 'pie', definition: pieSeriesCompiler });
+  for (const definition of [
+    barSeriesCompiler,
+    lineSeriesCompiler,
+    pieSeriesCompiler,
+    scatterSeriesCompiler,
+  ]) {
+    registry.register({ kind: 'series', id: definition.type, definition });
+  }
   return registry;
 }
 

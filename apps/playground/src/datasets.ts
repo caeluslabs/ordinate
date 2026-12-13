@@ -5,6 +5,7 @@ import type {
   NumericData,
   PieData,
   PointData,
+  ScatterData,
   SeriesOption,
 } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from './examples.js';
@@ -18,6 +19,7 @@ export type Label = string | number | Date;
 interface Column {
   name: string;
   values: NumericData;
+  coordinate?: 'X' | 'Y';
   percent?: boolean;
   percentStack?: boolean;
 }
@@ -201,7 +203,8 @@ function asSeries(current: Options): FullOptions<ExampleRow> {
 function appendSeries(chart: Preview, options: Options, data: NumericData | PointData): void {
   const current = asSeries(options);
   const template = current.series[0];
-  if (template.type === 'pie' || template.encode) throw new Error('Expected positional data.');
+  if (template.type === 'pie' || template.type === 'scatter' || template.encode)
+    throw new Error('Expected positional data.');
   const names = current.series.map(nameOf);
   const name =
     template.type === 'bar' && names.every((n) => /^\d{4}$/.test(n))
@@ -218,11 +221,72 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
   else chart.replace({ ...current, series: [template, added] });
 }
 
+// Scatter datasets have unrelated X coordinates. Each dataset owns two
+// columns, so edits and point-count changes can preserve both independently.
+function scatterGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const columns: Column[] = [];
+  let length = 0;
+  for (const [i, item] of series.entries()) {
+    if (item.type !== 'scatter' || item.encode) return;
+    length = Math.max(length, item.data.length);
+    const name = nameOf(item, i);
+    columns.push(
+      { name, coordinate: 'X', values: item.data.map((p) => p[0]) },
+      { name, coordinate: 'Y', values: item.data.map((p) => p[1]) },
+    );
+  }
+  function pairs(xs: NumericData, ys: NumericData): ScatterData {
+    return xs.map((x, i) => [x!, ys[i]!] as const);
+  }
+  return {
+    labels: Array.from({ length }, (_, i) => i + 1),
+    labelTitle: 'Point',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, _labels, values) {
+      const data = (i: number) => pairs(values[2 * i]!, values[2 * i + 1]!);
+      if (!options.series) chart.update({ data: data(0) });
+      else if (series.every((s) => s.id))
+        chart.update({ series: series.map((s, i) => ({ id: s.id!, data: data(i) })) });
+      else {
+        const next = series.map((s, i) => {
+          if (s.type !== 'scatter' || s.encode) throw new Error('Expected coordinate pairs.');
+          return { ...s, data: data(i) };
+        });
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, ys) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'scatter' || template.encode)
+        throw new Error('Expected coordinate pairs.');
+      const x = columns.find((c) => c.coordinate === 'X' && c.values.length === length)!;
+      const added = {
+        ...template,
+        id: seriesId(series),
+        name: 'Series ' + nextNumber(series.map(nameOf), 'Series '),
+        data: pairs(x.values.map(xSampler(x.values).sample), ys),
+      };
+      delete added.color;
+      if (added.style) {
+        added.style = { ...added.style };
+        delete added.style.fill;
+      }
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
+  const series: readonly Series[] = options.series ?? [options];
+  if (series.some((s) => s.type === 'scatter')) return scatterGrid(options, series);
   if (options.series && options.data && options.axes?.['y2'])
     return recordGrid(options.series, options.data);
-  const series: readonly Series[] = options.series ?? [options];
   const first = series[0]!.data;
   if (
     !first ||
@@ -258,7 +322,8 @@ export function dataGrid(options: Options): Grid | undefined {
       if (options.series) {
         if (series.some((s) => !s.id)) {
           const next = series.map((s, i) => {
-            if (s.type === 'pie' || s.encode) throw new Error('Expected positional data.');
+            if (s.type === 'pie' || s.type === 'scatter' || s.encode)
+              throw new Error('Expected positional data.');
             return { ...s, data: pack(keys, values[i]!) };
           });
           chart.replace({ ...options, ...labels, series: [next[0]!, ...next.slice(1)] });
@@ -277,10 +342,23 @@ export function dataGrid(options: Options): Grid | undefined {
   };
 }
 
+function xSampler(values: NumericData) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    if (value === null) continue;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  return { min, max, sample: () => Number((min + Math.random() * (max - min)).toFixed(2)) };
+}
+
 function sampler(grid: Grid, range: Example['range'], index?: number) {
   const column = index === undefined ? undefined : grid.columns[index];
   const percent = column?.percent ?? grid.columns.some((c) => c.percent !== undefined);
-  const source = column ?? grid.columns[0]!;
+  // A new scatter dataset uses the longest existing column as its row count.
+  const source = column ?? grid.columns.find((c) => c.values.length === grid.labels.length)!;
+  if (column?.coordinate === 'X') return { source, ...xSampler(column.values) };
   const [lower, max] = percent ? [25, 55] : range;
   const min = grid.slices || source.percentStack ? Math.max(0, lower) : lower;
   const sample = () => (min + Math.floor(Math.random() * (max - min + 1))) / (percent ? 100 : 1);
@@ -316,6 +394,14 @@ export interface PointStore {
   values: ReadonlyMap<string, NumericData>;
 }
 
+function columnKeys(options: Options, grid: Grid) {
+  const series = options.series ?? [options];
+  return grid.columns.map(({ coordinate }, i) => {
+    const id = series[coordinate ? Math.floor(i / 2) : i]?.id;
+    return id && coordinate ? coordinate + ':' + id : id;
+  });
+}
+
 export function pointStore(
   options: Options,
   previous?: PointStore,
@@ -323,11 +409,10 @@ export function pointStore(
 ): PointStore | undefined {
   const grid = dataGrid(options);
   if (!grid || grid.slices || grid.labels.length < 2 || grid.labels.length > 60) return;
-  const series = options.series ?? [options];
+  if (grid.columns.some((c) => c.values.length !== grid.labels.length)) return;
+  const keys = columnKeys(options, grid);
   const length = grid.labels.length;
-  const retained = series.some((item) => item.id && previous?.values.has(item.id))
-    ? previous
-    : undefined;
+  const retained = keys.some((key) => key && previous?.values.has(key)) ? previous : undefined;
   // Keep both sets of x labels with the same data, including any hidden rows.
   const axes =
     retained?.axisLabels ??
@@ -338,10 +423,10 @@ export function pointStore(
   const source = axes?.[mode] ?? retained?.labels ?? example?.pointLabels;
   const labels = [...grid.labels, ...(source?.slice(length) ?? [])];
   const values = new Map<string, NumericData>();
-  for (const [i, item] of series.entries()) {
-    if (!item.id) return;
-    const existing = retained?.values.get(item.id);
-    values.set(item.id, [...grid.columns[i]!.values, ...(existing?.slice(length) ?? [])]);
+  for (const [i, key] of keys.entries()) {
+    if (!key) return;
+    const existing = retained?.values.get(key);
+    values.set(key, [...grid.columns[i]!.values, ...(existing?.slice(length) ?? [])]);
   }
   return {
     visible: length,
@@ -364,8 +449,8 @@ export function resizeData(
   const options = chart.getOption();
   const grid = dataGrid(options)!;
   const labels = store.labels.slice(0, count);
-  const values = (options.series ?? [options]).map((item, i) => {
-    const saved = store.values.get(item.id!)!;
+  const values = columnKeys(options, grid).map((key, i) => {
+    const saved = store.values.get(key!)!;
     if (saved.length >= count) return saved.slice(0, count);
     const more = Array.from({ length: count - saved.length }, sampler(grid, range, i).sample);
     return [...saved, ...more];

@@ -1,5 +1,5 @@
 import type { AxisType, Key } from '../api/ordinate-api.js';
-import { OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption } from '../diagnostics/errors.js';
 import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { computeChartAdjustments } from './adjustments.js';
@@ -39,16 +39,14 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
   if (value instanceof Date) {
     const ms = value.getTime();
     if (Number.isFinite(ms)) return ms;
-    throw new OrdinateError('invalid-option', 'Invalid Date value', { path });
+    invalidOption('Invalid Date value', path);
   }
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (allowIsoString && typeof value === 'string') {
     const ms = parseIsoDate(value);
     if (Number.isFinite(ms)) return ms;
   }
-  throw new OrdinateError('invalid-option', `Expected a valid time value, got '${String(value)}'`, {
-    path,
-  });
+  invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
 }
 
 function compareValues(a: unknown, b: unknown): number {
@@ -278,9 +276,7 @@ function resolveDomain(
     if (max !== undefined && min === undefined && Number.isFinite(full.min)) lo = full.min;
   }
   if (lo > hi) {
-    throw new OrdinateError('invalid-option', `Axis '${axisId}' min exceeds max`, {
-      path: `axes.${axisId}`,
-    });
+    invalidOption(`Axis '${axisId}' min exceeds max`, `axes.${axisId}`);
   }
   return [lo, hi];
 }
@@ -342,19 +338,19 @@ export function prepareData(
   for (const [axisId, bindings] of axisBindings) {
     const axisCfg = options.axes[axisId];
     const type = inferScaleType(boundValues(bindings), axisCfg?.type);
+    if (type !== 'linear' && bindings.some((b) => b.series.type === 'scatter')) {
+      invalidOption('Scatter requires linear axes', `axes.${axisId}.type`);
+    }
     if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
-      throw new OrdinateError('invalid-option', `Bar values require a linear axis, got '${type}'`, {
-        path: `axes.${axisId}.type`,
-      });
+      invalidOption(`Bar values require a linear axis, got '${type}'`, `axes.${axisId}.type`);
     }
 
     if (type === 'category') {
       for (const key of ['min', 'max'] as const) {
         if (axisCfg?.[key] !== undefined) {
-          throw new OrdinateError(
-            'invalid-option',
+          invalidOption(
             `Category axis '${axisId}' does not support '${key}'`,
-            { path: `axes.${axisId}.${key}` },
+            `axes.${axisId}.${key}`,
           );
         }
       }
@@ -414,10 +410,9 @@ export function prepareData(
 
     const requireFiniteNumber = (val: unknown): number => {
       if (typeof val !== 'number' || !Number.isFinite(val)) {
-        throw new OrdinateError(
-          'invalid-option',
+        invalidOption(
           `Axis '${axisId}' (${type}) requires finite numeric values, got '${String(val)}'`,
-          { path: `axes.${axisId}` },
+          `axes.${axisId}`,
         );
       }
       return val;
@@ -425,11 +420,7 @@ export function prepareData(
 
     const recordVal = (n: number, active: boolean) => {
       if (type === 'log' && n <= 0) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Log axis '${axisId}' requires strictly positive values`,
-          { path: `axes.${axisId}` },
-        );
+        invalidOption(`Log axis '${axisId}' requires strictly positive values`, `axes.${axisId}`);
       }
       full.include(n);
       if (active) shown.include(n);
@@ -473,18 +464,13 @@ export function prepareData(
     ): number | undefined => {
       if (bound === undefined) return undefined;
       if (typeof bound !== 'number' || !Number.isFinite(bound)) {
-        throw new OrdinateError(
-          'invalid-option',
+        invalidOption(
           `Axis '${axisId}' (${type}) requires numeric ${key}`,
-          {
-            path: `axes.${axisId}.${key}`,
-          },
+          `axes.${axisId}.${key}`,
         );
       }
       if (type === 'log' && bound <= 0) {
-        throw new OrdinateError('invalid-option', `Log axis '${axisId}' ${key} must be > 0`, {
-          path: `axes.${axisId}.${key}`,
-        });
+        invalidOption(`Log axis '${axisId}' ${key} must be > 0`, `axes.${axisId}.${key}`);
       }
       return bound;
     };

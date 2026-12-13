@@ -231,8 +231,8 @@ export function buildAriaModel(
       const catAxis = horiz ? firstCart.axis?.y : firstCart.axis?.x;
       const valAxis = horiz ? firstCart.axis?.x : firstCart.axis?.y;
       headers = [
-        options.axes[catAxis ?? '']?.title ?? 'Category',
-        options.axes[valAxis ?? '']?.title ?? 'Value',
+        options.axes[catAxis ?? '']?.title ?? (firstCart.type === 'scatter' ? 'X' : 'Category'),
+        options.axes[valAxis ?? '']?.title ?? (firstCart.type === 'scatter' ? 'Y' : 'Value'),
       ];
     }
     if (multiSeries) headers.unshift('Series');

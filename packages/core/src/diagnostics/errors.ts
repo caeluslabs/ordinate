@@ -17,3 +17,8 @@ export class OrdinateError extends Error {
     this.path = options.path;
   }
 }
+
+/** Report an invalid option at its original path, including any validation cause. */
+export function invalidOption(message: string, path?: string, cause?: unknown): never {
+  throw new OrdinateError('invalid-option', message, { ...(path && { path }), cause });
+}

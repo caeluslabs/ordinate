@@ -364,3 +364,41 @@ describe('clampTooltipPosition', () => {
     expect(clampTooltipPosition(20, 20, 120, 80, 100, 60)).toEqual({ x: 6, y: 6 });
   });
 });
+
+it('resolves scatter by item for multiple series and groups by x on explicit axis trigger', () => {
+  const series = [
+    {
+      id: 'a',
+      type: 'scatter',
+      name: 'North',
+      data: [
+        [2, 5],
+        [3, 8],
+      ],
+    },
+    {
+      id: 'b',
+      type: 'scatter',
+      name: 'South',
+      data: [
+        [2, 7],
+        [3, 4],
+      ],
+    },
+  ];
+  for (const trigger of ['auto', 'item', 'axis']) {
+    const { index, scene } = setup({ series, tooltip: { trigger } });
+    const { x, y } = index.anchors[2]!;
+    const tip = resolveTooltip(index, x, y, hitTest(scene, x, y));
+    expect(tip?.title).toBe('2');
+    expect(tip?.rows?.map((r) => [r.label, r.value])).toEqual(
+      trigger === 'axis'
+        ? [
+            ['North', '5'],
+            ['South', '7'],
+          ]
+        : [['South', '7']],
+    );
+    expect(Boolean(tip?.guide)).toBe(trigger === 'axis');
+  }
+});

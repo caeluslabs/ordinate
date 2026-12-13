@@ -288,3 +288,46 @@ describe('prepareData', () => {
     expect(() => prepareData(withMax)).toThrow(OrdinateError);
   });
 });
+
+describe('scatter domains', () => {
+  it('fits each numeric axis to all visible data without forcing a zero baseline', () => {
+    const options = normalizeOptions({
+      series: [
+        {
+          id: 'a',
+          type: 'scatter',
+          data: [
+            [12, -3],
+            [10, -8],
+            [10, -4],
+          ],
+        },
+        {
+          id: 'b',
+          type: 'scatter',
+          data: [
+            [25, 5],
+            [3, 2],
+          ],
+        },
+      ],
+    });
+    const full = prepareData(options);
+    expect(full.axes.get('x')).toMatchObject({ type: 'linear', domain: [3, 25] });
+    expect(full.axes.get('y')?.domain).toEqual([-8, 5]);
+    const filtered = prepareData(options, new Set(['b']));
+    expect(filtered.axes.get('x')?.domain).toEqual([10, 12]);
+    expect(filtered.axes.get('y')?.domain).toEqual([-8, -3]);
+  });
+  it.each(['category', 'time'])('rejects an explicitly bound %s scale', (type) => {
+    const options = normalizeOptions({
+      axes: { other: { type } },
+      type: 'scatter',
+      axis: { x: 'other' },
+      data: [[1, 2]],
+    });
+    expect(() => prepareData(options)).toThrowError(
+      expect.objectContaining({ code: 'invalid-option', path: 'axes.other.type' }),
+    );
+  });
+});
