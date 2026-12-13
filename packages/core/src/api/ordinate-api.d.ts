@@ -62,8 +62,9 @@ export interface GraphicStyle {
 }
 export interface BarStyle extends GraphicStyle { borderRadius?: number; }
 export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
-/** Slice borderRadius is a non-negative CSS pixel radius, clamped to fit each rim. */
+/** Radius in CSS pixels. With encode.size this is the maximum radius (20 px by default). */
 export interface ScatterStyle extends GraphicStyle { radius?: number; shape?: 'circle' | 'square' | 'diamond'; }
+/** Slice borderRadius is a non-negative CSS pixel radius, clamped to fit each rim. */
 export interface PieStyle extends GraphicStyle { borderRadius?: number; }
 export type AxisType = 'category' | 'linear' | 'time' | 'log';
 export interface AxisOptions {
@@ -116,6 +117,7 @@ export interface CommonOptions<Row, A extends string> {
   subtitle?: string | { text: string; align?: 'left' | 'center' | 'right' };
   locale?: string;
   axes?: Partial<Record<A | 'x' | 'y', AxisOptions>>;
+  radar?: { max?: number; grid?: boolean };
   legend?: boolean | 'auto' | LegendOptions;
   tooltip?: boolean | TooltipOptions<NoInfer<Row>>;
   theme?: string | ThemeOptions;
@@ -139,6 +141,7 @@ export interface CartesianEncoding<Row> {
   y: Field<Row>;
   color?: Field<Row>;
 }
+export interface ScatterEncoding<Row> extends CartesianEncoding<Row> { size?: Field<Row>; }
 export interface PieEncoding<Row> { name: Field<Row>; value: Field<Row>; color?: Field<Row>; }
 type RecordSource<Row, E> = { data?: readonly Row[]; dataKey?: Field<Row>; encode: E };
 type PositionalSource<D> = { data: D; dataKey?: never; encode?: never };
@@ -163,18 +166,23 @@ export type LineSeriesOption<Row, A extends string = string, I extends string = 
     orientation?: never; innerRadius?: never;
   };
 export type ScatterSeriesOption<Row, A extends string = string, I extends string = string> =
-  SeriesBase<I, GraphicStyle> & (RecordSource<Row, CartesianEncoding<Row>> | PositionalSource<ScatterData>) & {
+  SeriesBase<I, GraphicStyle> & (RecordSource<Row, ScatterEncoding<Row>> | PositionalSource<ScatterData>) & {
     type: 'scatter'; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     orientation?: never; innerRadius?: never; outerRadius?: never;
   };
+export type RadarSeriesOption<I extends string = string> = SeriesBase<I, LineStyle> & PositionalSource<readonly number[]> & {
+  type: 'radar'; area?: boolean | { style?: GraphicStyle };
+  axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+  decimation?: never; innerRadius?: never; outerRadius?: never;
+};
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
   type: 'pie'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I>;
-type RequireData<S> = S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I>;
+type RequireData<S> = S extends RadarSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
     series?: never; labels?: readonly Category[];
@@ -223,7 +231,7 @@ export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: nev
 type SeriesFields<Row, A extends string> = {
   name?: string; color?: Color; style?: BarStyle | ScatterStyle; states?: SeriesBase<string, BarStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData; dataKey?: Field<Row>;
-  encode?: Partial<CartesianEncoding<Row> & PieEncoding<Row>>;
+  encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row>>;
   axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
   decimation?: 'auto' | 'off';

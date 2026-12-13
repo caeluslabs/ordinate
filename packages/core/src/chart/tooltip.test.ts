@@ -402,3 +402,13 @@ it('resolves scatter by item for multiple series and groups by x on explicit axi
     expect(Boolean(tip?.guide)).toBe(trigger === 'axis');
   }
 });
+
+it('shows the encoded bubble size alongside the Y value', () => {
+  const { index, scene } = setup({
+    type: 'scatter',
+    data: [{ a: 1, b: 27, orders: 6 }],
+    encode: { x: 'a', y: 'b', size: 'orders' },
+  });
+  const { x, y } = index.anchors[0]!;
+  expect(resolveTooltip(index, x, y, hitTest(scene, x, y))?.rows?.[0]?.value).toBe('27 · orders 6');
+});

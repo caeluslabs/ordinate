@@ -39,7 +39,7 @@ type Words<S extends string> = S extends `${infer Head} ${infer Tail}` ? Head | 
 const words = <const S extends string>(value: S): readonly Words<S>[] =>
   value.split(' ') as unknown as readonly Words<S>[];
 
-const SERIES_TYPES = words('bar line pie scatter');
+const SERIES_TYPES = words('bar line pie scatter radar');
 const POSITIONS = words('left right top bottom');
 const EASINGS: readonly Easing[] = words(
   'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
@@ -48,6 +48,9 @@ const EASINGS: readonly Easing[] = words(
 const FORBIDDEN_KEYS: Record<SeriesSpec['type'], readonly string[]> = {
   bar: words('smooth step area decimation innerRadius outerRadius'),
   line: words('orientation innerRadius outerRadius'),
+  radar: words(
+    'axis encode orientation stack stackMode smooth step decimation innerRadius outerRadius',
+  ),
   scatter: words('orientation stack stackMode smooth step area decimation innerRadius outerRadius'),
   pie: words('axis orientation stack stackMode smooth step area decimation'),
 };
@@ -56,7 +59,7 @@ const SERIES_KEYS = words(
   'id name type color style states data dataKey encode axis orientation stack stackMode smooth step area decimation innerRadius outerRadius',
 );
 const COMMON_KEYS = words(
-  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels',
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels radar',
 );
 const CANONICAL_TOP_KEYS = [...COMMON_KEYS, 'data', 'dataKey', 'series'];
 const SHORTHAND_TOP_KEYS = [...COMMON_KEYS, ...SERIES_KEYS];
@@ -64,6 +67,7 @@ const AXIS_KEYS = words('type position title min max format grid');
 const STATE_KEYS = words('hover selected dimmed');
 const AXIS_BIND_KEYS = words('x y');
 const CART_ENCODE_KEYS = words('x y color');
+const SCATTER_ENCODE_KEYS = [...CART_ENCODE_KEYS, 'size'];
 const PIE_ENCODE_KEYS = words('name value color');
 const GRAPHIC_STYLE_KEYS = words('fill stroke strokeWidth opacity lineDash');
 const SCATTER_STYLE_KEYS = [...GRAPHIC_STYLE_KEYS, 'radius', 'shape'];
@@ -255,6 +259,7 @@ function checkStyle(
   kind: SeriesSpec['type'] | 'graphic' = 'graphic',
 ): BarStyle & ScatterStyle {
   if (!isPlainObject(value)) invalidOption('Expected an object', path);
+  if (kind === 'radar') kind = 'line';
   if (kind === 'line' && value['fill'] !== undefined) {
     invalidOption("Use 'area.style.fill' for lines", joinPath(path, 'fill'));
   }
@@ -717,6 +722,23 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           ])
         : invalidOption("'series' must be a non-empty array", 'series');
 
+  const hasRadar = rawList.some(([s]) => s['type'] === 'radar');
+  const config = input['radar'];
+  let limit: number | undefined;
+  let radarMax = 0;
+  let grid = true;
+  if (hasRadar) {
+    if (!labels || labels.length < 3) invalidOption('Radar needs at least three labels', 'labels');
+    if (input['axes'] !== undefined) invalidOption('Use radar.max and radar.grid', 'axes');
+    if (tooltip.trigger === 'axis') invalidOption('Radar uses item tooltips', 'tooltip.trigger');
+    if (sharedData) invalidOption('Put radar scores on each series', 'data');
+    if (config !== undefined) {
+      const opts = checkObj(config, words('max grid'), 'radar option', 'radar');
+      if (opts['max'] !== undefined) limit = checkPositive(opts['max'], 'radar.max');
+      grid = checkBool(opts['grid'], true, 'radar.grid');
+    }
+  } else if (config !== undefined) invalidOption('Requires radar series', 'radar');
+
   // Enforce unique explicit series IDs and assign deterministic IDs to anonymous series.
   const usedIds = new Set<string>();
   for (const [raw, p] of rawList) {
@@ -735,6 +757,8 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     return id;
   };
 
+  // Include hidden series so legend toggles preserve the area scale.
+  let sizeMax = 0;
   const pending = rawList.map(([raw, path]) => {
     const type = checkEnum(
       raw['type'],
@@ -743,6 +767,8 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       joinPath(path, 'type'),
       'unknown-type',
     );
+    if (hasRadar && type !== 'radar')
+      invalidOption('Cannot mix radar with other series', joinPath(path, 'type'));
     for (const bad of FORBIDDEN_KEYS[type]) {
       if (raw[bad] !== undefined) {
         invalidOption(`'${bad}' is not supported on '${type}' series`, joinPath(path, bad));
@@ -777,7 +803,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     }
 
     let axis: { x: string; y: string } | undefined;
-    if (type !== 'pie') {
+    if (type !== 'pie' && type !== 'radar') {
       const axisPath = joinPath(path, 'axis');
       const rawAxis = checkObj(
         raw['axis'] === undefined ? {} : raw['axis'],
@@ -813,7 +839,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     let smooth: boolean | number | undefined;
     const step = optionalEnum('step', words('before middle after'));
     let area: { readonly enabled: boolean; readonly style?: GraphicStyle } | undefined;
-    if (type === 'line') {
+    if (type === 'line' || type === 'radar') {
       if (raw['smooth'] !== undefined) {
         if (typeof raw['smooth'] !== 'boolean' && typeof raw['smooth'] !== 'number') {
           invalidOption('Expected boolean or number between 0 and 1', joinPath(path, 'smooth'));
@@ -868,7 +894,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     if (rawEnc !== undefined) {
       const encoding = checkObj(
         rawEnc,
-        type === 'pie' ? PIE_ENCODE_KEYS : CART_ENCODE_KEYS,
+        type === 'pie'
+          ? PIE_ENCODE_KEYS
+          : type === 'scatter'
+            ? SCATTER_ENCODE_KEYS
+            : CART_ENCODE_KEYS,
         'encoding channel',
         encodePath,
       );
@@ -891,6 +921,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         checkField(name, keys, path);
         return name;
       };
+      const size = encoding['size'] === undefined ? undefined : field('size');
       const colorField = encoding['color'] === undefined ? undefined : field('color');
       if (colorField !== undefined && type === 'line') {
         fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
@@ -901,11 +932,13 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       if (type === 'pie' || type === 'scatter') {
         const sourcePath = localData === undefined ? 'data' : dataPath;
         for (const [i, row] of rows.entries()) {
-          if (type === 'scatter') checkNumber(row?.[f1], `${sourcePath}[${i}].${f1}`);
-          checkNumber(row?.[f2], `${sourcePath}[${i}].${f2}`, type === 'pie' ? 0 : undefined);
+          const prefix = `${sourcePath}[${i}].`;
+          if (type === 'scatter') checkNumber(row?.[f1], prefix + f1);
+          checkNumber(row?.[f2], prefix + f2, type === 'pie' ? 0 : undefined);
+          if (size) sizeMax = Math.max(sizeMax, checkNumber(row?.[size], prefix + size, 0));
         }
       }
-      spec = makeSpec(defined({ [k1]: f1, [k2]: f2, color: colorField }));
+      spec = makeSpec(defined({ [k1]: f1, [k2]: f2, color: colorField, size }));
     } else {
       if (raw['dataKey'] !== undefined) {
         invalidOption("'dataKey' requires 'encode'", joinPath(path, 'dataKey'));
@@ -935,7 +968,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         spec = makeSpec({ name: 'name', value: 'value' });
       } else if (type !== 'pie' && isPlainObject(first)) {
         invalidOption("Record data requires 'encode'", encodePath);
-      } else if (type === 'scatter' || (type !== 'pie' && Array.isArray(first))) {
+      } else if (
+        type === 'scatter' ||
+        (type !== 'pie' && type !== 'radar' && Array.isArray(first))
+      ) {
         const points = Array.from(localData, (el, i) => {
           if (!Array.isArray(el) || el.length !== 2) {
             invalidOption('Expected [x, y] tuple', `${dataPath}[${i}]`);
@@ -950,10 +986,13 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         source = { kind: 'points', points };
         spec = makeSpec({ x: '__x', y: '__y' });
       } else {
-        const min = type === 'pie' ? 0 : undefined;
-        const values = localData.map((el, i) =>
-          el === null ? null : checkNumber(el, `${dataPath}[${i}]`, min),
-        );
+        const min = type === 'pie' || hasRadar ? 0 : undefined;
+        const values = Array.from(localData, (el, i) => {
+          if (el === null && !hasRadar) return null;
+          const value = checkNumber(el, `${dataPath}[${i}]`, min, limit);
+          if (hasRadar) radarMax = Math.max(value, radarMax);
+          return value;
+        });
         if (labels !== undefined && labels.length !== values.length) {
           invalidOption(
             `labels length (${labels.length}) must match data length (${values.length})`,
@@ -1084,6 +1123,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : s.spec;
     return defined({
       ...s.base,
+      radar: hasRadar ? { max: limit ?? (radarMax || 1), grid } : undefined,
+      size:
+        spec.type === 'scatter' && spec.encode.size
+          ? { field: spec.encode.size, max: sizeMax }
+          : undefined,
       spec,
       composition: compose(spec),
     }) as NormalizedSeries;

@@ -27,6 +27,8 @@
 | `line`, `area`, `stack`                | area, line        | cartesian               | `stack` by x                                     |
 | `pie`                                  | arc               | polar                   | `stack` (percent), angular                       |
 | `pie`, `innerRadius` (donut)           | arc               | polar with inner radius | same                                             |
+| `radar`                                | area, line, point | radar                   | none                                             |
 | `scatter`                              | point             | cartesian               | none                                             |
+| `scatter` with size encoding (bubble)  | point with size   | cartesian               | none                                             |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

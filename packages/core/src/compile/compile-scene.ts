@@ -11,6 +11,7 @@ import {
 } from './compile-scene-core.js';
 import { barSeriesCompiler } from './series/bar.js';
 import { lineSeriesCompiler } from './series/line.js';
+import { radarSeriesCompiler } from './series/radar.js';
 import { scatterSeriesCompiler } from './series/scatter.js';
 import { pieSeriesCompiler } from './series/pie.js';
 
@@ -41,6 +42,7 @@ export function createDefaultSeriesRegistry(): Registry {
     barSeriesCompiler,
     lineSeriesCompiler,
     pieSeriesCompiler,
+    radarSeriesCompiler,
     scatterSeriesCompiler,
   ]) {
     registry.register({ kind: 'series', id: definition.type, definition });

@@ -4,7 +4,7 @@ import { decimatePoints } from '../decimate.js';
 import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
-  resolveStyleColors,
+  profileStyles,
   round,
   type DatumAnchor,
   type SeriesCompiler,
@@ -97,19 +97,7 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
 export const lineSeriesCompiler: SeriesCompiler = {
   type: 'line',
   compile(ctx: SeriesCompilerContext) {
-    const {
-      series: s,
-      seriesIndex: idx,
-      table,
-      baseColor,
-      states,
-      theme,
-      plot,
-      scales,
-      hidden,
-      nodeRef,
-      adjustments,
-    } = ctx;
+    const { series: s, table, states, theme, plot, scales, hidden, nodeRef, adjustments } = ctx;
     if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [], anchors: [] };
 
     const lineSpec = s.spec;
@@ -164,22 +152,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     });
     if (current.length > 0) segments.push(current);
 
-    const explicitLineStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
-    const strokeColor = explicitLineStyle.stroke ?? baseColor;
-    const explicitAreaStyle = s.area?.style
-      ? resolveStyleColors(s.area.style, theme, `series[${idx}].area.style`)
-      : {};
-    const baseLineStyle: SceneStyle = {
-      stroke: strokeColor,
-      strokeWidth: 2,
-      ...explicitLineStyle,
-    };
-    const baseAreaStyle: SceneStyle = {
-      fill: strokeColor,
-      opacity: 0.15,
-      ...explicitAreaStyle,
-    };
-
+    const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
     let totalPoints = 0;

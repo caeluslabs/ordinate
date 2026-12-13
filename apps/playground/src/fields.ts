@@ -87,15 +87,21 @@ export function renderTable(
     return;
   }
   const scatter = Boolean(grid.columns[0]?.coordinate);
-  note.textContent = scatter
-    ? 'Edit X or Y to move a point in its dataset.'
-    : grid.slices
-      ? 'Edit slice names and values. Values must be zero or greater.'
-      : grid.columns.some((c) => c.percent)
-        ? 'Enter margins as percentages. Leave a value blank for a gap.'
-        : grid.columns.every((c) => c.percentStack)
-          ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
-          : 'Edit a cell to update the chart. Leave a value blank for a gap.';
+  note.textContent = grid.radar
+    ? grid.radarMax === undefined
+      ? 'Edit the axis labels and scores. All axes share an automatic scale.'
+      : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
+    : scatter
+      ? grid.columns.some((c) => c.coordinate === 'Size')
+        ? 'Edit X and Y to move a bubble. Size controls its area.'
+        : 'Edit X or Y to move a point in its dataset.'
+      : grid.slices
+        ? 'Edit slice names and values. Values must be zero or greater.'
+        : grid.columns.some((c) => c.percent)
+          ? 'Enter margins as percentages. Leave a value blank for a gap.'
+          : grid.columns.every((c) => c.percentStack)
+            ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
+            : 'Edit a cell to update the chart. Leave a value blank for a gap.';
   const table = document.createElement('table');
   table.setAttribute('aria-label', 'Edit chart data');
   const header = table.createTHead().insertRow();
@@ -112,13 +118,16 @@ export function renderTable(
   grid.columns.forEach((column, i) => {
     const h = heading(
       column.coordinate
-        ? column.name + ' · ' + column.coordinate
+        ? column.field && grid.count === 1
+          ? column.field.charAt(0).toUpperCase() + column.field.slice(1) + ' · ' + column.coordinate
+          : column.name + ' · ' + column.coordinate
         : column.name + (column.percent ? ' (%)' : ''),
     );
     if (!grid.slices) {
-      const index = scatter ? Math.floor(i / 2) : i;
+      const index = column.dataset ?? i;
       h.prepend(dot(palette[index % palette.length]!));
-      if (grid.count > 1 && column.coordinate !== 'X') h.append(removal(column.name, index, edits));
+      if (grid.count > 1 && (!scatter || grid.columns[i + 1]?.dataset !== index))
+        h.append(removal(column.name, index, edits));
     }
   });
   if (grid.slices && grid.count > 1) heading('');
@@ -183,8 +192,12 @@ export function renderTable(
           value,
           (input) => {
             const raw = input.value.trim();
-            const number = raw || grid.slices || scatter ? numberValue(raw) : null;
-            if ((grid.slices || column.percentStack) && number !== null && number < 0)
+            const number = raw || grid.slices || grid.radar || scatter ? numberValue(raw) : null;
+            if (
+              (grid.slices || grid.radar || column.percentStack || column.coordinate === 'Size') &&
+              number !== null &&
+              number < 0
+            )
               throw new Error('Enter a positive value or zero.');
             edits.cell(input, i, j, number !== null && column.percent ? number / 100 : number);
           },
@@ -228,7 +241,7 @@ export function renderPalette(
   const list = panel.querySelector<HTMLElement>('.colors')!;
   list.replaceChildren();
   const ctx = document.createElement('canvas').getContext('2d')!;
-  const datasets = grid?.columns.filter((c) => c.coordinate !== 'Y');
+  const datasets = grid?.columns.filter((c) => !c.coordinate || c.coordinate === 'X');
   colors.forEach((color, i) => {
     const row = document.createElement('div');
     const picker = document.createElement('input');

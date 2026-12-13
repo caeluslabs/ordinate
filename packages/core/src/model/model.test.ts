@@ -37,6 +37,14 @@ describe('compose: the public-to-composition mapping', () => {
     });
   });
 
+  it('encodes bubble area with a size channel on a Cartesian point', () => {
+    const encode = { x: 'price', y: 'rating', size: 'orders' };
+    expect(compose({ type: 'scatter', encode })).toEqual({
+      coordinate: { type: 'cartesian' },
+      marks: [{ type: 'point', encode }],
+    });
+  });
+
   it('column = rect + cartesian, nothing else', () => {
     expect(compose({ type: 'bar', encode: xy })).toEqual({
       coordinate: { type: 'cartesian' },
@@ -107,4 +115,15 @@ describe('compose: the public-to-composition mapping', () => {
     const c = compose({ type: 'bar', encode: { ...xy, color: 'region' } });
     expect(c.marks[0]).toMatchObject({ encode: { color: 'region' } });
   });
+});
+
+it('composes radar profiles as a closed line with vertices and an optional fill', () => {
+  for (const area of [false, true]) {
+    const c = compose({ type: 'radar', encode: xy, area });
+    expect(c.coordinate).toEqual({ type: 'radar' });
+    expect(c.marks.map((m) => m.type)).toEqual(
+      area ? ['area', 'line', 'point'] : ['line', 'point'],
+    );
+    for (const mark of c.marks) expect(mark.encode).toEqual(xy);
+  }
 });

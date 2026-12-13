@@ -16,7 +16,15 @@ import {
 import { findNearestByCoord } from '../scene/spatial-index.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import { datumValue, refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
+import {
+  channels,
+  percentLabel,
+  datumValue,
+  refKey,
+  seriesLabel,
+  sizeLabel,
+  visitDatumMarks,
+} from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -56,6 +64,7 @@ interface IndexedMark {
   readonly title?: string | number;
   readonly label: string;
   readonly anchorIndex: number;
+  readonly size?: string | undefined;
   readonly value: string | number;
   readonly context: TooltipContext<AnyRow>;
 }
@@ -92,7 +101,7 @@ function collectSceneAnchors(
   const pieTotals = new Map<string, number>();
   const collected: Array<Omit<DatumAnchor, 'pieTotal'> & { pieTotal?: number }> = [];
 
-  visitDatumMarks(scene.root, (node, ref) => {
+  visitDatumMarks(scene.root, (node, ref, x, y) => {
     const { seriesId, dataIndex } = ref;
     const meta = seriesMeta.get(seriesId);
     const table = data.tables.get(seriesId);
@@ -107,8 +116,8 @@ function collectSceneAnchors(
       seriesId,
       dataIndex,
       key: table.keys[dataIndex]!,
-      x: node.kind === 'rect' ? node.x + node.width / 2 : node.cx,
-      y: node.kind === 'rect' ? node.y + node.height / 2 : node.cy,
+      x,
+      y,
       color: node.style?.fill ?? theme.palette[(isPie ? dataIndex : order) % theme.palette.length]!,
       kind: node.kind,
       value,
@@ -141,10 +150,8 @@ export function buildTooltipIndex(
   if (previousGeometry && anchors) {
     return { ...previousGeometry, theme: tipTheme, anchors };
   }
-  const cartesian = options.series.filter((s) => s.spec.type !== 'pie');
-  const horizontal =
-    cartesian.length > 0 &&
-    cartesian.every((s) => s.spec.type === 'bar' && s.spec.orientation === 'horizontal');
+  const cartesian = options.series.filter((s) => s.axis);
+  const horizontal = cartesian.length > 0 && cartesian.every((s) => channels(s.spec).val === 'x');
   const mode: 'item' | 'axis' =
     options.tooltip.trigger === 'auto'
       ? (cartesian.length > 1 && cartesian.some((s) => s.type !== 'scatter')) ||
@@ -156,10 +163,7 @@ export function buildTooltipIndex(
   const formatValue = createValueFormatter(options.locale);
   const byRef = new Map<string, IndexedMark>();
   const slotMap = new Map<string, AxisSlot>();
-  const seriesMeta = new Map<string, { series: NormalizedSeries; order: number }>();
-  options.series.forEach((series, order) => {
-    seriesMeta.set(series.id, { series, order });
-  });
+  const seriesMeta = new Map(options.series.map((series, order) => [series.id, { series, order }]));
 
   const axisFormats = resolveAxisFormatMap(options, data);
   const sourceAnchors = options.tooltip.enabled
@@ -174,7 +178,6 @@ export function buildTooltipIndex(
     const { series, order } = meta;
     const rawRow = table.rows[dataIndex]!;
     const key = table.keys[dataIndex]!;
-    const isHoriz = series.spec.type === 'bar' && series.spec.orientation === 'horizontal';
     const context: TooltipContext<AnyRow> = {
       seriesId,
       dataIndex,
@@ -187,8 +190,7 @@ export function buildTooltipIndex(
       const sliceName = String(rawRow[series.spec.encode.name] ?? key);
       const total = pieTotal ?? 0;
       const numText = value === null ? '—' : formatValue(value, undefined);
-      const pctText =
-        value !== null && total > 0 ? ` (${Number(((value / total) * 100).toFixed(1))}%)` : '';
+      const pctText = value !== null && total > 0 ? ` (${percentLabel(value, total)})` : '';
       byRef.set(refKey(seriesId, dataIndex), {
         order,
         ...(series.name !== undefined && { title: series.name }),
@@ -200,10 +202,10 @@ export function buildTooltipIndex(
       continue;
     }
 
-    const catField = isHoriz ? series.spec.encode.y : series.spec.encode.x;
-    const rawCat = rawRow[catField];
-    const catFmt = axisFormats.get((isHoriz ? series.axis?.y : series.axis?.x) ?? '');
-    const valFmt = axisFormats.get((isHoriz ? series.axis?.x : series.axis?.y) ?? '');
+    const { cat, val } = channels(series.spec);
+    const rawCat = rawRow[series.spec.encode[cat]];
+    const catFmt = axisFormats.get(series.axis?.[cat] ?? '');
+    const valFmt = axisFormats.get(series.axis?.[val] ?? '');
     // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
       typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);
@@ -214,6 +216,7 @@ export function buildTooltipIndex(
       title,
       label: seriesLabel(series),
       value: valText,
+      size: series.size?.field,
       anchorIndex,
       context,
     };
@@ -298,7 +301,9 @@ function finalizeTooltip(
     rows: marks.map((m) => ({
       label: m.label,
       color: index.anchors[m.anchorIndex]!.color,
-      value: index.formatValue(m.value, undefined),
+      value:
+        index.formatValue(m.value, undefined) +
+        sizeLabel(m.size, m.context.datum as AnyRow, index.formatValue),
     })),
   };
 }

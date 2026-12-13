@@ -119,3 +119,25 @@ Chart.use([reg, plug, usable]);
 Chart.use('not-a-plugin');
 // @ts-expect-error Chart.use rejects plain objects without kind/install
 Chart.use({ id: 'incomplete' });
+
+const sales = [{price:12,rating:4,orders:35}];
+const bubbles = new Chart('#c',{type:'scatter',id:'sales',data:sales,encode:{x:'price',y:'rating',size:'orders'},style:{radius:22}});
+bubbles.update({series:[{id:'sales',encode:{size:null}}]});
+defineOptions({data:sales,series:[{type:'scatter',encode:{x:'price',y:'rating',size:'orders'}}]});
+// @ts-expect-error unknown size field
+new Chart('#c',{type:'scatter',data:sales,encode:{x:'price',y:'rating',size:'typo'}});
+// @ts-expect-error size is only available on scatter
+new Chart('#c',{type:'bar',data:sales,encode:{x:'price',y:'rating',size:'orders'}});
+
+const dimensions = ['Quality', 'Service', 'Value'];
+const radar = new Chart('#c', { type: 'radar', labels: dimensions, data: [80, 60, 95], area: true });
+radar.update({ radar: { max: 100, grid: false } });
+defineOptions({ labels: dimensions, series: [{ type: 'radar', data: [1, 2, 3] }, { type: 'radar', data: [2, 3, 4] }] });
+// @ts-expect-error radar requires numeric scores
+new Chart('#c', { type: 'radar', labels: dimensions, data: [1, null, 3] });
+// @ts-expect-error radar has no Cartesian axis binding
+new Chart('#c', { type: 'radar', labels: dimensions, data: [1, 2, 3], axis: { x: 'x' } });
+// @ts-expect-error radar takes positional scores
+new Chart('#c', { type: 'radar', labels: dimensions, data: [1, 2, 3], encode: { x: 'a', y: 'b' } });
+// @ts-expect-error shorthand radar needs shared labels for the spokes
+new Chart('#c', { type: 'radar', data: [1, 2, 3] });

@@ -2,6 +2,7 @@ import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
+import { radarSeriesCompiler } from '../compile/series/radar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 
@@ -22,3 +23,5 @@ export const scatter: Registration = /* @__PURE__ */ builtin(
   'scatter',
   scatterSeriesCompiler,
 );
+
+export const radar: Registration = /* @__PURE__ */ builtin('series', 'radar', radarSeriesCompiler);

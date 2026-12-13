@@ -32,6 +32,33 @@ describe('scatter rendering', () => {
     expect(hitTest(scene, x, y)?.ref).toEqual({ seriesId: 's', key: 'c', dataIndex: 2 });
     expect(toSvg(scene)).toContain('r="4"');
   });
+  it('scales bubble area across datasets, including hidden series, and skips zeros', () => {
+    const encode = { x: 'x', y: 'y', size: 'n' };
+    const small = {
+      type: 'scatter',
+      id: 'a',
+      encode,
+      data: [
+        { x: 0, y: 0, n: 0 },
+        { x: 1, y: 1, n: 9 },
+      ],
+    };
+    const raw = {
+      series: [small, { type: 'scatter', id: 'b', encode, data: [{ x: 2, y: 2, n: 36 }] }],
+    };
+    for (const hidden of [new Set<string>(), new Set(['b'])]) {
+      const { scene, anchors } = render(raw, hidden);
+      expect(anchors.map((a) => a.dataIndex)).toEqual(hidden.size ? [1] : [1, 0]);
+      const { x, y } = anchors[0]!;
+      expect(hitTest(scene, x + 10, y)?.ref.dataIndex).toBe(1);
+      expect(hitTest(scene, x + 11, y)).toBeNull();
+      expect(toSvg(scene)).toContain('r="10"');
+      if (!hidden.size) expect(toSvg(scene)).toContain('r="20"');
+    }
+    const empty = render({ ...small, data: [{ x: 0, y: 0, n: 0 }] });
+    expect(empty.anchors).toHaveLength(0);
+    expect(toSvg(empty.scene)).not.toContain('<circle');
+  });
   it.each(['circle', 'square', 'diamond'])(
     'hits the actual %s outline and applies graphic states',
     (shape) => {

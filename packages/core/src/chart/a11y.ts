@@ -4,7 +4,15 @@ import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import type { Scene, SceneNode } from '../scene/types.js';
-import { refKey, seriesLabel, visitDatumMarks } from './mark-utils.js';
+import {
+  channels,
+  percentLabel,
+  datumValue,
+  refKey,
+  seriesLabel,
+  sizeLabel,
+  visitDatumMarks,
+} from './mark-utils.js';
 
 export interface AriaDataItem {
   readonly seriesId: string;
@@ -75,21 +83,14 @@ function indexAnchors(
     for (const a of anchors) map.set(refKey(a.seriesId, a.dataIndex), a);
     return map;
   }
-  visitDatumMarks(root, (node, ref) => {
-    const key = refKey(ref.seriesId, ref.dataIndex);
-    if (node.kind === 'rect') {
-      map.set(key, { x: node.x + node.width / 2, y: node.y + node.height / 2 });
-    } else if (node.kind === 'circle') {
-      map.set(key, { x: node.cx, y: node.cy });
-    } else {
-      // Polar convention: radians, 0 at 12 o'clock, increasing clockwise.
+  visitDatumMarks(root, (node, ref, x, y) => {
+    if (node.kind === 'arc') {
       const mid = (node.startAngle + node.endAngle) / 2;
-      const midR = (node.innerRadius + node.outerRadius) / 2;
-      map.set(key, {
-        x: node.cx + midR * Math.sin(mid),
-        y: node.cy - midR * Math.cos(mid),
-      });
+      const r = (node.innerRadius + node.outerRadius) / 2;
+      x += r * Math.sin(mid);
+      y -= r * Math.cos(mid);
     }
+    map.set(refKey(ref.seriesId, ref.dataIndex), { x, y });
   });
   return map;
 }
@@ -132,76 +133,47 @@ export function buildAriaModel(
     const sLabel = seriesLabel(s);
     const prefix = multiSeries && sLabel ? `${sLabel}, ` : '';
 
-    if (s.spec.type === 'pie') {
-      const valField = s.spec.encode.value;
-      const nameField = s.spec.encode.name;
-      let total = 0;
-      for (let i = 0; i < table.rows.length; i++) {
-        if (hiddenSlices?.has(pieLegendId(s.id, table.keys[i] ?? i))) continue;
-        const v = table.rows[i]?.[valField];
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) total += v;
+    const { spec } = s;
+    const pie = spec.type === 'pie';
+    if (!pie && hidden?.has(s.id)) continue;
+    const visible = (i: number) =>
+      !pie || !hiddenSlices?.has(pieLegendId(s.id, table.keys[i] ?? i));
+    let total = 0;
+    if (pie) {
+      for (const [i, row] of table.rows.entries()) {
+        if (visible(i)) total += datumValue(spec, row) ?? 0;
       }
       if (total <= 0) continue;
-      visibleSeriesCount++;
-
-      for (let i = 0; i < table.rows.length; i++) {
-        const key = table.keys[i] ?? i;
-        if (hiddenSlices?.has(pieLegendId(s.id, key))) continue;
-        const anchor = anchorMap.get(refKey(s.id, i));
-        if (!anchor) continue;
-        const row = table.rows[i]!;
-        const v = row[valField];
-        if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
-        const sliceName = String(row[nameField] ?? key);
-        const valText = formatValue(v, undefined);
-        const pct = `${Number(((v / total) * 100).toFixed(1))}%`;
-        items.push(
-          new IndexedAriaItem(
-            s.id,
-            i,
-            key,
-            anchor.x,
-            anchor.y,
-            `${prefix}${sliceName}: ${valText} (${pct})`,
-          ),
-        );
-        if (options.aria.dataTable) {
-          tableRows.push(
-            multiSeries ? [sLabel || s.id, sliceName, valText, pct] : [sliceName, valText, pct],
-          );
-        }
-      }
-      continue;
     }
 
-    if (hidden?.has(s.id)) continue;
-    const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
-    const catField = horiz ? s.spec.encode.y : s.spec.encode.x;
-    const valField = horiz ? s.spec.encode.x : s.spec.encode.y;
-    const catFmt = axisFormats.get((horiz ? s.axis?.y : s.axis?.x) ?? '');
-    const valFmt = axisFormats.get((horiz ? s.axis?.x : s.axis?.y) ?? '');
+    const { cat, val } = channels(spec);
+    const catField = pie ? spec.encode.name : spec.encode[cat];
+    const catFmt = axisFormats.get(s.axis?.[cat] ?? '');
+    const valFmt = axisFormats.get(s.axis?.[val] ?? '');
     const before = items.length;
     const texts = (i: number) => {
       const row = table.rows[i]!;
-      const value = row[valField];
-      return [
-        formatValue(row[catField], catFmt),
-        typeof value === 'number' && Number.isFinite(value) ? formatValue(value, valFmt) : '—',
-      ];
+      const value = datumValue(spec, row);
+      const label = row[catField];
+      const text = value === null ? '—' : formatValue(value, valFmt);
+      if (pie) return [String(label ?? table.keys[i] ?? i), text, percentLabel(value ?? 0, total)];
+      return [formatValue(label, catFmt), text + sizeLabel(s.size?.field, row, formatValue)];
     };
-    const announce = (i: number) => `${prefix}${texts(i).join(': ')}`;
-    const defer = !options.aria.dataTable && catFmt === undefined && valFmt === undefined;
+    const announce = (i: number, cells = texts(i)) =>
+      `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
+    const defer = !pie && !options.aria.dataTable && catFmt === undefined && valFmt === undefined;
 
     for (let i = 0; i < table.rows.length; i++) {
       const anchor = anchorMap.get(refKey(s.id, i));
-      if (!anchor) continue;
+      if (!anchor || !visible(i)) continue;
       const row = table.rows[i]!;
+      if (pie && !datumValue(spec, row)) continue;
       const rawCat = row[catField];
       const key = table.keys[i] ?? i;
       let content: string | typeof announce = announce;
       if (!defer || (typeof rawCat !== 'number' && typeof rawCat !== 'string')) {
         const cells = texts(i);
-        content = `${prefix}${cells.join(': ')}`;
+        content = announce(i, cells);
         if (options.aria.dataTable) {
           tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
         }
@@ -227,12 +199,12 @@ export function buildAriaModel(
     const firstCart = options.series.find((s) => s.spec.type !== 'pie');
     let headers = ['Category', 'Value', 'Share'];
     if (firstCart) {
-      const horiz = firstCart.spec.type === 'bar' && firstCart.spec.orientation === 'horizontal';
-      const catAxis = horiz ? firstCart.axis?.y : firstCart.axis?.x;
-      const valAxis = horiz ? firstCart.axis?.x : firstCart.axis?.y;
+      const { cat, val } = channels(firstCart.spec);
       headers = [
-        options.axes[catAxis ?? '']?.title ?? (firstCart.type === 'scatter' ? 'X' : 'Category'),
-        options.axes[valAxis ?? '']?.title ?? (firstCart.type === 'scatter' ? 'Y' : 'Value'),
+        options.axes[firstCart.axis?.[cat] ?? '']?.title ??
+          (firstCart.type === 'scatter' ? 'X' : 'Category'),
+        options.axes[firstCart.axis?.[val] ?? '']?.title ??
+          (firstCart.type === 'scatter' ? 'Y' : 'Value'),
       ];
     }
     if (multiSeries) headers.unshift('Series');

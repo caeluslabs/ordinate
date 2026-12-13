@@ -1,9 +1,15 @@
-import type { AxisOptions, ChartPatch, LineSeriesOption, ScatterStyle } from '@caelushq/ordinate';
+import type {
+  AxisOptions,
+  ChartPatch,
+  LineSeriesOption,
+  RadarSeriesOption,
+  ScatterStyle,
+} from '@caelushq/ordinate';
 import { resizeData, type Options, type PointStore, type Preview } from './datasets.js';
 import type { Example, ExampleRow } from './examples.js';
 
 type Patch = ChartPatch<ExampleRow, string>;
-type Line = LineSeriesOption<ExampleRow>;
+type Line = LineSeriesOption<ExampleRow> | RadarSeriesOption;
 type Area = NonNullable<Line['area']>;
 type AreaSettings = ReadonlyMap<string | number, Area>;
 export interface DisplayState {
@@ -16,7 +22,7 @@ export interface DisplayState {
 export function areaSettings(options: Options, previous?: AreaSettings): AreaSettings {
   const areas = new Map<string | number, Area>();
   (options.series ?? [options]).forEach((series, i) => {
-    if (series.type !== 'line') return;
+    if (series.type !== 'line' && series.type !== 'radar') return;
     const key = series.id ?? i;
     const area = series.area || previous?.get(key);
     if (area) areas.set(key, area);
@@ -37,7 +43,9 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
   // Pasted examples may omit IDs. Only series with IDs can be patched in place.
   const series = options.series ?? [options];
   const changes = series.map((s, i) =>
-    s.type === 'line' && (typeof value === 'boolean' || s.area) ? { ...s, area: updated(s, i) } : s,
+    (s.type === 'line' || s.type === 'radar') && (typeof value === 'boolean' || s.area)
+      ? { ...s, area: updated(s, i) }
+      : s,
   );
   if (changes.every((s) => s.id)) {
     chart.update({
@@ -45,7 +53,7 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
     });
   } else if (options.series) {
     chart.replace({ ...options, series: [changes[0]!, ...changes.slice(1)] });
-  } else if (options.type === 'line') {
+  } else if (options.type === 'line' || options.type === 'radar') {
     chart.replace({ ...options, area: updated(options, 0) });
   }
 }
@@ -115,6 +123,7 @@ export function createDisplay(
   const curve = get<HTMLSelectElement>('.curves select');
   const fill = get<HTMLInputElement>('.area-fill input');
   const opacity = get<HTMLInputElement>('.area-opacity input');
+  const maximum = get<HTMLInputElement>('.radar-max input');
   const points = get<HTMLInputElement>('.points input');
   const radius = get<HTMLInputElement>('.bar-radius input');
   const legend = toggle('legend');
@@ -195,6 +204,11 @@ export function createDisplay(
   fill.onchange = () => perform(() => changeAreas(chart, state(), fill.checked));
   opacity.oninput = () =>
     perform(() => changeAreas(chart, state(), opacity.valueAsNumber / 100), opacity);
+  maximum.onchange = () =>
+    update(
+      () => ({ radar: { max: maximum.value === '' ? null : maximum.valueAsNumber } }),
+      maximum,
+    );
   points.oninput = () =>
     perform(() => {
       const store = state().points;
@@ -215,22 +229,27 @@ export function createDisplay(
   legend.onchange = () => update(() => ({ legend: { enabled: legend.checked } }));
   animation.onchange = () => update(() => ({ animation: animation.checked }));
   grid.onchange = () =>
-    update((options) => ({
-      axes: {
-        x: {
-          grid:
-            grid.checked &&
-            (horizontal(options) ||
-              (options.series ?? [options]).some((s) => s.type === 'scatter')),
-        },
-        y: { grid: grid.checked && !horizontal(options) },
-      },
-    }));
+    update((options) =>
+      (options.series ?? [options])[0]?.type === 'radar'
+        ? { radar: { grid: grid.checked } }
+        : {
+            axes: {
+              x: {
+                grid:
+                  grid.checked &&
+                  (horizontal(options) ||
+                    (options.series ?? [options]).some((s) => s.type === 'scatter')),
+              },
+              y: { grid: grid.checked && !horizontal(options) },
+            },
+          },
+    );
 
   return function syncDisplay() {
     const { options, points: store } = state();
     const all = options.series ?? [options];
-    const lines = all.filter((s) => s.type === 'line');
+    const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
+    const radar = all[0]?.type === 'radar';
     const bars = all.filter((s) => s.type === 'bar');
     const line = lines[0];
     const bar = bars[0];
@@ -261,8 +280,12 @@ export function createDisplay(
         input.setAttribute('aria-valuetext', reading);
         input.parentElement!.querySelector('.reading')!.textContent = reading;
       };
-      const sizes = scatter.map((s) => s.style?.radius ?? 4);
-      markerSize.max = String(Math.max(16, ...sizes));
+      const bubble = scatter.some((s) => s.encode?.size);
+      const label = bubble ? 'Max radius' : 'Point radius';
+      get('.marker-size span').textContent = label;
+      markerSize.setAttribute('aria-label', label);
+      const sizes = scatter.map((s) => s.style?.radius ?? (s.encode?.size ? 20 : 4));
+      markerSize.max = String(Math.max(bubble ? 36 : 16, ...sizes));
       setMarker(markerSize, sizes, ' px');
       setMarker(
         markerOpacity,
@@ -276,7 +299,7 @@ export function createDisplay(
     get('.stacking').hidden = !stacked;
     button('normal').setAttribute('aria-pressed', String(!percent));
     button('percent').setAttribute('aria-pressed', String(percent));
-    get('.curves').hidden = !editable || !line;
+    get('.curves').hidden = radar || !editable || !line;
     get('.area-fill').hidden = !line;
     curve.value = line?.step ? 'step' : line?.smooth ? 'smooth' : 'linear';
     const fills = lines.filter((s) => s.area);
@@ -299,7 +322,10 @@ export function createDisplay(
     radius.max = String(Math.max(24, size));
     radius.value = String(size);
     get('.bar-radius .reading').textContent = size + ' px';
-    get('.points').hidden = !store || store.labels.length <= 2;
+    get('.radar-max').hidden = !radar;
+    if (radar) maximum.value = String(options.radar?.max ?? '');
+    points.min = radar ? '3' : '2';
+    get('.points').hidden = !store || store.labels.length <= Number(points.min);
     if (store) {
       points.max = String(store.labels.length);
       points.value = String(store.visible);
@@ -312,7 +338,9 @@ export function createDisplay(
         ? setting
         : pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
     grid.parentElement!.hidden = pie;
-    grid.checked = options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);
+    grid.checked = radar
+      ? options.radar?.grid !== false
+      : options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);
     animation.checked = options.animation !== false;
     get('.description').textContent =
       canSwitchAxis && time

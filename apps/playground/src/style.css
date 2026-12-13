@@ -572,6 +572,15 @@ select {
 .display-options label > span:first-child {
   width: 98px;
 }
+.radar-max input {
+  width: 92px;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+  border: 1px solid #d9e1ed;
+  border-radius: 5px;
+}
 .display-options .reading {
   width: 42px;
   text-align: right;

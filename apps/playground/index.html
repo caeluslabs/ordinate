@@ -213,6 +213,16 @@
                   <input type="range" min="2" aria-label="Data points" />
                   <span class="reading"></span>
                 </label>
+                <label class="radar-max" hidden>
+                  Scale maximum
+                  <input
+                    type="number"
+                    placeholder="Auto"
+                    step="any"
+                    min="0"
+                    aria-label="Scale maximum"
+                  />
+                </label>
                 <label class="marker-size" hidden>
                   <span>Point radius</span>
                   <input type="range" min="1" max="16" step="0.5" aria-label="Point radius" />
@@ -341,6 +351,9 @@
       </symbol>
       <symbol id="Pie" viewBox="0 0 24 24">
         <path d="M10 3a9 9 0 1 0 11 11H10ZM14 2a9 9 0 0 1 8 8h-8Z" />
+      </symbol>
+      <symbol id="Radar" viewBox="0 0 24 24">
+        <path d="m12 2 9 5v10l-9 5-9-5V7Zm0 5 5 2-2 5-3 4-5-3 1-5Z" />
       </symbol>
       <symbol id="Scatter" viewBox="0 0 24 24">
         <path d="M3 4v16h18" />
