@@ -17,7 +17,18 @@ const cards = examples.map((example) => {
   return {
     slot,
     example,
-    keywords: [example.title, example.category, example.description, example.slug]
+    keywords: [
+      example.title,
+      example.category,
+      example.description,
+      example.slug,
+      example.timeLabels ? 'time axis timeline time series category' : '',
+      example.category === 'Bar' ? 'vertical horizontal bars' : '',
+      example.category === 'Line' || example.category === 'Area'
+        ? 'linear smooth step line area fill'
+        : '',
+      example.slug.startsWith('stacked-') ? '100% percentage' : '',
+    ]
       .join(' ')
       .toLowerCase(),
     ...mountExample(slot, example),

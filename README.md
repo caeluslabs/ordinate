@@ -110,7 +110,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
-- [x] Automated Chromium Playwright smoke suite (`e2e/playground.spec.ts`, CI `browser-smoke` job)
+- [x] Automated Chromium Playwright smoke suite (`e2e/*.spec.ts`, CI `browser-smoke` job)
 - [x] npm distribution with ESM, CJS and declaration files
 - [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmark
 - [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
@@ -135,7 +135,16 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Open any playground example to randomize its values or add a dataset in the next palette color. In the device chart, **Add dataset** adds a slice. Switch between **Pie** and **Donut** and move **Corner radius** to see the effect. **View code** shows the current options, and **Reset** restores the original example.
+Open any of the 11 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+
+Use the controls below the plot to rotate bars, change line curves or switch area fill on and off. In **Stacked bars** and **Stacked areas**, switch from **Normal** to **100%** to compare shares. The table and tooltips keep the original counts. Hide a series in the legend to recalculate the shares.
+
+- **Data** lets you edit labels and values, randomize data, and add or remove datasets. Try filling the blank cells for 5 and 7 June in **Line with gaps**. Clear them to see how missing readings break the line. In the device chart, add or remove slices, switch between **Pie** and **Donut** and adjust **Corner radius**.
+- **Display** controls the legend, grid lines, animation, bar corners and number of data points where applicable. With **Area fill** enabled, adjust **Area opacity** from 0% to 100% for all filled lines. The line strokes and markers keep their own opacity. Lower the point count to hide trailing rows and raise it to bring them back. The code and exports include only the visible rows.
+- **Palette** lets you pick colors or enter six-digit hex values. Each new dataset uses the next color in the example’s palette.
+- **Code** accepts a chart options object or the displayed `new Chart(...)` example. Use literal values, arrays, objects and `new Date(value)`. The editor highlights syntax and chart option errors and keeps the last valid preview. It does not run arbitrary JavaScript. Editing through the other controls regenerates the example code.
+
+Use **Undo** (`Ctrl/Cmd+Z`) and **Redo** (`Ctrl/Cmd+Shift+Z`) to step through changes, or **Reset** to restore the example. Each chart keeps up to 50 edits until you reload the page.
 
 Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package.json`) and pnpm `12.26.0` (see `packageManager`).
 

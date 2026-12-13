@@ -20,6 +20,13 @@ async function expand(page: Page, slug: string): Promise<Locator> {
   return card;
 }
 
+// Exercise dense geometry through the same public editor as the shorter gallery examples.
+async function loadOptions(card: Locator, options: object): Promise<void> {
+  await card.getByRole('tab', { name: 'Code' }).click();
+  await card.getByLabel('Chart code').fill(JSON.stringify(options));
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+}
+
 /** Read SVG coordinates relative to the same stage used for Canvas. */
 async function svgMarkCenter(
   card: Locator,
@@ -62,7 +69,7 @@ test.describe('Ordinate playground browser smoke', () => {
         'Dual axis',
         'Stacked areas',
         'Line with gaps',
-        'Time axis',
+        'Basic line',
       ]),
     );
 
@@ -421,6 +428,19 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page);
     const card = await expand(page, 'stacked-areas');
+    await loadOptions(card, {
+      animation: false,
+      series: ['lower', 'upper'].map((id, series) => ({
+        id,
+        type: 'line',
+        stack: 'total',
+        area: { style: { opacity: 0.35 } },
+        data: Array.from({ length: 2000 }, (_, i) => [
+          i,
+          40 + (series ? Math.cos(i * 0.031) * 30 : Math.sin(i * 0.019) * 20),
+        ]),
+      })),
+    });
     await card.locator('[data-action="view"]').click();
     const svg = card.locator(chartSvg);
     const lower = svg.locator('path[stroke="#5AA5FF"]');
@@ -465,6 +485,22 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.goto('/');
     await waitForChartsReady(page);
     const card = await expand(page, 'isolated-points');
+    await loadOptions(card, {
+      type: 'line',
+      id: 'isolated',
+      animation: false,
+      axes: { y: { min: 0, max: 100 } },
+      aria: { keyboard: true },
+      interaction: { selection: 'single' },
+      data: Array.from({ length: 1000 }, (_, i) => [
+        i,
+        [1, 498, 500, 998].includes(i)
+          ? null
+          : [0, 499, 999].includes(i)
+            ? 90
+            : 30 + Math.sin(i / 10) * 10,
+      ]),
+    });
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
@@ -510,13 +546,26 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
     await page.goto('/');
     await waitForChartsReady(page);
-    const card = await expand(page, 'time-bounds');
+    const card = await expand(page, 'basic-line');
+    await card.getByRole('button', { name: 'Time', exact: true }).click();
+    // The gallery auto-scales to edited dates. Exercise #47 with the original
+    // explicit numeric bounds, including the unaligned first and last readings.
+    await card.getByRole('tab', { name: 'Code' }).click();
+    const code = card.getByLabel('Chart code');
+    const min = Date.UTC(2026, 0, 1, 2, 17);
+    const max = Date.UTC(2026, 0, 6, 16, 49);
+    await code.fill(
+      (await code.inputValue()).replace('type: "time"', `type: "time", min: ${min}, max: ${max}`),
+    );
+    await expect(card.locator('.code-status')).toContainText('Live preview');
     await card.scrollIntoViewIfNeeded();
     const view = card.locator('[data-action="view"]');
     await view.click();
     const svg = card.locator(chartSvg);
     const circles = svg.locator('circle[fill="#5AA5FF"]');
-    await expect(circles).toHaveCount(3);
+    await expect(circles).toHaveCount(7);
+    const dates = await svg.locator('text').filter({ hasText: /^Jan / }).allTextContents();
+    expect(dates).toEqual(['Jan 2', 'Jan 3', 'Jan 4', 'Jan 5', 'Jan 6']);
     const xs = await circles.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('cx'))));
     const grid = svg.locator('path[stroke="#e2e8f0"]');
     const paths = await grid.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d') ?? ''));
@@ -526,8 +575,8 @@ test.describe('Ordinate playground browser smoke', () => {
     const left = horizontal![0]!;
     const right = horizontal![2]!;
     expect(xs[0]).toBeCloseTo(left, 2);
-    expect(xs[1]).toBeCloseTo((left + right) / 2, 1);
-    expect(xs[2]).toBeCloseTo(right, 2);
+    expect(xs[3]).toBeCloseTo((left + right) / 2, 1);
+    expect(xs[6]).toBeCloseTo(right, 2);
     await view.click();
 
     const [x, y] = await svgMarkCenter(card, 'circle[fill="#5AA5FF"]', 1);

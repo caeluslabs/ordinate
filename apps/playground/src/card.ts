@@ -1,6 +1,6 @@
 import { Chart } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from './examples.js';
-import { renderSource } from './source.js';
+import { createEditor } from './editor.js';
 
 const dialog = document.querySelector<HTMLDialogElement>('#inspect')!;
 const template = document.querySelector<HTMLTemplateElement>('#example')!;
@@ -22,11 +22,6 @@ export function mountExample(slot: HTMLElement, example: Example) {
   const host = card.querySelector<HTMLElement>('.stage-layer')!;
   const vector = card.querySelector<HTMLElement>('.stage-layer + .stage-layer')!;
   const menu = card.querySelector('details')!;
-  const source = card.querySelector<HTMLElement>('.source')!;
-  const code = source.querySelector('code')!;
-  const copyLabel = action('copy').querySelector('span')!;
-  const curves = card.querySelector<HTMLElement>('.curves')!;
-  const curve = curves.querySelector('select')!;
   const error = card.querySelector<HTMLElement>('.error')!;
 
   card.id = example.slug;
@@ -111,18 +106,7 @@ export function mountExample(slot: HTMLElement, example: Example) {
     }
   });
 
-  function updateCode(): void {
-    if (source.hidden) return;
-    copyLabel.textContent = 'Copy code';
-    renderSource(code, chart.getOption());
-  }
-
-  function showCode(show: boolean): void {
-    source.hidden = !show;
-    action('code').setAttribute('aria-pressed', String(show));
-    if (show) updateCode();
-    else code.replaceChildren();
-  }
+  const editor = createEditor(card, example, chart, options);
 
   function expand(trigger: HTMLButtonElement): void {
     const wasSvg = !vector.hidden;
@@ -131,14 +115,14 @@ export function mountExample(slot: HTMLElement, example: Example) {
     action('open').disabled = true;
     dialog.append(card);
     dialog.setAttribute('aria-labelledby', title.id);
-    showCode(trigger === action('code'));
+    editor.open(trigger === action('code'));
     dialog.showModal();
     action('close').focus();
     chart.resize();
     dialog.addEventListener(
       'close',
       () => {
-        showCode(false);
+        editor.close();
         action('open').disabled = false;
         slot.append(card);
         slot.style.height = '';
@@ -154,88 +138,10 @@ export function mountExample(slot: HTMLElement, example: Example) {
     const trigger = action(name);
     trigger.addEventListener('click', () => {
       if (!dialog.open) expand(trigger);
-      else if (name === 'code') showCode(source.hidden);
+      else if (name === 'code') editor.toggle();
     });
   }
   action('close').addEventListener('click', () => dialog.close());
   action('view').addEventListener('click', () => setSvgMode(vector.hidden));
-  action('copy').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      copyLabel.textContent = 'Copied';
-    } catch {
-      copyLabel.textContent = 'Copy failed';
-      window.getSelection()?.selectAllChildren(code);
-    }
-  });
-
-  action('randomize').addEventListener('click', () => {
-    example.datasets.randomize(chart);
-    updateCode();
-  });
-  action('add').addEventListener('click', () => {
-    example.datasets.add(chart);
-    updateCode();
-  });
-
-  let resetShape: (() => void) | undefined;
-  if (options.type === 'pie' && options.id) {
-    const id = options.id;
-    const ringSize = options.innerRadius || '60%';
-    const controls = card.querySelector<HTMLElement>('.slice-controls')!;
-    const radius = controls.querySelector('input')!;
-    const output = controls.querySelector('output')!;
-    controls.hidden = false;
-    action('add').title = 'Add a slice in the next palette color';
-
-    function showShape(donut: boolean): void {
-      const label = donut ? 'Donut' : 'Pie';
-      action('open').textContent = label;
-      vector.setAttribute('aria-label', label + ' (static SVG)');
-      action('donut').setAttribute('aria-pressed', String(donut));
-      action('pie').setAttribute('aria-pressed', String(!donut));
-    }
-    for (const shape of ['pie', 'donut']) {
-      action(shape).addEventListener('click', () => {
-        const donut = shape === 'donut';
-        chart.update({ series: [{ id, innerRadius: donut ? ringSize : 0 }] });
-        showShape(donut);
-        updateCode();
-      });
-    }
-    radius.addEventListener('input', () => {
-      output.value = radius.value + ' px';
-      chart.update({ series: [{ id, style: { borderRadius: radius.valueAsNumber } }] });
-      updateCode();
-    });
-    resetShape = () => {
-      showShape(Boolean(options.innerRadius));
-      radius.value = String(options.style?.borderRadius ?? 0);
-      output.value = radius.value + ' px';
-    };
-    resetShape();
-  }
-
-  if (options.type === 'line' && options.labels && options.id) {
-    const { id } = options;
-    curves.hidden = false;
-    curve.value = options.step ? 'step' : options.smooth ? 'smooth' : 'linear';
-    curve.addEventListener('change', () => {
-      const settings =
-        curve.value === 'step'
-          ? { smooth: null, step: 'after' as const }
-          : { smooth: curve.value === 'smooth', step: null };
-      const ids = chart.getOption().series?.map((item) => item.id!) ?? [id];
-      chart.update({ series: ids.map((id) => ({ id, ...settings })) });
-      updateCode();
-    });
-  }
-  const initialCurve = curve.value;
-  action('reset').addEventListener('click', () => {
-    chart.replace(options);
-    curve.value = initialCurve;
-    resetShape?.();
-    updateCode();
-  });
   return { setSvgMode };
 }

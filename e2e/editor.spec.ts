@@ -1,0 +1,686 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { examples } from '../apps/playground/src/examples.js';
+
+async function open(page: Page, id: string) {
+  const card = page.locator('#' + id);
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  const tab = (name: string) => card.getByRole('tab', { name, exact: true }).click();
+  const action = (name: string) => card.getByRole('button', { name, exact: true });
+  const rows = card.locator('.table-scroll tbody tr');
+  const code = card.getByLabel('Chart code');
+  const svg = card.locator('.stage-layer > svg');
+  return { card, tab, action, rows, code, svg };
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.card[data-rendered-revision]')).toHaveCount(examples.length);
+});
+
+// Rounded bars are SVG paths. Square segments are rects, as are the 10px legend swatches.
+function bars(svg: Locator, fill: string) {
+  return svg.locator(`:is(rect,path)[fill="${fill}"]:not([width="10"][height="10"])`);
+}
+
+test('lists all bar variants and preserves horizontal scales when adding a dataset', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: /^Bar / }).click();
+  await expect(page.locator('#grid .card:visible h2')).toHaveText([
+    'Grouped bars',
+    'Basic bar',
+    'Stacked bars',
+    'Positive and negative bars',
+  ]);
+  const { action, svg, card } = await open(page, 'basic-bars');
+  await action('Horizontal').click();
+  await action('Show SVG').click();
+  const first = bars(svg, '#5AA5FF');
+  await expect(first).toHaveCount(5);
+  const search = (await first.first().boundingBox())!;
+  const email = (await first.last().boundingBox())!;
+  expect(search.x).toBeCloseTo(email.x, 1);
+  expect(search.y).toBeLessThan(email.y);
+  expect(search.width / email.width).toBeCloseTo(420 / 95, 2);
+  await action('Add dataset').click();
+  await card.getByLabel('Series 2, Search').fill('210');
+  const added = bars(svg, '#F06565');
+  await expect(added).toHaveCount(5);
+  await expect
+    .poll(
+      async () =>
+        (await added.first().boundingBox())!.width / (await first.first().boundingBox())!.width,
+    )
+    .toBeCloseTo(0.5, 2);
+});
+
+test('stacks delivery counts without normalizing monthly totals', async ({ page }) => {
+  const { action, svg } = await open(page, 'stacked-bars');
+  await action('Show SVG').click();
+  const standard = bars(svg, '#5AA5FF');
+  const express = bars(svg, '#F06565');
+  const pickup = bars(svg, '#FFB454');
+  for (const segment of [standard, express, pickup]) await expect(segment).toHaveCount(6);
+  const a = (await standard.first().boundingBox())!;
+  const b = (await express.first().boundingBox())!;
+  const c = (await pickup.first().boundingBox())!;
+  expect(a.x).toBeCloseTo(b.x, 1);
+  expect(b.x).toBeCloseTo(c.x, 1);
+  expect(a.y).toBeCloseTo(b.y + b.height, 1);
+  expect(b.y).toBeCloseTo(c.y + c.height, 1);
+  const june = (await pickup.last().boundingBox())!;
+  expect((a.y + a.height - c.y) / (a.y + a.height - june.y)).toBeCloseTo(141 / 239, 2);
+});
+
+test('scales monthly counts to 100%, validates edits and recalculates after removal', async ({
+  page,
+}) => {
+  const { card, svg, action } = await open(page, 'stacked-bars');
+  await action('100%').click();
+  await action('Show SVG').click();
+  await expect(svg.getByText('Share (%)')).toBeVisible();
+  const standard = bars(svg, '#5AA5FF');
+  const pickup = bars(svg, '#FFB454');
+  await expect(pickup).toHaveCount(6);
+  const top = (await pickup.first().boundingBox())!.y;
+  const bottomBar = (await standard.first().boundingBox())!;
+  const total = bottomBar.y + bottomBar.height - top;
+  expect((await pickup.last().boundingBox())!.y).toBeCloseTo(top, 1);
+  const share = async () => (await standard.first().boundingBox())!.height / total;
+  expect(await share()).toBeCloseTo(85 / 141, 2);
+  const input = card.getByLabel('Standard, Jan');
+  await input.fill('-8');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(await share()).toBeCloseTo(85 / 141, 2);
+  await input.fill('28');
+  await expect.poll(share).toBeCloseTo(1 / 3, 2);
+  await action('Remove Express').click();
+  await expect.poll(share).toBeCloseTo(28 / 44, 2);
+  await action('Undo').click();
+  await expect.poll(share).toBeCloseTo(1 / 3, 2);
+  await input.fill('0');
+  await card.getByLabel('Express, Jan').fill('0');
+  await card.getByLabel('Pickup, Jan').fill('0');
+  await expect(pickup).toHaveCount(5);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('anchors gains and losses at zero and keeps both signs and gaps when randomized', async ({
+  page,
+}) => {
+  const { action, svg, rows } = await open(page, 'positive-negative-bars');
+  await action('Show SVG').click();
+  const marks = bars(svg, '#5AA5FF');
+  await expect(marks).toHaveCount(8);
+  const baseline = (await svg.locator('path[stroke-dasharray]').boundingBox())!;
+  const zero = baseline.y + baseline.height / 2;
+  const gain = (await marks.first().boundingBox())!;
+  const loss = (await marks.nth(2).boundingBox())!;
+  expect(gain.y + gain.height).toBeCloseTo(zero, 1);
+  expect(loss.y).toBeCloseTo(zero, 1);
+  await rows.first().locator('.numeric').fill('');
+  // Exercise the fallback when the random generator draws only positive values.
+  await page.evaluate(() => {
+    Math.random = () => 0.9;
+  });
+  await action('Randomize data').click();
+  const data = await rows
+    .locator('input.numeric')
+    .evaluateAll((cells) => cells.map((el) => (el as HTMLInputElement).value));
+  expect(data[0]).toBe('');
+  expect(data.some((value) => Number(value) < 0)).toBe(true);
+  expect(data.some((value) => Number(value) > 0)).toBe(true);
+  await expect(marks).toHaveCount(7);
+});
+
+test('short examples expose real gaps and aligned stacked datasets with editable values', async ({
+  page,
+}) => {
+  const gaps = await open(page, 'isolated-points');
+  await expect(gaps.rows).toHaveCount(12);
+  const missing = gaps.rows.nth(4).locator('input.numeric');
+  await expect(missing).toHaveValue('');
+  await gaps.action('Show SVG').click();
+  const markers = gaps.svg.locator('circle[fill="#5AA5FF"]');
+  await expect(markers).toHaveCount(10);
+  await missing.fill('21');
+  await expect(markers).toHaveCount(11);
+  await missing.fill('');
+  await expect(markers).toHaveCount(10);
+  await gaps.action('Randomize data').click();
+  await expect(missing).toHaveValue('');
+  await gaps.action('Close example').click();
+  const stack = await open(page, 'stacked-areas');
+  await expect(stack.rows).toHaveCount(12);
+  await stack.action('Show SVG').click();
+  const upper = stack.svg.locator('path[fill="#F06565"]');
+  const original = await upper.getAttribute('d');
+  await stack.card.getByLabel('Online, Feb').fill('99');
+  await expect(upper).not.toHaveAttribute('d', original!);
+  await stack.tab('Code');
+  await expect(stack.code).toHaveValue(/32, 99, 40/);
+});
+
+test('table edits, add, remove, undo and reset stay in sync on every example', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  for (const example of examples) {
+    await test.step(example.title, async () => {
+      const { card, tab, code, rows, action } = await open(page, example.slug);
+      const first = rows.first().locator('input.numeric').first();
+      const initial = await first.inputValue();
+      await expect(action('Undo')).toBeDisabled();
+      await first.fill('34');
+      await first.press('Control+z');
+      await expect(first).toHaveValue(initial);
+      await page.keyboard.press('Control+Shift+z');
+      await expect(first).toHaveValue('34');
+      await tab('Code');
+      const edited = await code.inputValue();
+      await action('Add dataset').click();
+      const added = await code.inputValue();
+      expect(added).not.toEqual(edited);
+      await action('Remove dataset').click();
+      await action('Undo').click();
+      await expect(code).toHaveValue(added);
+      await action('Redo').click();
+      await tab('Data');
+      await expect(first).toHaveValue('34');
+      await action('Reset').click();
+      await expect(first).toHaveValue(initial);
+      await action('Undo').click();
+      await expect(first).toHaveValue('34');
+      await action('Randomize data').click();
+      await expect(action('Redo')).toBeDisabled();
+      await expect(card.locator('.error')).toBeEmpty();
+      await action('Close example').click();
+    });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('edits shared records and percentages and removes a specific column without losing other data', async ({
+  page,
+}) => {
+  const { card, tab, action, code, rows } = await open(page, 'dual-axis-performance');
+  await card.getByLabel('Margin, Jan').fill('53.5');
+  await rows.first().locator('input').first().fill('January');
+  await action('Add dataset').click();
+  await card.getByLabel('Margin 2, January').fill('29');
+  await action('Remove Margin').click();
+  await tab('Code');
+  await expect(code).toHaveValue(/month: "January"/);
+  await expect(code).toHaveValue(/margin2: 0.29/);
+  await expect(code).not.toHaveValue(/\bmargin:/);
+  await action('Undo').click();
+  await expect(code).toHaveValue(/margin: 0.535/);
+  await tab('Data');
+  await expect(card.getByLabel('Margin 2, January')).toHaveValue('29');
+});
+
+test('palette edits recolor slices and upcoming datasets, remain scoped, and can be undone', async ({
+  page,
+}) => {
+  const { card, action, tab, svg, code } = await open(page, 'donut-devices');
+  await action('Show SVG').click();
+  await tab('Palette');
+  const hex = card.getByLabel('Hex color 1', { exact: true });
+  const slices = svg.locator('path[fill-rule="evenodd"]');
+  await hex.fill('bad');
+  await expect(hex).toHaveAttribute('aria-invalid', 'true');
+  await expect(slices.first()).toHaveAttribute('fill', '#5AA5FF');
+  await hex.fill('#122334');
+  await expect(slices.first()).toHaveAttribute('fill', '#122334');
+  await card.getByLabel('Pick color 4').fill('#334455');
+  await action('Add dataset').click();
+  await expect(slices.last()).toHaveAttribute('fill', '#334455');
+  await action('Restore palette').click();
+  await expect(slices.first()).toHaveAttribute('fill', '#5AA5FF');
+  await action('Undo').click();
+  await tab('Code');
+  await expect(code).toHaveValue(/#122334/);
+  await expect(code).toHaveValue(/#334455/);
+  await tab('Data');
+  await action('Remove Mobile').click();
+  await expect(slices).toHaveCount(3);
+  await expect(code).toBeHidden();
+  await action('Remove dataset').click();
+  await action('Remove dataset').click();
+  await expect(action('Remove dataset')).toBeDisabled();
+  await expect(slices).toHaveCount(1);
+  await action('Close example').click();
+  const other = await open(page, 'line-area');
+  await other.tab('Palette');
+  await expect(other.card.getByLabel('Hex color 1', { exact: true })).toHaveValue('#5AA5FF');
+});
+
+test('scrolls Code with the wheel and keeps highlighting and line numbers aligned', async ({
+  page,
+}) => {
+  const { card, tab, code } = await open(page, 'dual-axis-performance');
+  await tab('Code');
+  const preview = card.locator('.code-area pre');
+  const numbers = card.locator('.code-area .numbers');
+  await code.hover();
+  await page.mouse.wheel(0, 800);
+  await expect.poll(() => code.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const top = await code.evaluate((el) => el.scrollTop);
+  await expect(preview).toHaveJSProperty('scrollTop', top);
+  await expect(numbers).toHaveJSProperty('scrollTop', top);
+
+  await code.fill(`// ${'wide line '.repeat(15)}\n${await code.inputValue()}`);
+  await code.press('Control+Enter');
+  await code.hover();
+  await page.mouse.wheel(240, 0);
+  await expect.poll(() => code.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(preview).toHaveJSProperty('scrollLeft', await code.evaluate((el) => el.scrollLeft));
+  await expect(numbers).toHaveJSProperty('scrollLeft', 0);
+});
+
+test('edited examples can be pasted back into Code with their datasets and colors intact', async ({
+  page,
+}) => {
+  for (const example of examples) {
+    await test.step(example.title, async () => {
+      const { card, action, tab, code, rows } = await open(page, example.slug);
+      await action('Add dataset').click();
+      await rows.first().locator('.numeric').last().fill('33');
+      await tab('Palette');
+      await card.getByLabel('Hex color 1', { exact: true }).fill('16a085');
+      await tab('Code');
+      const source = await code.inputValue();
+      await action('Reset').click();
+      await expect(code).not.toHaveValue(source);
+      await code.fill(source);
+      await code.press('Control+Enter');
+      await expect(card.locator('.code-status')).toContainText('Live preview');
+      await tab('Data');
+      await expect(rows.first().locator('.numeric').last()).toHaveValue('33');
+      await tab('Palette');
+      await expect(card.getByLabel('Hex color 1', { exact: true })).toHaveValue('#16A085');
+      await action('Close example').click();
+    });
+  }
+});
+
+test('code editor maps syntax and chart errors to lines and preserves the last valid preview', async ({
+  page,
+}) => {
+  const { card, action, tab, code, svg, rows } = await open(page, 'line-area');
+  await action('Show SVG').click();
+  await tab('Code');
+  const status = card.locator('.code-status');
+  const original = await code.inputValue();
+  const valid = original.replace('95, 148', '451, 148').replace('smooth: true', 'smooth: false');
+  await code.fill(valid);
+  await expect(status).toContainText('Live preview');
+  await expect(card.getByLabel('Curve')).toHaveValue('linear');
+  await expect(svg.locator('path[stroke="#5AA5FF"]')).not.toHaveAttribute('d', / C /);
+  const before = await svg.innerHTML();
+  for (const [source, line] of [
+    ['{\n  type: "line",\n  data: [1, 2, }\n}', 3],
+    ['{\n type: "line",\n data: [1,2],\n smooth: "yes"\n}', 4],
+    ['{\n type:"pie", data:[1,2],\n style:{ borderRadius:-1 }\n}', 3],
+    ['{\n type:"line",\n data:[1,2],\n palette:["not-a-color"]\n}', 4],
+    ['{\n type:"bar",\n data: [1, alert(1)]\n}', 3],
+  ] as const) {
+    await code.fill(source);
+    await expect(status).toContainText('Line ' + line + ',');
+    await expect(card.locator('.code-line.fault')).toHaveCount(1);
+    await expect(code).toHaveAttribute('aria-invalid', 'true');
+    expect(await svg.innerHTML()).toEqual(before);
+  }
+  await action('Revert').click();
+  await expect(code).toHaveValue(valid);
+  await tab('Data');
+  await expect(rows.first().locator('.numeric')).toHaveValue('451');
+  await action('Undo').click();
+  await expect(rows.first().locator('.numeric')).toHaveValue('95');
+  await tab('Code');
+  await code.fill("{type: 'bar', labels: ['A','B'], data: [32, 44]}");
+  await expect(status).toContainText('Live preview');
+  await tab('Data');
+  await expect(rows).toHaveCount(2);
+  await action('Add dataset').click();
+  await expect(rows.first().locator('.numeric')).toHaveCount(2);
+  await tab('Code');
+  await code.fill("{type: 'pie', labels: ['A','B'], data: [4, 6]}");
+  await expect(status).toContainText('Live preview');
+  await tab('Data');
+  await action('Add dataset').click();
+  await expect(rows).toHaveCount(3);
+  await action('Remove A').click();
+  await expect(rows.first().locator('.numeric')).toHaveValue('6');
+});
+
+test('Basic line changes x spacing without losing edited values, dates or run names', async ({
+  page,
+}) => {
+  await expect(page.locator('#grid .card')).toHaveCount(11);
+  await page.getByRole('searchbox').fill('time axis');
+  await expect(page.locator('#grid .card:visible')).toHaveId('basic-line');
+  const { action, rows, svg, card, tab } = await open(page, 'basic-line');
+  await expect(action('Category')).toHaveAttribute('aria-pressed', 'true');
+  await action('Show SVG').click();
+  const marks = svg.locator('circle[fill="#5AA5FF"]');
+  const gapRatio = () =>
+    marks.evaluateAll((nodes) => {
+      const xs = nodes.map((n) => Number(n.getAttribute('cx')));
+      return (xs[1]! - xs[0]!) / (xs[2]! - xs[1]!);
+    });
+  await expect(marks).toHaveCount(7);
+  await expect.poll(gapRatio).toBeCloseTo(1, 2);
+  const label = rows.first().locator('input').first();
+  const value = rows.first().locator('.numeric').first();
+  await label.fill('Baseline');
+  await value.fill('31');
+  await action('Add dataset').click();
+  await action('Time').click();
+  // The first two elapsed intervals are 29h 43m and 10h.
+  await expect.poll(gapRatio).toBeCloseTo((29 * 60 + 43) / 600, 2);
+  await expect(value).toHaveValue('31');
+  await expect(svg.locator('circle[fill="#F06565"]')).toHaveCount(7);
+  await label.fill('2026-01-01T03:00');
+  await action('Category').click();
+  await expect(label).toHaveValue('Baseline');
+  await expect.poll(gapRatio).toBeCloseTo(1, 2);
+  await action('Undo').click();
+  await expect(action('Time')).toHaveAttribute('aria-pressed', 'true');
+  await expect(label).toHaveValue('2026-01-01T03:00');
+  await tab('Display');
+  await card.getByRole('slider', { name: 'Data points' }).fill('15');
+  await action('Category').click();
+  await tab('Data');
+  await expect(rows.last().locator('input').first()).toHaveValue('Run 15');
+  await action('Time').click();
+  await expect(rows).toHaveCount(15);
+  await expect(label).toHaveValue('2026-01-01T03:00');
+  await action('Reset').click();
+  await expect(action('Category')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(7);
+  await expect(label).toHaveValue('Run 1');
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('preserves UTC points, rejects invalid cells and keeps the editor within narrow screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 810 });
+  const { card, rows, tab, code, action } = await open(page, 'basic-line');
+  await action('Time').click();
+  const input = rows.nth(1).locator('input[type=datetime-local]');
+  await input.fill('2026-01-02T12:12');
+  await rows.nth(1).locator('.numeric').fill('abc');
+  await expect(card.locator('.field-error:visible')).toContainText('finite number');
+  await tab('Code');
+  await expect(code).toHaveValue(new RegExp(String(Date.UTC(2026, 0, 2, 12, 12))));
+  await code.fill((await code.inputValue()).replace('14, 20, 16', '14, 45, 16'));
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+  await tab('Data');
+  await expect(rows.nth(1).locator('.numeric')).toHaveValue('45');
+  await action('Add dataset').click();
+  for (const name of ['Data', 'Display', 'Palette', 'Code']) {
+    await tab(name);
+    expect(await page.locator('#inspect').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+});
+
+test('finds chart variations and updates multi-line curves and fills in the preview and code', async ({
+  page,
+}) => {
+  const search = page.getByRole('searchbox');
+  await search.fill('100% stacked');
+  await expect(page.locator('#grid .card:visible h2')).toHaveText([
+    'Stacked bars',
+    'Stacked areas',
+  ]);
+  await search.fill('multiple lines');
+  const { card, action, svg, tab, code } = await open(page, 'multiple-lines');
+  await action('Show SVG').click();
+  const fills = svg.locator('path[fill]:not([fill="none"])');
+  await expect(fills).toHaveCount(0);
+  await card.getByLabel('Area fill').check();
+  await expect(fills).toHaveCount(3);
+  await card.getByLabel('Curve').selectOption('smooth');
+  await expect(svg.locator('path[stroke="#5AA5FF"]').first()).toHaveAttribute('d', / C /);
+  await tab('Code');
+  expect((await code.inputValue()).match(/smooth: true/g)).toHaveLength(3);
+  await card.getByLabel('Area fill').uncheck();
+  await expect(fills).toHaveCount(0);
+  await action('Undo').click();
+  await expect(fills).toHaveCount(3);
+  await expect(card.getByLabel('Area fill')).toBeChecked();
+});
+
+test('rotates percentage stacks, keeping the right labels, grid and normalized shares', async ({
+  page,
+}) => {
+  const { card, tab, action, svg, code } = await open(page, 'stacked-bars');
+  await action('100%').click();
+  await action('Horizontal').click();
+  await action('Show SVG').click();
+  const first = bars(svg, '#5AA5FF');
+  const last = bars(svg, '#FFB454');
+  await expect(last).toHaveCount(6);
+  const a = (await first.first().boundingBox())!;
+  const b = (await last.first().boundingBox())!;
+  const c = (await last.last().boundingBox())!;
+  expect(b.x + b.width).toBeCloseTo(c.x + c.width, 1);
+  expect(a.width / (b.x + b.width - a.x)).toBeCloseTo(85 / 141, 2);
+  await tab('Code');
+  await expect(code).toHaveValue(/x: \{[^}]*title: "Share \(%\)"/);
+  await action('Add dataset').click();
+  expect((await code.inputValue()).match(/orientation: "horizontal"/g)).toHaveLength(4);
+  expect((await code.inputValue()).match(/stackMode: "percent"/g)).toHaveLength(4);
+  await action('Vertical').click();
+  await expect(code).toHaveValue(/y: \{[^}]*title: "Share \(%\)"/);
+  await action('Normal').click();
+  await expect(svg.getByText('Share (%)')).toHaveCount(0);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('applies percentage stacking to areas and rejects negative data without damaging the chart', async ({
+  page,
+}) => {
+  const { card, action, svg, rows } = await open(page, 'stacked-areas');
+  const value = rows.first().locator('.numeric').first();
+  await value.fill('-2');
+  await action('100%').click();
+  await expect(action('Normal')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.locator('.error')).toContainText('non-negative');
+  await value.fill('32');
+  await action('100%').click();
+  await action('Show SVG').click();
+  await expect(svg.getByText('Share (%)')).toBeVisible();
+  const top = svg.locator('circle[fill="#F06565"]');
+  await expect(top).toHaveCount(12);
+  const heights = await top.evaluateAll((items) => items.map((item) => item.getAttribute('cy')));
+  expect(new Set(heights).size).toBe(1);
+  await action('Undo').click();
+  await expect(svg.getByText('Share (%)')).toHaveCount(0);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('changes display settings and bar radius with undo, reset and live export', async ({
+  page,
+}) => {
+  const { card, action, tab, svg, code } = await open(page, 'grouped-bars');
+  await tab('Display');
+  await action('Show SVG').click();
+  await expect(svg.getByText('2025')).toBeVisible();
+  await card.getByRole('switch', { name: 'Legend' }).uncheck();
+  await expect(svg.getByText('2025')).toHaveCount(0);
+  await card.getByRole('switch', { name: 'Grid lines' }).uncheck();
+  await card.getByRole('switch', { name: 'Animation' }).uncheck();
+  await card.getByRole('slider', { name: 'Corner radius' }).fill('0');
+  await expect(svg.locator('rect[fill="#5AA5FF"]')).toHaveCount(4);
+  await tab('Code');
+  await expect(code).toHaveValue(/animation: false/);
+  await expect(code).toHaveValue(/grid: false/);
+  await action('Undo').click();
+  await expect(svg.locator('path[fill="#5AA5FF"]')).toHaveCount(4);
+  await action('Reset').click();
+  await expect(svg.getByText('2025')).toBeVisible();
+  await tab('Display');
+  for (const name of ['Legend', 'Grid lines', 'Animation'])
+    await expect(card.getByRole('switch', { name })).toBeChecked();
+  await action('Horizontal').click();
+  const bar = (await bars(svg, '#5AA5FF').first().boundingBox())!;
+  expect(bar.width).toBeGreaterThan(bar.height);
+});
+
+test('restores hidden rows after resizing, adding and removing datasets on every chart', async ({
+  page,
+}) => {
+  for (const example of examples) {
+    await test.step(example.title, async () => {
+      const { card, action, rows, tab } = await open(page, example.slug);
+      const count = await rows.count();
+      const points = card.getByRole('slider', { name: 'Data points' });
+      if (example.category === 'Pie') {
+        await tab('Display');
+        await expect(points).toHaveCount(0);
+        await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
+      } else {
+        await rows.last().locator('.numeric').first().fill('33');
+        await tab('Display');
+        await expect(points).toHaveValue(String(count));
+        await points.fill('2');
+        await tab('Data');
+        await expect(rows).toHaveCount(2);
+        await action('Add dataset').click();
+        await tab('Display');
+        await points.fill(String(count));
+        await tab('Data');
+        await expect(rows).toHaveCount(count);
+        await expect(rows.last().locator('.numeric').first()).toHaveValue('33');
+        await expect(rows.last().locator('.numeric').last()).not.toHaveValue('');
+        await action('Remove dataset').click();
+        await expect(card.locator('.error')).toBeEmpty();
+      }
+      await action('Close example').click();
+    });
+  }
+});
+
+test('extends the basic line and keeps data synchronized when points are hidden', async ({
+  page,
+}) => {
+  const { card, tab, rows, action, svg, code } = await open(page, 'basic-line');
+  await tab('Display');
+  const slider = card.getByRole('slider', { name: 'Data points' });
+  await slider.fill('15');
+  await action('Show SVG').click();
+  const marks = svg.locator('circle[fill="#5AA5FF"]');
+  await expect(marks).toHaveCount(15);
+  await tab('Data');
+  await rows.last().locator('.numeric').fill('89');
+  await tab('Display');
+  await slider.fill('3');
+  await tab('Code');
+  await expect(code).not.toHaveValue(/Run 15/);
+  await expect(marks).toHaveCount(3);
+  await action('Undo').click();
+  await expect(marks).toHaveCount(15);
+  await tab('Data');
+  await expect(card.getByLabel('Response time (ms), Run 15')).toHaveValue('89');
+  await action('Reset').click();
+  await expect(rows).toHaveCount(7);
+});
+
+test('area opacity changes the fill in Canvas and SVG without fading the line or its markers', async ({
+  page,
+}) => {
+  const { card, tab, action, svg, code } = await open(page, 'line-area');
+  await tab('Display');
+  const opacity = card.getByRole('slider', { name: 'Area opacity' });
+  await expect(opacity).toHaveValue('14');
+  const canvas = card.locator('canvas');
+  // Inside the filled region, well below the line. Count solid palette pixels so
+  // the test is independent of which gridlines and tick labels are present.
+  const solidPixels = () =>
+    canvas.evaluate((node: HTMLCanvasElement) => {
+      const image = node
+        .getContext('2d')!
+        .getImageData(Math.floor(node.width * 0.53), Math.floor(node.height * 0.75), 8, 8).data;
+      let solid = 0;
+      for (let i = 0; i < image.length; i += 4) {
+        if (image[i] === 90 && image[i + 1] === 165 && image[i + 2] === 255 && image[i + 3] === 255)
+          solid++;
+      }
+      return solid;
+    });
+  await opacity.fill('100');
+  await expect.poll(solidPixels).toBe(64);
+  await opacity.fill('0');
+  await expect.poll(solidPixels).toBe(0);
+  await action('Show SVG').click();
+  const fill = svg.locator('path[fill="#5AA5FF"]');
+  await expect(fill).toHaveAttribute('opacity', '0');
+  await expect(svg.locator('path[stroke="#5AA5FF"]')).toHaveCSS('opacity', '1');
+  await expect(svg.locator('circle[fill="#5AA5FF"]')).toHaveCount(12);
+  await action('Undo').click();
+  await expect(opacity).toHaveValue('100');
+  await expect(fill).toHaveAttribute('opacity', '1');
+  await action('Redo').click();
+  await expect(opacity).toHaveValue('0');
+  await opacity.fill('57');
+  await tab('Code');
+  await expect(code).toHaveValue(/area: \{ style: \{ opacity: 0.57 \} \}/);
+  await action('Reset').click();
+  await expect(fill).toHaveAttribute('opacity', '0.14');
+});
+
+test('stacked areas retain opacity through percentage stacking, new datasets and fill toggles', async ({
+  page,
+}) => {
+  const { card, tab, action, svg } = await open(page, 'stacked-areas');
+  await tab('Display');
+  const opacity = card.getByRole('slider', { name: 'Area opacity' });
+  await expect(opacity).toHaveAttribute('aria-valuetext', '42%');
+  await opacity.fill('67');
+  await action('100%').click();
+  await action('Add dataset').click();
+  await action('Show SVG').click();
+  const filled = svg.locator('path[opacity="0.67"]');
+  await expect(filled).toHaveCount(3);
+  const toggle = card.getByRole('switch', { name: 'Area fill' });
+  await toggle.uncheck();
+  await expect(opacity).toBeHidden();
+  await expect(filled).toHaveCount(0);
+  await toggle.check();
+  await expect(opacity).toHaveValue('67');
+  await expect(filled).toHaveCount(3);
+  await action('Reset').click();
+  await expect(opacity).toHaveValue('42');
+});
+
+test('area opacity follows Code, preserves custom colors and only edits filled lines', async ({
+  page,
+}) => {
+  const { card, tab, action, code, svg } = await open(page, 'basic-line');
+  await tab('Display');
+  const opacity = card.getByRole('slider', { name: 'Area opacity' });
+  await expect(opacity).toHaveCount(0);
+  await card.getByRole('switch', { name: 'Area fill' }).check();
+  await expect(opacity).toHaveValue('14');
+  await tab('Code');
+  await code.fill(`{labels:['A','B','C'],series:[
+    {type:'line', data:[1,4,2],area:{style:{fill:'#118855',opacity:0.31}}},
+    {type:'line', data:[2,3,5],area:true},
+    {type:'line', data:[1,2,3]}
+  ]}`);
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+  await tab('Display');
+  await expect(opacity).toHaveAttribute('aria-valuetext', 'Mixed');
+  await opacity.fill('78');
+  await action('Show SVG').click();
+  await expect(svg.locator('path[opacity="0.78"]')).toHaveCount(2);
+  await expect(svg.locator('path[fill="#118855"]')).toHaveAttribute('opacity', '0.78');
+  await action('Undo').click();
+  await expect(svg.locator('path[fill="#118855"]')).toHaveAttribute('opacity', '0.31');
+  await expect(svg.locator('path[opacity="0.15"]')).toHaveCount(1);
+});

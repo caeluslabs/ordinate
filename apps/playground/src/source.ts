@@ -28,23 +28,33 @@ function literal(value: unknown, indent = ''): string {
   return open + '\n' + pad + parts.join(',\n' + pad) + '\n' + indent + close;
 }
 
-export function renderSource(code: HTMLElement, options: object): void {
-  const source = `import { Chart } from '@caelushq/ordinate';\n\nnew Chart('#chart', ${literal(options)});`;
-  // Large point arrays stay plain text to avoid building thousands of spans.
-  code.textContent = source;
-  if (source.length > 10000) return;
+export function sourceFor(options: object): string {
+  return `import { Chart } from '@caelushq/ordinate';\n\nnew Chart('#chart', ${literal(options)});`;
+}
 
-  const tokens =
-    /"(?:[^"\\]|\\.)*"|'[^']*'|\b(?:new|import|from|true|false|null)\b|-?\b\d+(?:\.\d+)?/g;
+// The textarea owns editing, selection and accessibility. Its mirror contains only
+// text nodes and fixed CSS classes so strings in a pasted example stay literal.
+export function highlight(code: HTMLElement, source: string, errorLine?: number): void {
+  const lines = source.split('\n');
   const fragment = document.createDocumentFragment();
-  let offset = 0;
-  for (const match of source.matchAll(tokens)) {
-    const token = document.createElement('span');
-    token.textContent = match[0];
-    token.className = /^['"]/.test(match[0]) ? 'string' : 'value';
-    fragment.append(source.slice(offset, match.index), token);
-    offset = match.index + match[0].length;
-  }
-  fragment.append(source.slice(offset));
+  const tokens =
+    /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\/\/.*|\b(?:new|import|from|true|false|null)\b|-?\b\d+(?:\.\d+)?/g;
+  lines.forEach((line, i) => {
+    const row = document.createElement('span');
+    row.className = errorLine === i + 1 ? 'code-line fault' : 'code-line';
+    let offset = 0;
+    if (source.length < 30000) {
+      for (const match of line.matchAll(tokens)) {
+        const token = document.createElement('span');
+        token.textContent = match[0];
+        token.className = /^['"]/.test(match[0]) ? 'string' : 'value';
+        row.append(line.slice(offset, match.index), token);
+        offset = match.index + match[0].length;
+      }
+    }
+    row.append(line.slice(offset));
+    if (i) fragment.append('\n');
+    fragment.append(row);
+  });
   code.replaceChildren(fragment);
 }

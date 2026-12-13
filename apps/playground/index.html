@@ -77,6 +77,29 @@
       <article class="card">
         <header>
           <h2><button data-action="open"></button></h2>
+          <div class="history detail">
+            <button
+              class="icon"
+              data-action="undo"
+              aria-label="Undo"
+              title="Undo (Ctrl/⌘ Z)"
+              disabled
+            >
+              <svg aria-hidden="true"><use href="#undo" /></svg>
+            </button>
+            <button
+              class="icon"
+              data-action="redo"
+              aria-label="Redo"
+              title="Redo (Ctrl/⌘ Shift Z)"
+              disabled
+            >
+              <svg aria-hidden="true"><use href="#redo" /></svg>
+            </button>
+            <button class="icon" data-action="reset" aria-label="Reset" title="Reset example">
+              <svg aria-hidden="true"><use href="#reset" /></svg>
+            </button>
+          </div>
           <button class="icon" data-action="code" aria-label="View code" title="View code">
             <svg aria-hidden="true"><use href="#code" /></svg>
           </button>
@@ -111,6 +134,32 @@
               <div class="stage-layer" role="img" hidden></div>
             </div>
             <div class="controls detail">
+              <div class="variants" hidden>
+                <div class="switch orientation" role="group" aria-label="Orientation" hidden>
+                  <button data-action="vertical">Vertical</button>
+                  <button data-action="horizontal">Horizontal</button>
+                </div>
+                <label class="curves" hidden
+                  >Curve
+                  <select aria-label="Curve">
+                    <option value="linear">Linear</option>
+                    <option value="smooth">Smooth</option>
+                    <option value="step">Step</option>
+                  </select>
+                </label>
+                <label class="area-fill" hidden
+                  >Area fill
+                  <input class="toggle" type="checkbox" role="switch" aria-label="Area fill" />
+                </label>
+                <div class="switch x-axis" role="group" aria-label="X axis" hidden>
+                  <button data-action="category" title="Space the runs evenly">Category</button>
+                  <button data-action="time" title="Space the runs by elapsed time">Time</button>
+                </div>
+                <div class="switch stacking" role="group" aria-label="Stacking" hidden>
+                  <button data-action="normal" title="Stack by value">Normal</button>
+                  <button data-action="percent" title="Stack by percentage">100%</button>
+                </div>
+              </div>
               <div class="slice-controls" hidden>
                 <div class="switch" role="group" aria-label="Chart shape">
                   <button data-action="pie">Pie</button>
@@ -129,28 +178,91 @@
                 <button class="button" data-action="add">
                   <svg aria-hidden="true"><use href="#plus" /></svg> Add dataset
                 </button>
-              </div>
-              <div class="curves" hidden>
-                <select aria-label="Curve">
-                  <option value="smooth">Smooth</option>
-                  <option value="step">Step</option>
-                  <option value="linear">Linear</option>
-                </select>
+                <button class="button" data-action="remove">
+                  <svg aria-hidden="true"><use href="#minus" /></svg> Remove dataset
+                </button>
               </div>
               <button class="button" data-action="view"></button>
-              <button class="button" data-action="reset">
-                <svg aria-hidden="true"><use href="#reset" /></svg> Reset
-              </button>
             </div>
           </div>
-          <section class="source" hidden>
-            <header>
-              JavaScript
-              <button class="button" data-action="copy">
-                <svg aria-hidden="true"><use href="#copy" /></svg> <span>Copy code</span>
-              </button>
-            </header>
-            <pre tabindex="0"><code></code></pre>
+          <section class="inspector detail" aria-label="Chart editor">
+            <div class="tabs" role="tablist" aria-label="Chart settings">
+              <button role="tab" data-tab="data">Data</button>
+              <button role="tab" data-tab="display">Display</button>
+              <button role="tab" data-tab="palette">Palette</button>
+              <button role="tab" data-tab="code">Code</button>
+            </div>
+            <section role="tabpanel" data-panel="data">
+              <div class="table-scroll"></div>
+              <div class="field-error" role="alert"></div>
+              <footer class="data-note"></footer>
+            </section>
+            <section role="tabpanel" data-panel="display" hidden>
+              <div class="display-options">
+                <label class="points">
+                  <span>Data points</span>
+                  <input type="range" min="2" aria-label="Data points" />
+                  <span class="reading"></span>
+                </label>
+                <label class="area-opacity" hidden>
+                  <span>Area opacity</span>
+                  <input type="range" min="0" max="100" step="1" aria-label="Area opacity" />
+                  <span class="reading"></span>
+                </label>
+                <label class="bar-radius">
+                  <span>Corner radius</span>
+                  <input type="range" min="0" max="24" aria-label="Corner radius" />
+                  <span class="reading"></span>
+                </label>
+                <label
+                  >Legend
+                  <input type="checkbox" role="switch" class="toggle" data-display="legend" />
+                </label>
+                <label
+                  >Grid lines
+                  <input type="checkbox" role="switch" class="toggle" data-display="grid" />
+                </label>
+                <label
+                  >Animation
+                  <input type="checkbox" role="switch" class="toggle" data-display="animation" />
+                </label>
+              </div>
+              <footer>Display settings are included in the example code.</footer>
+            </section>
+            <section role="tabpanel" data-panel="palette" hidden>
+              <header>
+                Series colors<button class="button" data-action="default-colors">
+                  Restore palette
+                </button>
+              </header>
+              <div class="colors"></div>
+              <div class="field-error" role="alert"></div>
+              <footer>Colors repeat in order. Pick a swatch or enter a hex value.</footer>
+            </section>
+            <section role="tabpanel" class="source" data-panel="code" hidden>
+              <header>
+                JavaScript
+                <button class="button" data-action="copy">
+                  <svg aria-hidden="true"><use href="#copy" /></svg> <span>Copy code</span>
+                </button>
+              </header>
+              <div class="code-area">
+                <div class="numbers" aria-hidden="true"></div>
+                <pre aria-hidden="true"><code></code></pre>
+                <textarea
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  autocorrect="off"
+                  aria-label="Chart code"
+                  wrap="off"
+                ></textarea>
+              </div>
+              <footer>
+                <span class="code-status" role="status"></span>
+                <button data-action="revert" hidden>Revert</button>
+              </footer>
+            </section>
           </section>
         </div>
         <div class="error" role="alert"></div>
@@ -175,12 +287,18 @@
         <dd><kbd>Home</kbd> <kbd>End</kbd></dd>
         <dt>Select a point</dt>
         <dd><kbd>Enter</kbd></dd>
+        <dt>Undo an edit</dt>
+        <dd><kbd>Ctrl</kbd> <kbd>Z</kbd></dd>
+        <dt>Redo an edit</dt>
+        <dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dd>
+        <dt>Apply code now</dt>
+        <dd><kbd>Ctrl</kbd> <kbd>Enter</kbd></dd>
         <dt>Clear selection or close</dt>
         <dd><kbd>Esc</kbd></dd>
       </dl>
       <p>
-        Use Canvas to explore data and toggle legend items. SVG shows a static preview of the
-        export.
+        On Mac, use Command in place of Ctrl. Use Canvas to explore data and toggle legend items.
+        SVG shows a static preview of the export.
       </p>
     </dialog>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -226,6 +344,13 @@
         <rect x="8" y="8" width="13" height="13" rx="2" />
         <path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1" />
       </symbol>
+      <symbol id="undo" viewBox="0 0 24 24">
+        <path d="m9 4-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3" />
+      </symbol>
+      <symbol id="redo" viewBox="0 0 24 24">
+        <path d="m15 4 6 6-6 6m6-6H10a6 6 0 0 0-6 6v3" />
+      </symbol>
+      <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
       <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
       <symbol id="shuffle" viewBox="0 0 24 24">
         <path
