@@ -107,7 +107,7 @@ function checkString(value: unknown, path: string): string {
   return value;
 }
 
-function checkNumber(value: unknown, path: string, min?: number, max?: number): number {
+export function checkNumber(value: unknown, path: string, min?: number, max?: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     invalidOption('Expected a finite number', path);
   }
@@ -120,13 +120,13 @@ function checkNumber(value: unknown, path: string, min?: number, max?: number): 
   return value;
 }
 
-function checkPositive(value: unknown, path: string): number {
+export function checkPositive(value: unknown, path: string): number {
   const n = checkNumber(value, path);
   if (n <= 0) invalidOption(`Value must be > 0, got ${n}`, path);
   return n;
 }
 
-function checkBool(value: unknown, fallback: boolean, path: string): boolean {
+export function checkBool(value: unknown, fallback: boolean, path: string): boolean {
   if (value === undefined) return fallback;
   if (typeof value !== 'boolean') invalidOption('Expected a boolean', path);
   return value;
@@ -254,9 +254,9 @@ function checkStyle(
   path: string,
   kind: SeriesSpec['type'] | 'graphic' = 'graphic',
 ): BarStyle & ScatterStyle {
-  if (!isPlainObject(value)) invalidOption('Expected a style object', path);
+  if (!isPlainObject(value)) invalidOption('Expected an object', path);
   if (kind === 'line' && value['fill'] !== undefined) {
-    invalidOption("'style.fill' is not a line style; use 'area.style'", joinPath(path, 'fill'));
+    invalidOption("Use 'area.style.fill' for lines", joinPath(path, 'fill'));
   }
   const allowed =
     kind === 'line'
@@ -384,7 +384,7 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
   }
   if (out.min !== undefined && out.max !== undefined) {
     if (out.min instanceof Date !== out.max instanceof Date) {
-      invalidOption('Axis min and max must use the same type (both number or both Date)', path);
+      invalidOption('Axis bounds must use the same type', path);
     }
     if (+out.min > +out.max) {
       invalidOption('Axis min must be <= max', path);
@@ -497,11 +497,7 @@ export function normalizeInit(init?: unknown): NormalizedInit {
     'init',
   );
   if (options['renderer'] === 'svg') {
-    fail(
-      'unsupported',
-      "Live 'svg' renderer is not yet supported; use 'canvas' with export('svg')",
-      'init.renderer',
-    );
+    fail('unsupported', "Use 'canvas' with export('svg')", 'init.renderer');
   }
   if (options['renderer'] !== undefined)
     checkEnum(options['renderer'], words('canvas svg'), 'renderer', 'init.renderer');
@@ -525,17 +521,14 @@ export function normalizeInit(init?: unknown): NormalizedInit {
 export function normalizeOptions(input: unknown): CanonicalOptions {
   if (!isPlainObject(input)) invalidOption('Options must be an object');
   if (input['grid'] !== undefined) {
-    invalidOption(
-      "Top-level 'grid' is not supported; configure 'axes.x.grid' or 'axes.y.grid'",
-      'grid',
-    );
+    invalidOption("Use 'axes.x.grid' or 'axes.y.grid'", 'grid');
   }
 
   const hasType = input['type'] !== undefined;
   const hasSeries = input['series'] !== undefined;
   if (hasType && hasSeries) invalidOption("Cannot mix top-level 'type' and 'series'", 'series');
   if (!hasType && !hasSeries) {
-    invalidOption("Options must specify either 'type' (shorthand) or 'series' (canonical)");
+    invalidOption("Expected 'type' or 'series'");
   }
   const mode: 'shorthand' | 'canonical' = hasType ? 'shorthand' : 'canonical';
   checkUnknownKeys(
@@ -550,7 +543,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       ? undefined
       : Array.isArray(input['labels'])
         ? input['labels'].map((v, i) => checkCategory(v, `labels[${i}]`))
-        : invalidOption("'labels' must be an array", 'labels');
+        : invalidOption('Expected an array', 'labels');
 
   // Cache only within this normalization pass; later calls must rediscover mutated records.
   const recordKeys = new Map<readonly AnyRow[], string[]>();
@@ -596,7 +589,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
 
   const axes: Record<string, AxisOptions> = {};
   if (input['axes'] !== undefined) {
-    if (!isPlainObject(input['axes'])) invalidOption("'axes' must be an object", 'axes');
+    if (!isPlainObject(input['axes'])) invalidOption('Expected an object', 'axes');
     for (const [id, raw] of Object.entries(input['axes'])) {
       if (raw !== undefined) axes[id] = normalizeAxis(raw, `axes.${id}`, locale);
     }
@@ -716,10 +709,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     mode === 'shorthand'
       ? input['data'] !== undefined
         ? [[input, '']]
-        : invalidOption("Shorthand options require 'data'", 'data')
+        : invalidOption('Series requires a data source', 'data')
       : Array.isArray(input['series']) && input['series'].length > 0
         ? input['series'].map((item, i) => [
-            isPlainObject(item) ? item : invalidOption('Expected a series object', `series[${i}]`),
+            isPlainObject(item) ? item : invalidOption('Expected an object', `series[${i}]`),
             `series[${i}]`,
           ])
         : invalidOption("'series' must be a non-empty array", 'series');
@@ -806,7 +799,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     const stack = optional('stack', checkString);
     const stackMode = optionalEnum('stackMode', words('normal percent'));
     if (stackMode !== undefined && stack === undefined) {
-      invalidOption("'stackMode' requires 'stack' to be set", joinPath(path, 'stackMode'));
+      invalidOption("'stackMode' requires 'stack'", joinPath(path, 'stackMode'));
     }
     const decimation = optionalEnum('decimation', words('auto off'));
     const orientation =
@@ -900,11 +893,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       };
       const colorField = encoding['color'] === undefined ? undefined : field('color');
       if (colorField !== undefined && type === 'line') {
-        fail(
-          'unsupported',
-          "Channel 'encode.color' is not yet implemented for 'line' series",
-          `${encodePath}.color`,
-        );
+        fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
       }
       const [k1, k2] = type === 'pie' ? (['name', 'value'] as const) : (['x', 'y'] as const);
       const f1 = field(k1);
@@ -919,10 +908,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       spec = makeSpec(defined({ [k1]: f1, [k2]: f2, color: colorField }));
     } else {
       if (raw['dataKey'] !== undefined) {
-        invalidOption(
-          "'dataKey' is only valid with record data and 'encode'",
-          joinPath(path, 'dataKey'),
-        );
+        invalidOption("'dataKey' requires 'encode'", joinPath(path, 'dataKey'));
       }
       if (localData === undefined) {
         invalidOption(
@@ -932,7 +918,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           sharedData !== undefined ? encodePath : dataPath,
         );
       }
-      if (!Array.isArray(localData)) invalidOption('Expected a data array', dataPath);
+      if (!Array.isArray(localData)) invalidOption('Expected an array', dataPath);
       const first = localData[0];
 
       if (type === 'pie' && isPlainObject(first)) {
@@ -1013,7 +999,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     }
   }
   if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
-    invalidOption("'labels' is only valid with positional numeric data", 'labels');
+    invalidOption("'labels' requires numeric data", 'labels');
   }
   if (annotations.length > 0) {
     const boundAxes = new Set<string>();
@@ -1055,10 +1041,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           );
         }
         if (prev.mode !== m) {
-          invalidOption(
-            `All members of stack '${s.stack}' must use the same stackMode`,
-            joinPath(s.path, 'stackMode'),
-          );
+          invalidOption(`Stack '${s.stack}' requires one stackMode`, joinPath(s.path, 'stackMode'));
         }
       } else {
         stacks.set(s.stack, { x: base.axis!.x, y: base.axis!.y, orient: s.orientation, mode: m });

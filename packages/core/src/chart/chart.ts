@@ -35,12 +35,19 @@ import {
 import { resolveStyleColors } from '../compile/series-compiler.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
-import { OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { hitTestLegend, layoutChart } from '../layout/layout.js';
 import { pieLegendId } from '../layout/legend.js';
 import type { ChartLayout } from '../layout/types.js';
-import { normalizeAppearance, normalizeInit, normalizeOptions } from '../normalize/normalize.js';
+import {
+  checkNumber,
+  checkPositive,
+  checkBool,
+  normalizeAppearance,
+  normalizeInit,
+  normalizeOptions,
+} from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { validateBuiltinRegistration } from '../registry/builtin.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
@@ -949,13 +956,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       handler = selectorOrHandler;
     } else {
       if (!DATA_EVENTS.has(event)) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Event '${event}' does not support scoped selectors`,
-        );
+        invalidOption(`Event '${event}' does not support scoped selectors`);
       }
       if (!selectorOrHandler || typeof selectorOrHandler.series !== 'string') {
-        throw new OrdinateError('invalid-option', 'Event selector requires a series id');
+        invalidOption('Event selector requires a series id');
       }
       const seriesIds = this.canonical.series.map((s) => s.id);
       if (!seriesIds.includes(selectorOrHandler.series)) {
@@ -965,7 +969,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         );
       }
       if (typeof maybeHandler !== 'function') {
-        throw new OrdinateError('invalid-option', 'Event handler must be a function');
+        invalidOption('Event handler must be a function');
       }
       selector = selectorOrHandler;
       handler = maybeHandler;
@@ -1029,14 +1033,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           )
         : undefined;
 
-    if (options.fullResolution !== undefined && typeof options.fullResolution !== 'boolean') {
-      throw new OrdinateError('invalid-option', 'Export fullResolution must be a boolean', {
-        path: 'export.fullResolution',
-      });
-    }
-
+    const fullResolution = checkBool(options.fullResolution, false, 'export.fullResolution');
     let exportScene = this.scene;
-    if (options.fullResolution && this.layout) {
+    if (fullResolution && this.layout) {
       const compiled = this.compileScene(true);
       exportScene = this.applyCurrentInteraction(compiled.scene, compiled.interactionMeta);
     }
@@ -1047,19 +1046,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return renderSvg(target);
     }
 
-    const scale = options.scale ?? 1;
-    if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0) {
-      throw new OrdinateError('invalid-option', 'Export scale must be a positive finite number');
-    }
-    if (
-      options.quality !== undefined &&
-      (typeof options.quality !== 'number' ||
-        !Number.isFinite(options.quality) ||
-        options.quality < 0 ||
-        options.quality > 1)
-    ) {
-      throw new OrdinateError('invalid-option', 'Export quality must be between 0 and 1');
-    }
+    const scale = checkPositive(options.scale ?? 1, 'export.scale');
+    if (options.quality !== undefined) checkNumber(options.quality, 'export.quality', 0, 1);
     return this.adapter.toBlob({
       format: format as 'png' | 'jpeg' | 'webp',
       scale,

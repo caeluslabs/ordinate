@@ -59,7 +59,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
 
   if (seriesPatches === undefined) return merged;
   if (!Array.isArray(seriesPatches)) {
-    invalidOption("'series' patch must be an array", 'series');
+    invalidOption('Expected an array', 'series');
   }
 
   const list: AnyRow[] = Array.isArray(merged['series']) ? [...merged['series']] : [];
@@ -68,20 +68,17 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
     const sp = seriesPatches[i];
     const p = `series[${i}]`;
     if (!isPlainObject(sp) || typeof sp['id'] !== 'string' || !sp['id']) {
-      invalidOption('Series patch requires an explicit string id', `${p}.id`);
+      invalidOption('Expected a non-empty string', `${p}.id`);
     }
     const { id, remove, ...fields } = sp;
     const idx = isShorthand ? -1 : list.findIndex((s) => s['id'] === id);
     const existing = isShorthand ? current : list[idx];
     if (isShorthand) {
       if (remove === true) {
-        invalidOption('Cannot remove the sole series in shorthand mode; use replace()', p);
+        invalidOption('Cannot remove the last series', p);
       }
       if (current['id'] !== id) {
-        invalidOption(
-          `Cannot add or patch unknown series '${id}' in shorthand mode; use replace()`,
-          `${p}.id`,
-        );
+        invalidOption(`Unknown series '${id}'. Use replace()`, `${p}.id`);
       }
     } else if (remove === true) {
       if (idx === -1) {
@@ -99,10 +96,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
       list[idx] = mergeObject(existing, { id, ...fields });
     } else {
       if (fields['type'] === undefined) {
-        invalidOption(
-          `Unknown series '${id}'; include a full series definition with 'type' to append`,
-          `${p}.id`,
-        );
+        invalidOption(`New series '${id}' requires 'type'`, `${p}.id`);
       }
       list.push(cloneOptionSnapshot({ id, ...fields }));
     }

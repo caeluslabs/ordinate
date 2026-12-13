@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      62,459 B |      64,676 B |    252,649 B |         65,536 B |               87 B |
-| `dist/core.js`       |      50,249 B |      48,888 B |    190,470 B |         53,527 B |            3,665 B |
-| `dist/series.js`     |      22,589 B |      23,626 B |     89,574 B |         24,576 B |              950 B |
+| `dist/index.js`      |      62,459 B |      64,427 B |    251,485 B |         65,536 B |              336 B |
+| `dist/core.js`       |      50,249 B |      48,625 B |    189,306 B |         53,527 B |            3,928 B |
+| `dist/series.js`     |      22,589 B |      23,454 B |     89,157 B |         24,576 B |            1,122 B |
 | `dist/components.js` |      13,522 B |      14,938 B |     53,975 B |         15,081 B |              143 B |
 | `dist/renderers.js`  |       7,835 B |       9,182 B |     31,608 B |          9,216 B |               34 B |
-| `dist/all.js`        |      62,464 B |      64,678 B |    252,661 B |         65,536 B |               90 B |
-| `dist/internal.js`   |      62,994 B |      65,266 B |    255,656 B |         66,560 B |               32 B |
+| `dist/all.js`        |      62,464 B |      64,429 B |    251,497 B |         65,536 B |              339 B |
+| `dist/internal.js`   |      62,994 B |      65,007 B |    254,492 B |         66,560 B |              291 B |
 
 ### Minified browser consumer bundles
 
@@ -26,12 +26,12 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      43,635 B |      44,856 B |    124,193 B |         46,080 B |               59 B |
-| Bar + Canvas                        |      37,246 B |      36,217 B |    100,992 B |         39,936 B |            2,309 B |
-| Line + Canvas                       |      38,141 B |      37,552 B |    104,506 B |         40,960 B |            1,869 B |
-| Bar + Canvas + tooltip              |      39,051 B |      38,825 B |    107,623 B |         41,984 B |            1,506 B |
-| Bar + Canvas + a11y                 |      38,696 B |      38,484 B |    106,857 B |         40,960 B |            1,492 B |
-| Bar + Canvas + four core components |      37,310 B |      36,283 B |    101,180 B |         39,936 B |            2,307 B |
+| Root                                |      43,635 B |      44,570 B |    123,282 B |         46,080 B |              345 B |
+| Bar + Canvas                        |      37,246 B |      35,918 B |    100,079 B |         39,936 B |            2,608 B |
+| Line + Canvas                       |      38,141 B |      37,267 B |    103,593 B |         40,960 B |            2,154 B |
+| Bar + Canvas + tooltip              |      39,051 B |      38,539 B |    106,710 B |         41,984 B |            1,792 B |
+| Bar + Canvas + a11y                 |      38,696 B |      38,187 B |    105,946 B |         40,960 B |            1,789 B |
+| Bar + Canvas + four core components |      37,310 B |      35,970 B |    100,267 B |         39,936 B |            2,620 B |
 
 ## Implemented
 
