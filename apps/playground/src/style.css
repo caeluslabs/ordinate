@@ -601,7 +601,7 @@ select {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.curves select {
+:is(.curves, .marker-shape) select {
   padding-right: 6px;
 }
 .button svg {
@@ -1228,7 +1228,7 @@ h2 button:disabled {
   .controls .button svg {
     width: 13px;
   }
-  .curves select {
+  :is(.curves, .marker-shape) select {
     font-size: 12px;
     max-width: 82px;
   }

@@ -147,7 +147,8 @@ export function buildTooltipIndex(
     cartesian.every((s) => s.spec.type === 'bar' && s.spec.orientation === 'horizontal');
   const mode: 'item' | 'axis' =
     options.tooltip.trigger === 'auto'
-      ? cartesian.length > 1 || cartesian.some((s) => s.spec.type === 'line')
+      ? (cartesian.length > 1 && cartesian.some((s) => s.type !== 'scatter')) ||
+        cartesian.some((s) => s.spec.type === 'line')
         ? 'axis'
         : 'item'
       : options.tooltip.trigger;

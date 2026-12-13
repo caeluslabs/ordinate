@@ -4,6 +4,25 @@ new Chart('#c', {type:'bar', labels:['Jan'], data:[100]});
 new Chart('#c', {type:'bar', data, encode:{x:'month',y:'revenue'}});
 new Chart('#c', {type:'pie', data:[{name:'A',value:2}]});
 new Chart('#c', {series:[{type:'bar',data:[1,2]}]});
+new Chart('#c',{type:'scatter',data:[[1,2],[3,4]]});
+// @ts-expect-error scatter points already supply x, so shorthand labels cannot be applied
+new Chart('#c',{type:'scatter',labels:['A'],data:[[1,2]]});
+const points = [[1, 2], [-3, 4]] as const;
+const scatter = new Chart('#c',{type:'scatter',id:'sample',data:points,style:{shape:'square',radius:6,opacity:.7}});
+scatter.update({series:[{id:'sample',style:{shape:'diamond'}}]});
+defineOptions({data,series:[{type:'scatter',encode:{x:'revenue',y:'margin',color:'month'}}]});
+// @ts-expect-error scatter requires two coordinates
+new Chart('#c',{type:'scatter',data:[1,2]});
+// @ts-expect-error scatter x must be numeric
+new Chart('#c',{type:'scatter',data:[['A',2]]});
+// @ts-expect-error unknown field
+new Chart('#c',{type:'scatter',data,encode:{x:'revenue',y:'missing'}});
+// @ts-expect-error line smoothing cannot apply to independent points
+new Chart('#c',{type:'scatter',data:points,smooth:true});
+// @ts-expect-error no stacking points
+new Chart('#c',{series:[{type:'scatter',data:points,stack:'a'}]});
+// @ts-expect-error unsupported marker
+new Chart('#c',{type:'scatter',data:points,style:{shape:'star'}});
 const c = new Chart('#c', {data, dataKey:'month', axes:{y2:{position:'right'}}, series:[{id:'rev',type:'bar',encode:{x:'month',y:'revenue'}},{id:'margin',type:'line',encode:{x:'month',y:'margin'},axis:{y:'y2'}}]});
 c.update({data, series:[{id:'rev', color:token('accent-1')}]});
 c.update({theme:null, tooltip:undefined});

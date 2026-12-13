@@ -47,6 +47,22 @@ await withBrowser(async ({ newPage, url }) => {
                 { id: 'b', type: 'bar', data: [55, 40, 80], style: { borderRadius: 3 } },
               ],
             },
+            scatter: {
+              ...common,
+              axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },
+              series: ['circle', 'square', 'diamond'].map((shape, i) => ({
+                type: 'scatter',
+                id: shape,
+                style: { shape, radius: 17 },
+                data: [
+                  [1, 2 + i * 3],
+                  [3, 3 + i * 3],
+                  [5, 1 + i * 3],
+                  [7, 2 + i * 3],
+                  [9, 3 + i * 3],
+                ],
+              })),
+            },
             areaGap: {
               ...common,
               type: 'line',

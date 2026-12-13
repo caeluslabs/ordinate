@@ -668,7 +668,7 @@ describe('compileScene', () => {
     const opts = normalizeOptions({ type: 'bar', labels: ['A', 'B'], data: [10, 20] });
     const data = prepareData(opts);
     const defaultReg = createDefaultSeriesRegistry();
-    expect(defaultReg.list('series')).toEqual(['bar', 'line', 'pie']);
+    expect(defaultReg.list('series')).toEqual(['bar', 'line', 'pie', 'scatter']);
 
     const emptyReg = createRegistry();
     expect(() =>

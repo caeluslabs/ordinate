@@ -22,6 +22,30 @@ new Chart('#chart', {
 });
 ```
 
+### Scatter plots
+
+Each point supplies a numeric X and Y. Use pairs for independent observations, including repeated X values.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  data: [
+    [1, 48],
+    [2, 51],
+    [2, 64],
+    [4, 72],
+    [5, 70],
+  ],
+  axes: { x: { title: 'Practice (hours)' }, y: { title: 'Score' } },
+  style: { shape: 'circle', radius: 5, opacity: 0.8 },
+  interaction: { selection: 'multiple' },
+});
+```
+
+Both axes are linear. The default marker is a circle with a 4 px radius. Set `style.shape` to `'square'` or `'diamond'` for other outlines. The radius is half the marker width. Add several `type: 'scatter'` series to compare datasets. Hover shows one observation by default. Use `tooltip: { trigger: 'axis' }` to compare observations at the same X value.
+
+For record data, set `encode: { x: 'hours', y: 'score', color: 'class' }` to map field names. The optional color field assigns palette colors by category. Set `dataKey` to a unique field to preserve selections when rows move. Modular users can import `scatter` from `@caelushq/ordinate/series` and register it with `Chart.use([scatter, canvas])`.
+
 ### Modular subpath imports
 
 For minimal bundles (`sideEffects: false`), register only what you use via `@caelushq/ordinate/core` + `Chart.use(...)`:

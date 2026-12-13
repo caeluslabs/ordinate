@@ -1,4 +1,4 @@
-import { OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption } from '../diagnostics/errors.js';
 import { isPlainObject } from '../normalize/option-object.js';
 import type { AnyRow } from '../normalize/types.js';
 
@@ -49,7 +49,7 @@ function mergeObject(base: AnyRow, patch: AnyRow): AnyRow {
  */
 export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached = false): AnyRow {
   if (!isPlainObject(patch)) {
-    throw new OrdinateError('invalid-option', 'update() patch must be an object');
+    invalidOption('update() patch must be an object');
   }
   const isShorthand = current['type'] !== undefined;
   const next = alreadyDetached ? current : cloneOptionSnapshot(current);
@@ -59,9 +59,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
 
   if (seriesPatches === undefined) return merged;
   if (!Array.isArray(seriesPatches)) {
-    throw new OrdinateError('invalid-option', "'series' patch must be an array", {
-      path: 'series',
-    });
+    invalidOption('Expected an array', 'series');
   }
 
   const list: AnyRow[] = Array.isArray(merged['series']) ? [...merged['series']] : [];
@@ -70,41 +68,27 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
     const sp = seriesPatches[i];
     const p = `series[${i}]`;
     if (!isPlainObject(sp) || typeof sp['id'] !== 'string' || !sp['id']) {
-      throw new OrdinateError('invalid-option', 'Series patch requires an explicit string id', {
-        path: `${p}.id`,
-      });
+      invalidOption('Expected a non-empty string', `${p}.id`);
     }
     const { id, remove, ...fields } = sp;
     const idx = isShorthand ? -1 : list.findIndex((s) => s['id'] === id);
     const existing = isShorthand ? current : list[idx];
     if (isShorthand) {
       if (remove === true) {
-        throw new OrdinateError(
-          'invalid-option',
-          'Cannot remove the sole series in shorthand mode; use replace()',
-          { path: p },
-        );
+        invalidOption('Cannot remove the last series', p);
       }
       if (current['id'] !== id) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Cannot add or patch unknown series '${id}' in shorthand mode; use replace()`,
-          { path: `${p}.id` },
-        );
+        invalidOption(`Unknown series '${id}'. Use replace()`, `${p}.id`);
       }
     } else if (remove === true) {
       if (idx === -1) {
-        throw new OrdinateError('invalid-option', `Cannot remove unknown series '${id}'`, {
-          path: `${p}.id`,
-        });
+        invalidOption(`Cannot remove unknown series '${id}'`, `${p}.id`);
       }
       list.splice(idx, 1);
       continue;
     }
     if (existing && fields['type'] !== undefined && fields['type'] !== existing['type']) {
-      throw new OrdinateError('invalid-option', "Changing series 'type' requires replace()", {
-        path: `${p}.type`,
-      });
+      invalidOption("Changing series 'type' requires replace()", `${p}.type`);
     }
     if (isShorthand) {
       merged = mergeObject(merged, fields);
@@ -112,11 +96,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
       list[idx] = mergeObject(existing, { id, ...fields });
     } else {
       if (fields['type'] === undefined) {
-        throw new OrdinateError(
-          'invalid-option',
-          `Unknown series '${id}'; include a full series definition with 'type' to append`,
-          { path: `${p}.id` },
-        );
+        invalidOption(`New series '${id}' requires 'type'`, `${p}.id`);
       }
       list.push(cloneOptionSnapshot({ id, ...fields }));
     }
@@ -124,7 +104,7 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
 
   if (isShorthand) return merged;
   if (list.length === 0) {
-    throw new OrdinateError('invalid-option', 'Cannot remove the last series', { path: 'series' });
+    invalidOption('Cannot remove the last series', 'series');
   }
   merged['series'] = list;
   return merged;

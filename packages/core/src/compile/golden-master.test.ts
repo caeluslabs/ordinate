@@ -26,6 +26,40 @@ interface GoldenFixture {
 }
 
 const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
+  {
+    name: 'scatter-shapes',
+    options: {
+      locale: 'en-US',
+      series: [
+        {
+          type: 'scatter',
+          id: 'dots',
+          data: [
+            [-3, 2],
+            [3, 1],
+          ],
+        },
+        {
+          type: 'scatter',
+          id: 'squares',
+          style: { shape: 'square', opacity: 0.7 },
+          data: [
+            [-2, 1],
+            [1, 3],
+          ],
+        },
+        {
+          type: 'scatter',
+          id: 'diamonds',
+          style: { shape: 'diamond', radius: 6 },
+          data: [
+            [1, 1],
+            [2, -1],
+          ],
+        },
+      ],
+    },
+  },
   // --- Bar family ---
   {
     name: 'bar-vertical-basic',

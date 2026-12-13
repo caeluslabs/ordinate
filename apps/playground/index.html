@@ -139,6 +139,15 @@
                   <button data-action="vertical">Vertical</button>
                   <button data-action="horizontal">Horizontal</button>
                 </div>
+                <label class="marker-shape" hidden
+                  >Shape
+                  <select aria-label="Point shape">
+                    <option value="mixed" disabled>Mixed</option>
+                    <option value="circle">Circle</option>
+                    <option value="square">Square</option>
+                    <option value="diamond">Diamond</option>
+                  </select>
+                </label>
                 <label class="curves" hidden
                   >Curve
                   <select aria-label="Curve">
@@ -202,6 +211,16 @@
                 <label class="points">
                   <span>Data points</span>
                   <input type="range" min="2" aria-label="Data points" />
+                  <span class="reading"></span>
+                </label>
+                <label class="marker-size" hidden>
+                  <span>Point radius</span>
+                  <input type="range" min="1" max="16" step="0.5" aria-label="Point radius" />
+                  <span class="reading"></span>
+                </label>
+                <label class="marker-opacity" hidden>
+                  <span>Point opacity</span>
+                  <input type="range" min="0" max="100" aria-label="Point opacity" />
                   <span class="reading"></span>
                 </label>
                 <label class="area-opacity" hidden>
@@ -322,6 +341,16 @@
       </symbol>
       <symbol id="Pie" viewBox="0 0 24 24">
         <path d="M10 3a9 9 0 1 0 11 11H10ZM14 2a9 9 0 0 1 8 8h-8Z" />
+      </symbol>
+      <symbol id="Scatter" viewBox="0 0 24 24">
+        <path d="M3 4v16h18" />
+        <g fill="currentColor" stroke="none">
+          <circle cx="7" cy="14" r="1.7" />
+          <circle cx="11" cy="9" r="1.7" />
+          <circle cx="14" cy="13" r="1.7" />
+          <circle cx="17" cy="6" r="1.7" />
+          <circle cx="20" cy="10" r="1.7" />
+        </g>
       </symbol>
       <symbol id="Mixed" viewBox="0 0 24 24">
         <path d="M3 20h18M5 17v-3m7 3V9m7 8v-6M3 10l7-6 5 3 6-4" />

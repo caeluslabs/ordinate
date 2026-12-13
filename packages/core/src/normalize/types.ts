@@ -8,6 +8,7 @@ import type {
   GraphicStyle,
   LineStyle,
   PieStyle,
+  ScatterStyle,
   ThemeOptions,
   TooltipContext,
 } from '../api/ordinate-api.js';
@@ -106,9 +107,9 @@ export interface NormalizedSeries {
   readonly id: string;
   readonly explicitId: boolean;
   readonly name?: string;
-  readonly type: 'bar' | 'line' | 'pie';
+  readonly type: SeriesSpec['type'];
   readonly color?: Color;
-  readonly style?: BarStyle | LineStyle | PieStyle;
+  readonly style?: BarStyle | LineStyle | PieStyle | ScatterStyle;
   readonly states?: {
     readonly hover?: Partial<BarStyle | LineStyle | PieStyle>;
     readonly selected?: Partial<BarStyle | LineStyle | PieStyle>;

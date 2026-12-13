@@ -12,6 +12,7 @@ interface CartesianEncode {
 
 /** A validated series, after shorthand and positional data were normalized to named fields. */
 export type SeriesSpec =
+  | { type: 'scatter'; encode: CartesianEncode; stack?: never; stackMode?: never }
   | {
       type: 'bar';
       encode: CartesianEncode;
@@ -39,10 +40,15 @@ export type SeriesSpec =
 
 /**
  * The mapping from public series options to compositions. This is the one place that says
- * what `bar`, `line` and `pie` *are*; new chart types arrive as new recipes here.
+ * how each series maps to marks; new chart types arrive as new recipes here.
  */
 export function compose(spec: SeriesSpec): Composition<AnyRow> {
   switch (spec.type) {
+    case 'scatter':
+      return {
+        coordinate: { type: 'cartesian' },
+        marks: [{ type: 'point', encode: { ...spec.encode } }],
+      };
     case 'bar': {
       const horizontal = spec.orientation === 'horizontal';
       const categoryField = horizontal ? spec.encode.y : spec.encode.x;

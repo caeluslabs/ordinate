@@ -36,20 +36,14 @@ Check the A5 table first; if the name is absent or ambiguous, add a decision in 
 
 ---
 
-## Worked example: `scatter` _(illustrative walkthrough, not implemented)_
+## Worked example — `scatter`
 
-Grounded strictly in `ordinate-api.d.ts`, `model/composition.ts`, and Amendment A5. **No source code exists for `scatter` today.**
+A5 assigns `scatter` a series type. The [Scatter decision](../decisions/scatter.md) records the coordinate contract and tooltip defaults.
 
-- **A5 check:** `scatter` is explicitly listed as a **`type`** in Amendment A5. (`strip` and `eventPlot` are `preset`s on `scatter`; `beeswarm` is a plain `layout` option on `scatter`.)
-- **Existing grammar check:** `packages/core/src/model/composition.ts` already defines `PointEncoding<Row>` (`x`, `y`, `size?`, `shape?`, plus common `color?`, `opacity?`, `group?`) and `{ type: 'point'; encode: PointEncoding<Row>; style?: GraphicStyle }`, as well as `{ type: 'cartesian' }`.
-- **Files to update:**
-  1. `ordinate-api.d.ts`: Define `ScatterSeriesOption` (style, encoding channels including `size`/`shape` if exposed — _exact fields TBD: not yet in v0.4 contract_) with `type: 'scatter'` and `never`-typed incompatible options (`smooth`, `step`, `area`, `orientation`, `innerRadius`), and add it to `SeriesOption`.
-  2. `check.ts`: Add valid record/positional `scatter` calls plus `@ts-expect-error` checks (e.g., `smooth: true` on `scatter`, unknown encoded field).
-  3. `from-series.ts`: Add `{ type: 'scatter'; encode: ... }` to `SeriesSpec` and a `case 'scatter'` in `compose()` returning `{ coordinate: { type: 'cartesian' }, marks: [{ type: 'point', encode }] }`.
-  4. `composition-taxonomy.md` & `model.test.ts`: Add row `scatter | point | cartesian | none` and matching `compose()` test.
-  5. `normalize/types.ts`, `normalize/normalize.ts`, `normalize.test.ts`: Accept `'scatter'` in shorthand and canonical modes; reject unknown keys and bar/line/pie-only options. (_Accepted positional data shapes TBD._)
-  6. `data/engine.ts` & `data.test.ts`: Bind `x` and `y` channels without forcing a bar zero-baseline; validate numeric/time/category values. (_Size scale domain rules TBD if `encode.size` is exposed._)
-  7. `compile/series/`, `series-compiler.ts`, `src/entries/series.ts` & `compile-scene.test.ts`: Register a compiler and emit `circle` `SceneNode`s with `ref: { seriesId, dataIndex }` (or additional shapes if `encode.shape` is exposed — _TBD_).
-  8. `chart/tooltip.ts` & `tooltip.test.ts`: Confirm `trigger: 'auto'` behavior for `scatter` (_item vs axis — TBD_).
-  9. `apps/playground/src/examples.ts`: Add a live `scatter` example and verify it in the browser. Set the sample `range` for randomization and use explicit series IDs for updates. The point slider uses the initial labels as its range. Supply `pointLabels` for additional categories when expanding a sample. Extend [`dataGrid`](../../apps/playground/src/datasets.ts) if the data needs a new table layout. For a new gallery category, extend `Example['category']` and add a matching SVG symbol in `apps/playground/index.html`. The filters and counts come from the example catalog.
-  10. `docs/STATUS.md`: Move `scatter` to Implemented and update bundle size figures.
+1. `ScatterSeriesOption` accepts numeric pairs or records mapped through `encode.x`, `encode.y` and optional `encode.color`. The type checks reject flat arrays, stacking and smoothing.
+2. The recipe in `model/from-series.ts` reuses the Cartesian point grammar. The [mapping table](../decisions/composition-taxonomy.md) and `model/model.test.ts` capture the result.
+3. Normalization checks finite coordinates and style options. The data engine verifies both axis bindings, including inferred scales.
+4. [The compiler](../../packages/core/src/compile/series/scatter.ts) emits one marker and one anchor per observation. The circle node holds the radius and outline. Square and diamond paths are shared by Canvas and SVG. The pure hit tester checks the outline and retains painter order.
+5. Register the compiler in the default registry and modular series entry. Reserve its ID in `registry/builtin.ts` and extend `scripts/check-dist.mjs` to verify the export and tree shaking.
+6. The gallery adds Basic scatter and Multiple scatter, a category symbol and [independent X/Y columns](../../apps/playground/src/datasets.ts). Use explicit series IDs for live updates. The point slider keeps hidden values per series and coordinate.
+7. Tests cover the compiler, layout through golden snapshots, pixel fixtures at two densities, pointer and keyboard selection, and dataset editing. Record measurements and limitations in [STATUS](../STATUS.md).

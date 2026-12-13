@@ -791,3 +791,59 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
     ).toBe('off');
   });
 });
+
+describe('scatter options', () => {
+  it('normalizes pairs identically in both syntaxes, including an empty dataset', () => {
+    for (const data of [
+      [],
+      [
+        [2, -3],
+        [2, 0],
+        [-1, 4],
+      ],
+    ]) {
+      const scatter = {
+        id: 's',
+        type: 'scatter',
+        data,
+        style: { radius: 5, shape: 'square', opacity: 0.8 },
+      };
+      const s = normalizeOptions(scatter).series[0];
+      expect(normalizeOptions({ series: [scatter] }).series[0]).toEqual(s);
+      expect(s.source).toEqual({ kind: 'points', points: data });
+      expect(s.composition.marks).toEqual([{ type: 'point', encode: { x: '__x', y: '__y' } }]);
+    }
+  });
+
+  it.each([
+    [{ data: [3] }, 'data[0]'],
+    [{ data: [[1, 2, 3]] }, 'data[0]'],
+    [{ data: [['A', 2]] }, 'data[0][0]'],
+    [{ data: [[0, null]] }, 'data[0][1]'],
+    [{ data: [[0, Infinity]] }, 'data[0][1]'],
+    [
+      {
+        data: [
+          { a: 0, b: 1 },
+          { a: NaN, b: 3 },
+        ],
+        encode: { x: 'a', y: 'b' },
+      },
+      'data[1].a',
+    ],
+    [{ style: { radius: 0 } }, 'style.radius'],
+    [{ style: { shape: 'triangle' } }, 'style.shape'],
+    [{ style: { opacity: 1.2 } }, 'style.opacity'],
+    [{ style: { borderRadius: 2 } }, 'style.borderRadius'],
+    [{ states: { hover: { radius: 8 } } }, 'states.hover.radius'],
+    [{ smooth: true }, 'smooth'],
+    [{ stack: 'a' }, 'stack'],
+    [{ decimation: 'auto' }, 'decimation'],
+    [{ innerRadius: '50%' }, 'innerRadius'],
+  ] as const)('rejects %j at %s', (patch, path) => {
+    expectError(
+      () => normalizeOptions({ series: [{ type: 'scatter', data: [[1, 2]], ...patch }] }),
+      { code: 'invalid-option', path: 'series[0].' + path },
+    );
+  });
+});
