@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.5.0
+
+### Minor Changes
+
+- a5874c9: Add bubble charts through `encode.size` on scatter records. Marker area scales with the encoded value across datasets. Set `style.radius` to control the maximum radius. Tooltips and accessibility announcements include the size field.
+- a5874c9: Add Radar charts with shared axes, a configurable scale and grid, optional area fills, item tooltips and keyboard selection. Modular builds can register `radar` from `@caelushq/ordinate/series`.
+
 ## 0.4.0
 
 ### Minor Changes
