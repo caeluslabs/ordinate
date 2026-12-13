@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.4.0
+
+### Minor Changes
+
+- e12fc8a: Add numeric scatter plots with coordinate pairs or encoded records. Choose circles, squares or diamonds, customize radius and opacity, and inspect individual points with tooltips and selection. The modular series entry exports `scatter`.
+
 ## 0.3.11
 
 ### Patch Changes
