@@ -94,7 +94,7 @@ function drawNode(
       if (stroked) ctx.stroke(path);
       break;
     }
-    case 'text':
+    case 'text': {
       ctx.font = fontToCss({
         family: node.fontFamily ?? 'sans-serif',
         size: node.fontSize ?? 12,
@@ -102,16 +102,17 @@ function drawNode(
       });
       ctx.textAlign = ANCHOR[node.anchor ?? 'start'];
       ctx.textBaseline = node.baseline ?? 'alphabetic';
-      if (node.rotation !== undefined && Number.isFinite(node.rotation) && node.rotation !== 0) {
-        ctx.translate(node.x, node.y);
+      let { x, y } = node;
+      if (node.rotation && Number.isFinite(node.rotation)) {
+        ctx.translate(x, y);
         ctx.rotate(node.rotation);
-        ctx.fillText(node.text, 0, 0);
-        if (stroked) ctx.strokeText(node.text, 0, 0);
-      } else {
-        ctx.fillText(node.text, node.x, node.y);
-        if (stroked) ctx.strokeText(node.text, node.x, node.y);
+        x = 0;
+        y = 0;
       }
+      ctx.fillText(node.text, x, y);
+      if (stroked) ctx.strokeText(node.text, x, y);
       break;
+    }
   }
   ctx.restore();
 }

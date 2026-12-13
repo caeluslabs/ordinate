@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      64,511 B |      66,183 B |    256,835 B |         66,560 B |              377 B |
+| `dist/index.js`      |      64,511 B |      66,167 B |    256,556 B |         66,560 B |              393 B |
 | `dist/core.js`       |      50,249 B |      49,597 B |    192,741 B |         53,527 B |            2,956 B |
 | `dist/series.js`     |      23,637 B |      25,255 B |     95,524 B |         25,600 B |              345 B |
 | `dist/components.js` |      13,522 B |      14,936 B |     52,889 B |         15,081 B |              145 B |
-| `dist/renderers.js`  |       7,835 B |       9,184 B |     31,626 B |          9,216 B |               32 B |
-| `dist/all.js`        |      64,513 B |      66,185 B |    256,847 B |         66,560 B |              375 B |
-| `dist/internal.js`   |      65,100 B |      66,771 B |    259,890 B |         67,584 B |              633 B |
+| `dist/renderers.js`  |       7,835 B |       9,172 B |     31,347 B |          9,216 B |               44 B |
+| `dist/all.js`        |      64,513 B |      66,169 B |    256,568 B |         66,560 B |              391 B |
+| `dist/internal.js`   |      65,100 B |      66,757 B |    259,611 B |         67,584 B |              647 B |
 
 ### Minified browser consumer bundles
 
@@ -26,12 +26,12 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      45,951 B |      45,951 B |    126,308 B |         46,592 B |              641 B |
-| Bar + Canvas                        |      37,246 B |      36,463 B |    101,497 B |         39,936 B |            2,063 B |
-| Line + Canvas                       |      38,141 B |      37,821 B |    105,147 B |         40,960 B |            1,600 B |
-| Bar + Canvas + tooltip              |      39,051 B |      39,143 B |    108,164 B |         41,984 B |            1,188 B |
-| Bar + Canvas + a11y                 |      38,696 B |      38,671 B |    106,896 B |         40,960 B |            1,305 B |
-| Bar + Canvas + four core components |      37,310 B |      36,514 B |    101,685 B |         39,936 B |            2,076 B |
+| Root                                |      45,951 B |      45,927 B |    126,163 B |         46,592 B |              665 B |
+| Bar + Canvas                        |      37,246 B |      36,452 B |    101,433 B |         39,936 B |            2,074 B |
+| Line + Canvas                       |      38,141 B |      37,803 B |    105,083 B |         40,960 B |            1,618 B |
+| Bar + Canvas + tooltip              |      39,051 B |      39,131 B |    108,100 B |         41,984 B |            1,200 B |
+| Bar + Canvas + a11y                 |      38,696 B |      38,660 B |    106,832 B |         40,960 B |            1,316 B |
+| Bar + Canvas + four core components |      37,310 B |      36,504 B |    101,621 B |         39,936 B |            2,086 B |
 
 ### Radar PR justification for size review
 
@@ -48,6 +48,8 @@ Radar introduces a fifth compiler, shared spoke geometry, score validation and m
 For the four built entries, use the measured pre-Radar sizes as baselines and advance each ceiling by one KiB. This leaves 345 to 633 bytes of effective headroom for toolchain variation. The minified root would have just 17 bytes left against a pre-Radar baseline. Use the measured Radar size for that fixture and increase its ceiling by 512 bytes to accommodate cross-platform gzip differences. Preserve the cumulative allowances of 2,304 and 1,280 bytes respectively. All other baselines and ceilings stay fixed.
 
 The retained series chunk contributes 12,122 raw minified bytes to the full bundle and 2,120 to Bar + Canvas. The modular Bar + Canvas and Line + Canvas gzip fixtures grew by 426 and 451 bytes respectively, primarily from shared validation and normalization. The bar-only build explicitly excludes the Radar compiler. No dependencies, build settings or consumer fixtures changed.
+
+[Linux verification of the first Radar build](https://github.com/caeluslabs/ordinate/actions/runs/49134181263/job/151144019729) measured the renderer at 9,219 B gzip, 3 B above its 9,216 B ceiling. Sharing SVG style serialization and Canvas text drawing reduced the local renderer from 9,184 to 9,172 B. The measurement tables above the proposal reflect this follow-up. The renderer budget is unchanged.
 
 ## Implemented
 
