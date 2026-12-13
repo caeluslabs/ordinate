@@ -9,6 +9,22 @@ import { buildAriaModel, toAriaHostState } from './a11y.js';
 const measurer = createApproximateMeasurer();
 
 describe('buildAriaModel & toAriaHostState', () => {
+  it('announces bubble size and excludes zero-area marks from keyboard navigation', () => {
+    const opts = normalizeOptions({
+      type: 'scatter',
+      locale: 'en-US',
+      data: [
+        { x: 1, y: 2, orders: 0 },
+        { x: 3, y: 4, orders: 1234 },
+      ],
+      encode: { x: 'x', y: 'y', size: 'orders' },
+    });
+    const data = prepareData(opts);
+    const { scene, anchors } = compileScene(opts, data, { width: 400, height: 240, measurer });
+    const model = buildAriaModel(scene, opts, data, undefined, anchors);
+    expect(model.items.map((i) => i.announcement)).toEqual(['3: 4 · orders 1,234']);
+  });
+
   it('formats deferred announcements with the original locale and retains full data coverage (#56)', () => {
     const opts = normalizeOptions({
       type: 'line',

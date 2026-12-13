@@ -12,7 +12,19 @@ interface CartesianEncode {
 
 /** A validated series, after shorthand and positional data were normalized to named fields. */
 export type SeriesSpec =
-  | { type: 'scatter'; encode: CartesianEncode; stack?: never; stackMode?: never }
+  | {
+      type: 'radar';
+      encode: CartesianEncode;
+      area?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'scatter';
+      encode: CartesianEncode & { size?: string };
+      stack?: never;
+      stackMode?: never;
+    }
   | {
       type: 'bar';
       encode: CartesianEncode;
@@ -44,6 +56,15 @@ export type SeriesSpec =
  */
 export function compose(spec: SeriesSpec): Composition<AnyRow> {
   switch (spec.type) {
+    case 'radar': {
+      const encode = { ...spec.encode };
+      const marks: [Mark<AnyRow>, ...Mark<AnyRow>[]] = [
+        { type: 'line', encode, curve: 'linear' },
+        { type: 'point', encode },
+      ];
+      if (spec.area) marks.unshift({ type: 'area', encode, curve: 'linear' });
+      return { coordinate: { type: 'radar' }, marks };
+    }
     case 'scatter':
       return {
         coordinate: { type: 'cartesian' },

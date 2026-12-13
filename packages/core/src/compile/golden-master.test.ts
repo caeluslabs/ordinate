@@ -27,6 +27,32 @@ interface GoldenFixture {
 
 const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   {
+    name: 'radar-comparison',
+    options: {
+      locale: 'en-US',
+      labels: ['Quality', 'Design', 'Support', 'Value', 'Speed'],
+      radar: { max: 100 },
+      series: [
+        { type: 'radar', name: 'Atlas', area: true, data: [75, 45, 68, 94, 70] },
+        { type: 'radar', name: 'Nova', data: [85, 70, 54, 72, 44] },
+      ],
+    },
+  },
+  {
+    name: 'bubble-area',
+    options: {
+      locale: 'en-US',
+      type: 'scatter',
+      encode: { x: 'x', y: 'y', size: 'n' },
+      data: [
+        { x: 1, y: 2, n: 1 },
+        { x: 2, y: 4, n: 4 },
+        { x: 3, y: 3, n: 9 },
+      ],
+      axes: { x: { min: 0, max: 4 }, y: { min: 0, max: 5 } },
+    },
+  },
+  {
     name: 'scatter-shapes',
     options: {
       locale: 'en-US',

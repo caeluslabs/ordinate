@@ -46,6 +46,44 @@ Both axes are linear. The default marker is a circle with a 4 px radius. Set `st
 
 For record data, set `encode: { x: 'hours', y: 'score', color: 'class' }` to map field names. The optional color field assigns palette colors by category. Set `dataKey` to a unique field to preserve selections when rows move. Modular users can import `scatter` from `@caelushq/ordinate/series` and register it with `Chart.use([scatter, canvas])`.
 
+### Bubble charts
+
+Map a third numeric field to `encode.size` on a scatter series. Doubling the value doubles the bubble’s area.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  encode: { x: 'spend', y: 'leads', size: 'orders' },
+  data: [
+    { spend: 14, leads: 27, orders: 6 },
+    { spend: 25, leads: 52, orders: 24 },
+    { spend: 55, leads: 57, orders: 54 },
+  ],
+  style: { radius: 18, opacity: 0.68 },
+});
+```
+
+The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
+
+### Radar charts
+
+Use Radar to compare profiles on a common scale. Each label defines one spoke, starting at the top and moving clockwise.
+
+```ts
+new Chart('#chart', {
+  labels: ['Quality', 'Design', 'Support', 'Value', 'Speed', 'Ease of use'],
+  radar: { max: 100 },
+  series: [
+    { type: 'radar', name: 'Atlas', data: [86, 92, 54, 67, 90, 75], area: true },
+    { type: 'radar', name: 'Nova', data: [68, 58, 93, 86, 52, 91], area: true },
+  ],
+});
+```
+
+Supply at least three labels and one finite, nonnegative score per label in every series. By default the highest score sets the maximum, even when its series is hidden. Set a positive `radar.max` for comparisons across charts. Scores above that maximum are rejected. Set `radar.grid` to `false` to hide the rings and spokes. Use `area: { style: { opacity: 0.2 } }` to adjust fill opacity.
+
+Radar uses item tooltips and must occupy its own chart. Modular builds can import `radar` from `@caelushq/ordinate/series` and register it with `Chart.use([radar, canvas])`.
+
 ### Modular subpath imports
 
 For minimal bundles (`sideEffects: false`), register only what you use via `@caelushq/ordinate/core` + `Chart.use(...)`:

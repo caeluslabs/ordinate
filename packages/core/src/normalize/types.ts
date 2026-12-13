@@ -107,6 +107,8 @@ export interface NormalizedSeries {
   readonly id: string;
   readonly explicitId: boolean;
   readonly name?: string;
+  readonly radar?: { readonly max: number; readonly grid: boolean };
+  readonly size?: { readonly field: string; readonly max: number };
   readonly type: SeriesSpec['type'];
   readonly color?: Color;
   readonly style?: BarStyle | LineStyle | PieStyle | ScatterStyle;

@@ -96,9 +96,9 @@ const SVG_BASELINE = {
 } as const;
 
 function renderNode(node: SceneNode): string {
+  const attrs = styleAttrs(node.style, node.kind !== 'group' && node.kind !== 'text');
   switch (node.kind) {
     case 'group': {
-      const attrs = styleAttrs(node.style, false);
       const children = node.children.map(renderNode).join('');
       if (node.clip) {
         const { x, y, width, height } = node.clip;
@@ -111,21 +111,20 @@ function renderNode(node: SceneNode): string {
       const [tl, tr, br, bl] = normalizeCornerRadii(node.radius, node.width, node.height);
       const uniform = tl === tr && tr === br && br === bl;
       if (!uniform) {
-        return `<path d="${roundedRectPath(node)}"${styleAttrs(node.style, true)}/>`;
+        return `<path d="${roundedRectPath(node)}"${attrs}/>`;
       }
       const radius = tl > 0 ? ` rx="${n(tl)}"` : '';
-      return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}"${radius}${styleAttrs(node.style, true)}/>`;
+      return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}"${radius}${attrs}/>`;
     }
     case 'circle':
-      if (node.shape && node.shape !== 'circle')
-        return `<path d="${markerPath(node)}"${styleAttrs(node.style, true)}/>`;
-      return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${styleAttrs(node.style, true)}/>`;
+      if (node.shape && node.shape !== 'circle') return `<path d="${markerPath(node)}"${attrs}/>`;
+      return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${attrs}/>`;
     case 'path': {
       const fillRule = node.style?.fill !== undefined ? ' fill-rule="evenodd"' : '';
-      return `<path d="${escapeXml(node.d)}"${fillRule}${styleAttrs(node.style, true)}/>`;
+      return `<path d="${escapeXml(node.d)}"${fillRule}${attrs}/>`;
     }
     case 'arc':
-      return `<path d="${arcPath(node)}" fill-rule="evenodd"${styleAttrs(node.style, true)}/>`;
+      return `<path d="${arcPath(node)}" fill-rule="evenodd"${attrs}/>`;
     case 'text': {
       const extra: string[] = [];
       if (node.anchor) extra.push(`text-anchor="${node.anchor}"`);
@@ -133,12 +132,12 @@ function renderNode(node: SceneNode): string {
       if (node.fontSize !== undefined) extra.push(`font-size="${n(node.fontSize)}"`);
       if (node.fontFamily) extra.push(`font-family="${escapeXml(node.fontFamily)}"`);
       if (node.fontWeight !== undefined) extra.push(`font-weight="${node.fontWeight}"`);
-      if (node.rotation !== undefined && Number.isFinite(node.rotation) && node.rotation !== 0) {
+      if (node.rotation && Number.isFinite(node.rotation)) {
         const deg = (node.rotation * 180) / Math.PI;
         extra.push(`transform="rotate(${n(deg)} ${n(node.x)} ${n(node.y)})"`);
       }
       const more = extra.length > 0 ? ' ' + extra.join(' ') : '';
-      return `<text x="${n(node.x)}" y="${n(node.y)}"${more}${styleAttrs(node.style, false)}>${escapeXml(node.text)}</text>`;
+      return `<text x="${n(node.x)}" y="${n(node.y)}"${more}${attrs}>${escapeXml(node.text)}</text>`;
     }
   }
 }

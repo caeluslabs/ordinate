@@ -6,6 +6,7 @@ const reserved = new Set([
   'series:bar',
   'series:line',
   'series:pie',
+  'series:radar',
   'series:scatter',
   'component:tooltip',
   'component:a11y',

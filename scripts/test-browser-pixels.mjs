@@ -47,6 +47,26 @@ await withBrowser(async ({ newPage, url }) => {
                 { id: 'b', type: 'bar', data: [55, 40, 80], style: { borderRadius: 3 } },
               ],
             },
+            radar: {
+              ...common,
+              type: 'radar',
+              labels: ['A', 'B', 'C', 'D', 'E', 'F'],
+              radar: { max: 100 },
+              data: [95, 80, 84, 60, 99, 64],
+              area: { style: { opacity: 1 } },
+            },
+            bubble: {
+              ...common,
+              axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },
+              type: 'scatter',
+              encode: { x: 'x', y: 'y', size: 'orders' },
+              style: { radius: 30 },
+              data: [1, 4, 9, 16, 25, 36, 49, 64].map((orders, i) => ({
+                x: 2 + 2 * (i % 4),
+                y: i < 4 ? 3 : 7,
+                orders,
+              })),
+            },
             scatter: {
               ...common,
               axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },

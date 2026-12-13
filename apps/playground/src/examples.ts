@@ -33,7 +33,7 @@ export interface Example {
   readonly range: readonly [number, number];
   readonly slug: string;
   readonly title: string;
-  readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter';
+  readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -405,6 +405,70 @@ export const examples: readonly Example[] = [
           ],
           style: { shape: 'diamond', radius: 5, opacity: 0.85 },
           states: { hover: { stroke: '$text', strokeWidth: 1.5, opacity: 1 } },
+        },
+      ],
+    }),
+  },
+  {
+    slug: 'bubble',
+    title: 'Bubble',
+    category: 'Scatter',
+    range: [20, 90],
+    description: 'Campaign spend vs. leads. Bubble area represents orders.',
+    options: () => ({
+      series: [
+        {
+          type: 'scatter',
+          id: 'ads',
+          name: 'Leads',
+          encode: { x: 'spend', y: 'leads', size: 'orders' },
+          data: [
+            { spend: 14, leads: 27, orders: 6 },
+            { spend: 25, leads: 52, orders: 16 },
+            { spend: 33, leads: 19, orders: 3 },
+            { spend: 41, leads: 37, orders: 12 },
+            { spend: 45, leads: 76, orders: 28 },
+            { spend: 55, leads: 57, orders: 44 },
+            { spend: 65, leads: 28, orders: 8 },
+            { spend: 70, leads: 71, orders: 19 },
+            { spend: 81, leads: 46, orders: 23 },
+            { spend: 86, leads: 84, orders: 54 },
+          ],
+          style: { radius: 18, opacity: 0.68 },
+          states: { hover: { stroke: '$text', strokeWidth: 1.5, opacity: 1 } },
+        },
+      ],
+      axes: {
+        x: { title: 'Spend ($)', min: 0, max: 100, grid: true },
+        y: { title: 'Leads', min: 0, max: 100 },
+      },
+      interaction: { selection: 'multiple' },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'radar',
+    title: 'Radar',
+    category: 'Radar',
+    range: [35, 95],
+    description: 'Compare product scores. Higher scores sit farther from the center.',
+    options: () => ({
+      labels: ['Quality', 'Design', 'Support', 'Value', 'Speed', 'Ease of use'],
+      radar: { max: 100 },
+      series: [
+        {
+          type: 'radar',
+          id: 'atlas',
+          name: 'Atlas',
+          data: [86, 92, 54, 67, 90, 75],
+          area: { style: { opacity: 0.18 } },
+        },
+        {
+          type: 'radar',
+          id: 'nova',
+          name: 'Nova',
+          data: [68, 58, 93, 86, 52, 91],
+          area: { style: { opacity: 0.18 } },
         },
       ],
     }),

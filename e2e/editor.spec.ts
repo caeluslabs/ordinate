@@ -357,7 +357,7 @@ test('code editor maps syntax and chart errors to lines and preserves the last v
 test('Basic line changes x spacing without losing edited values, dates or run names', async ({
   page,
 }) => {
-  await expect(page.locator('#grid .card')).toHaveCount(13);
+  await expect(page.locator('#grid .card')).toHaveCount(15);
   await page.getByRole('searchbox').fill('time axis');
   await expect(page.locator('#grid .card:visible')).toHaveId('basic-line');
   const { action, rows, svg, card, tab } = await open(page, 'basic-line');
@@ -548,9 +548,10 @@ test('restores hidden rows after resizing, adding and removing datasets on every
         await rows.last().locator('.numeric').first().fill('33');
         await tab('Display');
         await expect(points).toHaveValue(String(count));
-        await points.fill('2');
+        const minimum = example.category === 'Radar' ? 3 : 2;
+        await points.fill(String(minimum));
         await tab('Data');
-        await expect(rows).toHaveCount(2);
+        await expect(rows).toHaveCount(minimum);
         await action('Add dataset').click();
         await tab('Display');
         await points.fill(String(count));
@@ -692,6 +693,7 @@ test('scatter edits independent X and Y values and restores shape, radius and op
   await expect(page.locator('#grid .card:visible h2')).toHaveText([
     'Basic scatter',
     'Multiple scatter',
+    'Bubble',
   ]);
   const { card, tab, action, svg, code } = await open(page, 'multiple-scatter');
   await action('Show SVG').click();
@@ -751,5 +753,79 @@ test('scatter accepts pasted series without IDs or shared row counts', async ({ 
   await expect(svg.locator('path[fill="#FFB454"]')).toHaveCount(3);
   await tab('Code');
   await expect(code).toHaveValue(/\[5, 12\]/);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('bubble size edits preserve area ratios, dataset colors and undo', async ({ page }) => {
+  const { card, action, svg, tab } = await open(page, 'bubble');
+  await action('Show SVG').click();
+  const points = svg.locator('circle[fill="#5AA5FF"]');
+  await expect(points.first()).toHaveAttribute('r', '6');
+  const size = card.getByLabel('Leads, Size 1', { exact: true });
+  await size.fill('-1');
+  await expect(size).toHaveAttribute('aria-invalid', 'true');
+  await size.fill('0');
+  await expect(points).toHaveCount(9);
+  await size.fill('24');
+  await expect(points.first()).toHaveAttribute('r', '12');
+  await tab('Display');
+  await card.getByLabel('Max radius').fill('27');
+  await expect(points.first()).toHaveAttribute('r', '18');
+  await tab('Data');
+  await action('Add dataset').click();
+  const added = svg.locator('circle[fill="#F06565"]');
+  await expect(added).toHaveCount(10);
+  await action('Remove Leads').click();
+  await expect(size).toHaveCount(0);
+  await action('Undo').click();
+  await expect(size).toHaveValue('24');
+  await expect(added).toHaveCount(10);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('custom bubbles keep record metadata during size edits', async ({ page }) => {
+  const { card, code, rows, tab } = await open(page, 'bubble');
+  await tab('Code');
+  await code.fill(
+    "{type:'scatter',id:'s',encode:{x:'x',y:'y',size:'n'},data:[{x:1,y:2,n:3},{x:2,y:3,n:4,note:'keep me'}]}",
+  );
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+  await tab('Data');
+  await rows.last().locator('.numeric').last().fill('17');
+  await tab('Display');
+  await expect(card.getByRole('slider', { name: 'Data points' })).toHaveCount(0);
+  await tab('Code');
+  await expect(code).toHaveValue(/n: 17/);
+  await expect(code).toHaveValue(/keep me/);
+});
+
+test('radar edits scores and controls shared scale, fill, grid, and undo', async ({ page }) => {
+  const { card, action, svg, tab, code } = await open(page, 'radar');
+  await action('Show SVG').click();
+  const vertex = svg.locator('circle[fill="#5AA5FF"]').first();
+  const cy = await vertex.getAttribute('cy');
+  const score = card.getByLabel('Atlas, Quality');
+  await score.fill('101');
+  await expect(score).toHaveAttribute('aria-invalid', 'true');
+  await score.fill('55');
+  await expect(vertex).not.toHaveAttribute('cy', cy!);
+  await expect(svg.locator('path[stroke="#5AA5FF"]')).toHaveAttribute('d', /Z$/);
+  await tab('Display');
+  const max = card.getByLabel('Scale maximum');
+  const previous = await vertex.getAttribute('cy');
+  await max.fill('120');
+  await max.press('Tab');
+  await expect(vertex).not.toHaveAttribute('cy', previous!);
+  await card.getByRole('slider', { name: 'Area opacity' }).fill('32');
+  await expect(svg.locator('path[opacity="0.32"]')).toHaveCount(2);
+  await card.getByRole('switch', { name: 'Grid lines' }).uncheck();
+  await expect(svg.locator('path')).toHaveCount(4);
+  await card.getByRole('switch', { name: 'Area fill' }).uncheck();
+  await expect(svg.locator('path')).toHaveCount(2);
+  await action('Undo').click();
+  await expect(svg.locator('path[opacity="0.32"]')).toHaveCount(2);
+  await tab('Code');
+  await expect(code).toHaveValue(/max: 120/);
+  await expect(code).toHaveValue(/grid: false/);
   await expect(card.locator('.error')).toBeEmpty();
 });

@@ -431,6 +431,7 @@ export function compileSceneCore(
         states,
         theme,
         plot,
+        measurer: config.measurer,
         scales,
         ...(hiddenItems !== undefined && { hidden: hiddenItems }),
         nodeRef,
@@ -621,7 +622,7 @@ export function applyInteractionStates(
         hasSelection,
         hovered,
         selected,
-        sMeta.type === 'line' ? 'marker' : 'mark',
+        sMeta.type === 'line' || sMeta.type === 'radar' ? 'marker' : 'mark',
       );
       const r = child.r + (selected ? 1.5 : hovered && states.hover ? 1 : 0);
       if (style === base && r === child.r) return child;
@@ -630,7 +631,7 @@ export function applyInteractionStates(
     };
     const nextChildren = topNode.children.map((child): SceneNode => {
       if (child.kind === 'circle' && child.ref) return point(child);
-      if (sMeta.type === 'line') {
+      if (sMeta.type === 'line' || sMeta.type === 'radar') {
         if (child.kind === 'path' && child.id?.startsWith('area-')) {
           if (seriesHovered || seriesSelected) return child;
           const baseOp = sMeta.baseAreaOpacity ?? child.style?.opacity ?? 0.15;

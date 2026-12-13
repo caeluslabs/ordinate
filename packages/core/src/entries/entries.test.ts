@@ -13,7 +13,7 @@ import { Chart as BuiltinChart } from './builtin-chart.js';
 import { a11y, annotations, axis, legend, title, tooltip } from './components.js';
 import { Chart as CoreChart, OrdinateError as CoreError } from './core.js';
 import { canvas, svg } from './renderers.js';
-import { bar, line, pie, scatter } from './series.js';
+import { bar, line, pie, radar, scatter } from './series.js';
 
 function createTestHostEnv(width = 320, height = 200) {
   let lastScene: Scene | null = null;
@@ -197,6 +197,7 @@ describe('A10 modular subpath entries and Chart.use', () => {
     fullReg.use([
       bar as never,
       line as never,
+      radar as never,
       scatter as never,
       pie as never,
       tooltip as never,
@@ -208,7 +209,7 @@ describe('A10 modular subpath entries and Chart.use', () => {
       canvas as never,
       svg as never,
     ]);
-    expect(fullReg.list('series')).toEqual(['bar', 'line', 'pie', 'scatter']);
+    expect(fullReg.list('series')).toEqual(['bar', 'line', 'pie', 'radar', 'scatter']);
     expect(fullReg.list('renderer')).toEqual(['canvas', 'svg']);
     expect(all.id).toBe('ordinate-all');
   });

@@ -29,12 +29,16 @@ export const scatterSeriesCompiler: SeriesCompiler = {
     const yAxis = scales.get(s.axis.y);
     if (xAxis?.kind !== 'linear' || yAxis?.kind !== 'linear') return { nodes, anchors };
     const { encode } = s.spec;
-    const { radius: r = 4, shape = 'circle' } = (s.style ?? {}) as ScatterStyle;
+    const { size } = s;
+    const { radius = size ? 20 : 4, shape = 'circle' } = (s.style ?? {}) as ScatterStyle;
     const style = {
       fill: baseColor,
       ...resolveStyleColors(s.style, theme, `series[${seriesIndex}].style`),
     };
     table.rows.forEach((row, dataIndex) => {
+      const amount = size ? (row[size.field] as number) : 1;
+      if (!amount) return;
+      const r = size ? radius * Math.sqrt(amount / size.max) : radius;
       const value = row[encode.y] as number;
       const x = round(xAxis.scale(row[encode.x] as number));
       const y = round(yAxis.scale(value));

@@ -63,6 +63,44 @@ Both axes are linear. The default marker is a circle with a 4 px radius. Set `st
 
 For record data, set `encode: { x: 'hours', y: 'score', color: 'class' }` to map field names. The optional color field assigns palette colors by category. Set `dataKey` to a unique field to preserve selections when rows move. Modular users can import `scatter` from `@caelushq/ordinate/series` and register it with `Chart.use([scatter, canvas])`.
 
+### Bubble charts
+
+Map a third numeric field to `encode.size` on a scatter series. Doubling the value doubles the bubble’s area.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  encode: { x: 'spend', y: 'leads', size: 'orders' },
+  data: [
+    { spend: 14, leads: 27, orders: 6 },
+    { spend: 25, leads: 52, orders: 24 },
+    { spend: 55, leads: 57, orders: 54 },
+  ],
+  style: { radius: 18, opacity: 0.68 },
+});
+```
+
+The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
+
+### Radar charts
+
+Use Radar to compare profiles on a common scale. Each label defines one spoke, starting at the top and moving clockwise.
+
+```ts
+new Chart('#chart', {
+  labels: ['Quality', 'Design', 'Support', 'Value', 'Speed', 'Ease of use'],
+  radar: { max: 100 },
+  series: [
+    { type: 'radar', name: 'Atlas', data: [86, 92, 54, 67, 90, 75], area: true },
+    { type: 'radar', name: 'Nova', data: [68, 58, 93, 86, 52, 91], area: true },
+  ],
+});
+```
+
+Supply at least three labels and one finite, nonnegative score per label in every series. By default the highest score sets the maximum, even when its series is hidden. Set a positive `radar.max` for comparisons across charts. Scores above that maximum are rejected. Set `radar.grid` to `false` to hide the rings and spokes. Use `area: { style: { opacity: 0.2 } }` to adjust fill opacity.
+
+Radar uses item tooltips and must occupy its own chart. Modular builds can import `radar` from `@caelushq/ordinate/series` and register it with `Chart.use([radar, canvas])`.
+
 ### Pie and donut charts
 
 Set `innerRadius` to open a hole in a pie chart. Use `style.borderRadius` to round the slice corners in CSS pixels. Ordinate reduces the radius where needed to fit narrow slices and thin rings.
@@ -129,7 +167,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
@@ -159,9 +197,9 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Open any of the 13 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+Open any of the 15 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
 
-In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**.
+In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**. In **Bubble**, edit Orders to resize a bubble and use **Max radius** to scale the whole chart. In **Radar**, edit the scores and set **Scale maximum** under **Display**. Clear the field to restore automatic scaling.
 
 Use the controls below the plot to rotate bars, change line curves or switch area fill on and off. In **Stacked bars** and **Stacked areas**, switch from **Normal** to **100%** to compare shares. The table and tooltips keep the original counts. Hide a series in the legend to recalculate the shares.
 

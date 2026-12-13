@@ -1,3 +1,4 @@
+import type { TextMeasurer } from '../text/measurer.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import type { Format, GraphicStyle, Key } from '../api/ordinate-api.js';
 import type { ChartAdjustments } from '../data/adjustments.js';
@@ -75,6 +76,7 @@ export interface SeriesCompilerContext {
   readonly states: ResolvedSeriesStates;
   readonly theme: ResolvedTheme;
   readonly plot: Rect;
+  readonly measurer: TextMeasurer;
   readonly scales: ReadonlyMap<string, BuiltAxisScale>;
   readonly hidden?: ReadonlySet<string>;
   readonly nodeRef: (dataIndex: number) => NodeRef;
@@ -143,4 +145,29 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
     return Number.isFinite(ms) ? built.scale(ms) : undefined;
   }
   return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
+}
+
+export function profileStyles({
+  series: s,
+  seriesIndex: idx,
+  baseColor,
+  theme,
+}: SeriesCompilerContext) {
+  const explicitLineStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
+  const strokeColor = explicitLineStyle.stroke ?? baseColor;
+  const explicitAreaStyle = s.area?.style
+    ? resolveStyleColors(s.area.style, theme, `series[${idx}].area.style`)
+    : {};
+  const baseLineStyle: SceneStyle = {
+    stroke: strokeColor,
+    strokeWidth: 2,
+    ...explicitLineStyle,
+  };
+  const baseAreaStyle: SceneStyle = {
+    fill: strokeColor,
+    opacity: 0.15,
+    ...explicitAreaStyle,
+  };
+
+  return { strokeColor, baseLineStyle, baseAreaStyle };
 }

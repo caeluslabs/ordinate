@@ -793,6 +793,23 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
 });
 
 describe('scatter options', () => {
+  it.each([-1, Infinity, NaN, '1', null, undefined])(
+    'rejects invalid bubble size %s at the source row',
+    (n) => {
+      expectError(
+        () =>
+          normalizeOptions({
+            data: [
+              { x: 1, y: 2, n: 2 },
+              { x: 3, y: 4, n },
+            ],
+            series: [{ type: 'scatter', encode: { x: 'x', y: 'y', size: 'n' } }],
+          }),
+        { code: 'invalid-option', path: 'data[1].n' },
+      );
+    },
+  );
+
   it('normalizes pairs identically in both syntaxes, including an empty dataset', () => {
     for (const data of [
       [],
@@ -844,6 +861,51 @@ describe('scatter options', () => {
     expectError(
       () => normalizeOptions({ series: [{ type: 'scatter', data: [[1, 2]], ...patch }] }),
       { code: 'invalid-option', path: 'series[0].' + path },
+    );
+  });
+});
+
+describe('radar validation', () => {
+  const valid = { type: 'radar', data: [10, 20, 30] };
+  it.each([
+    [{ labels: ['A', 'B'] }, 'labels'],
+    [{ data: [1, 2] }, 'labels'],
+    [{ data: [1, -2, 3] }, 'data[1]'],
+    [{ data: [1, null, 3] }, 'data[1]'],
+    [{ data: [1, Infinity, 3] }, 'data[1]'],
+    [
+      {
+        data: [
+          [1, 2],
+          [2, 3],
+          [3, 4],
+        ],
+      },
+      'data[0]',
+    ],
+    [{ radar: { max: 20 } }, 'data[2]'],
+    [{ radar: { max: 0 } }, 'radar.max'],
+    [{ radar: { grid: 1 } }, 'radar.grid'],
+    [{ radar: { shape: 'circle' } }, 'radar.shape'],
+    [{ axes: { x: {} } }, 'axes'],
+    [{ smooth: true }, 'smooth'],
+    [{ encode: { x: 'a', y: 'b' } }, 'encode'],
+    [{ tooltip: { trigger: 'axis' } }, 'tooltip.trigger'],
+    [{ type: 'bar', radar: {} }, 'radar'],
+  ] as const)('rejects %j at %s', (patch, path) => {
+    expectError(() => normalizeOptions({ ...valid, labels: ['A', 'B', 'C'], ...patch }), {
+      code: 'invalid-option',
+      path,
+    });
+  });
+  it('rejects mixed coordinates', () => {
+    expectError(
+      () =>
+        normalizeOptions({
+          labels: ['A', 'B', 'C'],
+          series: [valid, { type: 'line', data: [1, 2, 3] }],
+        }),
+      { code: 'invalid-option', path: 'series[1].type' },
     );
   });
 });

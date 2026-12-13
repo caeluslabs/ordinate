@@ -3,7 +3,7 @@
  *
  *   Chart = Marks + Coordinates + Encodings + Transforms + Layout + Styles + Components
  *
- * Public options (bar | line | pie, see ../api) normalize into a `Composition`.
+ * Public options (see ../api) normalize into a `Composition`.
  * Chart types are compositions, never classes. See docs/design/architecture.md.
  *
  * Two kinds of "transform", deliberately separate:
@@ -75,10 +75,11 @@ export type MarkOf<T extends MarkType, Row> = Extract<Mark<Row>, { type: T }>;
 /**
  * `transpose` means the category axis is vertical (horizontal bars). Encoding channels stay
  * physical: `x` is always the horizontal channel.
- * Further systems (radar, geo, calendar, parallel, ternary...) extend this union when they
+ * Further systems (geo, calendar, parallel, ternary...) extend this union when they
  * ship, each with a composition recipe.
  */
 export type Coordinate =
+  | { type: 'radar' }
   | { type: 'cartesian'; transpose?: boolean }
   | {
       type: 'polar';
