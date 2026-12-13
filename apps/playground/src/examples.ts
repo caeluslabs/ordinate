@@ -1,5 +1,4 @@
-import { devices, performanceData, positional, randomInt, type Datasets } from './datasets.js';
-import type { ChartOptions, FullOptions, PointData } from '@caelushq/ordinate';
+import type { ChartOptions, FullOptions } from '@caelushq/ordinate';
 
 const sales = [
   { month: 'Jan', revenue: 100, margin: 0.4 },
@@ -12,40 +11,40 @@ const sales = [
 
 export type ExampleRow = Record<string, unknown>;
 
-function gappedLine(base = 30, peak = 90, phase = 0): PointData {
-  return Array.from({ length: 1000 }, (_, i): [number, number | null] => [
-    i,
-    i === 1 || i === 498 || i === 500 || i === 998
-      ? null
-      : i === 0 || i === 499 || i === 999
-        ? peak
-        : base + Math.sin(i / 10 + phase) * 10,
-  ]);
-}
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const min = Date.UTC(2026, 0, 1, 2, 17);
-const max = Date.UTC(2026, 0, 3, 16, 49);
-function timeData(first: number, middle: number, last: number): PointData {
-  return [
-    [new Date(min), first],
-    [new Date((min + max) / 2), middle],
-    [new Date(max), last],
-  ];
-}
+const june = Array.from({ length: 30 }, (_, i) => `${i + 1} Jun`);
+const sources = ['Search', 'Direct', 'Referrals', 'Social', 'Email', 'Partners', 'Events', 'Other'];
+
+// The same readings can be compared by run number or by elapsed time.
+const runTimes = [
+  new Date(Date.UTC(2026, 0, 1, 2, 17)),
+  new Date(Date.UTC(2026, 0, 2, 8)),
+  new Date(Date.UTC(2026, 0, 2, 18)),
+  new Date(Date.UTC(2026, 0, 3, 21, 33)),
+  new Date(Date.UTC(2026, 0, 4, 9)),
+  new Date(Date.UTC(2026, 0, 5, 3)),
+  new Date(Date.UTC(2026, 0, 6, 16, 49)),
+  ...Array.from({ length: 23 }, (_, i) => new Date(Date.UTC(2026, 0, 7 + i, 12))),
+];
+const runs = runTimes.map((_, i) => 'Run ' + (i + 1));
 
 export interface Example {
-  readonly datasets: Datasets;
+  readonly range: readonly [number, number];
   readonly slug: string;
   readonly title: string;
   readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed';
   readonly description: string;
+  /** Additional categories available when expanding the data point slider. */
+  readonly pointLabels?: readonly string[];
+  readonly timeLabels?: readonly Date[];
   readonly options: () => ChartOptions<ExampleRow>;
 }
 
 export const examples: readonly Example[] = [
   {
     slug: 'line-area',
-    datasets: positional(() => Array.from({ length: 12 }, () => randomInt(60, 370))),
+    range: [60, 370],
     title: 'Smooth area',
     category: 'Area',
     description: 'Monthly active users. Change the line interpolation or try a new set of values.',
@@ -53,7 +52,7 @@ export const examples: readonly Example[] = [
       type: 'line',
       id: 'mau',
       name: 'Active users',
-      labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      labels: months,
       data: [95, 148, 126, 230, 204, 265, 305, 244, 219, 292, 273, 366],
       smooth: true,
       area: { style: { opacity: 0.14 } },
@@ -63,10 +62,7 @@ export const examples: readonly Example[] = [
   },
   {
     slug: 'grouped-bars',
-    datasets: positional(
-      () => Array.from({ length: 4 }, () => randomInt(60, 190)),
-      (index) => String(2024 + index),
-    ),
+    range: [60, 190],
     title: 'Grouped bars',
     category: 'Bar',
     description: 'Quarterly comparison. Select multiple bars or use the legend to isolate a year.',
@@ -102,7 +98,7 @@ export const examples: readonly Example[] = [
   },
   {
     slug: 'donut-devices',
-    datasets: devices,
+    range: [8, 65],
     title: 'Donut',
     category: 'Pie',
     description:
@@ -122,7 +118,7 @@ export const examples: readonly Example[] = [
   },
   {
     slug: 'dual-axis-performance',
-    datasets: performanceData,
+    range: [70, 290],
     title: 'Dual axis',
     category: 'Mixed',
     description:
@@ -156,81 +152,167 @@ export const examples: readonly Example[] = [
       }) satisfies FullOptions<(typeof sales)[number]>,
   },
   {
-    slug: 'stacked-areas',
-    datasets: positional(() => {
-      const frequency = randomInt(15, 34) / 1000;
-      const phase = Math.random() * Math.PI * 2;
-      const amplitude = randomInt(15, 35);
-      return Array.from({ length: 2000 }, (_, i): [number, number] => [
-        i,
-        40 + Math.sin(i * frequency + phase) * amplitude,
-      ]);
-    }),
-    title: 'Stacked areas',
-    category: 'Area',
+    slug: 'basic-line',
+    title: 'Basic line',
+    category: 'Line',
     description:
-      'Each area has 2,000 points. Adjacent areas share the same samples along their common edge.',
+      'Response time by run. Category spaces runs evenly, regardless of when they happened.',
+    range: [5, 40],
+    pointLabels: runs,
+    timeLabels: runTimes,
     options: () => ({
-      animation: false,
+      type: 'line',
+      id: 'time',
+      name: 'Response time (ms)',
+      labels: runs.slice(0, 7),
+      data: [14, 20, 16, 29, 23, 35, 26],
+      locale: 'en-US',
+      axes: { y: { min: 0 } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'basic-bars',
+    title: 'Basic bar',
+    pointLabels: sources,
+    category: 'Bar',
+    range: [70, 450],
+    description: 'Weekly signups by source. Switch to horizontal bars to compare longer labels.',
+    options: () => ({
+      type: 'bar',
+      id: 'signups',
+      name: 'Signups',
+      labels: sources.slice(0, 5),
+      data: [420, 315, 245, 180, 95],
+      style: { borderRadius: 4 },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'multiple-lines',
+    title: 'Multiple lines',
+    category: 'Line',
+    description: 'Monthly visits by source. Hover to compare channels or hide one in the legend.',
+    range: [15, 145],
+    pointLabels: months,
+    options: () => ({
+      labels: months.slice(0, 8),
+      tooltip: { trigger: 'axis' },
+      aria: { keyboard: true, dataTable: true },
       series: [
         {
-          id: 'lower',
           type: 'line',
-          stack: 'total',
-          data: Array.from({ length: 2000 }, (_, i): [number, number] => [
-            i,
-            40 + Math.sin(i * 0.019) * 20,
-          ]),
-          area: { style: { opacity: 0.35 } },
+          id: 'search',
+          name: 'Search',
+          data: [84, 110, 94, 120, 112, 138, 125, 144],
+        },
+        { type: 'line', id: 'direct', name: 'Direct', data: [65, 58, 82, 73, 98, 96, 105, 110] },
+        { type: 'line', id: 'email', name: 'Email', data: [24, 42, 38, 57, 40, 62, 73, 65] },
+      ],
+    }),
+  },
+  {
+    slug: 'stacked-bars',
+    pointLabels: months,
+    title: 'Stacked bars',
+    category: 'Bar',
+    range: [15, 135],
+    description:
+      'Monthly orders by delivery method. Each bar adds up to the total orders that month.',
+    options: () => ({
+      labels: months.slice(0, 6),
+      tooltip: { trigger: 'axis' },
+      aria: { keyboard: true, dataTable: true },
+      series: [
+        {
+          id: 'standard',
+          type: 'bar',
+          name: 'Standard',
+          stack: 'orders',
+          data: [85, 114, 98, 128, 103, 135],
+          style: { borderRadius: 4 },
         },
         {
-          id: 'upper',
-          type: 'line',
-          stack: 'total',
-          data: Array.from({ length: 2000 }, (_, i): [number, number] => [
-            i,
-            40 + Math.cos(i * 0.031) * 30,
-          ]),
-          area: { style: { opacity: 0.35 } },
+          id: 'express',
+          type: 'bar',
+          name: 'Express',
+          stack: 'orders',
+          data: [40, 35, 56, 48, 63, 72],
+          style: { borderRadius: 4 },
+        },
+        {
+          id: 'pickup',
+          type: 'bar',
+          name: 'Pickup',
+          stack: 'orders',
+          data: [16, 27, 23, 35, 24, 32],
+          style: { borderRadius: 4 },
         },
       ],
     }),
   },
   {
-    slug: 'isolated-points',
-    datasets: positional(() =>
-      gappedLine(randomInt(15, 60), randomInt(74, 97), Math.random() * Math.PI * 2),
-    ),
-    title: 'Line with gaps',
-    category: 'Line',
-    description:
-      'A dense line with missing data. The three isolated points remain visible and selectable.',
+    slug: 'stacked-areas',
+    range: [20, 100],
+    title: 'Stacked areas',
+    category: 'Area',
+    description: 'Monthly orders by channel. The top edge shows the combined total.',
     options: () => ({
-      type: 'line',
-      id: 'isolated',
-      animation: false,
-      axes: { y: { min: 0, max: 100 } },
-      aria: { keyboard: true },
-      interaction: { selection: 'single' },
-      data: gappedLine(),
+      labels: months,
+      series: [
+        {
+          id: 'lower',
+          name: 'Online',
+          type: 'line',
+          stack: 'total',
+          data: [32, 46, 40, 58, 62, 54, 72, 83, 68, 78, 92, 98],
+          area: { style: { opacity: 0.42 } },
+        },
+        {
+          id: 'upper',
+          name: 'In store',
+          type: 'line',
+          stack: 'total',
+          data: [26, 24, 35, 32, 46, 38, 37, 42, 32, 48, 38, 46],
+          area: { style: { opacity: 0.42 } },
+        },
+      ],
     }),
   },
   {
-    slug: 'time-bounds',
-    datasets: positional(() => timeData(randomInt(5, 40), randomInt(5, 40), randomInt(5, 40))),
-    title: 'Time axis',
+    slug: 'positive-negative-bars',
+    pointLabels: months,
+    title: 'Positive and negative bars',
+    category: 'Bar',
+    range: [-60, 80],
+    description: 'Monthly change in subscribers. The dashed line separates gains from losses.',
+    options: () => ({
+      type: 'bar',
+      id: 'change',
+      name: 'Net change',
+      labels: months.slice(0, 8),
+      data: [42, 65, -24, 35, -48, -16, 54, 76],
+      annotations: [{ id: 'zero', type: 'line', axis: 'y', value: 0 }],
+      style: { borderRadius: 4 },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'isolated-points',
+    pointLabels: june,
+    range: [14, 28],
+    title: 'Line with gaps',
     category: 'Line',
     description:
-      'Explicit time bounds place the first and last observations at the edges of the plot.',
+      'Daily temperature in °C. Blank readings leave gaps. Enter a value to reconnect the line.',
     options: () => ({
       type: 'line',
-      id: 'time',
-      animation: false,
-      locale: 'en-US',
-      axes: {
-        x: { type: 'time', min, max, format: { date: { timeZone: 'UTC', day: 'numeric' } } },
-      },
-      data: timeData(10, 20, 30),
+      id: 'isolated',
+      name: 'Temperature (°C)',
+      labels: june.slice(0, 12),
+      data: [17, 20, 19, 23, null, 22, null, 18, 20, 24, 22, 25],
+      aria: { keyboard: true },
+      interaction: { selection: 'single' },
     }),
   },
 ];

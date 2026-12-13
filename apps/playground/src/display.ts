@@ -1,0 +1,270 @@
+import type { AxisOptions, ChartPatch, LineSeriesOption } from '@caelushq/ordinate';
+import { resizeData, type Options, type PointStore, type Preview } from './datasets.js';
+import type { Example, ExampleRow } from './examples.js';
+
+type Patch = ChartPatch<ExampleRow, string>;
+type Line = LineSeriesOption<ExampleRow>;
+type Area = NonNullable<Line['area']>;
+type AreaSettings = ReadonlyMap<string | number, Area>;
+export interface DisplayState {
+  options: Options;
+  points: PointStore | undefined;
+  areas: AreaSettings;
+}
+
+// Keep the previous fill style with each undo snapshot while Area fill is off.
+export function areaSettings(options: Options, previous?: AreaSettings): AreaSettings {
+  const areas = new Map<string | number, Area>();
+  (options.series ?? [options]).forEach((series, i) => {
+    if (series.type !== 'line') return;
+    const key = series.id ?? i;
+    const area = series.area || previous?.get(key);
+    if (area) areas.set(key, area);
+  });
+  return areas;
+}
+
+function changeAreas(chart: Preview, { options, areas }: DisplayState, value: boolean | number) {
+  function updated(line: Line, index: number): Area {
+    if (typeof value === 'boolean') {
+      if (!value) return false;
+      return areas.get(line.id ?? index) ?? { style: { opacity: line.stack ? 0.42 : 0.14 } };
+    }
+    const style = typeof line.area === 'object' ? line.area.style : undefined;
+    return { style: { ...style, opacity: value } };
+  }
+
+  // Pasted examples may omit IDs. Only series with IDs can be patched in place.
+  const series = options.series ?? [options];
+  const changes = series.map((s, i) =>
+    s.type === 'line' && (typeof value === 'boolean' || s.area) ? { ...s, area: updated(s, i) } : s,
+  );
+  if (changes.every((s) => s.id)) {
+    chart.update({
+      series: changes.flatMap((s, i) => (s === series[i] ? [] : [{ id: s.id!, area: s.area }])),
+    });
+  } else if (options.series) {
+    chart.replace({ ...options, series: [changes[0]!, ...changes.slice(1)] });
+  } else if (options.type === 'line') {
+    chart.replace({ ...options, area: updated(options, 0) });
+  }
+}
+
+function horizontal(options: Options) {
+  return (options.series ?? [options]).every(
+    (s) => s.type === 'bar' && s.orientation === 'horizontal',
+  );
+}
+
+// A bar rotation swaps the physical axes, including their formats, bounds,
+// gridlines, and reference lines. Reset missing fields when patching the old axis.
+function swapAxis(
+  axis: AxisOptions | undefined,
+  destination: AxisOptions | undefined,
+  defaultGrid: boolean,
+) {
+  const positions = { top: 'right', right: 'top', left: 'bottom', bottom: 'left' } as const;
+  return {
+    ...Object.fromEntries(Object.keys(destination ?? {}).map((key) => [key, null])),
+    ...axis,
+    ...(axis?.position && { position: positions[axis.position] }),
+    grid: axis?.grid ?? defaultGrid,
+  };
+}
+
+function rotate(options: Options, orientation: 'horizontal' | 'vertical'): Patch {
+  const { x, y } = options.axes ?? {};
+  return {
+    axes: { x: swapAxis(y, x, true), y: swapAxis(x, y, false) },
+    annotations: options.annotations?.map((a) => ({
+      ...a,
+      axis: a.axis === 'x' ? 'y' : a.axis === 'y' ? 'x' : a.axis,
+    })),
+    series: (options.series ?? [options]).map((s) => ({ id: s.id!, orientation })),
+  };
+}
+
+function setStack(options: Options, percent: boolean): Patch {
+  const axis = horizontal(options) ? 'x' : 'y';
+  const title = options.axes?.[axis]?.title;
+  return {
+    axes: {
+      [axis]: { title: percent ? (title ?? 'Share (%)') : title === 'Share (%)' ? null : title },
+    },
+    series: (options.series ?? [options]).map((s) => ({
+      id: s.id!,
+      stackMode: percent ? 'percent' : 'normal',
+    })),
+  };
+}
+
+export function createDisplay(
+  card: HTMLElement,
+  chart: Preview,
+  example: Example,
+  state: () => DisplayState,
+  perform: (change: () => void, field?: HTMLElement) => void,
+) {
+  const get = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    card.querySelector<T>(selector)!;
+  const button = (name: string) => get<HTMLButtonElement>(`[data-action="${name}"]`);
+  const toggle = (key: string) => get<HTMLInputElement>(`[data-display="${key}"]`);
+  const curve = get<HTMLSelectElement>('.curves select');
+  const fill = get<HTMLInputElement>('.area-fill input');
+  const opacity = get<HTMLInputElement>('.area-opacity input');
+  const points = get<HTMLInputElement>('.points input');
+  const radius = get<HTMLInputElement>('.bar-radius input');
+  const legend = toggle('legend');
+  const grid = toggle('grid');
+  const animation = toggle('animation');
+  const update = (makePatch: (options: Options) => Patch, field?: HTMLElement) =>
+    perform(() => chart.update(makePatch(state().options)), field);
+
+  for (const mode of ['category', 'time'] as const) {
+    const control = button(mode);
+    control.onclick = () => {
+      if (control.getAttribute('aria-pressed') === 'true') return;
+      perform(() => {
+        const { points } = state();
+        if (!points?.axisLabels) return;
+        chart.update({
+          labels: points.axisLabels[mode].slice(0, points.visible),
+          axes: {
+            x:
+              mode === 'time'
+                ? {
+                    type: 'time',
+                    format: { date: { timeZone: 'UTC', month: 'short', day: 'numeric' } },
+                  }
+                : { type: 'category', format: null, min: null, max: null },
+          },
+        });
+      });
+    };
+  }
+
+  for (const direction of ['horizontal', 'vertical'] as const) {
+    button(direction).onclick = () => {
+      if (horizontal(state().options) === (direction === 'horizontal')) return;
+      update((options) => rotate(options, direction));
+    };
+  }
+  for (const mode of ['normal', 'percent']) {
+    const control = button(mode);
+    control.onclick = () => {
+      if (control.getAttribute('aria-pressed') === 'true') return;
+      update((options) => setStack(options, mode === 'percent'));
+    };
+  }
+  curve.onchange = () =>
+    update((options) => {
+      const settings =
+        curve.value === 'step'
+          ? { smooth: null, step: 'after' as const }
+          : { smooth: curve.value === 'smooth', step: null };
+      return {
+        series: (options.series ?? [options])
+          .filter((s) => s.type === 'line')
+          .map((s) => ({ id: s.id!, ...settings })),
+      };
+    });
+  fill.onchange = () => perform(() => changeAreas(chart, state(), fill.checked));
+  opacity.oninput = () =>
+    perform(() => changeAreas(chart, state(), opacity.valueAsNumber / 100), opacity);
+  points.oninput = () =>
+    perform(() => {
+      const store = state().points;
+      if (store) resizeData(chart, store, points.valueAsNumber, example.range);
+    }, points);
+  radius.oninput = () =>
+    update(
+      (options) => ({
+        series: (options.series ?? [options])
+          .filter((s) => s.type === 'bar')
+          .map((s) => ({
+            id: s.id!,
+            style: { borderRadius: radius.valueAsNumber },
+          })),
+      }),
+      radius,
+    );
+  legend.onchange = () => update(() => ({ legend: { enabled: legend.checked } }));
+  animation.onchange = () => update(() => ({ animation: animation.checked }));
+  grid.onchange = () =>
+    update((options) => ({
+      axes: {
+        x: { grid: grid.checked && horizontal(options) },
+        y: { grid: grid.checked && !horizontal(options) },
+      },
+    }));
+
+  return function syncDisplay() {
+    const { options, points: store } = state();
+    const all = options.series ?? [options];
+    const lines = all.filter((s) => s.type === 'line');
+    const bars = all.filter((s) => s.type === 'bar');
+    const line = lines[0];
+    const bar = bars[0];
+    const editable = all.every((s) => s.id);
+    const canRotate = editable && all.every((s) => s.type === 'bar' && !s.encode && !s.axis);
+    const stacked = editable && all.every((s) => s.stack && s.stack === all[0]!.stack);
+    const percent = all[0]!.stackMode === 'percent';
+    const rotated = horizontal(options);
+    const canSwitchAxis = Boolean(store?.axisLabels) && lines.length === all.length;
+    const time = options.axes?.x?.type === 'time';
+    get('.x-axis').hidden = !canSwitchAxis;
+    button('category').setAttribute('aria-pressed', String(!time));
+    button('time').setAttribute('aria-pressed', String(time));
+    get('.variants').hidden = !canRotate && !line && !stacked;
+    get('.orientation').hidden = !canRotate;
+    button('vertical').setAttribute('aria-pressed', String(!rotated));
+    button('horizontal').setAttribute('aria-pressed', String(rotated));
+    get('.stacking').hidden = !stacked;
+    button('normal').setAttribute('aria-pressed', String(!percent));
+    button('percent').setAttribute('aria-pressed', String(percent));
+    get('.curves').hidden = !editable || !line;
+    get('.area-fill').hidden = !line;
+    curve.value = line?.step ? 'step' : line?.smooth ? 'smooth' : 'linear';
+    const fills = lines.filter((s) => s.area);
+    fill.checked = fills.length > 0 && fills.length === lines.length;
+    fill.indeterminate = fills.length > 0 && !fill.checked;
+    get('.area-opacity').hidden = !fills.length;
+    if (fills.length) {
+      // The line compiler defaults to 15% for area: true and omitted opacity.
+      const percentages = fills.map(({ area }) =>
+        Math.round(100 * (typeof area === 'object' ? (area.style?.opacity ?? 0.15) : 0.15)),
+      );
+      const first = percentages[0]!;
+      const reading = percentages.every((p) => p === first) ? first + '%' : 'Mixed';
+      opacity.value = String(first);
+      opacity.setAttribute('aria-valuetext', reading);
+      get('.area-opacity .reading').textContent = reading;
+    }
+    get('.bar-radius').hidden = !bar || !editable;
+    const size = bar?.style?.borderRadius ?? 0;
+    radius.max = String(Math.max(24, size));
+    radius.value = String(size);
+    get('.bar-radius .reading').textContent = size + ' px';
+    get('.points').hidden = !store || store.labels.length <= 2;
+    if (store) {
+      points.max = String(store.labels.length);
+      points.value = String(store.visible);
+      get('.points .reading').textContent = points.value;
+    }
+    const setting = typeof options.legend === 'object' ? options.legend.enabled : options.legend;
+    const pie = all.some((s) => s.type === 'pie');
+    legend.checked =
+      typeof setting === 'boolean'
+        ? setting
+        : pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
+    grid.parentElement!.hidden = pie;
+    grid.checked = options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);
+    animation.checked = options.animation !== false;
+    get('.description').textContent =
+      canSwitchAxis && time
+        ? 'Response time by timestamp. Wider gaps mean more time passed between runs.'
+        : stacked && percent
+          ? 'Hover for counts. Hide a series in the legend to recalculate each share.'
+          : example.description;
+  };
+}
