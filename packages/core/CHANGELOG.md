@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.7.1
+
+### Patch Changes
+
+- 316c3e5: Reduce Canvas drawing overhead by reusing paths and drawing state. Reuse resolved axis formatting across the chart, tooltips, and accessibility output.
+
 ## 0.7.0
 
 ### Minor Changes
