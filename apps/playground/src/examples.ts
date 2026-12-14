@@ -33,7 +33,7 @@ export interface Example {
   readonly range: readonly [number, number];
   readonly slug: string;
   readonly title: string;
-  readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar';
+  readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar' | 'Heatmap';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -444,6 +444,63 @@ export const examples: readonly Example[] = [
       },
       interaction: { selection: 'multiple' },
       aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'heatmap',
+    title: 'Heatmap',
+    category: 'Heatmap',
+    range: [0, 96],
+    description:
+      'Hourly orders by weekday. Darker cells show more orders. A dash marks a missing reading.',
+    options: () => ({
+      labels: Array.from({ length: 12 }, (_, i) => String(i + 8).padStart(2, '0') + ':00'),
+      series: [
+        {
+          type: 'heatmap',
+          id: 'mon',
+          name: 'Mon',
+          data: [6, 18, 35, 54, 78, 69, 42, 36, 40, 58, 38, 21],
+        },
+        {
+          type: 'heatmap',
+          id: 'tue',
+          name: 'Tue',
+          data: [9, 24, 43, 62, 84, 77, 54, 38, 49, 62, 47, 27],
+        },
+        {
+          type: 'heatmap',
+          id: 'wed',
+          name: 'Wed',
+          data: [12, 27, 48, 71, 96, 82, 59, 44, 51, 68, 52, 31],
+        },
+        {
+          type: 'heatmap',
+          id: 'thu',
+          name: 'Thu',
+          data: [8, 22, 36, 60, 88, 79, null, 39, 47, 64, 50, 32],
+        },
+        {
+          type: 'heatmap',
+          id: 'fri',
+          name: 'Fri',
+          data: [6, 14, 34, 51, 69, 66, 49, 53, 70, 89, 77, 51],
+        },
+        {
+          type: 'heatmap',
+          id: 'sat',
+          name: 'Sat',
+          data: [0, 7, 18, 32, 41, 47, 39, 46, 58, 72, 84, 66],
+        },
+        {
+          type: 'heatmap',
+          id: 'sun',
+          name: 'Sun',
+          data: [0, 3, 12, 21, 34, 36, 27, 22, 31, 45, 53, 35],
+        },
+      ],
+      aria: { keyboard: true },
+      interaction: { selection: 'multiple' },
     }),
   },
   {

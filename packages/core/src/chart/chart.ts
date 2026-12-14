@@ -49,7 +49,7 @@ import {
   normalizeOptions,
 } from '../normalize/normalize.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
-import { validateBuiltinRegistration } from '../registry/builtin.js';
+import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
 import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
@@ -867,7 +867,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
     const candidateCanonical = onlyTheme
-      ? { ...this.canonical, ...normalizeAppearance(candidateRaw) }
+      ? {
+          ...this.canonical,
+          ...normalizeAppearance(candidateRaw, this.canonical.series[0].type === 'heatmap'),
+        }
       : normalizeOptions(candidateRaw);
     this.validateOptions(candidateRaw, candidateCanonical);
     if (!onlyTheme) {

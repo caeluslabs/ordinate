@@ -484,7 +484,7 @@ export function layoutChart(
   }
 
   let legend: LayoutLegendInput | undefined;
-  if (options.legend.enabled !== false) {
+  if (options.legend.enabled !== false && options.series[0].type !== 'heatmap') {
     const scope = legendScope(options);
     let items: string[] = [];
     let ids: string[] = [];

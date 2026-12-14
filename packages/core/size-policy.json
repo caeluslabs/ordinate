@@ -2,18 +2,18 @@
   "entryGrowthBytes": 2304,
   "consumerGrowthBytes": 1280,
   "entries": {
-    "dist/index.js": 64511,
+    "dist/index.js": 66167,
     "dist/core.js": 50249,
-    "dist/series.js": 23637,
+    "dist/series.js": 25255,
     "dist/components.js": 13522,
     "dist/renderers.js": 7835,
-    "dist/all.js": 64513,
-    "dist/internal.js": 65100
+    "dist/all.js": 66169,
+    "dist/internal.js": 66757
   },
   "consumers": {
     "root": {
-      "baseline": 45951,
-      "ceiling": 46592
+      "baseline": 47193,
+      "ceiling": 47616
     },
     "bar-canvas": {
       "baseline": 37246,

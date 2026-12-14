@@ -44,7 +44,7 @@ const PUBLIC_ENTRIES = [
   { name: 'index', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
   { name: 'core', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
   { name: 'all', exports: ['Chart', 'OrdinateError', 'all', 'defineOptions', 'token'] },
-  { name: 'series', exports: ['bar', 'line', 'pie', 'radar', 'scatter'] },
+  { name: 'series', exports: ['bar', 'heatmap', 'line', 'pie', 'radar', 'scatter'] },
   { name: 'components', exports: ['a11y', 'annotations', 'axis', 'legend', 'title', 'tooltip'] },
   { name: 'renderers', exports: ['canvas', 'svg'] },
 ];
@@ -247,6 +247,7 @@ assert.ok(
 for (const excluded of [
   'var lineSeriesCompiler',
   'var pieSeriesCompiler',
+  'var heatmapSeriesCompiler',
   'var radarSeriesCompiler',
   'var scatterSeriesCompiler',
   'function buildTooltipIndex',

@@ -357,7 +357,7 @@ test('code editor maps syntax and chart errors to lines and preserves the last v
 test('Basic line changes x spacing without losing edited values, dates or run names', async ({
   page,
 }) => {
-  await expect(page.locator('#grid .card')).toHaveCount(15);
+  await expect(page.locator('#grid .card')).toHaveCount(examples.length);
   await page.getByRole('searchbox').fill('time axis');
   await expect(page.locator('#grid .card:visible')).toHaveId('basic-line');
   const { action, rows, svg, card, tab } = await open(page, 'basic-line');
@@ -828,4 +828,31 @@ test('radar edits scores and controls shared scale, fill, grid, and undo', async
   await expect(code).toHaveValue(/max: 120/);
   await expect(code).toHaveValue(/grid: false/);
   await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('heatmap edits a shared scale, distinguishes missing cells and restores its palette', async ({
+  page,
+}) => {
+  const { card, tab, action, svg } = await open(page, 'heatmap');
+  await action('Show SVG').click();
+  const cell = card.getByLabel('Thu, 14:00');
+  const gap = svg.getByText('—', { exact: true });
+  await expect(gap).toHaveCount(1);
+  await cell.fill('0');
+  await expect(gap).toHaveCount(0);
+  await cell.fill('125');
+  await expect(svg.getByText('125', { exact: true })).toHaveCount(1);
+  await tab('Palette');
+  const low = card.getByLabel('Hex color 1', { exact: true });
+  const original = await low.inputValue();
+  await low.fill('#123456');
+  await expect(svg.locator('rect[fill="#123456"]').first()).toBeVisible();
+  await action('Restore palette').click();
+  await expect(low).toHaveValue(original);
+  await tab('Display');
+  await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
+  await card.getByRole('switch', { name: 'Legend' }).click();
+  await expect(svg.getByText('125', { exact: true })).toHaveCount(0);
+  await action('Undo').click();
+  await expect(svg.getByText('125', { exact: true })).toHaveCount(1);
 });

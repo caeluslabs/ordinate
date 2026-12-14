@@ -909,3 +909,44 @@ describe('radar validation', () => {
     );
   });
 });
+
+describe('heatmap validation', () => {
+  it.each([
+    [{ labels: [] }, 'labels'],
+    [{ data: [1] }, 'labels'],
+    [{ data: [1, Infinity] }, 'data[1]'],
+    [
+      {
+        data: [
+          [1, 2],
+          [3, 4],
+        ],
+      },
+      'data[0]',
+    ],
+    [{ palette: ['red'] }, 'palette'],
+    [{ axes: {} }, 'axes'],
+    [{ color: 'red' }, 'color'],
+    [{ stack: 'a' }, 'stack'],
+    [{ legend: { position: 'right' } }, 'legend.position'],
+    [{ tooltip: { trigger: 'axis' } }, 'tooltip.trigger'],
+  ] as const)('rejects %j at %s', (patch, path) => {
+    expectError(
+      () => normalizeOptions({ type: 'heatmap', labels: ['a', 'b'], data: [1, null], ...patch }),
+      { code: 'invalid-option', path },
+    );
+  });
+  it('rejects mixed coordinates', () => {
+    expectError(
+      () =>
+        normalizeOptions({
+          labels: ['a'],
+          series: [
+            { type: 'heatmap', data: [1] },
+            { type: 'line', data: [2] },
+          ],
+        }),
+      { code: 'invalid-option', path: 'series[1].type' },
+    );
+  });
+});

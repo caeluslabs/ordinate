@@ -171,6 +171,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
       baseRows = source.values.map((val, i) => ({
         [catField]: source.labels ? source.labels[i] : String(i),
         __value: val,
+        ...(series.type === 'heatmap' && { __row: series.name }),
       }));
       rawData = source.values;
       break;

@@ -27,6 +27,7 @@
 | `line`, `area`, `stack`                | area, line        | cartesian               | `stack` by x                                     |
 | `pie`                                  | arc               | polar                   | `stack` (percent), angular                       |
 | `pie`, `innerRadius` (donut)           | arc               | polar with inner radius | same                                             |
+| `heatmap`                              | rect with color   | cartesian               | none                                             |
 | `radar`                                | area, line, point | radar                   | none                                             |
 | `scatter`                              | point             | cartesian               | none                                             |
 | `scatter` with size encoding (bubble)  | point with size   | cartesian               | none                                             |

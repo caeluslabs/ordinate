@@ -47,6 +47,15 @@ await withBrowser(async ({ newPage, url }) => {
                 { id: 'b', type: 'bar', data: [55, 40, 80], style: { borderRadius: 3 } },
               ],
             },
+            heatmap: {
+              ...common,
+              palette: common.theme.palette,
+              labels: ['A', 'B', 'C'],
+              series: [
+                { type: 'heatmap', name: 'Mon', data: [0, 1, 2] },
+                { type: 'heatmap', name: 'Tue', data: [2, null, 0] },
+              ],
+            },
             radar: {
               ...common,
               type: 'radar',

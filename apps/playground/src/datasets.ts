@@ -32,6 +32,7 @@ export interface Grid {
   labelTitle: string;
   columns: Column[];
   slices: boolean;
+  heatmap?: boolean;
   radar?: boolean;
   radarMax?: number | undefined;
   count: number;
@@ -211,6 +212,11 @@ function withValues(
   data: NumericData | PointData,
 ): Series {
   if (series.encode) throw new Error('Expected positional data.');
+  if (series.type === 'heatmap') {
+    if (!data.every((v): v is number | null => v === null || typeof v === 'number'))
+      throw new Error('Expected numeric cells.');
+    return { ...series, data };
+  }
   if (series.type !== 'radar') return { ...series, data };
   if (!data.every((n): n is number => typeof n === 'number'))
     throw new Error('Enter a score for each axis.');
@@ -385,16 +391,19 @@ export function dataGrid(options: Options): Grid | undefined {
   }
   return {
     labels,
+    heatmap: series[0]?.type === 'heatmap',
     radar: series[0]?.type === 'radar',
     radarMax: options.radar?.max,
     labelTitle:
-      series[0]?.type === 'radar'
-        ? 'Axis'
-        : labels[0] instanceof Date
-          ? 'Date (UTC)'
-          : points
-            ? 'X'
-            : 'Label',
+      series[0]?.type === 'heatmap'
+        ? 'Column'
+        : series[0]?.type === 'radar'
+          ? 'Axis'
+          : labels[0] instanceof Date
+            ? 'Date (UTC)'
+            : points
+              ? 'X'
+              : 'Label',
     columns,
     slices: false,
     count: series.length,

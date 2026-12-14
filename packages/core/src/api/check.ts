@@ -130,6 +130,16 @@ new Chart('#c',{type:'scatter',data:sales,encode:{x:'price',y:'rating',size:'typ
 new Chart('#c',{type:'bar',data:sales,encode:{x:'price',y:'rating',size:'orders'}});
 
 const dimensions = ['Quality', 'Service', 'Value'];
+const heatmap = new Chart('#c', { type: 'heatmap', labels: dimensions, data: [-1, null, 0] });
+heatmap.update({ palette: ['#eff6ff', '#1d4ed8'] });
+defineOptions({ labels: dimensions, series: [{ type: 'heatmap', name: 'Mon', data: [0, 1, 2] }] });
+// @ts-expect-error heatmap shorthand needs column labels
+new Chart('#c', { type: 'heatmap', data: [1] });
+// @ts-expect-error cells are scalar values
+new Chart('#c', { type: 'heatmap', labels: ['A'], data: [[1, 2]] });
+// @ts-expect-error heatmap uses a shared palette
+new Chart('#c', { type: 'heatmap', labels: ['A'], color: 'blue', data: [1] });
+
 const radar = new Chart('#c', { type: 'radar', labels: dimensions, data: [80, 60, 95], area: true });
 radar.update({ radar: { max: 100, grid: false } });
 defineOptions({ labels: dimensions, series: [{ type: 'radar', data: [1, 2, 3] }, { type: 'radar', data: [2, 3, 4] }] });

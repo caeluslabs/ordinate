@@ -1,4 +1,4 @@
-import { resolveTheme } from '@caelushq/ordinate/internal';
+import { resolveTheme, normalizeOptions } from '@caelushq/ordinate/internal';
 import { dataGrid, randomValues, pointStore, type Options, type Preview } from './datasets.js';
 import { areaSettings, createDisplay, type DisplayState } from './display.js';
 import type { Example } from './examples.js';
@@ -47,6 +47,9 @@ export function createEditor(
   let ring: number | `${number}%` = '60%';
 
   function colors() {
+    const o = current.options;
+    if ((o.series ?? [o])[0]?.type === 'heatmap' && !o.palette)
+      return resolveTheme(o.theme ?? 'light', normalizeOptions(o).palette).palette;
     return resolveTheme(current.options.theme ?? 'light', current.options.palette).palette;
   }
 
@@ -98,9 +101,11 @@ export function createEditor(
     action('add').disabled = !grid;
     action('remove').disabled = !grid || grid.count <= 1;
     action('remove').title = grid?.slices ? 'Remove the last slice' : 'Remove the last dataset';
-    action('add').title = grid?.slices
-      ? 'Add a slice in the next palette color'
-      : 'Add a dataset in the next palette color';
+    action('add').title = grid?.heatmap
+      ? 'Add a row using the shared color scale'
+      : grid?.slices
+        ? 'Add a slice in the next palette color'
+        : 'Add a dataset in the next palette color';
     action('default-colors').disabled = !options.palette;
     const pie = options.type === 'pie';
     get('.slice-controls').hidden = !pie;

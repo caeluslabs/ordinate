@@ -27,6 +27,17 @@ interface GoldenFixture {
 
 const GOLDEN_FIXTURES: readonly GoldenFixture[] = [
   {
+    name: 'heatmap',
+    options: {
+      locale: 'en-US',
+      labels: ['08', '09', '10', '11'],
+      series: [
+        { type: 'heatmap', name: 'Mon', data: [0, 3, null, 9] },
+        { type: 'heatmap', name: 'Tue', data: [-1, 2, 7, 6] },
+      ],
+    },
+  },
+  {
     name: 'radar-comparison',
     options: {
       locale: 'en-US',
