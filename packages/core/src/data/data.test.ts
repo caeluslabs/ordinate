@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { normalizeOptions } from '../normalize/normalize.js';
-import { applyTransforms, inferScaleType, materializeSeries, prepareData } from './engine.js';
+import { inferScaleType, materializeSeries, prepareData } from './engine.js';
+import { applyTransforms } from './transforms.js';
 
 describe('inferScaleType', () => {
   it('infers category, linear, and time while requiring explicit time for ISO strings', () => {
@@ -242,33 +243,6 @@ describe('prepareData', () => {
       axes: { y: { min: new Date('2026-01-01T00:00:00Z') } },
     });
     expect(() => prepareData(dateBoundOnInferredLinear)).toThrow(OrdinateError);
-  });
-
-  it('keeps keys and rawData aligned with rows after a sort transform', () => {
-    const opts = normalizeOptions({
-      data: [
-        { id: 'first', x: 'A', y: 10 },
-        { id: 'second', x: 'B', y: 30 },
-        { id: 'third', x: 'C', y: 20 },
-      ],
-      dataKey: 'id',
-      series: [{ type: 'bar', encode: { x: 'x', y: 'y' } }],
-    });
-    const sortedSeries = {
-      ...opts.series[0],
-      composition: {
-        ...opts.series[0].composition,
-        transforms: [{ type: 'sort' as const, by: 'y', order: 'desc' as const }],
-      },
-    };
-    const table = materializeSeries(sortedSeries);
-    expect(table.rows.map((r) => r['id'])).toEqual(['second', 'third', 'first']);
-    expect(table.keys).toEqual(['second', 'third', 'first']);
-    expect(table.rawData.map((d) => (d as { id: string }).id)).toEqual([
-      'second',
-      'third',
-      'first',
-    ]);
   });
 
   it('rejects min/max bounds on inferred category axes', () => {

@@ -356,4 +356,92 @@ describe('createCanvasAdapter', () => {
       code: 'disposed',
     });
   });
+
+  it('skips redundant state writes and save/restore on unclipped nodes', () => {
+    const { ctx, calls } = recorder();
+    drawScene(
+      ctx,
+      scene([
+        { kind: 'rect', x: 0, y: 0, width: 10, height: 10, style: { fill: '#123', opacity: 0.8 } },
+        { kind: 'rect', x: 20, y: 0, width: 10, height: 10, style: { fill: '#123', opacity: 0.8 } },
+        {
+          kind: 'path',
+          d: 'M 0 0 L 5 5',
+          style: { stroke: '#456', strokeWidth: 2, lineDash: [], opacity: 0.8 },
+        },
+        {
+          kind: 'path',
+          d: 'M 5 5 L 10 0',
+          style: { stroke: '#456', strokeWidth: 2, opacity: 0.8 },
+        },
+        { kind: 'text', x: 0, y: 10, text: 'A', style: { fill: '#123', opacity: 0.8 } },
+        { kind: 'text', x: 10, y: 10, text: 'B', style: { fill: '#123', opacity: 0.8 } },
+      ]),
+      { createPath },
+    );
+    expect(calls.filter((c) => c === 'save()')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'restore()')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'fillStyle=#123')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'globalAlpha=0.8')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'strokeStyle=#456')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'lineWidth=2')).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith('setLineDash('))).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith('font='))).toHaveLength(1);
+  });
+
+  it('preserves state across nested clipped groups and rotated text', () => {
+    const { ctx, calls } = recorder();
+    drawScene(
+      ctx,
+      scene([
+        { kind: 'rect', x: 0, y: 0, width: 5, height: 5, style: { fill: '#111' } },
+        {
+          kind: 'group',
+          clip: { x: 0, y: 0, width: 50, height: 50 },
+          children: [
+            { kind: 'rect', x: 2, y: 2, width: 5, height: 5, style: { fill: '#222' } },
+            {
+              kind: 'text',
+              x: 10,
+              y: 10,
+              text: 'R',
+              rotation: Math.PI / 2,
+              style: { fill: '#222' },
+            },
+          ],
+        },
+        { kind: 'rect', x: 6, y: 6, width: 5, height: 5, style: { fill: '#222' } },
+      ]),
+      { createPath },
+    );
+    expect(calls.filter((c) => c === 'save()')).toHaveLength(3); // outer + clip + rotated text
+    expect(calls.filter((c) => c === 'restore()')).toHaveLength(3);
+    // After clipped group restores, tracked fillStyle reverted to #111 so #222 must be re-applied.
+    expect(calls.filter((c) => c === 'fillStyle=#222')).toHaveLength(2);
+  });
+
+  it('caches Path2D per adapter instance and clears on dispose', () => {
+    let built = 0;
+    const countingCreatePath = (d: string) => {
+      built++;
+      return createPath(d);
+    };
+    const env1 = environment();
+    const env2 = environment();
+    const a1 = createCanvasAdapter({ document: env1.doc, createPath: countingCreatePath });
+    const a2 = createCanvasAdapter({ document: env2.doc, createPath: countingCreatePath });
+    a1.mount(env1.host, init);
+    a2.mount(env2.host, init);
+
+    const sharedScene = scene([{ kind: 'path', d: 'M 0 0 L 10 10', style: { stroke: '#000' } }]);
+    a1.render(sharedScene);
+    a1.render(sharedScene);
+    expect(built).toBe(1);
+
+    a2.render(sharedScene);
+    expect(built).toBe(2);
+
+    a1.dispose();
+    a2.dispose();
+  });
 });

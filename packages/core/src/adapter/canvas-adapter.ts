@@ -1,7 +1,7 @@
 import { OrdinateError } from '../diagnostics/errors.js';
+import { arcPath, markerPath, normalizeCornerRadii } from '../scene/geometry.js';
 import { hitTest } from '../scene/hit-test.js';
-import { arcPath, markerPath, normalizeCornerRadii } from '../scene/to-svg.js';
-import type { RectNode, Scene, SceneNode, SceneStyle } from '../scene/types.js';
+import type { RectNode, Scene, SceneNode } from '../scene/types.js';
 import {
   createCanvasMeasurer,
   fontToCss,
@@ -16,104 +16,135 @@ export interface DrawOptions {
 }
 
 const ANCHOR = { start: 'start', middle: 'center', end: 'end' } as const;
+const EMPTY_DASH = /* @__PURE__ */ Object.freeze([]) as unknown as number[];
+const makePath = (d: string) => new Path2D(d);
+const px = (v: number, s: number) => Math.max(1, Math.round(v * s));
+
+type TrackedKey =
+  'globalAlpha' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'font' | 'textAlign' | 'textBaseline';
+type DrawState = Partial<Pick<CanvasRenderingContext2D, TrackedKey>> & { dash?: string };
 
 function rectPath(ctx: CanvasRenderingContext2D, node: RectNode): void {
   const { x, y, width: w, height: h } = node;
   const [tl, tr, br, bl] = normalizeCornerRadii(node.radius, w, h);
   ctx.beginPath();
-  if (tl === 0 && tr === 0 && br === 0 && bl === 0) {
+  if (!tl && !tr && !br && !bl) {
     ctx.rect(x, y, w, h);
   } else if (typeof ctx.roundRect === 'function') {
-    const uniform = tl === tr && tr === br && br === bl;
-    ctx.roundRect(x, y, w, h, uniform ? tl : [tl, tr, br, bl]);
+    ctx.roundRect(x, y, w, h, tl === tr && tr === br && br === bl ? tl : [tl, tr, br, bl]);
   } else {
+    const x1 = x + w;
+    const y1 = y + h;
     ctx.moveTo(x + tl, y);
-    ctx.lineTo(x + w - tr, y);
-    if (tr > 0) ctx.arcTo(x + w, y, x + w, y + tr, tr);
-    ctx.lineTo(x + w, y + h - br);
-    if (br > 0) ctx.arcTo(x + w, y + h, x + w - br, y + h, br);
-    ctx.lineTo(x + bl, y + h);
-    if (bl > 0) ctx.arcTo(x, y + h, x, y + h - bl, bl);
+    ctx.lineTo(x1 - tr, y);
+    if (tr) ctx.arcTo(x1, y, x1, y + tr, tr);
+    ctx.lineTo(x1, y1 - br);
+    if (br) ctx.arcTo(x1, y1, x1 - br, y1, br);
+    ctx.lineTo(x + bl, y1);
+    if (bl) ctx.arcTo(x, y1, x, y1 - bl, bl);
     ctx.lineTo(x, y + tl);
-    if (tl > 0) ctx.arcTo(x, y, x + tl, y, tl);
+    if (tl) ctx.arcTo(x, y, x + tl, y, tl);
     ctx.closePath();
   }
 }
 
-function applyStyle(ctx: CanvasRenderingContext2D, style: SceneStyle | undefined, alpha: number) {
-  ctx.globalAlpha = alpha;
-  if (style?.fill !== undefined) ctx.fillStyle = style.fill;
-  if (style?.stroke !== undefined) ctx.strokeStyle = style.stroke;
-  ctx.lineWidth = style?.strokeWidth ?? 1;
-  ctx.setLineDash(style?.lineDash ? [...style.lineDash] : []);
-}
-
-function drawNode(
+function paint(
   ctx: CanvasRenderingContext2D,
-  node: SceneNode,
-  parentAlpha: number,
+  scene: Scene,
   createPath: (d: string) => Path2D,
+  pathCache?: WeakMap<SceneNode, Path2D>,
 ): void {
-  const alpha = parentAlpha * (node.style?.opacity ?? 1);
-  if (node.kind === 'group') {
-    if (node.clip) {
-      const { x, y, width, height } = node.clip;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, width, height);
-      ctx.clip();
+  let state: DrawState = {};
+  const set = <K extends TrackedKey>(k: K, v: CanvasRenderingContext2D[K]): void => {
+    if (state[k] !== v) ctx[k] = state[k] = v;
+  };
+
+  const drawNode = (node: SceneNode, parentAlpha: number): void => {
+    const alpha = parentAlpha * (node.style?.opacity ?? 1);
+    if (node.kind === 'group') {
+      const clip = node.clip;
+      if (clip) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.width, clip.height);
+        ctx.clip();
+      }
+      for (const child of node.children) drawNode(child, alpha);
+      if (clip) {
+        ctx.restore();
+        state = {};
+      }
+      return;
     }
-    for (const child of node.children) drawNode(ctx, child, alpha, createPath);
-    if (node.clip) ctx.restore();
-    return;
-  }
-  const filled = node.style?.fill !== undefined;
-  const stroked = node.style?.stroke !== undefined;
-  ctx.save();
-  applyStyle(ctx, node.style, alpha);
-  switch (node.kind) {
-    case 'rect':
-      rectPath(ctx, node);
-      if (filled) ctx.fill();
-      if (stroked) ctx.stroke();
-      break;
-    case 'circle':
-    case 'path':
-    case 'arc': {
-      if (node.kind === 'circle' && (!node.shape || node.shape === 'circle')) {
+
+    const style = node.style;
+    const filled = style?.fill !== undefined;
+    const stroked = style?.stroke !== undefined;
+    set('globalAlpha', alpha);
+    if (filled) set('fillStyle', style.fill!);
+    if (stroked) {
+      set('strokeStyle', style.stroke!);
+      set('lineWidth', style.strokeWidth ?? 1);
+      const dashKey = style.lineDash?.join() ?? '';
+      if (state.dash !== dashKey) {
+        ctx.setLineDash(dashKey ? [...style.lineDash!] : EMPTY_DASH);
+        state.dash = dashKey;
+      }
+    }
+
+    if (
+      node.kind === 'rect' ||
+      (node.kind === 'circle' && (!node.shape || node.shape === 'circle'))
+    ) {
+      if (node.kind === 'rect') rectPath(ctx, node);
+      else {
         ctx.beginPath();
         ctx.arc(node.cx, node.cy, node.r, 0, Math.PI * 2);
-        if (filled) ctx.fill();
-        if (stroked) ctx.stroke();
-        break;
       }
-      const path = createPath(
-        node.kind === 'path' ? node.d : node.kind === 'circle' ? markerPath(node) : arcPath(node),
+      if (filled) ctx.fill();
+      if (stroked) ctx.stroke();
+    } else if (node.kind === 'text') {
+      set(
+        'font',
+        fontToCss({
+          family: node.fontFamily ?? 'sans-serif',
+          size: node.fontSize ?? 12,
+          weight: node.fontWeight ?? 400,
+        }),
       );
-      if (filled) ctx.fill(path, 'evenodd');
-      if (stroked) ctx.stroke(path);
-      break;
-    }
-    case 'text': {
-      ctx.font = fontToCss({
-        family: node.fontFamily ?? 'sans-serif',
-        size: node.fontSize ?? 12,
-        ...(node.fontWeight !== undefined && { weight: node.fontWeight }),
-      });
-      ctx.textAlign = ANCHOR[node.anchor ?? 'start'];
-      ctx.textBaseline = node.baseline ?? 'alphabetic';
+      set('textAlign', ANCHOR[node.anchor ?? 'start']);
+      set('textBaseline', node.baseline ?? 'alphabetic');
       let { x, y } = node;
-      if (node.rotation && Number.isFinite(node.rotation)) {
+      const rot = Number.isFinite(node.rotation) ? node.rotation! : 0;
+      if (rot) {
+        ctx.save();
         ctx.translate(x, y);
-        ctx.rotate(node.rotation);
-        x = 0;
-        y = 0;
+        ctx.rotate(rot);
+        x = y = 0;
       }
       ctx.fillText(node.text, x, y);
       if (stroked) ctx.strokeText(node.text, x, y);
-      break;
+      if (rot) ctx.restore();
+    } else {
+      let path = pathCache?.get(node);
+      if (!path) {
+        path = createPath(
+          node.kind === 'path' ? node.d : node.kind === 'circle' ? markerPath(node) : arcPath(node),
+        );
+        pathCache?.set(node, path);
+      }
+      if (filled) ctx.fill(path, 'evenodd');
+      if (stroked) ctx.stroke(path);
     }
+  };
+
+  ctx.save();
+  ctx.clearRect(0, 0, scene.width, scene.height);
+  if (scene.background !== undefined) {
+    set('fillStyle', scene.background);
+    ctx.fillRect(0, 0, scene.width, scene.height);
   }
+  drawNode(scene.root, 1);
   ctx.restore();
 }
 
@@ -123,15 +154,7 @@ export function drawScene(
   scene: Scene,
   options: DrawOptions = {},
 ): void {
-  const createPath = options.createPath ?? ((d: string) => new Path2D(d));
-  ctx.save();
-  ctx.clearRect(0, 0, scene.width, scene.height);
-  if (scene.background !== undefined) {
-    ctx.fillStyle = scene.background;
-    ctx.fillRect(0, 0, scene.width, scene.height);
-  }
-  drawNode(ctx, scene.root, 1, createPath);
-  ctx.restore();
+  paint(ctx, scene, options.createPath ?? makePath);
 }
 
 export interface CanvasAdapterOptions extends DrawOptions {
@@ -140,7 +163,9 @@ export interface CanvasAdapterOptions extends DrawOptions {
 }
 
 export function createCanvasAdapter(options: CanvasAdapterOptions = {}): GraphicsAdapter {
-  const doc = (): Document => options.document ?? document;
+  const makeCanvas = () => (options.document ?? document).createElement('canvas');
+  const createPath = options.createPath ?? makePath;
+  const pathCache = new WeakMap<SceneNode, Path2D>();
   let canvas: HTMLCanvasElement | null = null;
   let ctx: CanvasRenderingContext2D | null = null;
   let scene: Scene | null = null;
@@ -150,7 +175,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
 
   const measurer: CachedMeasurer = withCache(
     createCanvasMeasurer(() => {
-      measuringContext ??= context2d(doc().createElement('canvas'));
+      measuringContext ??= context2d(makeCanvas());
       return measuringContext;
     }),
   );
@@ -160,7 +185,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
   };
 
   const draw = (): void => {
-    if (ctx && scene) drawScene(ctx, scene, options);
+    if (ctx && scene) paint(ctx, scene, createPath, pathCache);
   };
 
   const adapter: GraphicsAdapter = {
@@ -169,7 +194,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       live();
       if (canvas) throw new OrdinateError('invalid-option', 'This adapter is already mounted');
       dpr = init.devicePixelRatio > 0 ? init.devicePixelRatio : 1;
-      canvas = doc().createElement('canvas');
+      canvas = makeCanvas();
       canvas.style.display = 'block';
       ctx = context2d(canvas);
       container.appendChild(canvas);
@@ -183,31 +208,29 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
     resize(width: number, height: number, nextDpr?: number) {
       live();
       if (!canvas || !ctx) return;
-      if (nextDpr !== undefined && nextDpr > 0) dpr = nextDpr;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
+      if (nextDpr && nextDpr > 0) dpr = nextDpr;
+      canvas.width = px(width, dpr);
+      canvas.height = px(height, dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw();
     },
     hitTest: (x, y) => (scene ? hitTest(scene, x, y) : null),
-    toBlob(request: RasterRequest) {
-      if (disposed)
-        return Promise.reject(new OrdinateError('disposed', 'The chart has been disposed'));
+    async toBlob(request: RasterRequest) {
+      live();
       const source = request.scene ?? scene;
-      if (!source) {
-        return Promise.reject(new OrdinateError('not-rendered', 'Nothing has been rendered yet'));
-      }
-      const out = doc().createElement('canvas');
-      out.width = Math.max(1, Math.round(source.width * request.scale));
-      out.height = Math.max(1, Math.round(source.height * request.scale));
+      if (!source) throw new OrdinateError('not-rendered', 'Nothing has been rendered yet');
+      const out = makeCanvas();
+      out.width = px(source.width, request.scale);
+      out.height = px(source.height, request.scale);
       const outCtx = context2d(out);
       outCtx.scale(request.scale, request.scale);
-      drawScene(
+      paint(
         outCtx,
         request.background === undefined ? source : { ...source, background: request.background },
-        options,
+        createPath,
+        pathCache,
       );
       const mime = `image/${request.format}`;
       return new Promise<Blob>((resolve, reject) => {
@@ -230,10 +253,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       if (disposed) return;
       disposed = true;
       canvas?.remove();
-      canvas = null;
-      ctx = null;
-      scene = null;
-      measuringContext = null;
+      canvas = ctx = scene = measuringContext = null;
       measurer.clear();
     },
   };

@@ -285,9 +285,9 @@ describe('normalizeOptions: record key discovery (#54)', () => {
       { id: 'b', x: 2, y: 3 },
     ];
     const other = [{ id: 'c', x: 1, y: 4 }];
-    const original = Object.keys;
+    const original = Object.hasOwn;
     const records = new Set<unknown>([...data, ...other]);
-    const spy = vi.spyOn(Object, 'keys');
+    const spy = vi.spyOn(Object, 'hasOwn');
     const series = [
       { type: 'line', encode: { x: 'x', y: 'y' } },
       { type: 'line', data, encode: { x: 'x', y: 'y' } },
@@ -298,7 +298,7 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     try {
       const result = normalizeOptions(input);
       const recordCalls = spy.mock.calls.filter(([row]) => records.has(row));
-      expect(recordCalls).toHaveLength(3);
+      expect(recordCalls).toHaveLength(9);
       const expected = [data, data, other, other].map((rows) => ({
         kind: 'records',
         rows,
@@ -308,7 +308,7 @@ describe('normalizeOptions: record key discovery (#54)', () => {
     } finally {
       spy.mockRestore();
     }
-    expect(Object.keys).toBe(original);
+    expect(Object.hasOwn).toBe(original);
     Object.assign(data[0]!, { extra: 5 });
     const updated = normalizeOptions({
       data,

@@ -1,4 +1,4 @@
-import type { Key } from '../api/ordinate-api.js';
+import type { Format, Key } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
@@ -106,6 +106,7 @@ export function buildAriaModel(
   hidden?: ReadonlySet<string>,
   anchors?: readonly DatumAnchor[],
   hiddenSlices = hidden,
+  axisFormats?: ReadonlyMap<string, Format | undefined>,
 ): AriaModel {
   if (!options.aria.enabled) {
     return { enabled: false, keyboard: false, label: '', description: '', items: [] };
@@ -119,7 +120,7 @@ export function buildAriaModel(
     : kind;
 
   const anchorMap = indexAnchors(scene.root, anchors);
-  const axisFormats = resolveAxisFormatMap(options, data);
+  const resolvedFormats = axisFormats ?? resolveAxisFormatMap(options, data);
   const formatValue = createValueFormatter(options.locale);
   const multiSeries = options.series.length > 1;
   const items: AriaDataItem[] = [];
@@ -148,8 +149,8 @@ export function buildAriaModel(
 
     const { cat, val } = channels(spec);
     const catField = pie ? spec.encode.name : spec.encode[cat];
-    const catFmt = axisFormats.get(s.axis?.[cat] ?? '');
-    const valFmt = axisFormats.get(s.axis?.[val] ?? '');
+    const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
+    const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
     const before = items.length;
     const texts = (i: number) => {
       const row = table.rows[i]!;

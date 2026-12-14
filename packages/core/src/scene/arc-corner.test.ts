@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arcCorner } from './arc-corner.js';
+import { arcCorner, arcPath } from './geometry.js';
 import { hitTest } from './hit-test.js';
-import { arcPath } from './to-svg.js';
 import type { ArcNode, Scene } from './types.js';
 
 const arc: ArcNode = {

@@ -1,4 +1,24 @@
+import type { Format } from '../api/ordinate-api.js';
 import type { NormalizedTitle } from '../normalize/types.js';
+
+export type ResolvedAxisTicks =
+  | { readonly kind: 'category'; readonly ticks: readonly string[] }
+  | {
+      readonly kind: 'time';
+      readonly domain: readonly [Date, Date];
+      readonly ticks: readonly Date[];
+    }
+  | {
+      readonly kind: 'linear';
+      readonly domain: readonly [number, number];
+      readonly ticks: readonly number[];
+    };
+
+export interface ResolvedAxisMeta {
+  readonly ticks: ResolvedAxisTicks;
+  readonly format: Format | undefined;
+  readonly labels: readonly string[];
+}
 
 export interface Rect {
   readonly x: number;
@@ -90,4 +110,7 @@ export interface ChartLayout {
   readonly legend?: LegendLayout;
   readonly axes: ReadonlyMap<string, AxisLayout>;
   readonly plot: Rect;
+  readonly targetTicks?: number;
+  readonly resolvedAxes?: ReadonlyMap<string, ResolvedAxisMeta>;
+  readonly axisFormats?: ReadonlyMap<string, Format | undefined>;
 }

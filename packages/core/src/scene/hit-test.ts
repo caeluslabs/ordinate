@@ -1,7 +1,6 @@
 import type { Rect } from '../layout/types.js';
-import { arcCorner } from './arc-corner.js';
 import { containsPoint } from './bounds.js';
-import { normalizeCornerRadii } from './corner-radii.js';
+import { arcCorner, normalizeCornerRadii } from './geometry.js';
 import {
   createGridIndex,
   SPATIAL_INDEX_THRESHOLD,
