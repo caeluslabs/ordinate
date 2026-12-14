@@ -567,7 +567,13 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     let keys = recordKeys.get(rows);
     if (!keys) {
       const unique = new Set<string>();
-      rows.forEach((row) => Object.keys(row).forEach((key) => unique.add(key)));
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row) continue;
+        for (const k in row) {
+          if (Object.hasOwn(row, k)) unique.add(k);
+        }
+      }
       keys = [...unique].sort();
       recordKeys.set(rows, keys);
     }

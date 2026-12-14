@@ -1,10 +1,16 @@
+import type { Format } from '../api/ordinate-api.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { containsPoint } from '../scene/bounds.js';
-import { formatValue, layoutChart, resolveAxisFormat, resolveAxisTicks } from '../layout/layout.js';
+import {
+  createValueFormatter,
+  layoutChart,
+  resolveAxisFormat,
+  resolveAxisTicks,
+} from '../layout/layout.js';
 import { legendScope } from '../layout/legend.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -133,6 +139,7 @@ export interface CompiledScene {
   readonly origins: ReadonlyMap<string, SeriesOrigin>;
   readonly interactionMeta: CompiledInteractionMeta;
   readonly anchors: readonly DatumAnchor[];
+  readonly axisFormats: ReadonlyMap<string, Format | undefined>;
 }
 
 /**
@@ -203,6 +210,7 @@ export function compileSceneCore(
   }
 
   // 2. Build scales for all inferred cartesian axes
+  const reuseLayoutAxes = layout.targetTicks === tickCount && layout.resolvedAxes !== undefined;
   const scales = new Map<string, BuiltAxisScale>();
   const buildAxisScale = (id: string, inferred: InferredAxis): BuiltAxisScale => {
     const axisLayout = layout.axes.get(id);
@@ -218,8 +226,9 @@ export function compileSceneCore(
       });
     }
     const cfg = options.axes[id];
-    const resolved = resolveAxisTicks(inferred, cfg, tickCount);
-    const format = resolveAxisFormat(resolved, cfg?.format, options.locale);
+    const pre = reuseLayoutAxes ? layout.resolvedAxes?.get(id) : undefined;
+    const resolved = pre?.ticks ?? resolveAxisTicks(inferred, cfg, tickCount);
+    const format = pre ? pre.format : resolveAxisFormat(resolved, cfg?.format, options.locale);
     if (resolved.kind === 'category') {
       const bandRange: readonly [number, number] = isHoriz
         ? [plot.x, plot.x + plot.width]
@@ -241,11 +250,16 @@ export function compileSceneCore(
   for (const [id, inferred] of data.axes) {
     scales.set(id, buildAxisScale(id, inferred));
   }
+  const axisFormats: ReadonlyMap<string, Format | undefined> =
+    reuseLayoutAxes && layout.axisFormats
+      ? layout.axisFormats
+      : new Map([...scales].map(([id, s]) => [id, s.format]));
 
   // 3. Axes, Gridlines & Tick Labels
   if (plot.width > 0 && plot.height > 0) {
     const gridNodes: SceneNode[] = [];
     const axisNodes: SceneNode[] = [];
+    const formatTick = createValueFormatter(options.locale);
 
     for (const [id, built] of scales) {
       const axisLayout = layout.axes.get(id);
@@ -269,12 +283,14 @@ export function compileSceneCore(
                 built.scale.step,
             )
           : 1;
+      const cachedLabels = reuseLayoutAxes ? layout.resolvedAxes?.get(id)?.labels : undefined;
       let tickIndex = 0;
       let nextLabel = 0;
-      for (const tick of built.ticks) {
+      for (let i = 0; i < built.ticks.length; i++) {
+        const tick = built.ticks[i]!;
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
-        const label = formatValue(tick, built.format, options.locale);
+        const label = cachedLabels?.[i] ?? formatTick(tick, built.format);
         if (showGrid) {
           gridNodes.push({
             kind: 'path',
@@ -532,7 +548,7 @@ export function compileSceneCore(
   };
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
-  return { scene, layout, theme, origins, interactionMeta, anchors };
+  return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats };
 }
 
 function applyMarkStateStyle(

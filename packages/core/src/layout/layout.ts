@@ -17,8 +17,12 @@ import type {
   LegendLayout,
   Padding,
   Rect,
+  ResolvedAxisMeta,
+  ResolvedAxisTicks,
   TitleLayout,
 } from './types.js';
+
+export type { ResolvedAxisMeta, ResolvedAxisTicks } from './types.js';
 
 export { pieLegendId } from './legend.js';
 
@@ -409,19 +413,6 @@ export function resolveAxisFormat(
   return undefined;
 }
 
-export type ResolvedAxisTicks =
-  | { readonly kind: 'category'; readonly ticks: readonly string[] }
-  | {
-      readonly kind: 'time';
-      readonly domain: readonly [Date, Date];
-      readonly ticks: readonly Date[];
-    }
-  | {
-      readonly kind: 'linear';
-      readonly domain: readonly [number, number];
-      readonly ticks: readonly number[];
-    };
-
 /** Shared axis domain/tick calculation applying explicit `min`/`max` overrides over nice bounds. */
 export function resolveAxisTicks(
   inferred: InferredAxis,
@@ -463,6 +454,8 @@ export function layoutChart(
 ): ChartLayout {
   const tickCount = config.targetTicks ?? 5;
   const axisInputs: LayoutAxisInput[] = [];
+  const resolvedAxes = new Map<string, ResolvedAxisMeta>();
+  const axisFormats = new Map<string, Format | undefined>();
   const formatTick = createValueFormatter(options.locale);
 
   for (const [id, inferred] of data.axes) {
@@ -474,6 +467,8 @@ export function layoutChart(
     const resolved = resolveAxisTicks(inferred, cfg, tickCount);
     const axisFmt = resolveAxisFormat(resolved, cfg?.format, options.locale);
     const labels = resolved.ticks.map((t) => formatTick(t, axisFmt));
+    resolvedAxes.set(id, { ticks: resolved, format: axisFmt, labels });
+    axisFormats.set(id, axisFmt);
 
     axisInputs.push({
       id,
@@ -508,19 +503,24 @@ export function layoutChart(
     legend = { position: options.legend.position, scope, items, ids };
   }
 
-  return computeLayout(
-    {
-      width: config.width,
-      height: config.height,
-      ...(config.padding !== undefined && { padding: config.padding }),
-      ...(options.title !== undefined && { title: options.title }),
-      ...(options.subtitle !== undefined && { subtitle: options.subtitle }),
-      axes: axisInputs,
-      ...(legend !== undefined && { legend }),
-      ...(config.typography !== undefined && { typography: config.typography }),
-    },
-    config.measurer,
-  );
+  return {
+    ...computeLayout(
+      {
+        width: config.width,
+        height: config.height,
+        ...(config.padding !== undefined && { padding: config.padding }),
+        ...(options.title !== undefined && { title: options.title }),
+        ...(options.subtitle !== undefined && { subtitle: options.subtitle }),
+        axes: axisInputs,
+        ...(legend !== undefined && { legend }),
+        ...(config.typography !== undefined && { typography: config.typography }),
+      },
+      config.measurer,
+    ),
+    targetTicks: tickCount,
+    resolvedAxes,
+    axisFormats,
+  };
 }
 
 /** Resolves effective value formatters for all inferred axes (used by tooltip and a11y). */

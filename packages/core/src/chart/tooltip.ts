@@ -1,4 +1,4 @@
-import type { Datum, TooltipContext } from '../api/ordinate-api.js';
+import type { Datum, Format, TooltipContext } from '../api/ordinate-api.js';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult } from '../data/types.js';
@@ -140,6 +140,7 @@ export function buildTooltipIndex(
   anchors?: readonly DatumAnchor[],
   pointHitIndex?: PointHitIndex,
   previousGeometry?: TooltipIndex | null,
+  axisFormats?: ReadonlyMap<string, Format | undefined>,
 ): TooltipIndex {
   const tipTheme: TooltipTheme = {
     background: theme.background,
@@ -165,10 +166,13 @@ export function buildTooltipIndex(
   const slotMap = new Map<string, AxisSlot>();
   const seriesMeta = new Map(options.series.map((series, order) => [series.id, { series, order }]));
 
-  const axisFormats = resolveAxisFormatMap(options, data);
   const sourceAnchors = options.tooltip.enabled
     ? (anchors ?? collectSceneAnchors(scene, seriesMeta, data, theme))
     : [];
+  const resolvedFormats =
+    sourceAnchors.length > 0
+      ? (axisFormats ?? layout.axisFormats ?? resolveAxisFormatMap(options, data))
+      : undefined;
 
   for (let anchorIndex = 0; anchorIndex < sourceAnchors.length; anchorIndex++) {
     const { seriesId, dataIndex, x: mx, y: my, value, pieTotal } = sourceAnchors[anchorIndex]!;
@@ -204,8 +208,8 @@ export function buildTooltipIndex(
 
     const { cat, val } = channels(series.spec);
     const rawCat = rawRow[series.spec.encode[cat]];
-    const catFmt = axisFormats.get(series.axis?.[cat] ?? '');
-    const valFmt = axisFormats.get(series.axis?.[val] ?? '');
+    const catFmt = resolvedFormats?.get(series.axis?.[cat] ?? '');
+    const valFmt = resolvedFormats?.get(series.axis?.[val] ?? '');
     // Defer only default numeric formats. Explicit/adaptive formats retain eager semantics.
     const title =
       typeof rawCat === 'number' && catFmt === undefined ? rawCat : formatValue(rawCat, catFmt);

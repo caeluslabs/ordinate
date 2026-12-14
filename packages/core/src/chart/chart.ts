@@ -589,6 +589,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
               compiled.anchors,
               this.pointHitIndex,
               reuseGeometry ? this.tooltipIndex : null,
+              compiled.axisFormats,
             )
           : null;
       const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
@@ -600,6 +601,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           this.hiddenLegend.series,
           compiled.anchors,
           this.hiddenLegend.slices,
+          compiled.axisFormats,
         );
       }
       if (

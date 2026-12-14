@@ -1,6 +1,5 @@
 import type { AxisType, Key } from '../api/ordinate-api.js';
 import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
-import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { computeChartAdjustments } from './adjustments.js';
 import { categoryKey } from './category.js';
@@ -8,8 +7,6 @@ import type { DataEngineResult, DataRow, InferredAxis, SeriesTable } from './typ
 
 const ISO_DATE_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-
-const ROW_INDEX = Symbol('rowIndex');
 
 function parseIsoDate(value: string): number {
   const m = ISO_DATE_RE.exec(value);
@@ -47,109 +44,6 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
     if (Number.isFinite(ms)) return ms;
   }
   invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
-}
-
-function compareValues(a: unknown, b: unknown): number {
-  if (a == null && b == null) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
-  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b));
-}
-
-/**
- * Row-to-row data transforms run in the data engine before scales (Amendment A4).
- * Never mutates input rows.
- */
-export function applyTransforms(
-  rows: readonly DataRow[],
-  transforms?: readonly DataTransform<DataRow>[],
-): DataRow[] {
-  let current: DataRow[] = rows.map((row) => ({ ...row }));
-  if (!transforms || transforms.length === 0) return current;
-
-  for (const transform of transforms) {
-    switch (transform.type) {
-      case 'sort': {
-        const dir = transform.order === 'desc' ? -1 : 1;
-        current = [...current].sort(
-          (a, b) => compareValues(a[transform.by], b[transform.by]) * dir,
-        );
-        break;
-      }
-      case 'cumulative': {
-        let sum = 0;
-        current = current.map((row) => {
-          const val = row[transform.field];
-          if (typeof val === 'number' && Number.isFinite(val)) {
-            sum += val;
-            return { ...row, [transform.field]: sum };
-          }
-          return row;
-        });
-        break;
-      }
-      case 'normalize': {
-        const totals = new Map<string, number>();
-        for (const row of current) {
-          const group = transform.groupBy ? categoryKey(row[transform.groupBy]) : '__all';
-          const val = row[transform.field];
-          if (typeof val === 'number' && Number.isFinite(val)) {
-            totals.set(group, (totals.get(group) ?? 0) + Math.abs(val));
-          }
-        }
-        current = current.map((row) => {
-          const group = transform.groupBy ? categoryKey(row[transform.groupBy]) : '__all';
-          const total = totals.get(group) ?? 0;
-          const val = row[transform.field];
-          if (typeof val === 'number' && Number.isFinite(val)) {
-            return { ...row, [transform.field]: total === 0 ? 0 : val / total };
-          }
-          return row;
-        });
-        break;
-      }
-      case 'bin': {
-        const nums: number[] = [];
-        for (const row of current) {
-          const val = row[transform.field];
-          if (typeof val === 'number' && Number.isFinite(val)) nums.push(val);
-        }
-        if (nums.length === 0) {
-          current = [];
-          break;
-        }
-        let cuts: number[];
-        if (typeof transform.thresholds === 'number' || transform.thresholds === undefined) {
-          const count = Math.max(1, Math.floor(transform.thresholds ?? 10));
-          const min = Math.min(...nums);
-          const max = Math.max(...nums);
-          const step = min === max ? 1 : (max - min) / count;
-          cuts = Array.from({ length: count + 1 }, (_, i) => min + i * step);
-        } else {
-          cuts = [...transform.thresholds].sort((a, b) => a - b);
-        }
-        const bins: { x0: number; x1: number; count: number }[] = [];
-        for (let i = 0; i < cuts.length - 1; i++) {
-          bins.push({ x0: cuts[i]!, x1: cuts[i + 1]!, count: 0 });
-        }
-        for (const n of nums) {
-          for (let i = 0; i < bins.length; i++) {
-            const bin = bins[i]!;
-            const isLast = i === bins.length - 1;
-            if (n >= bin.x0 && (isLast ? n <= bin.x1 : n < bin.x1)) {
-              bin.count++;
-              break;
-            }
-          }
-        }
-        current = bins.map((b) => ({ x0: b.x0, x1: b.x1, count: b.count }));
-        break;
-      }
-    }
-  }
-  return current;
 }
 
 /** Materializes any `NormalizedSeries` data source into a uniform `SeriesTable`. */
@@ -192,44 +86,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     source.kind === 'records' && source.dataKey !== undefined
       ? source.rows.map((r) => r[source.dataKey!] as Key)
       : rawData.map((_, i) => i);
-  const transforms = series.composition.transforms;
-  if (!transforms?.length) {
-    return { seriesId: series.id, rows: baseRows, keys, ...(keyed && { keyed: true }), rawData };
-  }
-
-  // Track original row index across row-preserving transforms (e.g. sort) so keys & rawData stay aligned.
-  const tagged: DataRow[] = baseRows.map((row, i) => ({ ...row, [ROW_INDEX]: i }));
-  const transformed = applyTransforms(tagged, transforms);
-  const preserved = transformed.every(
-    (row) => typeof (row as Record<symbol, unknown>)[ROW_INDEX] === 'number',
-  );
-
-  if (preserved) {
-    const alignedKeys: Key[] = [];
-    const alignedRaw: unknown[] = [];
-    const cleanRows: DataRow[] = transformed.map((row) => {
-      const idx = (row as Record<symbol, unknown>)[ROW_INDEX] as number;
-      alignedKeys.push(keys[idx]!);
-      alignedRaw.push(rawData[idx]);
-      const copy = { ...row };
-      delete (copy as Record<symbol, unknown>)[ROW_INDEX];
-      return copy;
-    });
-    return {
-      seriesId: series.id,
-      rows: cleanRows,
-      keys: alignedKeys,
-      ...(keyed && { keyed: true }),
-      rawData: alignedRaw,
-    };
-  }
-
-  return {
-    seriesId: series.id,
-    rows: transformed,
-    keys: transformed.map((_, i) => i),
-    rawData: transformed,
-  };
+  return { seriesId: series.id, rows: baseRows, keys, ...(keyed && { keyed: true }), rawData };
 }
 
 /**

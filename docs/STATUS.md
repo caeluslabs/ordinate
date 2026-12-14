@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-14 with zoom and pan based on `0ada410` (package version 0.4.0, API contract v0.4).
+Verified on 2026-12-14 with rendering optimizations based on `698ade8` (package version 0.7.0, API contract v0.4).
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      70,126 B |      70,126 B |    271,507 B |         70,656 B |              530 B |
-| `dist/core.js`       |      50,249 B |      50,681 B |    197,203 B |         53,527 B |            1,872 B |
-| `dist/series.js`     |      25,255 B |      26,648 B |    101,412 B |         27,136 B |              488 B |
-| `dist/components.js` |      14,538 B |      16,260 B |     57,735 B |         16,896 B |              582 B |
-| `dist/renderers.js`  |       7,835 B |       8,993 B |     30,807 B |          9,216 B |              223 B |
-| `dist/all.js`        |      70,128 B |      70,128 B |    271,519 B |         70,656 B |              528 B |
-| `dist/internal.js`   |      70,719 B |      70,719 B |    274,614 B |         71,680 B |              961 B |
+| `dist/index.js`      |      70,126 B |      69,514 B |    268,572 B |         70,656 B |            1,142 B |
+| `dist/core.js`       |      50,249 B |      50,393 B |    195,806 B |         53,527 B |            2,160 B |
+| `dist/series.js`     |      25,255 B |      26,732 B |    101,840 B |         27,136 B |              404 B |
+| `dist/components.js` |      14,538 B |      16,354 B |     58,180 B |         16,896 B |              488 B |
+| `dist/renderers.js`  |       7,835 B |       9,206 B |     31,027 B |          9,216 B |               10 B |
+| `dist/all.js`        |      70,128 B |      69,516 B |    268,584 B |         70,656 B |            1,140 B |
+| `dist/internal.js`   |      70,719 B |      70,109 B |    271,641 B |         71,680 B |            1,571 B |
 
 ### Minified browser consumer bundles
 
@@ -26,12 +26,12 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      48,914 B |      48,914 B |    133,970 B |         49,664 B |              750 B |
-| Bar + Canvas                        |      37,246 B |      37,304 B |    104,130 B |         39,936 B |            1,222 B |
-| Line + Canvas                       |      38,141 B |      38,685 B |    107,785 B |         40,960 B |              736 B |
-| Bar + Canvas + tooltip              |      39,051 B |      39,996 B |    110,798 B |         41,984 B |              335 B |
-| Bar + Canvas + a11y                 |      38,696 B |      39,544 B |    109,525 B |         40,960 B |              432 B |
-| Bar + Canvas + four core components |      37,310 B |      37,360 B |    104,318 B |         39,936 B |            1,230 B |
+| Root                                |      48,914 B |      48,555 B |    132,429 B |         49,664 B |            1,109 B |
+| Bar + Canvas                        |      37,246 B |      36,929 B |    102,596 B |         39,936 B |            1,597 B |
+| Line + Canvas                       |      38,141 B |      38,328 B |    106,252 B |         40,960 B |            1,093 B |
+| Bar + Canvas + tooltip              |      39,051 B |      39,600 B |    109,302 B |         41,984 B |              731 B |
+| Bar + Canvas + a11y                 |      38,696 B |      39,164 B |    107,998 B |         40,960 B |              812 B |
+| Bar + Canvas + four core components |      37,310 B |      36,984 B |    102,784 B |         39,936 B |            1,606 B |
 
 ### Zoom and pan PR justification for size review
 
@@ -50,6 +50,8 @@ Use pre-change Components as its baseline. The other four exceed the cumulative 
 With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional registration reduces that increase to 433 B. Line + Canvas grows by 429 B. Distribution checks verify that both the gesture handler and viewport calculation drop out of unrelated modular builds. All modular consumer baselines and limits stay fixed.
 
 ## Implemented
+
+- The Canvas adapter caches paths for reused scene nodes and avoids redundant drawing state changes. Canvas and SVG share scene geometry helpers, and layout shares resolved axis metadata with rendering, tooltips, and accessibility.
 
 - **Zoom and pan** supports wheel, pinch, drag, keyboard shortcuts and reset on bound linear and time axes. The playground demonstrates navigation in Basic line’s Time mode. Category axes and the Heatmap grid are outside this release’s zoom support.
 
