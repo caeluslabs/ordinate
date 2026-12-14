@@ -62,19 +62,17 @@ function paint(
   const drawNode = (node: SceneNode, parentAlpha: number): void => {
     const alpha = parentAlpha * (node.style?.opacity ?? 1);
     if (node.kind === 'group') {
-      let saved: DrawState | undefined;
-      if (node.clip) {
-        saved = { ...state };
-        const c = node.clip;
+      const clip = node.clip;
+      if (clip) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(c.x, c.y, c.width, c.height);
+        ctx.rect(clip.x, clip.y, clip.width, clip.height);
         ctx.clip();
       }
       for (const child of node.children) drawNode(child, alpha);
-      if (saved) {
+      if (clip) {
         ctx.restore();
-        state = saved;
+        state = {};
       }
       return;
     }
@@ -87,7 +85,7 @@ function paint(
     if (stroked) {
       set('strokeStyle', style.stroke!);
       set('lineWidth', style.strokeWidth ?? 1);
-      const dashKey = style.lineDash?.length ? style.lineDash.join() : '';
+      const dashKey = style.lineDash?.join() ?? '';
       if (state.dash !== dashKey) {
         ctx.setLineDash(dashKey ? [...style.lineDash!] : EMPTY_DASH);
         state.dash = dashKey;
@@ -111,7 +109,7 @@ function paint(
         fontToCss({
           family: node.fontFamily ?? 'sans-serif',
           size: node.fontSize ?? 12,
-          ...(node.fontWeight !== undefined && { weight: node.fontWeight }),
+          weight: node.fontWeight ?? 400,
         }),
       );
       set('textAlign', ANCHOR[node.anchor ?? 'start']);
@@ -167,7 +165,7 @@ export interface CanvasAdapterOptions extends DrawOptions {
 export function createCanvasAdapter(options: CanvasAdapterOptions = {}): GraphicsAdapter {
   const makeCanvas = () => (options.document ?? document).createElement('canvas');
   const createPath = options.createPath ?? makePath;
-  let pathCache: WeakMap<SceneNode, Path2D> | null = new WeakMap();
+  const pathCache = new WeakMap<SceneNode, Path2D>();
   let canvas: HTMLCanvasElement | null = null;
   let ctx: CanvasRenderingContext2D | null = null;
   let scene: Scene | null = null;
@@ -187,7 +185,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
   };
 
   const draw = (): void => {
-    if (ctx && scene) paint(ctx, scene, createPath, pathCache ?? undefined);
+    if (ctx && scene) paint(ctx, scene, createPath, pathCache);
   };
 
   const adapter: GraphicsAdapter = {
@@ -232,7 +230,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
         outCtx,
         request.background === undefined ? source : { ...source, background: request.background },
         createPath,
-        pathCache ?? undefined,
+        pathCache,
       );
       const mime = `image/${request.format}`;
       return new Promise<Blob>((resolve, reject) => {
@@ -255,7 +253,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       if (disposed) return;
       disposed = true;
       canvas?.remove();
-      canvas = ctx = scene = pathCache = measuringContext = null;
+      canvas = ctx = scene = measuringContext = null;
       measurer.clear();
     },
   };
