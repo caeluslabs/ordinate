@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.6.0
+
+### Minor Changes
+
+- 0ada410: Add Heatmap charts with shared column labels, numeric rows, a stepped color scale, and interactive cells that distinguish missing readings from zero.
+
 ## 0.5.0
 
 ### Minor Changes
