@@ -60,7 +60,10 @@ export interface SeriesInteractionMeta {
   readonly baseAreaOpacity?: number;
   readonly baseLineStroke?: string;
   readonly backgroundColor?: string;
-  readonly markerlessAnchors?: ReadonlyMap<number, { readonly x: number; readonly y: number }>;
+  readonly markerlessAnchors?: Pick<
+    ReadonlyMap<number, { readonly x: number; readonly y: number }>,
+    'size' | 'get' | 'has'
+  >;
 }
 
 export interface CompiledInteractionMeta {
@@ -103,9 +106,38 @@ export interface DatumAnchor {
   readonly pieTotal?: number;
 }
 
+export interface SeriesAnchorColumns {
+  readonly seriesId: string;
+  readonly color: string;
+  readonly kindCode: 0 | 1 | 2;
+  readonly count: number;
+  readonly xs: Float64Array;
+  readonly ys: Float64Array;
+  readonly values: Float64Array;
+  readonly dataIndices: Int32Array;
+  readonly keys?: readonly Key[];
+}
+
+export interface AnchorColumns {
+  readonly count: number;
+  readonly allCircle: boolean;
+  readonly xs: Float64Array;
+  readonly ys: Float64Array;
+  readonly values: Float64Array;
+  readonly dataIndices: Int32Array;
+  readonly seriesIndices: Uint32Array;
+  readonly kinds: Uint8Array;
+  readonly seriesIds: readonly string[];
+  readonly seriesColors: readonly string[];
+  readonly colors?: readonly (string | undefined)[];
+  readonly keys?: readonly (Key | undefined)[];
+  readonly pieTotals?: Float64Array;
+}
+
 export interface SeriesCompilerResult {
   readonly nodes: readonly SceneNode[];
   readonly anchors: readonly DatumAnchor[];
+  readonly anchorCols?: SeriesAnchorColumns;
   readonly origin?: SeriesOrigin;
   readonly meta?: SeriesInteractionMeta;
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;

@@ -22,16 +22,20 @@ function sample(
   const { series, tables } = ctx.stackContext;
   const axis = ctx.series.axis!;
   const spec = ctx.series.spec;
+  const tableLen = ctx.table.rawData.length;
   const n = grid.length;
   if (
     spec.type !== 'line' ||
     ctx.scales.get(axis.x)?.kind !== 'linear' ||
     ctx.scales.get(axis.y)?.kind !== 'linear' ||
-    n !== ctx.table.rows.length ||
+    n !== tableLen ||
     n <= 2
   ) {
     return;
   }
+  const getTableX = ctx.table.col
+    ? ctx.table.col(spec.encode.x)
+    : (i: number) => ctx.table.rows[i]![spec.encode.x];
   const span = Math.max(1, Math.min(ctx.plot.width, Math.abs(grid[n - 1]!.x - grid[0]!.x)));
   if (n <= 2 * Math.floor(span)) return;
   if (grid.some((p, i) => i > 0 && p.x === grid[i - 1]!.x)) return;
@@ -42,15 +46,17 @@ function sample(
     const p = s.spec;
     if (p.type === 'pie' || p.stack !== stack || ctx.hidden?.has(s.id)) continue;
     if (p.type !== 'line' || s.decimation === 'off' || p.smooth || p.step) return;
-    const rows = tables.get(s.id)?.rows;
-    if (rows?.length !== n) return;
-    const negative = Number(rows[0]![p.encode.y]) < 0;
+    const sTable = tables.get(s.id);
+    if (!sTable || sTable.rawData.length !== n) return;
+    const getX = sTable.col ? sTable.col(p.encode.x) : (i: number) => sTable.rows[i]![p.encode.x];
+    const getY = sTable.col ? sTable.col(p.encode.y) : (i: number) => sTable.rows[i]![p.encode.y];
+    const ranges = ctx.adjustments.stackRanges.get(s.id);
+    const negative = Number(getY(0)) < 0;
     for (let i = 0; i < n; i++) {
-      const row = rows[i]!;
-      const y = row[p.encode.y];
-      const end = ctx.adjustments.stackRanges.get(`${s.id}:${i}`)?.end;
+      const y = getY(i);
+      const end = ranges?.[i * 2 + 1];
       if (
-        row[p.encode.x] !== ctx.table.rows[i]![spec.encode.x] ||
+        getX(i) !== getTableX(i) ||
         typeof y !== 'number' ||
         y < 0 !== negative ||
         end === undefined ||

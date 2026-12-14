@@ -13,6 +13,8 @@ export interface SeriesTable {
   readonly keyed?: boolean;
   /** Original datum per row for events and tooltip contexts. */
   readonly rawData: readonly unknown[];
+  /** Optional non-enumerable columnar reader to avoid lazy row materialization. */
+  readonly col?: (field: string) => (index: number) => unknown;
 }
 
 export interface InferredAxis {

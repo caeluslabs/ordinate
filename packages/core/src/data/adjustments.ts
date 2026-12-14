@@ -26,7 +26,7 @@ export interface AxisStackExtent {
 
 export interface ChartAdjustments {
   readonly dodgeBySeries: ReadonlyMap<string, DodgeGroup>;
-  readonly stackRanges: ReadonlyMap<string, StackRange>;
+  readonly stackRanges: ReadonlyMap<string, Float64Array>;
   readonly stackOuterPos: ReadonlyMap<string, ReadonlyMap<string, string>>;
   readonly stackOuterNeg: ReadonlyMap<string, ReadonlyMap<string, string>>;
   readonly stackAxisExtents: ReadonlyMap<string, AxisStackExtent>;
@@ -64,11 +64,11 @@ export function computeChartAdjustments(
   }
 
   // 2. Stack totals (full & visible) + outer-cap tracking across stacked bar/line series.
-  const fullStackPos = new Map<string, Map<string, Map<string, number>>>();
-  const fullStackNeg = new Map<string, Map<string, Map<string, number>>>();
-  const visStackPos = new Map<string, Map<string, Map<string, number>>>();
-  const visStackNeg = new Map<string, Map<string, Map<string, number>>>();
-  const visPercentTotals = new Map<string, Map<string, number>>();
+  const fullStackPos = new Map<string, Map<string, Map<string | number, number>>>();
+  const fullStackNeg = new Map<string, Map<string, Map<string | number, number>>>();
+  const visStackPos = new Map<string, Map<string, Map<string | number, number>>>();
+  const visStackNeg = new Map<string, Map<string, Map<string | number, number>>>();
+  const visPercentTotals = new Map<string, Map<string | number, number>>();
   const stackOuterPos = new Map<string, Map<string, string>>();
   const stackOuterNeg = new Map<string, Map<string, string>>();
   const stackAxisExtents = new Map<
@@ -100,10 +100,10 @@ export function computeChartAdjustments(
   };
 
   const addAccum = (
-    root: Map<string, Map<string, Map<string, number>>>,
+    root: Map<string, Map<string, Map<string | number, number>>>,
     axisId: string,
     stackId: string,
-    group: string,
+    group: string | number,
     delta: number,
   ) => {
     let byStack = root.get(axisId);
@@ -137,6 +137,7 @@ export function computeChartAdjustments(
     if (s.spec.type === 'pie' || !s.spec.stack || !s.axis) continue;
     const table = tables.get(s.id);
     if (!table) continue;
+    const len = table.rawData.length;
     const horiz = s.spec.type === 'bar' && s.spec.orientation === 'horizontal';
     const valAxisId = horiz ? s.axis.x : s.axis.y;
     const axisType = axisTypes.get(valAxisId) ?? 'linear';
@@ -159,11 +160,13 @@ export function computeChartAdjustments(
 
     const percent = mode === 'percent';
     const totals = percent
-      ? (visPercentTotals.get(stackId) ?? new Map<string, number>())
+      ? (visPercentTotals.get(stackId) ?? new Map<string | number, number>())
       : undefined;
     const ext = percent ? ensureExtent(valAxisId) : undefined;
-    for (const row of table.rows) {
-      const val = row[valF];
+    const getCat = table.col ? table.col(catF) : (i: number) => table.rows[i]?.[catF];
+    const getVal = table.col ? table.col(valF) : (i: number) => table.rows[i]?.[valF];
+    for (let i = 0; i < len; i++) {
+      const val = getVal(i);
       if (val === null || val === undefined) continue;
       if (typeof val !== 'number' || !Number.isFinite(val)) {
         axisError(
@@ -171,25 +174,25 @@ export function computeChartAdjustments(
           `Axis '${valAxisId}' (${axisType}) requires finite numeric values, got '${String(val)}'`,
         );
       }
+      const rawCat = getCat(i);
+      const g = typeof rawCat === 'number' ? rawCat : categoryKey(rawCat);
       if (totals) {
         if (val < 0) {
           axisError(valAxisId, `Percentage stack '${stackId}' requires non-negative values`);
         }
         if (visActive && val > 0) {
-          const g = categoryKey(row[catF]);
           totals.set(g, (totals.get(g) ?? 0) + val);
         }
       } else {
         if (axisType === 'log' && val <= 0) {
           axisError(valAxisId, `Log axis '${valAxisId}' requires strictly positive values`);
         }
-        const g = categoryKey(row[catF]);
         addAccum(val >= 0 ? fullStackPos : fullStackNeg, valAxisId, stackId, g, val);
         if (active) addAccum(val >= 0 ? visStackPos : visStackNeg, valAxisId, stackId, g, val);
       }
     }
     if (totals && visActive) visPercentTotals.set(stackId, totals);
-    if (ext && table.rows.length > 0) {
+    if (ext && len > 0) {
       ext.hasFullPercent = true;
       if (active) ext.hasPercent = true;
     }
@@ -221,45 +224,58 @@ export function computeChartAdjustments(
   }
 
   // 3. Assign deterministic [start, end] intervals and outer bar cap markers for visible series.
-  const stackRanges = new Map<string, StackRange>();
-  const runPosAcc = new Map<string, Map<string, number>>();
-  const runNegAcc = new Map<string, Map<string, number>>();
+  const stackRanges = new Map<string, Float64Array>();
+  const runPosAcc = new Map<string, Map<string | number, number>>();
+  const runNegAcc = new Map<string, Map<string | number, number>>();
+
+  const getMap = (root: Map<string, Map<string | number, number>>, id: string) => {
+    let m = root.get(id);
+    if (!m) root.set(id, (m = new Map()));
+    return m;
+  };
 
   for (const item of stackedSeries) {
     if (!item.active) continue;
     const { s, table, catF, valF, stackId, mode } = item;
-    const posOuter =
-      s.spec.type === 'bar' ? (stackOuterPos.get(stackId) ?? new Map<string, string>()) : null;
-    const negOuter =
-      s.spec.type === 'bar' ? (stackOuterNeg.get(stackId) ?? new Map<string, string>()) : null;
+    const len = table.rawData.length;
+    const isBar = s.spec.type === 'bar';
+    const posOuter = isBar ? (stackOuterPos.get(stackId) ?? new Map<string, string>()) : null;
+    const negOuter = isBar ? (stackOuterNeg.get(stackId) ?? new Map<string, string>()) : null;
+    const ranges = new Float64Array(len * 2).fill(Number.NaN);
+    stackRanges.set(s.id, ranges);
 
-    table.rows.forEach((row, i) => {
-      const v = row[valF];
-      if (typeof v !== 'number' || !Number.isFinite(v)) return;
-      const g = categoryKey(row[catF]);
+    const pctTotals = mode === 'percent' ? visPercentTotals.get(stackId) : undefined;
+    const posMap = getMap(runPosAcc, stackId);
+    const negMap = mode === 'percent' ? posMap : getMap(runNegAcc, stackId);
+    const getCat = table.col ? table.col(catF) : (i: number) => table.rows[i]?.[catF];
+    const getVal = table.col ? table.col(valF) : (i: number) => table.rows[i]?.[valF];
+    for (let i = 0; i < len; i++) {
+      const v = getVal(i);
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      const rawCat = getCat(i);
+      const g = typeof rawCat === 'number' ? rawCat : categoryKey(rawCat);
       if (mode === 'percent') {
-        const total = visPercentTotals.get(stackId)?.get(g) ?? 0;
-        if (total <= 0) return;
-        const map = runPosAcc.get(stackId) ?? new Map<string, number>();
-        const start = map.get(g) ?? 0;
+        const total = pctTotals?.get(g) ?? 0;
+        if (total <= 0) continue;
+        const start = posMap.get(g) ?? 0;
         const end = start + (v / total) * 100;
-        map.set(g, end);
-        runPosAcc.set(stackId, map);
-        stackRanges.set(`${s.id}:${i}`, { start, end });
+        posMap.set(g, end);
+        ranges[i * 2] = start;
+        ranges[i * 2 + 1] = end;
       } else {
-        const root = v >= 0 ? runPosAcc : runNegAcc;
-        const map = root.get(stackId) ?? new Map<string, number>();
+        const map = v >= 0 ? posMap : negMap;
         const start = map.get(g) ?? 0;
         const end = start + v;
         map.set(g, end);
-        root.set(stackId, map);
-        stackRanges.set(`${s.id}:${i}`, { start, end });
+        ranges[i * 2] = start;
+        ranges[i * 2 + 1] = end;
       }
       if (posOuter && negOuter && v !== 0) {
-        if (v > 0) posOuter.set(g, `${s.id}:${i}`);
-        else negOuter.set(g, `${s.id}:${i}`);
+        const outerKey = categoryKey(rawCat);
+        if (v > 0) posOuter.set(outerKey, `${s.id}:${i}`);
+        else negOuter.set(outerKey, `${s.id}:${i}`);
       }
-    });
+    }
 
     if (posOuter) stackOuterPos.set(stackId, posOuter);
     if (negOuter) stackOuterNeg.set(stackId, negOuter);

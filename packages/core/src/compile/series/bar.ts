@@ -50,10 +50,14 @@ export const barSeriesCompiler: SeriesCompiler = {
     const dodgeIdx = dodge.index;
     const dodgeCount = dodge.count;
 
+    const len = table.rawData.length;
+    const getCat = table.col ? table.col(catField) : (i: number) => table.rows[i]?.[catField];
+    const getVal = table.col ? table.col(valField) : (i: number) => table.rows[i]?.[valField];
+    const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
     const rawBand =
       catBuilt.kind === 'band'
         ? catBuilt.scale.bandwidth
-        : Math.max(4, ((horiz ? plot.height : plot.width) / Math.max(1, table.rows.length)) * 0.65);
+        : Math.max(4, ((horiz ? plot.height : plot.width) / Math.max(1, len)) * 0.65);
     const slotGap = dodgeCount > 1 ? 2 : 0;
     const barThickness = Math.max(1, (rawBand - slotGap * (dodgeCount - 1)) / dodgeCount);
     const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
@@ -64,31 +68,37 @@ export const barSeriesCompiler: SeriesCompiler = {
     const outerBarMasks = new Map<number, BarCornerMask>();
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
+    const colorField = barSpec.encode.color;
+    const seriesRanges = barSpec.stack ? adjustments.stackRanges.get(s.id) : undefined;
+    const outerPos = barSpec.stack ? adjustments.stackOuterPos.get(barSpec.stack) : undefined;
+    const outerNeg = barSpec.stack ? adjustments.stackOuterNeg.get(barSpec.stack) : undefined;
 
-    table.rows.forEach((row, i) => {
-      const v = row[valField];
-      if (typeof v !== 'number' || !Number.isFinite(v)) return;
-      const g = categoryKey(row[catField]);
+    for (let i = 0; i < len; i++) {
+      const v = getVal(i);
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      const rawCat = getCat(i);
+      const g = categoryKey(rawCat);
       let startV = baseVal;
       let endV = v;
       if (barSpec.stack) {
-        const range = adjustments.stackRanges.get(`${s.id}:${i}`);
-        if (!range) return;
-        startV = range.start;
-        endV = range.end;
+        const rStart = seriesRanges?.[i * 2];
+        if (rStart === undefined || Number.isNaN(rStart)) continue;
+        startV = rStart;
+        endV = seriesRanges![i * 2 + 1]!;
       }
       const cStart =
         catBuilt.kind === 'band'
           ? catBuilt.scale(g)
           : (() => {
-              const center = mapCoord(catBuilt, row[catField]);
+              const center = mapCoord(catBuilt, rawCat);
               return center === undefined ? undefined : center - rawBand / 2;
             })();
-      if (cStart === undefined) return;
+      if (cStart === undefined) continue;
       const pos = cStart + dodgeIdx * (barThickness + slotGap);
       const p0 = valBuilt.scale(startV);
       const p1 = valBuilt.scale(endV);
-      const fill = encodeColor(row, barSpec.encode.color, baseColor);
+      const fill =
+        colorField !== undefined ? encodeColor(table.rows[i]!, colorField, baseColor) : baseColor;
       const rx = round(horiz ? Math.min(p0, p1) : pos);
       const ry = round(horiz ? pos : Math.min(p0, p1));
       const rw = round(horiz ? Math.abs(p1 - p0) : barThickness);
@@ -96,9 +106,9 @@ export const barSeriesCompiler: SeriesCompiler = {
       const isOuter =
         !barSpec.stack ||
         (v > 0
-          ? adjustments.stackOuterPos.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+          ? outerPos?.get(g) === `${s.id}:${i}`
           : v < 0
-            ? adjustments.stackOuterNeg.get(barSpec.stack)?.get(g) === `${s.id}:${i}`
+            ? outerNeg?.get(g) === `${s.id}:${i}`
             : false);
       let mask: BarCornerMask | undefined;
       if (isOuter && p0 !== p1) {
@@ -127,14 +137,14 @@ export const barSeriesCompiler: SeriesCompiler = {
       anchors.push({
         seriesId: s.id,
         dataIndex: i,
-        key: table.keys[i]!,
+        key: keyAt(i),
         x: rx + rw / 2,
         y: ry + rh / 2,
         color: style.fill ?? fill,
         kind: 'rect',
         value: v,
       });
-    });
+    }
 
     return {
       nodes,

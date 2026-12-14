@@ -14,14 +14,16 @@ export interface GridIndex2D {
   readonly cellH: number;
   readonly cols: number;
   readonly rows: number;
-  readonly cells: ReadonlyArray<number[] | undefined>;
-  readonly overflow: readonly number[];
+  readonly offsets: Uint32Array;
+  readonly items: Uint32Array;
+  readonly overflow: Uint32Array;
 }
 
 export const SPATIAL_INDEX_THRESHOLD = 64;
 
 const MAX_GRID_DIM = 128;
 const MAX_CELLS_PER_ITEM = 64;
+const EMPTY_U32 = new Uint32Array(0);
 
 function clampCell(c: number, max: number): number {
   return c < 0 ? 0 : c >= max ? max - 1 : c;
@@ -114,13 +116,18 @@ export function createGridIndex(
   const cellW = spanX > 0 ? spanX / cols : 1;
   const cellH = spanY > 0 ? spanY / rows : 1;
 
-  const cells: Array<number[] | undefined> = new Array<number[] | undefined>(cols * rows);
-  const overflow: number[] = [];
+  const numCells = cols * rows;
+  const offsets = new Uint32Array(numCells + 1);
+  const cellBounds = new Uint8Array(count * 4);
+  const overflowList: number[] = [];
 
   for (let i = 0; i < count; i++) {
     const off = i * 4;
     const bx0 = boxes[off]!;
-    if (Number.isNaN(bx0)) continue;
+    if (Number.isNaN(bx0)) {
+      cellBounds[off] = 255;
+      continue;
+    }
     const by0 = boxes[off + 1]!;
     const bx1 = boxes[off + 2]!;
     const by1 = boxes[off + 3]!;
@@ -130,24 +137,53 @@ export function createGridIndex(
     const r1 = clampCell(Math.floor((by1 - minY) / cellH), rows);
 
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > MAX_CELLS_PER_ITEM) {
-      overflow.push(i);
+      cellBounds[off] = 255;
+      overflowList.push(i);
       continue;
     }
+    cellBounds[off] = c0;
+    cellBounds[off + 1] = c1;
+    cellBounds[off + 2] = r0;
+    cellBounds[off + 3] = r1;
     for (let r = r0; r <= r1; r++) {
       const rowBase = r * cols;
       for (let c = c0; c <= c1; c++) {
-        const idx = rowBase + c;
-        let bucket = cells[idx];
-        if (!bucket) {
-          bucket = [];
-          cells[idx] = bucket;
-        }
-        bucket.push(i);
+        const idx = rowBase + c + 1;
+        offsets[idx] = offsets[idx]! + 1;
       }
     }
   }
 
-  return { minX, minY, maxX, maxY, cellW, cellH, cols, rows, cells, overflow };
+  let total = 0;
+  for (let idx = 0; idx < numCells; idx++) {
+    const c = offsets[idx + 1]!;
+    offsets[idx] = total;
+    total += c;
+  }
+  offsets[numCells] = total;
+
+  const items = new Uint32Array(total);
+  const cursor = offsets.slice(0, numCells);
+  for (let i = 0; i < count; i++) {
+    const off = i * 4;
+    const c0 = cellBounds[off]!;
+    if (c0 === 255) continue;
+    const c1 = cellBounds[off + 1]!;
+    const r0 = cellBounds[off + 2]!;
+    const r1 = cellBounds[off + 3]!;
+    for (let r = r0; r <= r1; r++) {
+      const rowBase = r * cols;
+      for (let c = c0; c <= c1; c++) {
+        const cell = rowBase + c;
+        const pos = cursor[cell]!;
+        cursor[cell] = pos + 1;
+        items[pos] = i;
+      }
+    }
+  }
+
+  const overflow = overflowList.length > 0 ? Uint32Array.from(overflowList) : EMPTY_U32;
+  return { minX, minY, maxX, maxY, cellW, cellH, cols, rows, offsets, items, overflow };
 }
 
 /** Visits all item indices whose cell (or overflow list) covers `(x, y)`. */
@@ -158,13 +194,13 @@ export function visitGridPoint(
   visitor: (index: number) => void,
 ): void {
   if (x < grid.minX || x > grid.maxX || y < grid.minY || y > grid.maxY) return;
-  for (let i = 0; i < grid.overflow.length; i++) visitor(grid.overflow[i]!);
+  const { overflow, offsets, items } = grid;
+  for (let i = 0; i < overflow.length; i++) visitor(overflow[i]!);
   const c = clampCell(Math.floor((x - grid.minX) / grid.cellW), grid.cols);
   const r = clampCell(Math.floor((y - grid.minY) / grid.cellH), grid.rows);
-  const bucket = grid.cells[r * grid.cols + c];
-  if (bucket) {
-    for (let i = 0; i < bucket.length; i++) visitor(bucket[i]!);
-  }
+  const cell = r * grid.cols + c;
+  const end = offsets[cell + 1]!;
+  for (let i = offsets[cell]!; i < end; i++) visitor(items[i]!);
 }
 
 /** Visits all item indices whose cell overlaps `[qMinX..qMaxX] x [qMinY..qMaxY]`. */
@@ -177,18 +213,16 @@ export function visitGridBox(
   visitor: (index: number) => void,
 ): void {
   if (qMaxX < grid.minX || qMinX > grid.maxX || qMaxY < grid.minY || qMinY > grid.maxY) return;
-  for (let i = 0; i < grid.overflow.length; i++) visitor(grid.overflow[i]!);
+  const { overflow, offsets, items } = grid;
+  for (let i = 0; i < overflow.length; i++) visitor(overflow[i]!);
   const c0 = clampCell(Math.floor((qMinX - grid.minX) / grid.cellW), grid.cols);
   const c1 = clampCell(Math.floor((qMaxX - grid.minX) / grid.cellW), grid.cols);
   const r0 = clampCell(Math.floor((qMinY - grid.minY) / grid.cellH), grid.rows);
   const r1 = clampCell(Math.floor((qMaxY - grid.minY) / grid.cellH), grid.rows);
   for (let r = r0; r <= r1; r++) {
     const rowBase = r * grid.cols;
-    for (let c = c0; c <= c1; c++) {
-      const bucket = grid.cells[rowBase + c];
-      if (bucket) {
-        for (let i = 0; i < bucket.length; i++) visitor(bucket[i]!);
-      }
-    }
+    const start = offsets[rowBase + c0]!;
+    const end = offsets[rowBase + c1 + 1]!;
+    for (let i = start; i < end; i++) visitor(items[i]!);
   }
 }

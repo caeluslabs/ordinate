@@ -46,47 +46,102 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
   invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
 }
 
+function hasOwnGetter(row: Record<string, unknown> | undefined): boolean {
+  if (!row) return false;
+  for (const key in row) {
+    if (Object.hasOwn(row, key) && Object.getOwnPropertyDescriptor(row, key)?.get) return true;
+  }
+  return false;
+}
+
+const fieldOf = (t: SeriesTable, f: string) => {
+  if (t.col) return t.col(f);
+  const rows = t.rows;
+  return (i: number) => rows[i]?.[f];
+};
+
 /** Materializes any `NormalizedSeries` data source into a uniform `SeriesTable`. */
 export function materializeSeries(series: NormalizedSeries): SeriesTable {
   const { source } = series;
-  let baseRows: DataRow[];
+  let buildRows: () => readonly DataRow[];
+  let col: ((field: string) => (index: number) => unknown) | undefined;
   let rawData: readonly unknown[];
-  let keyed = false;
+  let recRows: readonly DataRow[] | undefined;
+  let dataKey: string | undefined;
 
   switch (source.kind) {
     case 'records': {
-      baseRows = source.rows.map((r) => ({ ...r }));
-      keyed = source.dataKey !== undefined;
+      const raw = source.rows as readonly DataRow[];
+      const recs = (recRows =
+        raw.length <= 256 || hasOwnGetter(raw[0]) ? raw.map((r) => ({ ...r })) : raw);
+      dataKey = source.dataKey;
       rawData = source.rows;
+      buildRows = () => recs;
+      col = (f) => (i) => recs[i]?.[f];
       break;
     }
     case 'numeric': {
-      const catField = series.type === 'pie' ? '__name' : '__category';
-      baseRows = source.values.map((val, i) => ({
-        [catField]: source.labels ? source.labels[i] : String(i),
-        __value: val,
-        ...(series.type === 'heatmap' && { __row: series.name }),
-      }));
-      rawData = source.values;
+      const { values, labels } = source;
+      const catF = series.type === 'pie' ? '__name' : '__category';
+      const hm = series.type === 'heatmap';
+      const name = series.name;
+      rawData = values;
+      buildRows = () =>
+        values.map((v, i) => ({
+          [catF]: labels ? labels[i] : String(i),
+          __value: v,
+          ...(hm && { __row: name }),
+        }));
+      col = (f) =>
+        f === '__value'
+          ? (i) => values[i]
+          : f === catF
+            ? labels
+              ? (i) => labels[i]
+              : (i) => String(i)
+            : hm && f === '__row'
+              ? () => name
+              : () => undefined;
       break;
     }
     case 'points': {
-      baseRows = source.points.map(([x, y]) => ({ __x: x, __y: y }));
-      rawData = source.points;
+      const { points } = source;
+      rawData = points;
+      buildRows = () => points.map(([x, y]) => ({ __x: x, __y: y }));
+      col = (f) =>
+        f === '__x' ? (i) => points[i]?.[0] : f === '__y' ? (i) => points[i]?.[1] : () => undefined;
       break;
     }
     case 'pie': {
-      baseRows = source.items.map((item) => ({ name: item.name, value: item.value }));
-      rawData = source.items;
+      const { items } = source;
+      rawData = items;
+      buildRows = () => items.map((it) => ({ name: it.name, value: it.value }));
+      col = (f) =>
+        f === 'name'
+          ? (i) => items[i]?.name
+          : f === 'value'
+            ? (i) => items[i]?.value
+            : () => undefined;
       break;
     }
   }
 
-  const keys: Key[] =
-    source.kind === 'records' && source.dataKey !== undefined
-      ? source.rows.map((r) => r[source.dataKey!] as Key)
-      : rawData.map((_, i) => i);
-  return { seriesId: series.id, rows: baseRows, keys, ...(keyed && { keyed: true }), rawData };
+  let cachedRows: readonly DataRow[] | undefined;
+  let cachedKeys: readonly Key[] | undefined;
+  const table: SeriesTable = {
+    seriesId: series.id,
+    get rows(): readonly DataRow[] {
+      return (cachedRows ??= buildRows());
+    },
+    get keys(): readonly Key[] {
+      return (cachedKeys ??=
+        dataKey !== undefined ? recRows!.map((r) => r[dataKey] as Key) : rawData.map((_, i) => i));
+    },
+    ...(dataKey !== undefined && { keyed: true }),
+    rawData,
+  };
+  if (col) Object.defineProperty(table, 'col', { value: col });
+  return table;
 }
 
 /**
@@ -149,7 +204,8 @@ interface AxisBindingEntry {
 
 function* boundValues(bindings: readonly AxisBindingEntry[]): Iterable<unknown> {
   for (const { table, field } of bindings) {
-    for (const row of table.rows) yield row[field];
+    const getVal = fieldOf(table, field);
+    for (let i = 0; i < table.rawData.length; i++) yield getVal(i);
   }
 }
 
@@ -195,7 +251,8 @@ export function prepareData(
 
   for (const [axisId, bindings] of axisBindings) {
     const axisCfg = options.axes[axisId];
-    const type = inferScaleType(boundValues(bindings), axisCfg?.type);
+    const type =
+      axisCfg?.type !== undefined ? axisCfg.type : inferScaleType(boundValues(bindings), undefined);
     if (type !== 'linear' && bindings.some((b) => b.series.type === 'scatter')) {
       invalidOption('Scatter requires linear axes', `axes.${axisId}.type`);
     }
@@ -213,9 +270,13 @@ export function prepareData(
         }
       }
       const categories = new Set<string>();
-      for (const val of boundValues(bindings)) {
-        if (val === null || val === undefined) continue;
-        categories.add(categoryKey(val));
+      for (const b of bindings) {
+        const getVal = fieldOf(b.table, b.field);
+        for (let i = 0; i < b.table.rawData.length; i++) {
+          const val = getVal(i);
+          if (val === null || val === undefined) continue;
+          categories.add(categoryKey(val));
+        }
       }
       resolvedAxes.set(axisId, { id: axisId, type, categories: [...categories] });
       continue;
@@ -228,8 +289,9 @@ export function prepareData(
       const allowIso = axisCfg?.type === 'time';
       for (const b of bindings) {
         const active = !hasVisible || b.visible;
-        for (let i = 0; i < b.table.rows.length; i++) {
-          const val = b.table.rows[i]?.[b.field];
+        const getVal = fieldOf(b.table, b.field);
+        for (let i = 0; i < b.table.rawData.length; i++) {
+          const val = getVal(i);
           if (val === null || val === undefined) continue;
           const ms = toTimestamp(val, allowIso, `axes.${axisId}`);
           full.include(ms);
@@ -291,8 +353,9 @@ export function prepareData(
       if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
-      for (const row of b.table.rows) {
-        const val = row[b.field];
+      const getVal = fieldOf(b.table, b.field);
+      for (let i = 0; i < b.table.rawData.length; i++) {
+        const val = getVal(i);
         if (val === null || val === undefined) continue;
         recordVal(requireFiniteNumber(val), active);
       }
