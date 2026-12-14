@@ -65,6 +65,27 @@ new Chart('#chart', {
 
 The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
 
+### Zoom and pan
+
+Set `zoom: true` to navigate a time or linear X axis. Specify `axes` to select other continuous axes. The initial chart bounds limit panning.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  data: [
+    [1, 8],
+    [3, 5],
+    [6, 12],
+    [8, 9],
+  ],
+  zoom: { axes: ['x', 'y'], wheel: true, pan: true },
+});
+```
+
+Scroll over the plot or pinch to zoom. Drag to pan and double-click to reset. With keyboard focus on the chart, use **+** and **−** to zoom, **Shift + Arrow** to pan and **0** to reset. Exports follow the visible range. The source data and options retain the full range.
+
+For modular builds, import `zoom` from `@caelushq/ordinate/components` and register it with `Chart.use([zoom])` alongside the series and renderer.
+
 ### Heatmaps
 
 Use one series per row. Shared labels run left to right, and rows follow the series order.

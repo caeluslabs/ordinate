@@ -1,5 +1,5 @@
 import type { AxisType, Key } from '../api/ordinate-api.js';
-import { invalidOption } from '../diagnostics/errors.js';
+import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import type { DataTransform } from '../model/composition.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { computeChartAdjustments } from './adjustments.js';
@@ -484,5 +484,12 @@ export function prepareData(
   // Preserve original axisBindings encounter order across category/time/numeric axes.
   const axes = new Map(Array.from(axisBindings.keys(), (id) => [id, resolvedAxes.get(id)!]));
 
+  options.zoom.axes?.forEach((id, i) => {
+    const axis = axes.get(id);
+    if (!axis || axis.type === 'category')
+      throw new OrdinateError('unsupported', 'Zoom needs a bound time or linear axis', {
+        path: `zoom.axes[${i}]`,
+      });
+  });
   return { tables, axes, adjustments };
 }

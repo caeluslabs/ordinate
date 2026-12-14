@@ -130,6 +130,11 @@ new Chart('#c',{type:'scatter',data:sales,encode:{x:'price',y:'rating',size:'typ
 new Chart('#c',{type:'bar',data:sales,encode:{x:'price',y:'rating',size:'orders'}});
 
 const dimensions = ['Quality', 'Service', 'Value'];
+const zoomable = new Chart('#c', { type: 'line', data: [[1, 5], [2, 6]], zoom: true });
+zoomable.update({ zoom: { axes: ['x'], wheel: true, pan: false } });
+// @ts-expect-error zoom requires a list of axis references
+zoomable.update({ zoom: { axes: 'x' } });
+
 const heatmap = new Chart('#c', { type: 'heatmap', labels: dimensions, data: [-1, null, 0] });
 heatmap.update({ palette: ['#eff6ff', '#1d4ed8'] });
 defineOptions({ labels: dimensions, series: [{ type: 'heatmap', name: 'Mon', data: [0, 1, 2] }] });

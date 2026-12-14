@@ -33,6 +33,8 @@ import {
   type CompiledInteractionMeta,
 } from '../compile/compile-scene-core.js';
 import { resolveStyleColors } from '../compile/series-compiler.js';
+import type { changeView, ViewGesture } from './viewport.js';
+import { containsPoint } from '../scene/bounds.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
@@ -177,6 +179,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private readonly listeners = new Set<ListenerEntry>();
   private readonly teardowns: Array<() => void> = [];
   private stopResize: (() => void) | null = null;
+  private stopZoom?: (() => void) | undefined;
+  private viewAxes?: CanonicalOptions['axes'] | undefined;
   private stopKeyboard: (() => void) | null = null;
   private width: number;
   private height: number;
@@ -261,6 +265,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.syncResizeObserver();
     this.syncKeyboard();
+    this.syncZoom();
     if (this.initCfg.devicePixelRatio === undefined && this.host.observeDpr) {
       this.teardowns.push(this.host.observeDpr(() => this.handleDprChange()));
     }
@@ -335,6 +340,41 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.dpr = nextDpr;
     this.resizeAdapter();
     return sizeChanged;
+  }
+
+  private syncZoom() {
+    this.stopZoom?.();
+    this.viewAxes = undefined;
+    const zoom = this.canonical.zoom;
+    this.stopZoom = zoom.enabled
+      ? this.host.bindZoom?.(
+          zoom,
+          (x, y) => !!this.layout && containsPoint(this.layout.plot, x, y),
+          (gesture) => this.navigate(gesture),
+        )
+      : undefined;
+  }
+
+  private navigate(gesture?: ViewGesture) {
+    if (!this.layout || this.disposed) return false;
+    const current = this.viewAxes ?? this.canonical.axes;
+    const next = gesture
+      ? this.registry
+          .require<{ changeView: typeof changeView }>('component', 'zoom')
+          .changeView(this.canonical, this.dataResult, this.layout, current, gesture)
+      : this.canonical.axes;
+    if (current === next) return false;
+    this.viewAxes = next;
+    this.focusedIndex = null;
+    this.handlePointerLeave();
+    this.invalidateGeometry();
+    this.skipNextAnimation = true;
+    this.scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    return true;
+  }
+
+  private get displayedOptions() {
+    return this.viewAxes ? { ...this.canonical, axes: this.viewAxes } : this.canonical;
   }
 
   private syncKeyboard(): void {
@@ -461,6 +501,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const theme = resolveTheme(canonical.theme, canonical.palette, this.registry);
     validateCanonicalTokens(canonical, theme);
     for (const s of canonical.series) this.registry.require('series', s.type);
+    if (canonical.zoom.enabled) this.registry.require('component', 'zoom');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
       this.registry.require('component', 'tooltip');
     }
@@ -496,7 +537,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private compileScene(fullResolution = false) {
     this.syncGlobalUsables();
     const { series, slices } = this.hiddenLegend;
-    return compileSceneCore(this.canonical, this.dataResult, {
+    return compileSceneCore(this.displayedOptions, this.dataResult, {
       width: this.width,
       height: this.height,
       measurer: this.adapter.measurer,
@@ -519,7 +560,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.layout;
     if (layoutChanged) {
-      this.layout = layoutChart(this.canonical, this.dataResult, {
+      this.layout = layoutChart(this.displayedOptions, this.dataResult, {
         width: this.width,
         height: this.height,
         measurer: this.adapter.measurer,
@@ -541,7 +582,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         tipComp && this.canonical.tooltip.enabled
           ? tipComp.buildTooltipIndex(
               this.baseScene,
-              this.canonical,
+              this.displayedOptions,
               this.dataResult,
               this.layout!,
               compiled.theme,
@@ -554,7 +595,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (a11yComp && (!reuseGeometry || !this.ariaModel)) {
         this.ariaModel = a11yComp.buildAriaModel(
           this.baseScene,
-          this.canonical,
+          this.displayedOptions,
           this.dataResult,
           this.hiddenLegend.series,
           compiled.anchors,
@@ -671,6 +712,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.hovered = null;
         this.focusedIndex = null;
         this.hideTooltip();
+        this.viewAxes = undefined;
         this.scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
         return;
       }
@@ -896,6 +938,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.canonical = candidateCanonical;
     this.syncResizeObserver();
     this.syncKeyboard();
+    if (!onlyTheme) this.syncZoom();
     if (this.syncAutoSize() || replacing) {
       this.invalidateGeometry();
       this.layout = null;
@@ -1067,6 +1110,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.disposed = true;
     this.animator?.cancel();
     this.scheduler.dispose();
+    this.stopZoom?.();
     this.stopResize?.();
     this.stopResize = null;
     this.stopKeyboard?.();

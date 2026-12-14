@@ -37,7 +37,7 @@ Chart.use([bar, canvas]);
 const chart = new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb'], data: [100, 200] });
 ```
 
-The root and `/all` entries include built-in series and components. With `/core`, register a series and Canvas renderer; register `tooltip` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md). The `svg` registration enables vector export, not a live SVG adapter.
+The root and `/all` entries include built-in series and components. With `/core`, register a series and Canvas renderer; register `tooltip`, `zoom` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md). The `svg` registration enables vector export, not a live SVG adapter.
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
@@ -83,6 +83,27 @@ new Chart('#chart', {
 ```
 
 The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
+
+### Zoom and pan
+
+Set `zoom: true` to navigate a time or linear X axis. Specify `axes` to select other continuous axes. The initial chart bounds limit panning.
+
+```ts
+new Chart('#chart', {
+  type: 'scatter',
+  data: [
+    [1, 8],
+    [3, 5],
+    [6, 12],
+    [8, 9],
+  ],
+  zoom: { axes: ['x', 'y'], wheel: true, pan: true },
+});
+```
+
+Scroll over the plot or pinch to zoom. Drag to pan and double-click to reset. With keyboard focus on the chart, use **+** and **−** to zoom, **Shift + Arrow** to pan and **0** to reset. Exports follow the visible range. The source data and options retain the full range.
+
+For modular builds, import `zoom` from `@caelushq/ordinate/components` and register it with `Chart.use([zoom])` alongside the series and renderer.
 
 ### Heatmaps
 
@@ -199,7 +220,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
 - [ ] Playground deployment
-- [ ] additional chart families, log scale, live SVG renderer (`renderer: 'svg'`), zoom/pan, SSR/React entries (`/server`, `/react`)
+- [ ] additional chart families, log scale, live SVG renderer (`renderer: 'svg'`), SSR/React entries (`/server`, `/react`)
 
 ## Development
 
@@ -217,7 +238,7 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Open any of the 16 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+Open any of the 16 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
 
 In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**. In **Bubble**, edit Orders to resize a bubble and use **Max radius** to scale the whole chart. In **Radar**, edit the scores and set **Scale maximum** under **Display**. Clear the field to restore automatic scaling.
 

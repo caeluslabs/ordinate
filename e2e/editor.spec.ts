@@ -856,3 +856,49 @@ test('heatmap edits a shared scale, distinguishes missing cells and restores its
   await action('Undo').click();
   await expect(svg.getByText('125', { exact: true })).toHaveCount(1);
 });
+
+test('time zoom and pan change the exported view and reset without editing data', async ({
+  page,
+}) => {
+  const { card, action, svg, rows } = await open(page, 'basic-line');
+  await action('Time').click();
+  const canvas = card.locator('canvas');
+  const positions = async () => {
+    await action('Show SVG').click();
+    const circles = svg.locator('circle[fill="#5AA5FF"]');
+    await expect(circles).toHaveCount(7);
+    const xs = await circles.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('cx'))));
+    await action('Show Canvas').click();
+    return xs;
+  };
+  const initial = await positions();
+  const bounds = (await canvas.boundingBox())!;
+  const x = bounds.x + bounds.width / 2,
+    y = bounds.y + bounds.height / 2;
+  const wheel = async (deltaY: number) =>
+    canvas.evaluate(
+      (el, params) =>
+        !el.dispatchEvent(new WheelEvent('wheel', { ...params, bubbles: true, cancelable: true })),
+      { clientX: x, clientY: y, deltaY },
+    );
+  expect(await wheel(100)).toBe(false);
+  expect(await wheel(-400)).toBe(true);
+  const zoomed = await positions();
+  expect(zoomed[6]! - zoomed[0]!).toBeGreaterThan(initial[6]! - initial[0]!);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 65, y, { steps: 4 });
+  await page.mouse.up();
+  const moved = await positions();
+  expect(moved[3]! - zoomed[3]!).toBeCloseTo(65, 0);
+  await action('Reset zoom').click();
+  expect(await positions()).toEqual(initial);
+  await card.locator('.stage-layer').first().press('+');
+  expect((await positions())[0]).toBeLessThan(initial[0]!);
+  await card.locator('.stage-layer').first().press('0');
+  expect(await positions()).toEqual(initial);
+  await expect(rows).toHaveCount(7);
+  await action('Category').click();
+  expect(await wheel(-400)).toBe(false);
+  await expect(action('Reset zoom')).toHaveCount(0);
+});

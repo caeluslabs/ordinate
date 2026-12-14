@@ -674,13 +674,15 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
       path: 'aria.unknownKey',
     });
 
-    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: true }), {
-      code: 'unsupported',
-      path: 'zoom',
+    expect(normalizeOptions({ type: 'line', data: [[1, 2]], zoom: true }).zoom).toEqual({
+      enabled: true,
+      axes: ['x'],
+      wheel: true,
+      pan: true,
     });
-    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: { wheel: true } }), {
-      code: 'unsupported',
-      path: 'zoom',
+    expectError(() => normalizeOptions({ type: 'line', data: [1, 2], zoom: { axes: [] } }), {
+      code: 'invalid-option',
+      path: 'zoom.axes',
     });
     expectError(
       () =>

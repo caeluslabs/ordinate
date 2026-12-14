@@ -1,3 +1,5 @@
+import { bindZoom } from '../adapter/zoom.js';
+import { changeView } from '../chart/viewport.js';
 import { builtin } from '../registry/builtin.js';
 import { createAriaOverlay } from '../adapter/aria-overlay.js';
 import { createTooltipOverlay } from '../adapter/tooltip-overlay.js';
@@ -6,6 +8,11 @@ import { buildAriaModel, toAriaHostState } from '../chart/a11y.js';
 import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
 
 export type { Registration } from '../api/ordinate-api.js';
+
+export const zoom: Registration = /* @__PURE__ */ builtin('component', 'zoom', {
+  bindZoom,
+  changeView,
+});
 
 /** Interactive tooltip component registration for `Chart.use(tooltip)`. */
 export const tooltip: Registration = /* @__PURE__ */ builtin('component', 'tooltip', {

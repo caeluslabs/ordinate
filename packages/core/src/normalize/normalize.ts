@@ -667,7 +667,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     dataTable: checkBool(ariaObj['dataTable'], false, 'aria.dataTable'),
   };
 
-  const zoom: NormalizedZoom = { enabled: false, wheel: false, pan: false };
+  let zoom: NormalizedZoom = { enabled: false, wheel: false, pan: false };
   if (input['zoom'] !== undefined && input['zoom'] !== false) {
     const obj = componentObject(input['zoom'], words('axes wheel pan'), 'zoom');
     const axes = obj['axes'];
@@ -675,8 +675,15 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       if (!Array.isArray(axes)) invalidOption('Expected an array', 'zoom.axes');
       axes.forEach((a, i) => checkAxisRef(a, availableAxes, `zoom.axes[${i}]`));
     }
-    for (const key of ['wheel', 'pan']) checkBool(obj[key], true, `zoom.${key}`);
-    fail('unsupported', 'Zoom and pan are not yet implemented', 'zoom');
+    const ids = axes ?? ['x'];
+    if (!ids.length || new Set(ids).size !== ids.length)
+      invalidOption('Provide one or more distinct axes', 'zoom.axes');
+    zoom = {
+      enabled: true,
+      axes: [...ids],
+      wheel: checkBool(obj['wheel'], true, 'zoom.wheel'),
+      pan: checkBool(obj['pan'], true, 'zoom.pan'),
+    };
   }
 
   const rawInt = input['interaction'];

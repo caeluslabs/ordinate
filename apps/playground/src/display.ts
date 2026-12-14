@@ -132,6 +132,7 @@ export function createDisplay(
   const update = (makePatch: (options: Options) => Patch, field?: HTMLElement) =>
     perform(() => chart.update(makePatch(state().options)), field);
 
+  button('reset-zoom').onclick = () => chart.update({ zoom: state().options.zoom });
   for (const mode of ['category', 'time'] as const) {
     const control = button(mode);
     control.onclick = () => {
@@ -140,14 +141,12 @@ export function createDisplay(
         const { points } = state();
         if (!points?.axisLabels) return;
         chart.update({
+          zoom: mode === 'time' ? true : null,
           labels: points.axisLabels[mode].slice(0, points.visible),
           axes: {
             x:
               mode === 'time'
-                ? {
-                    type: 'time',
-                    format: { date: { timeZone: 'UTC', month: 'short', day: 'numeric' } },
-                  }
+                ? { type: 'time' }
                 : { type: 'category', format: null, min: null, max: null },
           },
         });
@@ -261,6 +260,7 @@ export function createDisplay(
     const rotated = horizontal(options);
     const canSwitchAxis = Boolean(store?.axisLabels) && lines.length === all.length;
     const time = options.axes?.x?.type === 'time';
+    button('reset-zoom').hidden = !options.zoom;
     get('.x-axis').hidden = !canSwitchAxis;
     button('category').setAttribute('aria-pressed', String(!time));
     button('time').setAttribute('aria-pressed', String(time));
@@ -345,7 +345,7 @@ export function createDisplay(
     animation.checked = options.animation !== false;
     get('.description').textContent =
       canSwitchAxis && time
-        ? 'Response time by timestamp. Wider gaps mean more time passed between runs.'
+        ? 'Scroll or pinch to zoom. Drag to pan.'
         : stacked && percent
           ? 'Hover for counts. Hide a series in the legend to recalculate each share.'
           : example.description;
