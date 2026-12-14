@@ -107,6 +107,11 @@ export interface NormalizedSeries {
   readonly id: string;
   readonly explicitId: boolean;
   readonly name?: string;
+  readonly heatmap?: {
+    readonly min: number;
+    readonly max: number;
+    readonly legend: false | 'top' | 'bottom';
+  };
   readonly radar?: { readonly max: number; readonly grid: boolean };
   readonly size?: { readonly field: string; readonly max: number };
   readonly type: SeriesSpec['type'];

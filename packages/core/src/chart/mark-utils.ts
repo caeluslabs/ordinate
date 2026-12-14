@@ -30,7 +30,14 @@ export function sizeLabel(
 
 /** Numeric value reported for the same datum in pointer events and tooltip contexts. */
 export function datumValue(spec: SeriesSpec, row: DataRow): number | null {
-  const value = row[spec.type === 'pie' ? spec.encode.value : spec.encode[channels(spec).val]];
+  const value =
+    row[
+      spec.type === 'pie'
+        ? spec.encode.value
+        : spec.type === 'heatmap'
+          ? spec.encode.color
+          : spec.encode[channels(spec).val]
+    ];
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 

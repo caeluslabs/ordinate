@@ -117,6 +117,14 @@ describe('compose: the public-to-composition mapping', () => {
   });
 });
 
+it('maps heatmap columns, rows and values to rectangle channels', () => {
+  const encode = { x: 'hour', y: 'day', color: 'count' };
+  expect(compose({ type: 'heatmap', encode })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode }],
+  });
+});
+
 it('composes radar profiles as a closed line with vertices and an optional fill', () => {
   for (const area of [false, true]) {
     const c = compose({ type: 'radar', encode: xy, area });

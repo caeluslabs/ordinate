@@ -39,7 +39,7 @@ type Words<S extends string> = S extends `${infer Head} ${infer Tail}` ? Head | 
 const words = <const S extends string>(value: S): readonly Words<S>[] =>
   value.split(' ') as unknown as readonly Words<S>[];
 
-const SERIES_TYPES = words('bar line pie scatter radar');
+const SERIES_TYPES = words('bar line pie scatter radar heatmap');
 const POSITIONS = words('left right top bottom');
 const EASINGS: readonly Easing[] = words(
   'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
@@ -48,6 +48,9 @@ const EASINGS: readonly Easing[] = words(
 const FORBIDDEN_KEYS: Record<SeriesSpec['type'], readonly string[]> = {
   bar: words('smooth step area decimation innerRadius outerRadius'),
   line: words('orientation innerRadius outerRadius'),
+  heatmap: words(
+    'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius',
+  ),
   radar: words(
     'axis encode orientation stack stackMode smooth step decimation innerRadius outerRadius',
   ),
@@ -193,7 +196,7 @@ export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
 }
 
 /** Shared by full normalization and appearance-only chart patches. */
-export function normalizeAppearance(input: AnyRow) {
+export function normalizeAppearance(input: AnyRow, heatmap = false) {
   const raw = input['theme'];
   const theme =
     raw === undefined
@@ -203,6 +206,14 @@ export function normalizeAppearance(input: AnyRow) {
         : normalizeThemeOptions(raw);
   const palette =
     input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
+  if (heatmap) {
+    if (palette && palette.length < 2)
+      invalidOption('Heatmap needs at least two colors', 'palette');
+    return {
+      theme,
+      palette: palette ?? ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1e40af'],
+    };
+  }
   return { theme, palette };
 }
 
@@ -722,6 +733,19 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           ])
         : invalidOption("'series' must be a non-empty array", 'series');
 
+  const heatmap = rawList.some(([s]) => s['type'] === 'heatmap');
+  let low = Infinity,
+    high = -Infinity;
+  if (heatmap) {
+    if (!labels?.length) invalidOption('Heatmap needs column labels', 'labels');
+    if (sharedData) invalidOption('Put values on each row', 'data');
+    if (input['axes'] !== undefined) invalidOption('Use labels and row names', 'axes');
+    if (tooltip.trigger === 'axis') invalidOption('Heatmap uses item tooltips', 'tooltip.trigger');
+    if (position === 'left' || position === 'right')
+      invalidOption('Use top or bottom', 'legend.position');
+    if (legendObj['interactive'] === true)
+      invalidOption('Color scale is static', 'legend.interactive');
+  }
   const hasRadar = rawList.some(([s]) => s['type'] === 'radar');
   const config = input['radar'];
   let limit: number | undefined;
@@ -759,7 +783,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
 
   // Include hidden series so legend toggles preserve the area scale.
   let sizeMax = 0;
-  const pending = rawList.map(([raw, path]) => {
+  const pending = rawList.map(([raw, path], index) => {
     const type = checkEnum(
       raw['type'],
       SERIES_TYPES,
@@ -767,6 +791,8 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
       joinPath(path, 'type'),
       'unknown-type',
     );
+    if (heatmap && type !== 'heatmap')
+      invalidOption('Cannot mix heatmap with other series', joinPath(path, 'type'));
     if (hasRadar && type !== 'radar')
       invalidOption('Cannot mix radar with other series', joinPath(path, 'type'));
     for (const bad of FORBIDDEN_KEYS[type]) {
@@ -781,7 +807,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     function optional<T>(key: string, validate: (value: unknown, path: string) => T) {
       return raw[key] === undefined ? undefined : validate(raw[key], joinPath(path, key));
     }
-    const name = optional('name', checkString);
+    const name =
+      optional('name', checkString) ??
+      (heatmap ? (explicitId ? id : String(index + 1)) : undefined);
     const color = optional('color', checkColor);
     const style = optional('style', (value, stylePath) => checkStyle(value, stylePath, type));
 
@@ -795,7 +823,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
           checked[k] = checkStyle(
             rawStates[k],
             `${sp}.${k}`,
-            type === 'scatter' ? 'graphic' : type,
+            type === 'scatter' || heatmap ? 'graphic' : type,
           );
         }
       }
@@ -803,7 +831,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     }
 
     let axis: { x: string; y: string } | undefined;
-    if (type !== 'pie' && type !== 'radar') {
+    if (!heatmap && type !== 'pie' && type !== 'radar') {
       const axisPath = joinPath(path, 'axis');
       const rawAxis = checkObj(
         raw['axis'] === undefined ? {} : raw['axis'],
@@ -970,7 +998,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         invalidOption("Record data requires 'encode'", encodePath);
       } else if (
         type === 'scatter' ||
-        (type !== 'pie' && type !== 'radar' && Array.isArray(first))
+        (!heatmap && type !== 'pie' && type !== 'radar' && Array.isArray(first))
       ) {
         const points = Array.from(localData, (el, i) => {
           if (!Array.isArray(el) || el.length !== 2) {
@@ -990,6 +1018,10 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         const values = Array.from(localData, (el, i) => {
           if (el === null && !hasRadar) return null;
           const value = checkNumber(el, `${dataPath}[${i}]`, min, limit);
+          if (heatmap) {
+            low = Math.min(low, value);
+            high = Math.max(high, value);
+          }
           if (hasRadar) radarMax = Math.max(value, radarMax);
           return value;
         });
@@ -1003,9 +1035,11 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         spec = makeSpec(
           type === 'pie'
             ? { name: '__name', value: '__value' }
-            : type === 'bar' && orientation === 'horizontal'
-              ? { x: '__value', y: '__category' }
-              : { x: '__category', y: '__value' },
+            : heatmap
+              ? { x: '__category', y: '__row', color: '__value' }
+              : type === 'bar' && orientation === 'horizontal'
+                ? { x: '__value', y: '__category' }
+                : { x: '__category', y: '__value' },
         );
       }
     }
@@ -1123,6 +1157,9 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
         : s.spec;
     return defined({
       ...s.base,
+      heatmap: heatmap
+        ? { min: low, max: high, legend: enabled !== false && (legendObj['position'] ?? 'bottom') }
+        : undefined,
       radar: hasRadar ? { max: limit ?? (radarMax || 1), grid } : undefined,
       size:
         spec.type === 'scatter' && spec.encode.size
@@ -1141,7 +1178,7 @@ export function normalizeOptions(input: unknown): CanonicalOptions {
     axes,
     legend,
     tooltip,
-    ...normalizeAppearance(input),
+    ...normalizeAppearance(input, heatmap),
     animation: normalizeAnimation(input['animation']),
     responsive,
     aria,

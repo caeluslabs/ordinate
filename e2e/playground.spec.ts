@@ -680,15 +680,24 @@ test.describe('Playground gallery', () => {
         const add = card.getByRole('button', { name: 'Add dataset' });
         await randomize.click();
         await expect.poll(() => svg.innerHTML()).not.toEqual(before);
-        for (const color of colors.slice(count, count + 2)) {
+        if (example.category === 'Heatmap') {
           await add.click();
-          await expect.poll(() => svg.innerHTML()).toContain(color);
-        }
+          await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
+          await add.click();
+          await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
+        } else
+          for (const color of colors.slice(count, count + 2)) {
+            await add.click();
+            await expect.poll(() => svg.innerHTML()).toContain(color);
+          }
         const added = await svg.innerHTML();
         await randomize.click();
         await expect.poll(() => svg.innerHTML()).not.toEqual(added);
-        for (const color of colors.slice(0, count + 2))
-          expect(await svg.innerHTML()).toContain(color);
+        if (example.category === 'Heatmap') {
+          await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
+        } else
+          for (const color of colors.slice(0, count + 2))
+            expect(await svg.innerHTML()).toContain(color);
         await card.getByRole('button', { name: 'Reset' }).click();
         await expect.poll(() => svg.innerHTML()).toEqual(before);
         await expect(card.locator('.error')).toBeEmpty();

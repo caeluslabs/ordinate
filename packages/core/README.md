@@ -65,6 +65,24 @@ new Chart('#chart', {
 
 The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
 
+### Heatmaps
+
+Use one series per row. Shared labels run left to right, and rows follow the series order.
+
+```ts
+new Chart('#chart', {
+  labels: ['08:00', '09:00', '10:00'],
+  series: [
+    { type: 'heatmap', name: 'Mon', data: [0, 12, 25] },
+    { type: 'heatmap', name: 'Tue', data: [7, null, 18] },
+  ],
+});
+```
+
+Each cell takes a finite number or `null` for a missing reading. Zero and negative values count toward the shared range. Set `palette` to two or more colors ordered from low to high. Use `legend: false` to hide the scale or `legend: { position: 'top' }` to move it above the chart.
+
+For modular builds, register `heatmap` from `@caelushq/ordinate/series` with your renderer.
+
 ### Radar charts
 
 Use Radar to compare profiles on a common scale. Each label defines one spoke, starting at the top and moving clockwise.

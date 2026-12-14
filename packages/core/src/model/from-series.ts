@@ -13,6 +13,12 @@ interface CartesianEncode {
 /** A validated series, after shorthand and positional data were normalized to named fields. */
 export type SeriesSpec =
   | {
+      type: 'heatmap';
+      encode: CartesianEncode & { color: string };
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
       type: 'radar';
       encode: CartesianEncode;
       area?: boolean;
@@ -56,6 +62,11 @@ export type SeriesSpec =
  */
 export function compose(spec: SeriesSpec): Composition<AnyRow> {
   switch (spec.type) {
+    case 'heatmap':
+      return {
+        coordinate: { type: 'cartesian' },
+        marks: [{ type: 'rect', encode: { ...spec.encode } }],
+      };
     case 'radar': {
       const encode = { ...spec.encode };
       const marks: [Mark<AnyRow>, ...Mark<AnyRow>[]] = [

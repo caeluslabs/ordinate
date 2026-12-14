@@ -2,12 +2,13 @@ import type { Plugin, Usable } from '../api/ordinate-api.js';
 import type { Registry, Usable as InternalUsable } from '../registry/registry.js';
 import { a11y, annotations, axis, legend, title, tooltip } from './components.js';
 import { canvas, svg } from './renderers.js';
-import { bar, line, pie, radar, scatter } from './series.js';
+import { bar, heatmap, line, pie, radar, scatter } from './series.js';
 
 export const BUILTIN_USABLES: readonly InternalUsable[] = [
   bar as unknown as InternalUsable,
   line as unknown as InternalUsable,
   pie as unknown as InternalUsable,
+  heatmap as unknown as InternalUsable,
   radar as unknown as InternalUsable,
   scatter as unknown as InternalUsable,
   tooltip as unknown as InternalUsable,

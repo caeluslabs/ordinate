@@ -84,6 +84,24 @@ new Chart('#chart', {
 
 The largest value across all datasets gets the maximum radius (20 px by default). Use the same `style.radius` across datasets to compare areas. Hiding a dataset keeps the size scale stable. Sizes must be finite and nonnegative. A zero keeps the row in the data and draws no marker.
 
+### Heatmaps
+
+Use one series per row. Shared labels run left to right, and rows follow the series order.
+
+```ts
+new Chart('#chart', {
+  labels: ['08:00', '09:00', '10:00'],
+  series: [
+    { type: 'heatmap', name: 'Mon', data: [0, 12, 25] },
+    { type: 'heatmap', name: 'Tue', data: [7, null, 18] },
+  ],
+});
+```
+
+Each cell takes a finite number or `null` for a missing reading. Zero and negative values count toward the shared range. Set `palette` to two or more colors ordered from low to high. Use `legend: false` to hide the scale or `legend: { position: 'top' }` to move it above the chart.
+
+For modular builds, register `heatmap` from `@caelushq/ordinate/series` with your renderer.
+
 ### Radar charts
 
 Use Radar to compare profiles on a common scale. Each label defines one spoke, starting at the top and moving clockwise.
@@ -169,7 +187,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
@@ -199,7 +217,7 @@ pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-Open any of the 15 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
+Open any of the 16 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. You can edit category labels and UTC timestamps independently.
 
 In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**. In **Bubble**, edit Orders to resize a bubble and use **Max radius** to scale the whole chart. In **Radar**, edit the scores and set **Scale maximum** under **Display**. Clear the field to restore automatic scaling.
 
@@ -207,7 +225,7 @@ Use the controls below the plot to rotate bars, change line curves or switch are
 
 - **Data** lets you edit labels and values, randomize data, and add or remove datasets. Try filling the blank cells for 5 and 7 June in **Line with gaps**. Clear them to see how missing readings break the line. In the device chart, add or remove slices, switch between **Pie** and **Donut** and adjust **Corner radius**.
 - **Display** controls the legend, grid lines, animation, bar corners and number of data points where applicable. With **Area fill** enabled, adjust **Area opacity** from 0% to 100% for all filled lines. The line strokes and markers keep their own opacity. Lower the point count to hide trailing rows and raise it to bring them back. The code and exports include only the visible rows.
-- **Palette** lets you pick colors or enter six-digit hex values. Each new dataset uses the next color in the example’s palette.
+- **Palette** lets you pick colors or enter six-digit hex values. Heatmap uses a shared scale across all rows. In other examples, each new dataset uses the next palette color.
 - **Code** accepts a chart options object or the displayed `new Chart(...)` example. Use literal values, arrays, objects and `new Date(value)`. The editor highlights syntax and chart option errors and keeps the last valid preview. It does not run arbitrary JavaScript. Editing through the other controls regenerates the example code.
 
 Use **Undo** (`Ctrl/Cmd+Z`) and **Redo** (`Ctrl/Cmd+Shift+Z`) to step through changes, or **Reset** to restore the example. Each chart keeps up to 50 edits until you reload the page.

@@ -171,6 +171,12 @@ export type ScatterSeriesOption<Row, A extends string = string, I extends string
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     orientation?: never; innerRadius?: never; outerRadius?: never;
   };
+export type HeatmapSeriesOption<I extends string = string> = PositionalSource<NumericData> & {
+  type: 'heatmap'; id?: I; name?: string; color?: never; style?: never;
+  states?: SeriesBase<I, GraphicStyle>['states'];
+  axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+  area?: never; decimation?: never; innerRadius?: never; outerRadius?: never;
+};
 export type RadarSeriesOption<I extends string = string> = SeriesBase<I, LineStyle> & PositionalSource<readonly number[]> & {
   type: 'radar'; area?: boolean | { style?: GraphicStyle };
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
@@ -181,8 +187,8 @@ export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieS
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I>;
-type RequireData<S> = S extends RadarSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I>;
+type RequireData<S> = S extends RadarSeriesOption | HeatmapSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
     series?: never; labels?: readonly Category[];

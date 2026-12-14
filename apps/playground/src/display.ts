@@ -249,6 +249,7 @@ export function createDisplay(
     const { options, points: store } = state();
     const all = options.series ?? [options];
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
+    const heatmap = all[0]?.type === 'heatmap';
     const radar = all[0]?.type === 'radar';
     const bars = all.filter((s) => s.type === 'bar');
     const line = lines[0];
@@ -336,8 +337,8 @@ export function createDisplay(
     legend.checked =
       typeof setting === 'boolean'
         ? setting
-        : pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
-    grid.parentElement!.hidden = pie;
+        : heatmap || pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
+    grid.parentElement!.hidden = pie || heatmap;
     grid.checked = radar
       ? options.radar?.grid !== false
       : options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);

@@ -36,6 +36,7 @@ export type {
   PieEncoding,
   PieSeriesOption,
   PieStyle,
+  HeatmapSeriesOption,
   RadarSeriesOption,
   ScatterData,
   ScatterEncoding,
