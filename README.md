@@ -2,6 +2,8 @@
 
 A TypeScript library for interactive charts on the web.
 
+**[Live Playground](https://ordinate-playground.pages.dev/)** · Explore interactive chart examples and edit their data, styles, and code.
+
 > **Status: 0.x alpha.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
