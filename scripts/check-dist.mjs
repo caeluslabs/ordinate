@@ -45,7 +45,10 @@ const PUBLIC_ENTRIES = [
   { name: 'core', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
   { name: 'all', exports: ['Chart', 'OrdinateError', 'all', 'defineOptions', 'token'] },
   { name: 'series', exports: ['bar', 'heatmap', 'line', 'pie', 'radar', 'scatter'] },
-  { name: 'components', exports: ['a11y', 'annotations', 'axis', 'legend', 'title', 'tooltip'] },
+  {
+    name: 'components',
+    exports: ['a11y', 'annotations', 'axis', 'legend', 'title', 'tooltip', 'zoom'],
+  },
   { name: 'renderers', exports: ['canvas', 'svg'] },
 ];
 
@@ -250,6 +253,8 @@ for (const excluded of [
   'var heatmapSeriesCompiler',
   'var radarSeriesCompiler',
   'var scatterSeriesCompiler',
+  'function bindZoom',
+  'function changeView',
   'function buildTooltipIndex',
   'function buildAriaModel',
   'function createTooltipOverlay',
@@ -311,11 +316,13 @@ for (const [name, source] of Object.entries(fixtures)) {
 }
 
 const componentReport = {};
-for (const component of ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y']) {
+for (const component of ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom']) {
   const source = modular('bar', [component]);
   const bundle = await buildVirtual(source, false);
   const code = bundle.outputFiles[0].text;
   for (const [name, marker] of [
+    ['zoom', 'function bindZoom'],
+    ['zoom', 'function changeView'],
     ['tooltip', 'function createTooltipOverlay'],
     ['a11y', 'function createAriaOverlay'],
   ]) {

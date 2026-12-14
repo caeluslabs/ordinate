@@ -125,6 +125,7 @@ export interface CommonOptions<Row, A extends string> {
   animation?: boolean | AnimationOptions;
   responsive?: boolean | { aspectRatio?: number; minHeight?: number };
   aria?: boolean | { description?: string; keyboard?: boolean; dataTable?: boolean };
+  /** Defaults to the x axis when enabled. Each selected axis must be linear or time. */
   zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean };
   interaction?: { hover?: boolean; selection?: 'none' | 'single' | 'multiple' };
   annotations?: readonly { id: string; type: 'line'; axis: AxisRef<NoInfer<A>>; value: number; label?: string }[];

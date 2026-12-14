@@ -270,6 +270,7 @@ export function compileSceneCore(
             )
           : 1;
       let tickIndex = 0;
+      let nextLabel = 0;
       for (const tick of built.ticks) {
         const coord = mapCoord(built, tick);
         if (coord === undefined) continue;
@@ -282,6 +283,11 @@ export function compileSceneCore(
           });
         }
         if (tickIndex++ % stride) continue;
+        if (isHoriz && options.zoom.axes?.includes(id)) {
+          const half = axisLayout.maxLabelWidth / 2;
+          if (coord - half < nextLabel || coord + half > config.width) continue;
+          nextLabel = coord + half + 6;
+        }
         axisNodes.push(
           textNode(
             isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8,
@@ -340,6 +346,13 @@ export function compileSceneCore(
       const coord = mapCoord(built, ann.value);
       if (coord === undefined) continue;
       const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
+      if (
+        options.zoom.axes?.includes(ann.axis) &&
+        (isHoriz
+          ? coord < plot.x || coord > plot.x + plot.width
+          : coord < plot.y || coord > plot.y + plot.height)
+      )
+        continue;
       const d = crossPlot(plot, isHoriz, coord);
       nodes.push({
         kind: 'path',
@@ -444,7 +457,8 @@ export function compileSceneCore(
 
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
-      for (const anchor of result.anchors) anchors.push(anchor);
+      for (const anchor of result.anchors)
+        if (!options.zoom.enabled || containsPoint(plot, anchor.x, anchor.y)) anchors.push(anchor);
       if (result.legendColors && isPie === sliceLegend) {
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }

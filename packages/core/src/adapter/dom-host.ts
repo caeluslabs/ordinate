@@ -1,3 +1,6 @@
+import type { bindZoom } from './zoom.js';
+import type { ViewGesture } from '../chart/viewport.js';
+import type { NormalizedZoom } from '../normalize/types.js';
 import type { FrameRequestFn } from '../animate/reconciler.js';
 import type { AriaHostState } from '../chart/a11y.js';
 import type { TooltipState } from '../chart/tooltip.js';
@@ -41,6 +44,11 @@ export interface HostEnvironment {
   measure(fallbackAspectRatio?: number, minHeight?: number): { width: number; height: number };
   observeResize(callback: () => void): () => void;
   observeDpr?(callback: () => void): () => void;
+  bindZoom?(
+    zoom: NormalizedZoom,
+    inside: (x: number, y: number) => boolean,
+    move: (gesture?: ViewGesture) => boolean,
+  ): () => void;
   bindPointer(handlers: PointerHandlers): () => void;
   bindKeyboard?(handlers: KeyboardHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
@@ -160,6 +168,11 @@ export function createBrowserHost(
         dpRo = null;
         window.removeEventListener?.('resize', check);
       };
+    },
+    bindZoom(...args) {
+      return registry
+        .require<{ bindZoom: typeof bindZoom }>('component', 'zoom')
+        .bindZoom(el, localPoint, ...args);
     },
     bindPointer(handlers) {
       const handleClick = (e: MouseEvent) => {
