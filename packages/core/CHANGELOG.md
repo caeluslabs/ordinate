@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.7.0
+
+### Minor Changes
+
+- a051059: Enable wheel zoom, pinch gestures, drag panning and keyboard navigation on time and linear axes. Modular builds can opt in with the zoom component.
+
 ## 0.6.0
 
 ### Minor Changes
