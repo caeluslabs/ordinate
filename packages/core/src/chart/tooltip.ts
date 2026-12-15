@@ -146,7 +146,7 @@ export function indexTooltip(
     const metaBySi = anchorCols.seriesIds.map((sid) => seriesMetaById.get(sid));
     const { seriesIndices, dataIndices, xs, ys } = anchorCols;
     for (let ai = 0; ai < anchorCols.count; ai++) {
-      const m = metaBySi[seriesIndices[ai]!];
+      const m = metaBySi[seriesIndices ? seriesIndices[ai]! : 0];
       const di = dataIndices[ai]!;
       if (!m || m.isPie || di < 0 || di >= m.len) continue;
       const ax = xs[ai]!;
@@ -353,8 +353,8 @@ export function resolveTooltip(
     const anchorIndices = extra
       ? [firstAi, ...extra].sort(
           (a, b) =>
-            seriesMetaById.get(cols.seriesIds[cols.seriesIndices[a]!]!)!.order -
-            seriesMetaById.get(cols.seriesIds[cols.seriesIndices[b]!]!)!.order,
+            seriesMetaById.get(cols.seriesIds[cols.seriesIndices?.[a] ?? 0]!)!.order -
+            seriesMetaById.get(cols.seriesIds[cols.seriesIndices?.[b] ?? 0]!)!.order,
         )
       : [firstAi];
     const guide: TooltipGuide = horizontal

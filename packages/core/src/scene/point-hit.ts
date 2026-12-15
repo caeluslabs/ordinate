@@ -14,7 +14,7 @@ export interface PointGeometry {
   readonly xs: Float64Array;
   readonly ys: Float64Array;
   readonly dataIndices: Int32Array;
-  readonly seriesIndices: Uint32Array;
+  readonly seriesIndices?: Uint32Array;
   readonly seriesIds: readonly string[];
   readonly seriesClips?: readonly (Rect | undefined)[];
   readonly kept?: readonly number[];
@@ -36,36 +36,40 @@ export function indexPoints(cols: AnchorColumns, scene?: Scene): PointGeometry {
       xs: cols.xs,
       ys: cols.ys,
       dataIndices: cols.dataIndices,
-      seriesIndices: cols.seriesIndices,
+      ...(cols.seriesIndices && { seriesIndices: cols.seriesIndices }),
       seriesIds: cols.seriesIds,
     };
   }
   const seriesClips = hasClips ? cols.seriesIds.map((id) => clips.get(id)) : undefined;
+  const { kinds, seriesIndices: colSeriesIndices } = cols;
+  const hasCircle = kinds !== undefined || (cols.kindCode ?? (cols.allCircle ? 1 : 0)) === 1;
   const kept: number[] = [];
-  for (let i = 0; i < cols.count; i++) {
-    if (cols.kinds[i] !== 1) continue;
-    const clip = seriesClips?.[cols.seriesIndices[i]!];
-    if (clip && !containsPoint(clip, cols.xs[i]!, cols.ys[i]!)) continue;
-    kept.push(i);
+  if (hasCircle) {
+    for (let i = 0; i < cols.count; i++) {
+      if (kinds && kinds[i] !== 1) continue;
+      const clip = seriesClips?.[colSeriesIndices ? colSeriesIndices[i]! : 0];
+      if (clip && !containsPoint(clip, cols.xs[i]!, cols.ys[i]!)) continue;
+      kept.push(i);
+    }
   }
   const count = kept.length;
   const xs = new Float64Array(count);
   const ys = new Float64Array(count);
   const dataIndices = new Int32Array(count);
-  const seriesIndices = new Uint32Array(count);
+  const seriesIndices = colSeriesIndices ? new Uint32Array(count) : undefined;
   for (let k = 0; k < count; k++) {
     const i = kept[k]!;
     xs[k] = cols.xs[i]!;
     ys[k] = cols.ys[i]!;
     dataIndices[k] = cols.dataIndices[i]!;
-    seriesIndices[k] = cols.seriesIndices[i]!;
+    if (seriesIndices) seriesIndices[k] = colSeriesIndices![i]!;
   }
   return {
     count,
     xs,
     ys,
     dataIndices,
-    seriesIndices,
+    ...(seriesIndices && { seriesIndices }),
     seriesIds: cols.seriesIds,
     ...(seriesClips !== undefined && { seriesClips }),
     kept,
@@ -95,7 +99,7 @@ export function findNearestPointHit(
   let bestDist = radius;
   let bestIdx = -1;
   const check = (idx: number): void => {
-    const clip = seriesClips?.[seriesIndices[idx]!];
+    const clip = seriesClips?.[seriesIndices ? seriesIndices[idx]! : 0];
     if (clip && !containsPoint(clip, x, y)) return;
     const dx = x - xs[idx]!;
     const dy = y - ys[idx]!;
@@ -113,7 +117,10 @@ export function findNearestPointHit(
   return bestIdx < 0
     ? null
     : {
-        ref: { seriesId: seriesIds[seriesIndices[bestIdx]!]!, dataIndex: dataIndices[bestIdx]! },
+        ref: {
+          seriesId: seriesIds[seriesIndices ? seriesIndices[bestIdx]! : 0]!,
+          dataIndex: dataIndices[bestIdx]!,
+        },
         x: xs[bestIdx]!,
         y: ys[bestIdx]!,
       };
