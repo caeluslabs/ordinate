@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.7.3
+
+### Patch Changes
+
+- e719c08: Reduce bundle size and share anchor columns across hit testing, tooltips and accessibility. Read record getters consistently on every row. Root and `/all` charts retain their animation defaults. For transitions with `/core`, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart.
+
 ## 0.7.2
 
 ### Patch Changes
