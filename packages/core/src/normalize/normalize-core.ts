@@ -51,7 +51,9 @@ import {
   type Validator,
 } from './validate.js';
 
-const SERIES_TYPES = /* @__PURE__ */ words('bar line pie scatter radar heatmap histogram');
+const SERIES_TYPES = /* @__PURE__ */ words(
+  'bar line pie scatter radar heatmap histogram rangeBar rangeArea',
+);
 const POSITIONS = /* @__PURE__ */ words('left right top bottom');
 const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
   'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
@@ -563,7 +565,17 @@ export function normalizeOptionsCore(
     let specFields = parsed.specFields;
 
     if (norm.parseSource) {
-      const custom = norm.parseSource({ raw, path, sharedData, keysFor, parsed });
+      const custom = norm.parseSource({
+        raw,
+        path,
+        sharedData,
+        sharedKey,
+        recordKey,
+        keysFor,
+        parsed,
+        axes,
+        axis,
+      });
       source = custom.source;
       encode = custom.encode;
       if (custom.specFields) specFields = { ...specFields, ...custom.specFields };
@@ -778,6 +790,7 @@ export function normalizeOptionsCore(
       ...patch,
       spec,
       composition: s.normalizer.compose(spec),
+      extraDomainFields: s.normalizer.extraDomainFields,
     }) as NormalizedSeries;
   }) as unknown as readonly [NormalizedSeries, ...NormalizedSeries[]];
 

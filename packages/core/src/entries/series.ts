@@ -5,6 +5,8 @@ import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
+import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
+import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 
@@ -38,4 +40,18 @@ export const histogram: Registration = /* @__PURE__ */ builtin(
   'series',
   'histogram',
   histogramSeriesCompiler,
+);
+
+/** Floating range-bar series registration for `Chart.use(rangeBar)`. */
+export const rangeBar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'rangeBar',
+  rangeBarSeriesCompiler,
+);
+
+/** Min/max band range-area series registration for `Chart.use(rangeArea)`. */
+export const rangeArea: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'rangeArea',
+  rangeAreaSeriesCompiler,
 );

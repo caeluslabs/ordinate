@@ -231,13 +231,18 @@ export interface SeriesNormalizer {
     readonly raw: AnyRow;
     readonly path: string;
     readonly sharedData?: readonly AnyRow[] | undefined;
+    readonly sharedKey?: string | undefined;
+    readonly recordKey: (value: unknown, path: string, rows?: readonly AnyRow[]) => string;
     readonly keysFor: (rows: readonly AnyRow[]) => readonly string[];
     readonly parsed: SeriesParseResult;
+    readonly axes: Record<string, AxisOptions>;
+    readonly axis?: { readonly x: string; readonly y: string } | undefined;
   }) => {
     readonly source: NormalizedDataSource;
     readonly encode: Record<string, string>;
     readonly specFields?: AnyRow;
   };
+  readonly extraDomainFields?: (spec: SeriesSpec, isValue: boolean) => readonly string[];
   normalizeAppearance?(
     theme: string | ThemeOptions,
     palette: readonly Color[] | undefined,

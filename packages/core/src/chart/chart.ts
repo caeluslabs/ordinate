@@ -19,6 +19,7 @@ import type {
   NumericData,
   PieData,
   PointData,
+  RangePointData,
   RasterExportOptions,
   Selector,
   ShorthandOptions,
@@ -79,7 +80,9 @@ interface A11yComponentDefinition {
 
 export type { ChartOptions } from '../api/ordinate-api.js';
 
-type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData };
+type InferData<Row> = {
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData;
+};
 
 /** Typed helper for defining and inferring chart options (identity at runtime). */
 export function defineOptions<

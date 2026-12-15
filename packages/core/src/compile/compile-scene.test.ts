@@ -793,6 +793,8 @@ describe('compileScene', () => {
       'line',
       'pie',
       'radar',
+      'rangeArea',
+      'rangeBar',
       'scatter',
     ]);
 

@@ -495,6 +495,7 @@ export function compileSceneCore(
           bounded &&
           ((s.spec.type === 'line' &&
             (typeof s.spec.smooth === 'number' || (s.area?.enabled && s.spec.stack))) ||
+            s.spec.type === 'rangeArea' ||
             anchorChunkOverflows(chunk, plot) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({
@@ -669,7 +670,26 @@ export function applyInteractionStates(
     };
     const nextChildren = topNode.children.map((child): SceneNode => {
       if (child.kind === 'circle' && child.ref) return point(child);
-      if (sMeta.type === 'line' || sMeta.type === 'radar') {
+      if (sMeta.type === 'line' || sMeta.type === 'radar' || sMeta.type === 'rangeArea') {
+        if (
+          child.kind === 'path' &&
+          (child.id?.startsWith('line-') ||
+            (sMeta.type === 'rangeArea' && child.id?.startsWith('area-')))
+        ) {
+          const baseStyle = child.style ?? {};
+          const nextStyle = applyMarkStateStyle(
+            baseStyle,
+            states,
+            meta.textColor,
+            hasSelection,
+            seriesHovered,
+            seriesSelected,
+            sMeta.type === 'rangeArea' ? 'mark' : 'stroke',
+          );
+          if (nextStyle === baseStyle) return child;
+          groupChanged = true;
+          return { ...child, style: nextStyle };
+        }
         if (child.kind === 'path' && child.id?.startsWith('area-')) {
           if (seriesHovered || seriesSelected) return child;
           const baseOp = sMeta.baseAreaOpacity ?? child.style?.opacity ?? 0.15;
@@ -682,21 +702,6 @@ export function applyInteractionStates(
           if (nextOp === undefined || nextOp === child.style?.opacity) return child;
           groupChanged = true;
           return { ...child, style: { ...child.style, opacity: nextOp } };
-        }
-        if (child.kind === 'path' && child.id?.startsWith('line-')) {
-          const baseStyle = child.style ?? {};
-          const nextStyle = applyMarkStateStyle(
-            baseStyle,
-            states,
-            meta.textColor,
-            hasSelection,
-            seriesHovered,
-            seriesSelected,
-            'stroke',
-          );
-          if (nextStyle === baseStyle) return child;
-          groupChanged = true;
-          return { ...child, style: nextStyle };
         }
         return child;
       }
@@ -749,7 +754,7 @@ export function applyInteractionStates(
     // on the settled frame; selection itself remains intact throughout the transition.
     if (
       !interaction?.animated &&
-      sMeta.type === 'line' &&
+      (sMeta.type === 'line' || sMeta.type === 'rangeArea') &&
       sMeta.markerlessAnchors &&
       (seriesHovered || seriesSelected)
     ) {

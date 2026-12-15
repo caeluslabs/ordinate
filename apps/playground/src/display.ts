@@ -60,7 +60,7 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
 
 function horizontal(options: Options) {
   return (options.series ?? [options]).every(
-    (s) => s.type === 'bar' && s.orientation === 'horizontal',
+    (s) => (s.type === 'bar' || s.type === 'rangeBar') && s.orientation === 'horizontal',
   );
 }
 
@@ -196,7 +196,7 @@ export function createDisplay(
           : { smooth: curve.value === 'smooth', step: null };
       return {
         series: (options.series ?? [options])
-          .filter((s) => s.type === 'line')
+          .filter((s) => s.type === 'line' || s.type === 'rangeArea')
           .map((s) => ({ id: s.id!, ...settings })),
       };
     });
@@ -217,7 +217,7 @@ export function createDisplay(
     update(
       (options) => ({
         series: (options.series ?? [options])
-          .filter((s) => s.type === 'bar' || s.type === 'histogram')
+          .filter((s) => s.type === 'bar' || s.type === 'histogram' || s.type === 'rangeBar')
           .map((s) => ({
             id: s.id!,
             style: { borderRadius: radius.valueAsNumber },
@@ -248,13 +248,19 @@ export function createDisplay(
     const { options, points: store } = state();
     const all = options.series ?? [options];
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
+    const curved = all.filter((s) => s.type === 'line' || s.type === 'rangeArea');
     const heatmap = all[0]?.type === 'heatmap';
     const radar = all[0]?.type === 'radar';
-    const bars = all.filter((s) => s.type === 'bar' || s.type === 'histogram');
+    const bars = all.filter(
+      (s) => s.type === 'bar' || s.type === 'histogram' || s.type === 'rangeBar',
+    );
     const line = lines[0];
+    const curveHost = curved[0];
     const bar = bars[0];
     const editable = all.every((s) => s.id);
-    const canRotate = editable && all.every((s) => s.type === 'bar' && !s.encode && !s.axis);
+    const canRotate =
+      editable &&
+      all.every((s) => (s.type === 'bar' || s.type === 'rangeBar') && !s.encode && !s.axis);
     const stacked = editable && all.every((s) => s.stack && s.stack === all[0]!.stack);
     const percent = all[0]!.stackMode === 'percent';
     const rotated = horizontal(options);
@@ -266,7 +272,7 @@ export function createDisplay(
     button('time').setAttribute('aria-pressed', String(time));
     const scatter = all.filter((s) => s.type === 'scatter');
     const markers = scatter.length > 0;
-    get('.variants').hidden = !canRotate && !line && !stacked && !markers;
+    get('.variants').hidden = !canRotate && !line && !curveHost && !stacked && !markers;
     get('.marker-shape').hidden =
       get('.marker-size').hidden =
       get('.marker-opacity').hidden =
@@ -300,9 +306,9 @@ export function createDisplay(
     get('.stacking').hidden = !stacked;
     button('normal').setAttribute('aria-pressed', String(!percent));
     button('percent').setAttribute('aria-pressed', String(percent));
-    get('.curves').hidden = radar || !editable || !line;
+    get('.curves').hidden = radar || !editable || !curveHost;
     get('.area-fill').hidden = !line;
-    curve.value = line?.step ? 'step' : line?.smooth ? 'smooth' : 'linear';
+    curve.value = curveHost?.step ? 'step' : curveHost?.smooth ? 'smooth' : 'linear';
     const fills = lines.filter((s) => s.area);
     fill.checked = fills.length > 0 && fills.length === lines.length;
     fill.indeterminate = fills.length > 0 && !fill.checked;

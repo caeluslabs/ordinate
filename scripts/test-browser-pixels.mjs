@@ -16,10 +16,23 @@ await withBrowser(async ({ newPage, url }) => {
         async ({ dpr, baseline }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
-          const { bar, histogram, line, pie } = await import('/series.js');
+          const { bar, histogram, line, pie, rangeArea, rangeBar } = await import('/series.js');
           const { canvas, svg } = await import('/renderers.js');
           const { axis, tooltip, a11y, legend } = await import('/components.js');
-          Chart.use([bar, histogram, line, pie, canvas, svg, axis, tooltip, a11y, legend]);
+          Chart.use([
+            bar,
+            histogram,
+            line,
+            pie,
+            rangeArea,
+            rangeBar,
+            canvas,
+            svg,
+            axis,
+            tooltip,
+            a11y,
+            legend,
+          ]);
           await document.fonts.ready;
           const check = (ok, message) => {
             if (!ok) throw new Error(message);
@@ -138,6 +151,46 @@ await withBrowser(async ({ newPage, url }) => {
                   area: { style: { fill: '#f97316', opacity: 1 } },
                   data: Array.from({ length: 2000 }, (_, i) => [i, 25 + 10 * Math.cos(i / 90)]),
                 },
+              ],
+            },
+            rangeBar: {
+              ...common,
+              series: [
+                {
+                  id: 'a',
+                  type: 'rangeBar',
+                  style: { borderRadius: 4 },
+                  data: [
+                    ['A', 15, 55],
+                    ['B', 30, 80],
+                    ['C', 10, 45],
+                  ],
+                },
+                {
+                  id: 'b',
+                  type: 'rangeBar',
+                  style: { borderRadius: 4 },
+                  data: [
+                    ['A', 25, 70],
+                    ['B', 40, 90],
+                    ['C', 20, 65],
+                  ],
+                },
+              ],
+            },
+            rangeArea: {
+              ...common,
+              type: 'rangeArea',
+              color: '#2563eb',
+              style: { opacity: 1 },
+              data: [
+                ['A', 20, 60],
+                ['B', 35, 85],
+                ['C', 25, 70],
+                ['D', null, null],
+                ['E', 15, 55],
+                ['F', 30, 80],
+                ['G', 20, 65],
               ],
             },
           };

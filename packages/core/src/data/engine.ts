@@ -157,15 +157,17 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
       const { points, columns } = source;
       rawData = points;
       col = (field) => {
-        if (field !== '__x' && field !== '__y') return () => undefined;
-        const axis = field === '__x' ? 0 : 1;
+        const axis = ['__x', '__y', '__y2'].indexOf(field);
+        if (axis < 0) return () => undefined;
         const values = columns?.[axis];
         return values ? (i) => values[i] : (i) => points[i]?.[axis];
       };
       buildRows = () => {
         const x = col('__x');
         const y = col('__y');
-        return Array.from({ length: points.length }, (_, i) => ({ __x: x(i), __y: y(i) }));
+        return points.map((p, i) =>
+          p.length > 2 ? { __x: x(i), __y: y(i), __y2: p[2] } : { __x: x(i), __y: y(i) },
+        );
       };
       break;
     }
@@ -326,18 +328,15 @@ export function prepareData(
     if (series.spec.type === 'pie' || !series.axis) continue;
     const table = tables.get(series.id)!;
     const valueChannel =
-      series.spec.type === 'bar' && series.spec.orientation === 'horizontal' ? 'x' : 'y';
+      'orientation' in series.spec && series.spec.orientation === 'horizontal' ? 'x' : 'y';
     const visible = !hiddenSeries?.has(series.id);
     for (const channel of ['x', 'y'] as const) {
       const id = series.axis[channel];
+      const isValue = channel === valueChannel;
       const bindings = axisBindings.get(id) ?? [];
-      bindings.push({
-        series,
-        table,
-        visible,
-        field: series.spec.encode[channel],
-        isValue: channel === valueChannel,
-      });
+      const add = (field: string) => bindings.push({ series, table, visible, field, isValue });
+      add(series.spec.encode[channel]);
+      series.extraDomainFields?.(series.spec, isValue).forEach(add);
       axisBindings.set(id, bindings);
     }
   }
@@ -447,16 +446,6 @@ export function prepareData(
       const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);
       full.include(low, high);
       if (active) shown.include(low, high);
-      if (spec.type === 'histogram' && !b.isValue) {
-        const [endLo, endHi] = numericExtent(
-          b.table.col(spec.encode.x2),
-          b.table.rawData.length,
-          axisId,
-          type,
-        );
-        full.include(endLo, endHi);
-        if (active) shown.include(endLo, endHi);
-      }
     }
 
     const stackExt = adjustments.stackAxisExtents.get(axisId);

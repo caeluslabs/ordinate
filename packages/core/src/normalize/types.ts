@@ -9,6 +9,7 @@ import type {
   HistogramBin,
   LineStyle,
   PieStyle,
+  RangePointData,
   ScatterStyle,
   ThemeOptions,
   TooltipContext,
@@ -98,7 +99,7 @@ export type NormalizedDataSource =
   | {
       readonly kind: 'points';
       readonly columns?: readonly [Float64Array, Float64Array];
-      readonly points: readonly (readonly [Category, number | null])[];
+      readonly points: readonly (readonly [Category, number | null])[] | RangePointData;
     }
   | {
       readonly kind: 'pie';
@@ -134,6 +135,7 @@ export interface NormalizedSeries {
   readonly source: NormalizedDataSource;
   readonly spec: SeriesSpec;
   readonly composition: Composition<AnyRow>;
+  readonly extraDomainFields?: (spec: SeriesSpec, isValue: boolean) => readonly string[];
 }
 
 export interface CanonicalOptions {

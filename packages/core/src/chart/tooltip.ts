@@ -11,7 +11,14 @@ import type { HitResult } from '../scene/hit-test.js';
 import { findNearestPointHit, POINT_HIT_RADIUS, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import { channels, indexAnchorRefs, percentLabel, seriesLabel, sizeLabel } from './mark-utils.js';
+import {
+  channels,
+  indexAnchorRefs,
+  percentLabel,
+  rangeFields,
+  seriesLabel,
+  sizeLabel,
+} from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -54,6 +61,7 @@ interface TooltipSeriesMeta {
   readonly isPie: boolean;
   readonly getCat: (index: number) => unknown;
   readonly getCatEnd?: (index: number) => unknown;
+  readonly range?: readonly [(index: number) => unknown, (index: number) => unknown];
   readonly label: string;
   readonly catFmt: Format | undefined;
   readonly valFmt: Format | undefined;
@@ -109,7 +117,7 @@ export function indexTooltip(
     options.tooltip.trigger === 'auto'
       ? (cartesian.length > 1 &&
           cartesian.some((s) => s.type !== 'scatter' && s.type !== 'histogram')) ||
-        cartesian.some((s) => s.spec.type === 'line')
+        cartesian.some((s) => s.spec.type === 'line' || s.spec.type === 'rangeArea')
         ? 'axis'
         : 'item'
       : options.tooltip.trigger;
@@ -123,6 +131,7 @@ export function indexTooltip(
     const isPie = series.spec.type === 'pie';
     const ch = channels(series.spec);
     const catField = isPie ? series.spec.encode.name : series.spec.encode[ch.cat];
+    const range = rangeFields(series.spec);
     seriesMetaById.set(series.id, {
       series,
       order,
@@ -131,6 +140,7 @@ export function indexTooltip(
       isPie,
       getCat: table.col(catField),
       ...(series.spec.type === 'histogram' && { getCatEnd: table.col(series.spec.encode.x2) }),
+      ...(range && { range: [table.col(range[0]), table.col(range[1])] }),
       label: seriesLabel(series),
       catFmt: resolvedFormats?.get(series.axis?.[ch.cat] ?? ''),
       valFmt: resolvedFormats?.get(series.axis?.[ch.val] ?? ''),
@@ -265,10 +275,16 @@ function finalizeTooltip(
 
   const firstA = materializeAnchor(index.cols, firstAnchorIndex);
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
+  const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
+    `${index.formatValue(a, fmt)}–${index.formatValue(b, fmt)}`;
   const title = firstMeta.isPie
     ? firstMeta.series.name
     : firstMeta.getCatEnd
-      ? `${index.formatValue(firstMeta.getCat(firstA.dataIndex), firstMeta.catFmt)}–${index.formatValue(firstMeta.getCatEnd(firstA.dataIndex), firstMeta.catFmt)}`
+      ? pair(
+          firstMeta.getCat(firstA.dataIndex),
+          firstMeta.getCatEnd(firstA.dataIndex),
+          firstMeta.catFmt,
+        )
       : (() => {
           const rawCat = firstMeta.getCat(firstA.dataIndex);
           return typeof rawCat === 'number' && firstMeta.catFmt === undefined
@@ -286,19 +302,19 @@ function finalizeTooltip(
       const pctText = a.value !== null && total > 0 ? ` (${percentLabel(a.value, total)})` : '';
       return { label: sliceName, color: a.color, value: `${numText}${pctText}` };
     }
-    const valText =
-      a.value === null
+    const val = meta.range
+      ? a.value === null
         ? '—'
-        : meta.valFmt === undefined
-          ? a.value
-          : index.formatValue(a.value, meta.valFmt);
-    return {
-      label: meta.label,
-      color: a.color,
-      value:
-        index.formatValue(valText, undefined) +
-        sizeLabel(meta.sizeField, meta.table.rawData[a.dataIndex] as AnyRow, index.formatValue),
-    };
+        : pair(meta.range[0](a.dataIndex), meta.range[1](a.dataIndex), meta.valFmt)
+      : index.formatValue(
+          a.value === null
+            ? '—'
+            : meta.valFmt === undefined
+              ? a.value
+              : index.formatValue(a.value, meta.valFmt),
+          undefined,
+        ) + sizeLabel(meta.sizeField, meta.table.rawData[a.dataIndex] as AnyRow, index.formatValue);
+    return { label: meta.label, color: a.color, value: val };
   });
 
   return {

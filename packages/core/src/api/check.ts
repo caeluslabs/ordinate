@@ -199,3 +199,68 @@ new Chart('#c', { type: 'histogram', data: [1, null, 2] });
 new Chart('#c', { type: 'histogram', data: samples, encode: { value: 'missing' } });
 // @ts-expect-error histogram encodes a value field rather than x/y coordinates
 new Chart('#c', { type: 'histogram', data: [{ x: 1, y: 2 }], encode: { x: 'x', y: 'y' } });
+
+// ---- rangeBar & rangeArea ----
+const ranges = [{ month: 'Jan', lo: 10, hi: 28, region: 'N' }];
+const rb = new Chart('#c', {
+  type: 'rangeBar', id: 'rb',
+  data: [['Jan', 10, 28], ['Feb', null, null], ['Mar', 14, 32]],
+  orientation: 'horizontal', style: { borderRadius: 4 }, states: { hover: { borderRadius: 8 } },
+});
+rb.update({ series: [{ id: 'rb', orientation: 'vertical', style: { borderRadius: null } }] });
+rb.on('click', { series: 'rb' }, (e) => console.log(e.datum));
+new Chart('#c', { type: 'rangeBar', data: ranges, dataKey: 'month', encode: { x: 'month', low: 'lo', high: 'hi', color: 'region' } });
+const ra = new Chart('#c', {
+  type: 'rangeArea', id: 'ra',
+  data: [['Jan', 10, 28], ['Feb', null, null], ['Mar', 14, 32]],
+  smooth: true, style: { opacity: 0.25 },
+});
+ra.update({ series: [{ id: 'ra', step: 'after', smooth: null }] });
+new Chart('#c', { type: 'rangeArea', data: ranges, dataKey: 'month', encode: { x: 'month', low: 'lo', high: 'hi' }, smooth: 0.4 });
+defineOptions({
+  data: ranges,
+  series: [
+    { type: 'rangeBar', encode: { x: 'month', low: 'lo', high: 'hi' } },
+    { type: 'rangeArea', encode: { x: 'month', low: 'lo', high: 'hi' }, step: 'middle' },
+  ],
+});
+// @ts-expect-error rangeBar supplies x in tuples so labels cannot be applied
+new Chart('#c', { type: 'rangeBar', labels: ['A'], data: [['A', 1, 2]] });
+// @ts-expect-error rangeArea supplies x in tuples so labels cannot be applied
+new Chart('#c', { type: 'rangeArea', labels: ['A'], data: [['A', 1, 2]] });
+// @ts-expect-error rangeBar cannot be stacked
+new Chart('#c', { series: [{ type: 'rangeBar', data: [['A', 1, 2]], stack: 'a' }] });
+// @ts-expect-error rangeBar does not support stackMode
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], stackMode: 'normal' });
+// @ts-expect-error rangeBar does not support smooth
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], smooth: true });
+// @ts-expect-error rangeBar does not support step
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], step: 'after' });
+// @ts-expect-error rangeBar does not support area
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], area: true });
+// @ts-expect-error rangeBar does not support decimation
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], decimation: 'off' });
+// @ts-expect-error rangeBar does not support bins
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, 2]], bins: 4 });
+// @ts-expect-error rangeArea cannot be stacked
+new Chart('#c', { series: [{ type: 'rangeArea', data: [['A', 1, 2]], stack: 'a' }] });
+// @ts-expect-error rangeArea does not support area
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], area: true });
+// @ts-expect-error rangeArea does not support orientation
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], orientation: 'horizontal' });
+// @ts-expect-error rangeArea does not support decimation
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], decimation: 'auto' });
+// @ts-expect-error rangeArea does not support innerRadius
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], innerRadius: '50%' });
+// @ts-expect-error rangeArea does not support bins
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], bins: 5 });
+// @ts-expect-error rangeArea smooth and step are mutually exclusive
+new Chart('#c', { type: 'rangeArea', data: [['A', 1, 2]], smooth: true, step: 'after' });
+// @ts-expect-error rangeArea does not support encode.color
+new Chart('#c', { type: 'rangeArea', data: ranges, encode: { x: 'month', low: 'lo', high: 'hi', color: 'region' } });
+// @ts-expect-error partial null range tuple is disallowed
+new Chart('#c', { type: 'rangeBar', data: [['A', 1, null]] });
+// @ts-expect-error range tuple requires 3 elements
+new Chart('#c', { type: 'rangeArea', data: [['A', 1]] });
+// @ts-expect-error unknown encode.high field
+new Chart('#c', { type: 'rangeBar', data: ranges, encode: { x: 'month', low: 'lo', high: 'missing' } });

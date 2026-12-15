@@ -151,3 +151,32 @@ it('maps histogram observations into binned rect marks with optional thresholds'
     marks: [{ type: 'rect', encode }],
   });
 });
+
+it('maps rangeBar (vertical, horizontal, dodged) and rangeArea (with optional curve)', () => {
+  expect(compose({ type: 'rangeBar', encode: { x: 'm', y: 'lo', y2: 'hi' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode: { x: 'm', y: 'lo', y2: 'hi' } }],
+  });
+  expect(
+    compose({
+      type: 'rangeBar',
+      encode: { x: 'lo', x2: 'hi', y: 'm', color: 'team' },
+      orientation: 'horizontal',
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    adjustments: [{ type: 'dodge' }],
+    marks: [{ type: 'rect', encode: { x: 'lo', x2: 'hi', y: 'm', color: 'team' } }],
+  });
+  expect(compose({ type: 'rangeArea', encode: { x: 'm', y: 'lo', y2: 'hi' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'm', y: 'lo', y2: 'hi' }, curve: 'linear' }],
+  });
+  expect(
+    compose({ type: 'rangeArea', encode: { x: 'm', y: 'lo', y2: 'hi' }, smooth: true }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'm', y: 'lo', y2: 'hi' }, curve: 'monotone' }],
+  });
+});

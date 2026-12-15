@@ -5,6 +5,7 @@ import type {
   NumericData,
   PieData,
   PointData,
+  RangePointData,
   SeriesOption,
 } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from './examples.js';
@@ -19,7 +20,7 @@ interface Column {
   name: string;
   values: NumericData;
   field?: string | undefined;
-  coordinate?: 'X' | 'Y' | 'Size';
+  coordinate?: 'X' | 'Y' | 'Size' | 'Low' | 'High';
   dataset?: number;
   percent?: boolean;
   percentStack?: boolean;
@@ -34,6 +35,7 @@ export interface Grid {
   slices: boolean;
   heatmap?: boolean;
   histogram?: boolean;
+  range?: boolean;
   radar?: boolean;
   radarMax?: number | undefined;
   count: number;
@@ -114,7 +116,14 @@ function seriesId(series: readonly Series[], prefix = 'dataset-'): string {
 
 function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Grid | undefined {
   const first = series[0]!;
-  if (first.type === 'pie' || first.type === 'histogram' || !first.encode) return;
+  if (
+    first.type === 'pie' ||
+    first.type === 'histogram' ||
+    first.type === 'rangeBar' ||
+    first.type === 'rangeArea' ||
+    !first.encode
+  )
+    return;
   const labelKey = first.encode.x;
   const fields: string[] = [];
   const columns: Column[] = [];
@@ -122,6 +131,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     if (
       item.type === 'pie' ||
       item.type === 'histogram' ||
+      item.type === 'rangeBar' ||
+      item.type === 'rangeArea' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -217,7 +228,7 @@ function asSeries(current: Options): FullOptions<ExampleRow> {
   return { ...common, series: [base] };
 }
 function withValues(
-  series: Exclude<Series, { type: 'pie' | 'scatter' }>,
+  series: Exclude<Series, { type: 'pie' | 'scatter' | 'rangeBar' | 'rangeArea' }>,
   data: NumericData | PointData,
 ): Series {
   if (series.encode) throw new Error('Expected positional data.');
@@ -239,7 +250,13 @@ function withValues(
 function appendSeries(chart: Preview, options: Options, data: NumericData | PointData): void {
   const current = asSeries(options);
   const template = current.series[0];
-  if (template.type === 'pie' || template.type === 'scatter' || template.encode)
+  if (
+    template.type === 'pie' ||
+    template.type === 'scatter' ||
+    template.type === 'rangeBar' ||
+    template.type === 'rangeArea' ||
+    template.encode
+  )
     throw new Error('Expected positional data.');
   const names = current.series.map(nameOf);
   const name =
@@ -373,9 +390,94 @@ function scatterGrid(options: Options, series: readonly Series[]): Grid | undefi
   };
 }
 
+// A projection of rangeBar / rangeArea positional data into editable Low/High columns.
+function rangeGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const first = series[0];
+  if (
+    !first ||
+    (first.type !== 'rangeBar' && first.type !== 'rangeArea') ||
+    first.encode ||
+    !first.data ||
+    first.data.length === 0
+  ) {
+    return;
+  }
+  const labels = (first.data as RangePointData).map((p) => p[0]);
+  const columns: Column[] = [];
+  const pack = (los: NumericData, his: NumericData): RangePointData =>
+    labels.map((x, i) => [x, los[i]!, his[i]!] as readonly [Label, number, number]);
+  for (const [dataset, item] of series.entries()) {
+    if (
+      (item.type !== 'rangeBar' && item.type !== 'rangeArea') ||
+      item.encode ||
+      !item.data ||
+      item.data.length !== labels.length
+    ) {
+      return;
+    }
+    const pts = item.data as RangePointData;
+    if (!pts.every(([x], i) => x.valueOf() === labels[i]!.valueOf())) return;
+    const name = nameOf(item, dataset);
+    columns.push(
+      { name, coordinate: 'Low', dataset, values: pts.map((p) => p[1]) },
+      { name, coordinate: 'High', dataset, values: pts.map((p) => p[2]) },
+    );
+  }
+  return {
+    labels,
+    range: true,
+    labelTitle: 'Label',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, keys, values) {
+      const packed = series.map((_, i) =>
+        keys.map((x, r) => [x, values[i * 2]![r]!, values[i * 2 + 1]![r]!] as const),
+      );
+      if (!options.series) {
+        chart.update({ data: packed[0]! });
+      } else if (series.every((s) => s.id)) {
+        chart.update({
+          series: series.map((s, i) => ({ id: s.id!, data: packed[i]! })),
+        });
+      } else {
+        const next = series.map((s, i) => ({ ...s, data: packed[i]! }) as Series);
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, lowValues) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if ((template.type !== 'rangeBar' && template.type !== 'rangeArea') || template.encode)
+        return;
+      const his = lowValues.map((lo) => {
+        const base = typeof lo === 'number' ? lo : 20;
+        return Math.max(34, base + 8 + Math.floor(Math.random() * 14));
+      });
+      const added = {
+        ...template,
+        id: seriesId(current.series),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: pack(lowValues, his),
+      };
+      delete added.color;
+      if (added.style) {
+        added.style = { ...added.style };
+        delete added.style.fill;
+        delete added.style.stroke;
+      }
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
+  if (series.some((s) => s.type === 'rangeBar' || s.type === 'rangeArea'))
+    return rangeGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'scatter'))
     return scatterGrid(options, asSeries(options).series);
   if (options.series && options.data && options.axes?.['y2'])
@@ -383,7 +485,14 @@ export function dataGrid(options: Options): Grid | undefined {
   const first = series[0]!.data;
   if (
     !first ||
-    !series.every((s) => s.type !== 'pie' && !s.encode && s.data.length === first.length)
+    !series.every(
+      (s) =>
+        s.type !== 'pie' &&
+        s.type !== 'rangeBar' &&
+        s.type !== 'rangeArea' &&
+        !s.encode &&
+        s.data.length === first.length,
+    )
   )
     return;
   const points = Array.isArray(first[0]);
@@ -434,7 +543,13 @@ export function dataGrid(options: Options): Grid | undefined {
       if (options.series) {
         if (series.some((s) => !s.id)) {
           const next = series.map((s, i) => {
-            if (s.type === 'pie' || s.type === 'scatter' || s.encode)
+            if (
+              s.type === 'pie' ||
+              s.type === 'scatter' ||
+              s.type === 'rangeBar' ||
+              s.type === 'rangeArea' ||
+              s.encode
+            )
               throw new Error('Expected positional data.');
             return withValues(s, pack(keys, values[i]!));
           });
@@ -486,6 +601,14 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
   }
   const [lower, max] = percent ? [25, 55] : range;
   const min = grid.slices || source.percentStack ? Math.max(0, lower) : lower;
+  if (grid.range) {
+    const mid = Math.floor((min + max) / 2);
+    const isHigh = column?.coordinate === 'High';
+    const lo = isHigh ? mid + 1 : min;
+    const hi = isHigh ? max : mid - 1;
+    const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
+    return { min: lo, max: hi, sample, source };
+  }
   const sample = () => (min + Math.floor(Math.random() * (max - min + 1))) / (percent ? 100 : 1);
   return { min, max, sample, source };
 }

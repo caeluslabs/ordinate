@@ -11,6 +11,8 @@ const reserved = new Set([
   'series:heatmap',
   'series:histogram',
   'series:radar',
+  'series:rangeArea',
+  'series:rangeBar',
   'series:scatter',
   'component:animate',
   'component:zoom',

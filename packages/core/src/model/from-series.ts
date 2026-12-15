@@ -62,6 +62,22 @@ export type SeriesSpec =
       bins?: number | readonly number[];
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'rangeBar';
+      encode: { x: string; y: string; x2?: string; y2?: string; color?: string };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'rangeArea';
+      encode: { x: string; y: string; y2: string };
+      smooth?: boolean | number;
+      step?: StepPosition;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

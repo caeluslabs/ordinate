@@ -1,9 +1,9 @@
 {
-  "dist/index.js": 80384,
+  "dist/index.js": 84224,
   "dist/core.js": 48640,
-  "dist/series.js": 19968,
+  "dist/series.js": 23808,
   "dist/components.js": 25088,
   "dist/renderers.js": 9216,
-  "dist/all.js": 80384,
-  "dist/internal.js": 82432
+  "dist/all.js": 84224,
+  "dist/internal.js": 86272
 }

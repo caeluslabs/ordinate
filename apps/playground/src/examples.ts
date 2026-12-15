@@ -34,7 +34,16 @@ export interface Example {
   readonly slug: string;
   readonly title: string;
   readonly category:
-    'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar' | 'Heatmap' | 'Histogram';
+    | 'Line'
+    | 'Bar'
+    | 'Pie'
+    | 'Area'
+    | 'Mixed'
+    | 'Scatter'
+    | 'Radar'
+    | 'Heatmap'
+    | 'Histogram'
+    | 'Range';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -584,6 +593,58 @@ export const examples: readonly Example[] = [
       ],
       style: { borderRadius: 2 },
       axes: { x: { title: 'Response time (ms)' }, y: { title: 'Requests' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'range-bar',
+    title: 'Range bar',
+    category: 'Range',
+    range: [10, 56],
+    pointLabels: months,
+    description: 'Monthly temperature spread in °F. Each floating bar spans low to high.',
+    options: () => ({
+      type: 'rangeBar',
+      id: 'spread',
+      name: 'Temp range (°F)',
+      data: [
+        ['Jan', 22, 46],
+        ['Feb', 24, 48],
+        ['Mar', 29, 54],
+        ['Apr', 31, 56],
+        ['May', 27, 51],
+        ['Jun', 23, 47],
+      ],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'Temperature (°F)' } },
+      interaction: { hover: true, selection: 'multiple' },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'range-area',
+    title: 'Range area',
+    category: 'Range',
+    range: [10, 56],
+    pointLabels: months,
+    description: 'Forecast confidence band. Switch curves to compare smooth vs. linear bands.',
+    options: () => ({
+      type: 'rangeArea',
+      id: 'band',
+      name: 'Forecast band',
+      data: [
+        ['Jan', 18, 44],
+        ['Feb', 21, 46],
+        ['Mar', 24, 50],
+        ['Apr', 28, 54],
+        ['May', 26, 52],
+        ['Jun', 22, 48],
+        ['Jul', 25, 51],
+        ['Aug', 20, 46],
+      ],
+      smooth: true,
+      style: { opacity: 0.28 },
+      axes: { y: { title: 'Units' } },
       aria: { keyboard: true, dataTable: true },
     }),
   },

@@ -204,6 +204,8 @@ export const histogramSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style encode axis bins'),
     cartesian: true,
     checkStyle: checkBarPieStyle,
+    extraDomainFields: (spec, isValue) =>
+      !isValue && spec.type === 'histogram' ? [spec.encode.x2] : [],
     parseSeries({ raw, path, axes, axis }) {
       if (axes[axis!.x]?.type === 'log' || axes[axis!.y]?.type === 'log') {
         fail(

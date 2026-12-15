@@ -7,6 +7,7 @@ import {
   channels,
   valueReader,
   percentLabel,
+  rangeFields,
   seriesLabel,
   sizeLabel,
   indexAnchorRefs,
@@ -143,6 +144,9 @@ export function indexAria(
     const catField = pie ? spec.encode.name : spec.encode[cat];
     const getCat = table.col(catField);
     const getCatEnd = spec.type === 'histogram' ? table.col(spec.encode.x2) : undefined;
+    const range = rangeFields(spec);
+    const getLo = range ? table.col(range[0]) : undefined;
+    const getHi = range ? table.col(range[1]) : undefined;
     const sizeField = s.size?.field;
     const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
     const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
@@ -150,10 +154,17 @@ export function indexAria(
 
     const texts = (i: number) => {
       const value = getVal(i);
-      const text = value === null ? '—' : formatValue(value, valFmt);
+      const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
+        `${formatValue(a, fmt)}–${formatValue(b, fmt)}`;
+      const text =
+        value === null
+          ? '—'
+          : getLo && getHi
+            ? pair(getLo(i), getHi(i), valFmt)
+            : formatValue(value, valFmt);
       if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
       const catLabel = getCatEnd
-        ? `${formatValue(getCat(i), catFmt)}–${formatValue(getCatEnd(i), catFmt)}`
+        ? pair(getCat(i), getCatEnd(i), catFmt)
         : formatValue(getCat(i), catFmt);
       const extra = sizeField ? sizeLabel(sizeField, table.rows[i]!, formatValue) : '';
       return [catLabel, text + extra];
@@ -209,7 +220,13 @@ export function indexAria(
               ? 'Range'
               : 'Category'),
         options.axes[firstCart.axis?.[val] ?? '']?.title ??
-          (firstCart.type === 'scatter' ? 'Y' : firstCart.type === 'histogram' ? 'Count' : 'Value'),
+          (firstCart.type === 'scatter'
+            ? 'Y'
+            : firstCart.type === 'histogram'
+              ? 'Count'
+              : rangeFields(firstCart.spec)
+                ? 'Range'
+                : 'Value'),
       ];
     }
     if (multiSeries) headers.unshift('Series');

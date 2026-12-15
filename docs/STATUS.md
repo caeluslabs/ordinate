@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-15 (package version 0.7.5, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
+Verified on 2026-12-16 (package version 0.7.5, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      79,597 B |      79,597 B |    306,252 B |         80,384 B |              787 B |
-| `dist/core.js`       |      47,118 B |      48,326 B |    185,920 B |         48,640 B |              314 B |
-| `dist/series.js`     |      19,747 B |      19,747 B |     75,098 B |         19,968 B |              221 B |
-| `dist/components.js` |      22,908 B |      24,704 B |     90,603 B |         25,088 B |              384 B |
+| `dist/index.js`      |      83,399 B |      83,399 B |    325,766 B |         84,224 B |              825 B |
+| `dist/core.js`       |      47,118 B |      48,632 B |    186,657 B |         48,640 B |                8 B |
+| `dist/series.js`     |      23,095 B |      23,095 B |     93,276 B |         23,808 B |              713 B |
+| `dist/components.js` |      22,908 B |      25,063 B |     91,644 B |         25,088 B |               25 B |
 | `dist/renderers.js`  |       7,835 B |       8,302 B |     27,754 B |          9,216 B |              914 B |
-| `dist/all.js`        |      79,599 B |      79,599 B |    306,264 B |         80,384 B |              785 B |
-| `dist/internal.js`   |      81,698 B |      81,698 B |    314,636 B |         82,432 B |              734 B |
+| `dist/all.js`        |      83,402 B |      83,402 B |    325,778 B |         84,224 B |              822 B |
+| `dist/internal.js`   |      85,492 B |      85,492 B |    334,150 B |         86,272 B |              780 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,12 +38,19 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 55,732 B |   55,732 B |          149,906 B |         56,576 B |              844 B |
-| Bar + Canvas                        | 36,119 B |   36,342 B |           98,715 B |         38,656 B |            1,057 B |
-| Line + Canvas                       | 38,154 B |   38,371 B |          103,589 B |         40,704 B |            1,063 B |
-| Bar + Canvas + tooltip              | 39,088 B |   39,370 B |          106,215 B |         41,984 B |              998 B |
-| Bar + Canvas + a11y                 | 38,422 B |   38,706 B |          104,177 B |         41,472 B |              996 B |
-| Bar + Canvas + four core components | 36,199 B |   36,423 B |           98,951 B |         38,656 B |            1,056 B |
+| Root                                | 58,363 B |   58,363 B |          159,334 B |         59,136 B |              773 B |
+| Bar + Canvas                        | 36,119 B |   36,541 B |           99,252 B |         38,656 B |              858 B |
+| Line + Canvas                       | 38,154 B |   38,590 B |          104,125 B |         40,704 B |              844 B |
+| Bar + Canvas + tooltip              | 39,088 B |   39,623 B |          106,937 B |         41,984 B |              745 B |
+| Bar + Canvas + a11y                 | 38,422 B |   38,971 B |          104,842 B |         41,472 B |              731 B |
+| Bar + Canvas + four core components | 36,199 B |   36,623 B |           99,488 B |         38,656 B |              856 B |
+
+#### Range series (`rangeBar` and `rangeArea`) PR justification for size review
+
+Adding `rangeBar` and `rangeArea` introduces a shared `extraDomainFields` hook on `SeriesNormalizer`, `range` tuple/record parsing inside `compile/series/range-helpers.ts`, two tree-shakeable series compilers (`range-bar.ts` and `range-area.ts`), and `low–high` midpoint/interval handling in tooltips and accessibility.
+
+- **Entries:** `dist/series.js` (+3,348 B to 23,095 B), `dist/index.js` (+3,802 B to 83,399 B), `dist/all.js` (+3,803 B to 83,402 B), and `dist/internal.js` (+3,794 B to 85,492 B) grow beyond the 2,304 B single-PR allowance because both new series compilers are bundled into the batteries-included and `/series` entries, so their baselines and ceilings update to the measured values with 713–825 B headroom. `dist/core.js` (48,632 B, ceiling 48,640 B), `dist/components.js` (25,063 B, ceiling 25,088 B), and `dist/renderers.js` (8,302 B, ceiling 9,216 B) stay under their existing limits.
+- **Consumers:** `root` grows by 2,631 B to 58,363 B because `@caelushq/ordinate` registers all built-in series; its baseline and ceiling update to 58,363 B / 59,136 B (773 B headroom). All five modular consumer fixtures (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) retain their exact previous baselines and ceilings with 731–858 B headroom and zero leaked range compiler code.
 
 #### Histogram PR justification for size review
 
@@ -94,7 +101,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 
-- **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `heatmap`, `histogram`, `line`, `pie`, `radar`, `scatter`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
+- **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `heatmap`, `histogram`, `line`, `pie`, `radar`, `rangeArea`, `rangeBar`, `scatter`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
 - **Diagnostics (`src/diagnostics/`):** `OrdinateError` with stable `ErrorCode` (imported from `src/api/ordinate-api.ts`) and option `path`, plus `didYouMean` / `unknownMessage` suggestions.
@@ -108,7 +115,9 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Default palette** uses ten colors in the light theme. The order repeats for series, pie slices and distinct `encode.color` values. The first two colors also supply `$accent-1` and `$accent-2`. The playground inherits these defaults. Explicit palettes take precedence, and missing entries in sparse palettes raise `invalid-option` with the index.
 - **Theme (`src/theme/`):** Built-in `light` and `dark` themes, validated named theme registrations (#50) and inline overrides extending `light`, `token()`, `resolveColor` (`$token[/0..100]`) with missing-token and cycle checks.
 - **Scene IR, SVG replay & spatial indexing (`src/scene/`):** Plain-data nodes (`group`, `rect` with uniform or `[tl, tr, br, bl]` `CornerRadii`, `circle`, `path`, `arc`, `text` with optional `rotation`), `toSvg` (with `normalizeCornerRadii`, `roundedRectPath`, `arcPath`, `middle -> central` baseline mapping and matching Canvas/SVG even-odd fill rules for filled paths and arcs (#49)), lazy uniform-grid 2D spatial indexing (`spatial-index.ts`, threshold `64` items) and `WeakMap`-cached `hitTest` (including exact rounded-rect corner geometry) / incremental `linkHitTestScene` overlay (tracking geometry-modified and transient marks in exact paint order with `0` base-grid rebuilds on routine interaction commits; prior neutral-scene query benchmark: `0.003 ms` p50 at 100k shapes).
-- **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,heatmap,histogram,line,pie,radar,scatter}.ts`):** Compiles **seven registered series compilers**:
+- **Scene compiler (`src/compile/compile-scene.ts`, `src/compile/series-compiler.ts`, `src/compile/series/{bar,heatmap,histogram,line,pie,radar,range-area,range-bar,scatter}.ts`):** Compiles **nine registered series compilers**:
+  - `rangeBar` renders floating bars spanning `[low, high]` on linear or time value axes (`vertical` and `horizontal`), dodges across peer `rangeBar` series, supports `encode.color`, all-4-corner `borderRadius`, null gaps, hover/selected/dimmed states, and `low–high` formatted tooltips and ARIA announcements.
+  - `rangeArea` renders closed min/max band paths (reusing `buildCurvePath` for linear, monotone, bezier, and step curves) split on null gaps, isolated single-point markers, linear/time/log value axes, optional stroke/opacity, full-resolution midpoint anchors, and `low–high` auto-axis/item tooltips and ARIA announcements.
   - [`histogram`](decisions/histogram.md) bins finite positional arrays or record `encode.value` observations into contiguous `[x0, x1)` (inclusive final `[x0, x1]`) counts using Sturges + decimal-nice edges by default, explicit integer counts (`1..10000`), or strictly increasing threshold arrays. Both axes must be linear; X covers full `[min(x0), max(x1)]` bin extents with zoom support, Y anchors at `0`, marks support `BarStyle` top corner radii and interaction states, auto tooltips default to item mode with `x0–x1` intervals, and ARIA uses `Range`/`Count` headers.
   - `heatmap` places rows of numeric cells under shared labels. A stepped palette spans all finite values. Missing cells have separate styling and remain accessible to pointer and keyboard users.
   - `radar` uses three or more shared labels, clockwise spokes, a zero baseline, and nonnegative scores. The maximum includes hidden datasets unless explicitly configured. Each profile has a closed line, optional area and interactive vertices. Radar supports item tooltips and standalone charts. Mixed coordinates, gaps and separate per-spoke scales are outside the contract.
@@ -149,7 +158,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Line color channel encoding (`line` `encode.color`):** Explicitly rejected with `OrdinateError('unsupported')` until multi-color line semantics are decided.
 - **Remaining subpath entries:** `/server` and `/react` (Amendment A10).
 - **Streaming (`append()`):** Ring-buffer streaming API (Amendment A12).
-- **Additional chart families:** The implemented types are `bar`, `line`, `pie`, `scatter`, `radar`, `heatmap` and `histogram`. Other A5 types remain open.
+- **Additional chart families:** The implemented types are `bar`, `line`, `pie`, `scatter`, `radar`, `heatmap`, `histogram`, `rangeBar` and `rangeArea`. Other A5 types remain open.
 - **Deployed playground demo.**
 
 ## Known gaps
