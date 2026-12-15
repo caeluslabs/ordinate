@@ -2,38 +2,44 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-15 with modular series compilation (package version 0.7.1, API contract v0.4).
+Verified on 2026-12-15 (package version 0.7.2, API contract v0.4). The modular animation changes are pending release. [Runtime and heap measurements](BENCHMARKS.md#performance-after-072)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Bundle size (`pnpm size`)
 
-Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. The animation reconciler shares mark matching between duration calculation and frame rendering, and computes update and exit progress once per frame. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
+Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. Root and `/all` include transitions. For `/core`, register `animate` from `/components` to enable transitions. Explicitly enabling animation without registration raises an error at `animation`. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      75,575 B |      76,044 B |    292,470 B |         76,800 B |              756 B |
-| `dist/core.js`       |      50,835 B |      50,835 B |    195,968 B |         51,712 B |              877 B |
-| `dist/series.js`     |      16,472 B |      16,472 B |     60,760 B |         17,408 B |              936 B |
-| `dist/components.js` |      19,191 B |      19,204 B |     69,841 B |         19,712 B |              508 B |
-| `dist/renderers.js`  |       7,835 B |       9,094 B |     30,881 B |          9,216 B |              122 B |
-| `dist/all.js`        |      75,577 B |      76,046 B |    292,482 B |         76,800 B |              754 B |
-| `dist/internal.js`   |      76,221 B |      76,800 B |    295,870 B |         77,312 B |              512 B |
+| `dist/index.js`      |      75,575 B |      73,578 B |    281,043 B |         76,800 B |            3,222 B |
+| `dist/core.js`       |      47,118 B |      45,173 B |    173,770 B |         47,995 B |            2,822 B |
+| `dist/series.js`     |      16,472 B |      16,265 B |     59,647 B |         17,408 B |            1,143 B |
+| `dist/components.js` |      22,908 B |      22,921 B |     83,440 B |         23,429 B |              508 B |
+| `dist/renderers.js`  |       7,835 B |       9,120 B |     30,791 B |          9,216 B |               96 B |
+| `dist/all.js`        |      75,577 B |      73,581 B |    281,055 B |         76,800 B |            3,219 B |
+| `dist/internal.js`   |      76,221 B |      75,601 B |    289,004 B |         77,312 B |            1,711 B |
 
-Linux CI for [#129](https://github.com/caeluslabs/ordinate/actions/runs/49493383365) measured 76,350 B for index, 76,352 B for all and 77,102 B for internal with identical raw byte counts. The ceilings round those sizes up to the next 512 B boundary. Growth allowances remain unchanged.
+### PR justification for the animation budget transfer
+
+With the same locked toolchain, moving the reconciler from core to the optional component changes the reachable gzip sizes from 50,835 to 45,173 B for core and from 19,204 to 22,921 B for components compared with `1c95f2e`. The combined measurement drops 1,945 B. Components exceeds its previous 19,712 B ceiling and 21,495 B cumulative limit.
+
+Following the [component boundary precedent](decisions/component-boundaries.md), transfer exactly the 3,717 B component increase from core to components in both allocations. Core’s baseline changes from 50,835 to 47,118 B and its ceiling from 51,712 to 47,995 B. The component baseline changes from 19,191 to 22,908 B and its ceiling from 19,712 to 23,429 B. Combined baselines remain 70,026 B and ceilings remain 71,424 B. Growth allowances and all consumer budgets are unchanged.
 
 ### Minified browser consumer bundles
 
 `pnpm check:dist` builds each fixture separately and checks which component implementations it retains. [Component boundaries](decisions/component-boundaries.md)
 
-| Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
-| ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      52,996 B |      52,996 B |    142,326 B |         53,760 B |              764 B |
-| Bar + Canvas                        |      37,851 B |      37,851 B |    103,182 B |         38,656 B |              805 B |
-| Line + Canvas                       |      39,895 B |      39,895 B |    108,370 B |         40,704 B |              809 B |
-| Bar + Canvas + tooltip              |      41,211 B |      41,211 B |    111,439 B |         41,984 B |              773 B |
-| Bar + Canvas + a11y                 |      40,596 B |      40,596 B |    109,686 B |         41,472 B |              876 B |
-| Bar + Canvas + four core components |      37,930 B |      37,930 B |    103,418 B |         38,656 B |              726 B |
+The six baselines match the local rebuild of `1c95f2e`. Adding `animate` to Bar + Canvas brings the bundle to 37,094 B gzip, 3,015 B above the minimal chart. Distribution checks verify that the minimal bundles omit the reconciler and that root and the explicit registration retain it.
+
+| Fixture                             | Gzip baseline | Measured gzip |   Change | Minified raw | Absolute ceiling | Effective headroom |
+| ----------------------------------- | ------------: | ------------: | -------: | -----------: | ---------------: | -----------------: |
+| Root                                |      52,996 B |      51,270 B | -1,726 B |    137,314 B |         53,760 B |            2,490 B |
+| Bar + Canvas                        |      37,851 B |      34,079 B | -3,772 B |     92,637 B |         38,656 B |            4,577 B |
+| Line + Canvas                       |      39,895 B |      35,976 B | -3,919 B |     97,366 B |         40,704 B |            4,728 B |
+| Bar + Canvas + tooltip              |      41,211 B |      37,008 B | -4,203 B |     99,803 B |         41,984 B |            4,976 B |
+| Bar + Canvas + a11y                 |      40,596 B |      36,426 B | -4,170 B |     98,069 B |         41,472 B |            5,046 B |
+| Bar + Canvas + four core components |      37,930 B |      34,167 B | -3,763 B |     92,873 B |         38,656 B |            4,489 B |
 
 ### Zoom and pan PR justification for size review
 
@@ -63,7 +69,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 
-- **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `heatmap`, `line`, `pie`, `radar`, `scatter`), `/components` (`tooltip`, `a11y`, `zoom`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
+- **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `heatmap`, `line`, `pie`, `radar`, `scatter`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
 - **Diagnostics (`src/diagnostics/`):** `OrdinateError` with stable `ErrorCode` (imported from `src/api/ordinate-api.ts`) and option `path`, plus `didYouMean` / `unknownMessage` suggestions.
@@ -87,16 +93,17 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
 - **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`, `INTERACTION`), microtask batching, `flush()` revision barrier, `dispose()`.
-- **Decoupled full-resolution datum anchors (`src/compile/series-compiler.ts`, `src/scene/hit-test.ts`, `src/chart/{tooltip,a11y,chart}.ts`):** Series compilers emit full-resolution `DatumAnchor` records independently of rendered shapes; core-owned `createPointHitIndex` / `findNearestPointHit` (inclusive 10 px Euclidean radius, painter's-order tie-breaking) handles markerless point hit fallback independently of optional `tooltip` registration and is shared by `buildTooltipIndex` and `Chart`, while `buildAriaModel` consumes cached anchors directly.
+- **Full-resolution anchors** — Line compilers produce columns directly. Compilation packs other series into the same columns once. Point hits, tooltips and accessibility use these columns independently of marker sampling. Tooltips and keyboard navigation share the datum lookup when both are enabled. The point grid stores one cell ID per point and keeps the inclusive 10 px radius and painter-order ties. Only `/internal` uses lazy array views.
+- **Column access** — All series tables provide `col(field)`. Record snapshots read enumerable getters on every row once per materialization. Events retain the original datum.
 - **Tooltip (`src/chart/tooltip.ts`, wired in `src/chart/chart.ts` & `src/adapter/dom-host.ts`):**
-  - Pure resolver (`buildTooltipIndex`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
+  - Pure resolver (`indexTooltip`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).
   - DOM overlay (`setTooltip` in `dom-host.ts`) renders a floating card and dashed crosshair via `textContent` and style properties (no `innerHTML`); covered by stubbed DOM unit tests in `dom-host.test.ts` and real Chromium smoke tests.
 - **Interactive legend toggling (`src/chart/chart.ts`, `src/layout/layout.ts`, `src/data/engine.ts`, `src/compile/compile-scene.ts`):** Click toggles cartesian series and pie slices in transient `hiddenLegend` state (not leaked into `getOption()`), rescales visible axis domains, prunes removed IDs on `update()`, resets on `replace()`, and honors `legend.interactive: false`.
 - **Optional browser overlays (#60):** Tooltip and ARIA DOM construction and cleanup live in the matching registered components; a minimal core retains neither implementation. Existing axis, legend, title and annotation descriptors are compatible no-ops. See [component boundaries](decisions/component-boundaries.md).
 - **Optional component allocations (#56):** Skip disabled tooltip indexes and unused item-mode axis slots, reuse datum anchors, and defer eligible default numeric tooltip/ARIA formatting while retaining full-resolution event dispatch and complete semantic data tables. Same-runner Chromium profiles are recorded in [BENCHMARKS.md](BENCHMARKS.md); large-table DOM creation is deferred by native disclosure (#98).
 - **Series `states` & interactive `selection` (`src/compile/compile-scene.ts`, `src/chart/chart.ts`):** Caches the neutral `baseScene`, `CompiledInteractionMeta`, origins, tooltip index, ARIA model, and selection mark keys; hover and selection commits schedule `Dirty.INTERACTION | Dirty.RENDER` and apply `applyInteractionStates` (`===` identity for unaffected groups/nodes, `hover > selected > base` precedence, dynamic bar corner-radius overrides, active-animation coherence) with zero geometry, tooltip, or ARIA rebuilds (`0.355 ms` p50 / `0.934 ms` p95 at 10k points, down from `459.5 ms` / `493.4 ms`). Transient state never leaks into `getOption()`.
 - **Accessibility (`aria`) & web-font reload invalidation (`src/chart/a11y.ts`, `src/chart/chart.ts`, `src/adapter/dom-host.ts`):**
-  - Pure `buildAriaModel` / `toAriaHostState` generates `aria-label`, auto/custom `aria-description` (with capped datum previews), WAI-ARIA 1.2 role switching (`role="img"` vs. `role="region"` with `aria-roledescription="chart"` when `aria.dataTable` is enabled), focusable datum anchors across `bar`/`line`/`pie`, live-region announcements (`aria-live="polite"`), and optional visually-hidden semantic `<table>` built strictly via `textContent` (no `innerHTML`).
+  - Pure `indexAria` / `toAriaHostState` generates `aria-label`, auto/custom `aria-description` (with capped datum previews), WAI-ARIA 1.2 role switching (`role="img"` vs. `role="region"` with `aria-roledescription="chart"` when `aria.dataTable` is enabled), focusable datum anchors across `bar`/`line`/`pie`, live-region announcements (`aria-live="polite"`), and optional visually-hidden semantic `<table>` built strictly via `textContent` (no `innerHTML`).
   - Keyboard traversal (`ArrowRight`/`ArrowDown`/`ArrowLeft`/`ArrowUp`/`Home`/`End`, `Enter`/`Space` click & selection toggle, `Escape` clear, `blur`) synced dynamically on `update()`/`replace()`.
   - `onFontsReady` wires `document.fonts.ready` (when not already `'loaded'`) and `loadingdone` to clear cached `TextMeasurer` metrics and invalidate `Dirty.LAYOUT | Dirty.RENDER` without mutating user options (Amendment A3).
 - **Chart controller (`src/chart/chart.ts`, `patch.ts`):** `Chart`, `defineOptions`, synchronous atomic `update()` (including eager `$token` validation across `series[].states`, dynamic `ResizeObserver` & keyboard listener sync, and shorthand `null`-reset patching tested in `patch.test.ts`), `replace()`, `getOption()`, scoped `on()` returning idempotent unsubscribe (no `off()`), `resize()`, `flush()`, `export('svg' | 'png' | 'jpeg' | 'webp')`, `dispose()`.

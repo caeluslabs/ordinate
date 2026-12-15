@@ -1,3 +1,4 @@
+import { buildTooltipIndex } from './scene-indexes.js';
 import { describe, expect, it, vi } from 'vitest';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
@@ -5,7 +6,7 @@ import { normalizeOptions } from '../normalize/normalize.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { CircleNode, RectNode, SceneNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
-import { buildTooltipIndex, clampTooltipPosition, resolveTooltip } from './tooltip.js';
+import { clampTooltipPosition, resolveTooltip } from './tooltip.js';
 
 const measurer = createApproximateMeasurer();
 

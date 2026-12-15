@@ -1,9 +1,9 @@
+import { buildAriaModel, buildTooltipIndex } from '../chart/scene-indexes.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { HostEnvironment, PointerHandlers } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
-import { buildAriaModel } from '../chart/a11y.js';
 import { Chart } from '../entries/builtin-chart.js';
-import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
+import { resolveTooltip } from '../chart/tooltip.js';
 import { prepareData } from '../data/engine.js';
 import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';

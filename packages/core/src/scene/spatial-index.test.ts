@@ -38,6 +38,21 @@ describe('findNearestByCoord', () => {
 });
 
 describe('GridIndex2D', () => {
+  it('indexes point columns like zero-area boxes, preserving ties and boundary cells', () => {
+    const xs = Float64Array.from({ length: 512 }, (_, i) => (i % 32) - 16);
+    const ys = Float64Array.from(xs, (_, i) => i % 8);
+    for (const y of [ys, new Float64Array(xs.length)]) {
+      const points = createGridIndex(xs.length, { xs, ys: y });
+      const boxes = createGridIndex(xs.length, (i, box) => {
+        box.minX = box.maxX = xs[i]!;
+        box.minY = box.maxY = y[i]!;
+        return true;
+      });
+      expect(points).toEqual(boxes);
+      expect(points?.items).toHaveLength(xs.length);
+    }
+  });
+
   it('returns null below threshold and matches brute-force bounding queries at 10k items', () => {
     const small = createGridIndex(63, (_i, out) => {
       out.minX = 0;

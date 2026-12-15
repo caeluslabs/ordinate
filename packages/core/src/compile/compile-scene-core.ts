@@ -1,11 +1,11 @@
-import type { Format, Key } from '../api/ordinate-api.js';
+import type { Format } from '../api/ordinate-api.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { containsPoint } from '../scene/bounds.js';
-import { wrapAnchorColumns } from '../scene/point-hit.js';
+import { anchorChunkOverflows, mergeAnchorChunks } from './anchors.js';
 import {
   createValueFormatter,
   layoutChart,
@@ -36,12 +36,11 @@ import {
   mapCoord,
   resolveStyleColors,
   round,
-  type AnchorColumns,
   type BuiltAxisScale,
   type CompiledInteractionMeta,
-  type DatumAnchor,
+  type AnchorChunk,
+  type AnchorColumns,
   type ResolvedSeriesStates,
-  type SeriesAnchorColumns,
   type SeriesCompiler,
   type SeriesInteractionMeta,
 } from './series-compiler.js';
@@ -103,188 +102,6 @@ function textNode(
   };
 }
 
-type AnchorChunk =
-  | { readonly kind: 'soa'; readonly cols: SeriesAnchorColumns }
-  | { readonly kind: 'arr'; readonly anchors: readonly DatumAnchor[] };
-
-const KIND_CODES: Record<DatumAnchor['kind'], 0 | 1 | 2> = { rect: 0, circle: 1, arc: 2 };
-
-function anchorChunkOverflows(chunk: AnchorChunk, plot: ChartLayout['plot']): boolean {
-  if (chunk.kind === 'soa') {
-    const { count, xs, ys } = chunk.cols;
-    for (let i = 0; i < count; i++) {
-      if (!containsPoint(plot, xs[i]!, ys[i]!)) return true;
-    }
-    return false;
-  }
-  return chunk.anchors.some((anchor) => !containsPoint(plot, anchor.x, anchor.y));
-}
-
-function mergeAnchorChunks(
-  chunks: readonly AnchorChunk[],
-  plot: ChartLayout['plot'] | undefined,
-): readonly DatumAnchor[] {
-  if (chunks.length === 0) return [];
-  let hasSoa = false;
-  for (const ch of chunks) {
-    if (ch.kind === 'soa') {
-      hasSoa = true;
-      break;
-    }
-  }
-  if (!hasSoa) {
-    const out: DatumAnchor[] = [];
-    for (const ch of chunks) {
-      if (ch.kind !== 'arr') continue;
-      for (const a of ch.anchors) {
-        if (!plot || containsPoint(plot, a.x, a.y)) out.push(a);
-      }
-    }
-    return out;
-  }
-  if (chunks.length === 1 && chunks[0]!.kind === 'soa' && !plot) {
-    const c = chunks[0]!.cols;
-    return wrapAnchorColumns({
-      count: c.count,
-      allCircle: c.kindCode === 1,
-      xs: c.xs,
-      ys: c.ys,
-      values: c.values,
-      dataIndices: c.dataIndices,
-      seriesIndices: new Uint32Array(c.count),
-      kinds: new Uint8Array(c.count).fill(c.kindCode),
-      seriesIds: [c.seriesId],
-      seriesColors: [c.color],
-      ...(c.keys !== undefined && { keys: c.keys }),
-    });
-  }
-
-  let total = 0;
-  let allCircle = true;
-  let hasKeys = false;
-  let hasColors = false;
-  let hasPieTotals = false;
-  const seriesIds: string[] = [];
-  const seriesColors: string[] = [];
-  const seriesIdxMap = new Map<string, number>();
-  const regSeries = (id: string, color: string): number => {
-    let si = seriesIdxMap.get(id);
-    if (si === undefined) {
-      si = seriesIds.length;
-      seriesIdxMap.set(id, si);
-      seriesIds.push(id);
-      seriesColors.push(color);
-    }
-    return si;
-  };
-
-  for (const ch of chunks) {
-    if (ch.kind === 'soa') {
-      const c = ch.cols;
-      const si = regSeries(c.seriesId, c.color);
-      if (c.color !== seriesColors[si]) hasColors = true;
-      if (c.kindCode !== 1) allCircle = false;
-      if (c.keys) hasKeys = true;
-      if (!plot) {
-        total += c.count;
-      } else {
-        for (let i = 0; i < c.count; i++) {
-          if (containsPoint(plot, c.xs[i]!, c.ys[i]!)) total++;
-        }
-      }
-    } else {
-      for (const a of ch.anchors) {
-        if (plot && !containsPoint(plot, a.x, a.y)) continue;
-        const si = regSeries(a.seriesId, a.color);
-        if (a.color !== seriesColors[si]) hasColors = true;
-        if (a.kind !== 'circle') allCircle = false;
-        if (a.key !== a.dataIndex) hasKeys = true;
-        if (a.pieTotal !== undefined) hasPieTotals = true;
-        total++;
-      }
-    }
-  }
-
-  const xs = new Float64Array(total);
-  const ys = new Float64Array(total);
-  const values = new Float64Array(total);
-  const dataIndices = new Int32Array(total);
-  const seriesIndices = new Uint32Array(total);
-  const kinds = new Uint8Array(total);
-  const colors = hasColors ? new Array<string | undefined>(total) : undefined;
-  const keys = hasKeys ? new Array<Key | undefined>(total) : undefined;
-  const pieTotals = hasPieTotals ? new Float64Array(total).fill(Number.NaN) : undefined;
-
-  let offset = 0;
-  for (const ch of chunks) {
-    if (ch.kind === 'soa') {
-      const c = ch.cols;
-      const si = seriesIdxMap.get(c.seriesId)!;
-      const diffColor = colors && c.color !== seriesColors[si];
-      if (!plot) {
-        xs.set(c.xs, offset);
-        ys.set(c.ys, offset);
-        values.set(c.values, offset);
-        dataIndices.set(c.dataIndices, offset);
-        seriesIndices.fill(si, offset, offset + c.count);
-        kinds.fill(c.kindCode, offset, offset + c.count);
-        if (diffColor) colors.fill(c.color, offset, offset + c.count);
-        if (keys && c.keys) {
-          for (let i = 0; i < c.count; i++) keys[offset + i] = c.keys[i];
-        }
-        offset += c.count;
-      } else {
-        for (let i = 0; i < c.count; i++) {
-          const x = c.xs[i]!;
-          const y = c.ys[i]!;
-          if (!containsPoint(plot, x, y)) continue;
-          xs[offset] = x;
-          ys[offset] = y;
-          values[offset] = c.values[i]!;
-          dataIndices[offset] = c.dataIndices[i]!;
-          seriesIndices[offset] = si;
-          kinds[offset] = c.kindCode;
-          if (diffColor) colors[offset] = c.color;
-          if (keys && c.keys) keys[offset] = c.keys[i];
-          offset++;
-        }
-      }
-    } else {
-      for (const a of ch.anchors) {
-        if (plot && !containsPoint(plot, a.x, a.y)) continue;
-        const si = seriesIdxMap.get(a.seriesId)!;
-        xs[offset] = a.x;
-        ys[offset] = a.y;
-        values[offset] = a.value ?? Number.NaN;
-        dataIndices[offset] = a.dataIndex;
-        seriesIndices[offset] = si;
-        kinds[offset] = KIND_CODES[a.kind];
-        if (colors && a.color !== seriesColors[si]) colors[offset] = a.color;
-        if (keys && a.key !== a.dataIndex) keys[offset] = a.key;
-        if (pieTotals && a.pieTotal !== undefined) pieTotals[offset] = a.pieTotal;
-        offset++;
-      }
-    }
-  }
-
-  const cols: AnchorColumns = {
-    count: total,
-    allCircle,
-    xs,
-    ys,
-    values,
-    dataIndices,
-    seriesIndices,
-    kinds,
-    seriesIds,
-    seriesColors,
-    ...(colors !== undefined && { colors }),
-    ...(keys !== undefined && { keys }),
-    ...(pieTotals !== undefined && { pieTotals }),
-  };
-  return wrapAnchorColumns(cols);
-}
-
 /** Stable key identifying a single compiled data mark for transient interaction states. */
 export const markStateKey = (seriesId: string, dataIndex: number): string =>
   `${seriesId}:${dataIndex}`;
@@ -323,7 +140,7 @@ export interface CompiledScene {
   readonly theme: ResolvedTheme;
   readonly origins: ReadonlyMap<string, SeriesOrigin>;
   readonly interactionMeta: CompiledInteractionMeta;
-  readonly anchors: readonly DatumAnchor[];
+  readonly anchors: AnchorColumns;
   readonly axisFormats: ReadonlyMap<string, Format | undefined>;
 }
 
@@ -658,12 +475,8 @@ export function compileSceneCore(
 
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
-      const chunk: AnchorChunk = result.anchorCols
-        ? { kind: 'soa', cols: result.anchorCols }
-        : { kind: 'arr', anchors: result.anchors };
-      if (chunk.kind === 'soa' ? chunk.cols.count > 0 : chunk.anchors.length > 0) {
-        anchorChunks.push(chunk);
-      }
+      const chunk = result.anchors;
+      if ('count' in chunk ? chunk.count : chunk.length) anchorChunks.push(chunk);
       if (result.legendColors && isPie === sliceLegend) {
         for (const [id, col] of result.legendColors) colorByLegendId.set(id, col);
       }

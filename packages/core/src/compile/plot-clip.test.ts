@@ -1,9 +1,10 @@
+import { createPointHitIndex } from '../chart/scene-indexes.js';
 import { describe, expect, it } from 'vitest';
 import { prepareData } from '../data/engine.js';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { containsPoint } from '../scene/bounds.js';
 import { hitTest, linkHitTestScene } from '../scene/hit-test.js';
-import { createPointHitIndex, findNearestPointHit } from '../scene/point-hit.js';
+import { findNearestPointHit } from '../scene/point-hit.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { compileScene } from './compile-scene.js';
 

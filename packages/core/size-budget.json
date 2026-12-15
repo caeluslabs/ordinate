@@ -1,8 +1,8 @@
 {
   "dist/index.js": 76800,
-  "dist/core.js": 51712,
+  "dist/core.js": 47995,
   "dist/series.js": 17408,
-  "dist/components.js": 19712,
+  "dist/components.js": 23429,
   "dist/renderers.js": 9216,
   "dist/all.js": 76800,
   "dist/internal.js": 77312

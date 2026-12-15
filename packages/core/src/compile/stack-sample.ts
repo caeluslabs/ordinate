@@ -33,9 +33,7 @@ function sample(
   ) {
     return;
   }
-  const getTableX = ctx.table.col
-    ? ctx.table.col(spec.encode.x)
-    : (i: number) => ctx.table.rows[i]![spec.encode.x];
+  const getTableX = ctx.table.col(spec.encode.x);
   const span = Math.max(1, Math.min(ctx.plot.width, Math.abs(grid[n - 1]!.x - grid[0]!.x)));
   if (n <= 2 * Math.floor(span)) return;
   if (grid.some((p, i) => i > 0 && p.x === grid[i - 1]!.x)) return;
@@ -48,8 +46,8 @@ function sample(
     if (p.type !== 'line' || s.decimation === 'off' || p.smooth || p.step) return;
     const sTable = tables.get(s.id);
     if (!sTable || sTable.rawData.length !== n) return;
-    const getX = sTable.col ? sTable.col(p.encode.x) : (i: number) => sTable.rows[i]![p.encode.x];
-    const getY = sTable.col ? sTable.col(p.encode.y) : (i: number) => sTable.rows[i]![p.encode.y];
+    const getX = sTable.col(p.encode.x);
+    const getY = sTable.col(p.encode.y);
     const ranges = ctx.adjustments.stackRanges.get(s.id);
     const negative = Number(getY(0)) < 0;
     for (let i = 0; i < n; i++) {

@@ -47,7 +47,7 @@ const PUBLIC_ENTRIES = [
   { name: 'series', exports: ['bar', 'heatmap', 'line', 'pie', 'radar', 'scatter'] },
   {
     name: 'components',
-    exports: ['a11y', 'annotations', 'axis', 'legend', 'title', 'tooltip', 'zoom'],
+    exports: ['a11y', 'animate', 'annotations', 'axis', 'legend', 'title', 'tooltip', 'zoom'],
   },
   { name: 'renderers', exports: ['canvas', 'svg'] },
 ];
@@ -196,6 +196,9 @@ for (const [label, mods] of [
 
 const internalEsm = await import(new URL('dist/internal.js', coreDir).href);
 const internalCjs = requireFromCore(fileURLToPath(new URL('dist/internal.cjs', coreDir)));
+for (const internal of [internalEsm, internalCjs]) {
+  assert.ok(!('makeLazyArrayView' in internal));
+}
 for (const sym of [
   'Chart',
   'OrdinateError',
@@ -296,6 +299,9 @@ assertSameKeys(fixtures, policy.consumers, 'Consumer fixture and budget keys mus
 const consumerSizes = {};
 let consumerBudgetFailed = false;
 for (const [name, source] of Object.entries(fixtures)) {
+  const unminified = (await buildVirtual(source, false)).outputFiles[0].text;
+  assert.equal(unminified.includes('function buildTransitionPlan'), name === 'root', name);
+  assert.ok(!unminified.includes('function makeLazyArrayView'), name);
   const result = await buildVirtual(source, true);
   const code = result.outputFiles[0].contents;
   const gzip = gzipSync(code, { level: 9 }).length;
@@ -316,11 +322,22 @@ for (const [name, source] of Object.entries(fixtures)) {
 }
 
 const componentReport = {};
-for (const component of ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom']) {
+for (const component of [
+  'axis',
+  'legend',
+  'title',
+  'annotations',
+  'tooltip',
+  'a11y',
+  'zoom',
+  'animate',
+]) {
   const source = modular('bar', [component]);
   const bundle = await buildVirtual(source, false);
   const code = bundle.outputFiles[0].text;
   for (const [name, marker] of [
+    ['animate', 'function createAnimator'],
+    ['animate', 'function buildTransitionPlan'],
     ['zoom', 'function bindZoom'],
     ['zoom', 'function changeView'],
     ['tooltip', 'function createTooltipOverlay'],

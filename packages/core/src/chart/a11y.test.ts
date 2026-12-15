@@ -1,14 +1,27 @@
+import { buildAriaModel } from './scene-indexes.js';
 import { describe, expect, it } from 'vitest';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
-import { buildAriaModel, toAriaHostState } from './a11y.js';
+import { toAriaHostState } from './a11y.js';
 
 const measurer = createApproximateMeasurer();
 
 describe('buildAriaModel & toAriaHostState', () => {
+  it('enumerates and serializes the internal array views in data order', () => {
+    const opts = normalizeOptions({ type: 'line', data: [3, null, 5] });
+    const data = prepareData(opts);
+    const { scene, anchors } = compileScene(opts, data, { width: 320, height: 200, measurer });
+    const { items } = buildAriaModel(scene, opts, data, undefined, anchors);
+    for (const view of [anchors, items]) {
+      expect(Object.keys(view)).toEqual(['0', '1']);
+      expect(Object.getOwnPropertyDescriptor(view, 'length')?.value).toBe(2);
+      expect(JSON.parse(JSON.stringify(view))).toMatchObject([{ dataIndex: 0 }, { dataIndex: 2 }]);
+    }
+  });
+
   it('announces bubble size and excludes zero-area marks from keyboard navigation', () => {
     const opts = normalizeOptions({
       type: 'scatter',

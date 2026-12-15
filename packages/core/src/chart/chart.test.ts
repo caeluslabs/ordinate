@@ -4,6 +4,7 @@ import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/gra
 import type { AriaHostState } from './a11y.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
+import { animate } from '../entries/components.js';
 import { BUILTIN_USABLES } from '../entries/default-plugin.js';
 import { canvas } from '../entries/renderers.js';
 import { bar, line } from '../entries/series.js';
@@ -2534,7 +2535,7 @@ describe('Chart', () => {
 
   it('evaluates live animated geometry during active animation and links cleanly on completion (#43)', async () => {
     const modReg = createRegistry();
-    modReg.use([bar as never, canvas as never]);
+    modReg.use([bar as never, canvas as never, animate as never]);
 
     let now = 0;
     let pendingFrame: ((ts: number) => void) | null = null;
@@ -2665,7 +2666,7 @@ describe('Chart', () => {
 
   it('defers target-position transient markers until animation settles without losing selection (#43)', async () => {
     const modReg = createRegistry();
-    modReg.use([line as never, canvas as never]);
+    modReg.use([line as never, canvas as never, animate as never]);
     let now = 0;
     let pendingFrame: ((ts: number) => void) | null = null;
     const env = createFakeEnv(600, 260);

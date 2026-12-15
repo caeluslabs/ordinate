@@ -122,6 +122,7 @@ export interface CommonOptions<Row, A extends string> {
   tooltip?: boolean | TooltipOptions<NoInfer<Row>>;
   theme?: string | ThemeOptions;
   palette?: readonly Color[];
+  /** Root and /all include transitions. In /core register animate from /components to enable them. */
   animation?: boolean | AnimationOptions;
   responsive?: boolean | { aspectRatio?: number; minHeight?: number };
   aria?: boolean | { description?: string; keyboard?: boolean; dataTable?: boolean };

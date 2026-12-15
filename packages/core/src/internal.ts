@@ -26,15 +26,35 @@ export * from './theme/theme.js';
 export * from './compile/compile-scene.js';
 export * from './animate/reconciler.js';
 export * from './scheduler/scheduler.js';
-export * from './chart/a11y.js';
+export {
+  toAriaHostState,
+  type AriaDataItem,
+  type AriaDataTable,
+  type AriaHostState,
+} from './chart/a11y.js';
+export {
+  buildAriaModel,
+  buildTooltipIndex,
+  createPointHitIndex,
+  type AriaModel,
+  type TooltipIndex,
+  type PointHitIndex,
+} from './chart/scene-indexes.js';
 export * from './chart/patch.js';
-export * from './chart/tooltip.js';
+export {
+  resolveTooltip,
+  clampTooltipPosition,
+  type TooltipGuide,
+  type TooltipRow,
+  type TooltipState,
+  type TooltipTheme,
+} from './chart/tooltip.js';
 export { defineOptions, type ChartOptions, type ChartServices } from './chart/chart.js';
 export { Chart } from './entries/builtin-chart.js';
 export * from './scene/types.js';
 export * from './scene/to-svg.js';
 export * from './scene/hit-test.js';
-export * from './scene/point-hit.js';
+export { findNearestPointHit, POINT_HIT_RADIUS } from './scene/point-hit.js';
 export * from './text/measurer.js';
 export * from './adapter/graphics-adapter.js';
 export type { HostEnvironment, KeyboardHandlers, PointerHandlers } from './adapter/dom-host.js';

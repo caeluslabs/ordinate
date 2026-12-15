@@ -1,17 +1,15 @@
 import type { Format, Key } from '../api/ordinate-api.js';
-import type { DatumAnchor } from '../compile/series-compiler.js';
+import type { AnchorColumns } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
 import type { CanonicalOptions } from '../normalize/types.js';
-import { getAnchorCols, makeLazyArrayView } from '../scene/point-hit.js';
-import type { Scene, SceneNode } from '../scene/types.js';
 import {
   channels,
   datumValue,
   percentLabel,
   seriesLabel,
   sizeLabel,
-  visitDatumMarks,
+  indexAnchorRefs,
 } from './mark-utils.js';
 
 export interface AriaDataItem {
@@ -55,12 +53,13 @@ export interface AriaHostState {
   readonly dataTable?: AriaDataTable;
 }
 
-export interface AriaModel {
+export interface AriaIndex {
   readonly enabled: boolean;
   readonly keyboard: boolean;
   readonly label: string;
   readonly description: string;
-  readonly items: readonly AriaDataItem[];
+  readonly count: number;
+  readonly itemAt: (index: number) => AriaDataItem | undefined;
   readonly dataTable?: AriaDataTable;
 }
 
@@ -73,52 +72,24 @@ function chartKindLabel(options: CanonicalOptions): string {
     : 'Combo chart';
 }
 
-function indexAnchors(
-  root: SceneNode,
-  anchors?: readonly DatumAnchor[],
-): Map<string, ({ readonly x: number; readonly y: number } | undefined)[]> {
-  const map = new Map<string, ({ readonly x: number; readonly y: number } | undefined)[]>();
-  let lastSid = '';
-  let lastArr: ({ readonly x: number; readonly y: number } | undefined)[] = [];
-  const put = (sid: string, di: number, pt: { readonly x: number; readonly y: number }) => {
-    if (sid !== lastSid) {
-      lastSid = sid;
-      lastArr = map.get(sid) ?? [];
-      if (!map.has(sid)) map.set(sid, lastArr);
-    }
-    lastArr[di] = pt;
-  };
-  if (anchors) {
-    for (const a of anchors) put(a.seriesId, a.dataIndex, a);
-    return map;
-  }
-  visitDatumMarks(root, (node, ref, x, y) => {
-    if (node.kind === 'arc') {
-      const mid = (node.startAngle + node.endAngle) / 2;
-      const r = (node.innerRadius + node.outerRadius) / 2;
-      x += r * Math.sin(mid);
-      y -= r * Math.cos(mid);
-    }
-    put(ref.seriesId, ref.dataIndex, { x, y });
-  });
-  return map;
-}
-
-/**
- * Pure, DOM-free accessibility descriptor builder. Produces semantic label/description,
- * ordered keyboard-navigable datum descriptors, and an optional tabular `dataTable`.
- */
-export function buildAriaModel(
-  scene: Scene,
+export function indexAria(
   options: CanonicalOptions,
   data: DataEngineResult,
-  hidden?: ReadonlySet<string>,
-  anchors?: readonly DatumAnchor[],
+  hidden: ReadonlySet<string> | undefined,
+  cols: AnchorColumns,
   hiddenSlices = hidden,
   axisFormats?: ReadonlyMap<string, Format | undefined>,
-): AriaModel {
+  refsBySeries?: ReadonlyMap<string, Int32Array>,
+): AriaIndex {
   if (!options.aria.enabled) {
-    return { enabled: false, keyboard: false, label: '', description: '', items: [] };
+    return {
+      enabled: false,
+      keyboard: false,
+      label: '',
+      description: '',
+      count: 0,
+      itemAt: () => undefined,
+    };
   }
 
   const kind = chartKindLabel(options);
@@ -128,43 +99,22 @@ export function buildAriaModel(
       : options.title.text
     : kind;
 
-  const anchorCols = anchors ? getAnchorCols(anchors) : undefined;
-  let anchorMap:
-    Map<string, ({ readonly x: number; readonly y: number } | undefined)[]> | undefined;
-  let soaBySeriesId: Map<string, Int32Array> | undefined;
-  if (anchorCols) {
-    soaBySeriesId = new Map<string, Int32Array>();
-    const refBySi = anchorCols.seriesIds.map((sid) => {
-      const tbl = data.tables.get(sid);
-      const arr = tbl ? new Int32Array(tbl.rawData.length).fill(-1) : undefined;
-      if (arr) soaBySeriesId!.set(sid, arr);
-      return arr;
-    });
-    const { seriesIndices, dataIndices } = anchorCols;
-    for (let ai = 0; ai < anchorCols.count; ai++) {
-      const arr = refBySi[seriesIndices[ai]!];
-      const di = dataIndices[ai]!;
-      if (arr && di >= 0 && di < arr.length) arr[di] = ai;
-    }
-  } else {
-    anchorMap = indexAnchors(scene.root, anchors);
-  }
+  const byRef = refsBySeries ?? indexAnchorRefs(cols, data);
   const resolvedFormats = axisFormats ?? resolveAxisFormatMap(options, data);
   const formatValue = createValueFormatter(options.locale);
   const multiSeries = options.series.length > 1;
   const needTable = options.aria.dataTable;
   const tableRows: string[][] = [];
 
-  const itemXs = anchorCols ? new Float64Array(anchorCols.count) : ([] as number[]);
-  const itemYs = anchorCols ? new Float64Array(anchorCols.count) : ([] as number[]);
-  const itemDIs = anchorCols ? new Int32Array(anchorCols.count) : ([] as number[]);
-  const itemSIs = anchorCols ? new Uint32Array(anchorCols.count) : ([] as number[]);
+  const order = new Uint32Array(cols.count);
   let itemCount = 0;
-  const handlers: Array<{
-    readonly seriesId: string;
-    readonly keyAt: (i: number) => Key;
-    readonly announce: (i: number) => string;
-  }> = [];
+  const handlers = new Map<
+    string,
+    {
+      readonly keyAt: (i: number) => Key;
+      readonly announce: (i: number) => string;
+    }
+  >();
 
   let visibleSeriesCount = 0;
 
@@ -195,9 +145,8 @@ export function buildAriaModel(
       : spec.type === 'heatmap'
         ? spec.encode.color
         : spec.encode[val];
-    const rows = table.col ? undefined : table.rows;
-    const getCat = table.col ? table.col(catField) : (i: number) => rows![i]?.[catField];
-    const getVal = table.col ? table.col(valField) : (i: number) => rows![i]?.[valField];
+    const getCat = table.col(catField);
+    const getVal = table.col(valField);
     const sizeField = s.size?.field;
     const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
     const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
@@ -219,59 +168,38 @@ export function buildAriaModel(
     const announce = (i: number, cells = texts(i)) =>
       `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
 
-    const handlerIdx = handlers.length;
-    handlers.push({ seriesId: s.id, keyAt, announce });
-
-    const soaRefs = soaBySeriesId?.get(s.id);
-    if (anchorCols && soaRefs) {
-      const { xs, ys } = anchorCols;
-      for (let i = 0; i < len; i++) {
-        const ai = soaRefs[i]!;
-        if (ai < 0 || !visible(i) || (pie && !datumValue(spec, table.rows[i]!))) continue;
-        if (needTable) {
-          const cells = texts(i);
-          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
-        }
-        itemXs[itemCount] = xs[ai]!;
-        itemYs[itemCount] = ys[ai]!;
-        itemDIs[itemCount] = i;
-        itemSIs[itemCount] = handlerIdx;
-        itemCount++;
+    const refs = byRef.get(s.id);
+    if (!refs) continue;
+    handlers.set(s.id, { keyAt, announce });
+    for (let i = 0; i < len; i++) {
+      const ai = refs[i]!;
+      if (ai < 0 || !visible(i) || (pie && !datumValue(spec, table.rows[i]!))) continue;
+      if (needTable) {
+        const cells = texts(i);
+        tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
       }
-    } else if (anchorMap) {
-      const seriesAnchors = anchorMap.get(s.id);
-      if (!seriesAnchors) continue;
-      for (let i = 0; i < len; i++) {
-        const a = seriesAnchors[i];
-        if (!a || !visible(i) || (pie && !datumValue(spec, table.rows[i]!))) continue;
-        if (needTable) {
-          const cells = texts(i);
-          tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
-        }
-        itemXs[itemCount] = a.x;
-        itemYs[itemCount] = a.y;
-        itemDIs[itemCount] = i;
-        itemSIs[itemCount] = handlerIdx;
-        itemCount++;
-      }
+      order[itemCount++] = ai;
     }
     if (itemCount > before) visibleSeriesCount++;
   }
 
-  const items: readonly AriaDataItem[] = makeLazyArrayView(itemCount, (idx) => {
-    const h = handlers[itemSIs[idx]!]!;
-    const di = itemDIs[idx]!;
-    return new IndexedAriaItem(h.seriesId, di, h.keyAt(di), itemXs[idx]!, itemYs[idx]!, h.announce);
-  });
+  const itemAt = (idx: number) => {
+    if (idx < 0 || idx >= itemCount) return;
+    const ai = order[idx]!;
+    const sid = cols.seriesIds[cols.seriesIndices[ai]!]!;
+    const h = handlers.get(sid)!;
+    const di = cols.dataIndices[ai]!;
+    return new IndexedAriaItem(sid, di, h.keyAt(di), cols.xs[ai]!, cols.ys[ai]!, h.announce);
+  };
 
   let description = options.aria.description ?? `${kind} with no visible data.`;
-  if (options.aria.description === undefined && items.length > 0) {
+  if (options.aria.description === undefined && itemCount > 0) {
     const previewParts: string[] = [];
-    for (let i = 0; i < Math.min(PREVIEW_LIMIT, items.length); i++)
-      previewParts.push(items[i]!.announcement);
-    const more = items.length > PREVIEW_LIMIT ? `; … and ${items.length - PREVIEW_LIMIT} more` : '';
-    const ptWord = items.length === 1 ? 'data point' : 'data points';
-    description = `${kind} with ${visibleSeriesCount} series and ${items.length} ${ptWord}. ${previewParts.join('; ')}${more}.`;
+    for (let i = 0; i < Math.min(PREVIEW_LIMIT, itemCount); i++)
+      previewParts.push(itemAt(i)!.announcement);
+    const more = itemCount > PREVIEW_LIMIT ? `; … and ${itemCount - PREVIEW_LIMIT} more` : '';
+    const ptWord = itemCount === 1 ? 'data point' : 'data points';
+    description = `${kind} with ${visibleSeriesCount} series and ${itemCount} ${ptWord}. ${previewParts.join('; ')}${more}.`;
   }
 
   let dataTable: AriaDataTable | undefined;
@@ -296,21 +224,22 @@ export function buildAriaModel(
     keyboard: options.aria.keyboard,
     label,
     description,
-    items,
+    count: itemCount,
+    itemAt,
     ...(dataTable !== undefined && { dataTable }),
   };
 }
 
 /** Projects the pure `AriaModel` and current focus/selection index into a `HostEnvironment` snapshot. */
 export function toAriaHostState(
-  model: AriaModel | null,
+  model: AriaIndex | null,
   focusedIndex: number | null,
   isSelected: (seriesId: string, key: Key) => boolean,
 ): AriaHostState | null {
   if (!model || !model.enabled) return null;
-  const item = focusedIndex === null ? undefined : model.items[focusedIndex];
+  const item = focusedIndex === null ? undefined : model.itemAt(focusedIndex);
   const announcement = item
-    ? `${item.announcement}${isSelected(item.seriesId, item.key) ? ', selected' : ''} (${focusedIndex! + 1} of ${model.items.length})`
+    ? `${item.announcement}${isSelected(item.seriesId, item.key) ? ', selected' : ''} (${focusedIndex! + 1} of ${model.count})`
     : '';
   return {
     // role="img" hides descendant semantics per WAI-ARIA 1.2; use role="region" when a table is present.
@@ -318,7 +247,7 @@ export function toAriaHostState(
     roleDescription: 'chart',
     label: model.label,
     description: model.description,
-    focusable: model.keyboard && model.items.length > 0,
+    focusable: model.keyboard && model.count > 0,
     announcement,
     ...(model.dataTable !== undefined && { dataTable: model.dataTable }),
   };

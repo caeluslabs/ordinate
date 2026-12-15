@@ -1,4 +1,8 @@
 import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type Usable } from './ordinate-api.js';
+import { animate } from '../entries/components.js';
+Chart.use(animate);
+// @ts-expect-error a registration is not an animation configuration
+new Chart('#c', {type:'bar', data:[1], animation:animate});
 const data = [{month:'Jan', revenue:100, margin:.4}];
 new Chart('#c', {type:'bar', labels:['Jan'], data:[100]});
 new Chart('#c', {type:'bar', data, encode:{x:'month',y:'revenue'}});
