@@ -137,12 +137,13 @@ export interface SeriesAnchorColumns {
 export interface AnchorColumns {
   readonly count: number;
   readonly allCircle: boolean;
+  readonly kindCode?: 0 | 1 | 2;
   readonly xs: Float64Array;
   readonly ys: Float64Array;
   readonly values: Float64Array;
   readonly dataIndices: Int32Array;
-  readonly seriesIndices: Uint32Array;
-  readonly kinds: Uint8Array;
+  readonly seriesIndices?: Uint32Array;
+  readonly kinds?: Uint8Array;
   readonly seriesIds: readonly string[];
   readonly seriesColors: readonly string[];
   readonly colors?: readonly (string | undefined)[];

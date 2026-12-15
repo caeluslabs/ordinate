@@ -175,7 +175,7 @@ export function indexAria(
   const itemAt = (idx: number) => {
     if (idx < 0 || idx >= itemCount) return;
     const ai = order[idx]!;
-    const sid = cols.seriesIds[cols.seriesIndices[ai]!]!;
+    const sid = cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
     const h = handlers.get(sid)!;
     const di = cols.dataIndices[ai]!;
     return new IndexedAriaItem(sid, di, h.keyAt(di), cols.xs[ai]!, cols.ys[ai]!, h.announce);

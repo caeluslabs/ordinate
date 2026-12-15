@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-15 (package version 0.7.3, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
+Verified on 2026-12-15 (package version 0.7.4, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      75,575 B |      74,656 B |    284,689 B |         76,800 B |            2,144 B |
-| `dist/core.js`       |      47,118 B |      46,322 B |    177,609 B |         47,995 B |            1,673 B |
-| `dist/series.js`     |      16,472 B |      16,336 B |     59,872 B |         17,408 B |            1,072 B |
-| `dist/components.js` |      22,908 B |      22,824 B |     83,091 B |         23,429 B |              605 B |
+| `dist/index.js`      |      75,575 B |      74,873 B |    285,546 B |         76,800 B |            1,927 B |
+| `dist/core.js`       |      47,118 B |      46,506 B |    178,390 B |         47,995 B |            1,489 B |
+| `dist/series.js`     |      16,472 B |      16,342 B |     59,907 B |         17,408 B |            1,066 B |
+| `dist/components.js` |      22,908 B |      23,042 B |     83,913 B |         23,429 B |              387 B |
 | `dist/renderers.js`  |       7,835 B |       8,302 B |     27,754 B |          9,216 B |              914 B |
-| `dist/all.js`        |      75,577 B |      74,658 B |    284,701 B |         76,800 B |            2,142 B |
-| `dist/internal.js`   |      76,221 B |      76,737 B |    292,979 B |         77,312 B |              575 B |
+| `dist/all.js`        |      75,577 B |      74,875 B |    285,558 B |         76,800 B |            1,925 B |
+| `dist/internal.js`   |      76,221 B |      76,954 B |    293,836 B |         77,312 B |              358 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,14 +38,14 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Old baseline | Linux 0.7.3 baseline | Reduction | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -----------: | -------------------: | --------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                |     52,996 B |             51,491 B |   1,505 B |   52,120 B |          139,072 B |         53,760 B |              651 B |
-| Bar + Canvas                        |     37,851 B |             34,234 B |   3,617 B |   34,939 B |           94,599 B |         38,656 B |              575 B |
-| Line + Canvas                       |     39,895 B |             36,141 B |   3,754 B |   36,915 B |           99,316 B |         40,704 B |              506 B |
-| Bar + Canvas + tooltip              |     41,211 B |             37,162 B |   4,049 B |   37,835 B |          101,762 B |         41,984 B |              607 B |
-| Bar + Canvas + a11y                 |     40,596 B |             36,567 B |   4,029 B |   37,204 B |           99,839 B |         41,472 B |              643 B |
-| Bar + Canvas + four core components |     37,930 B |             34,312 B |   3,618 B |   35,010 B |           94,835 B |         38,656 B |              582 B |
+| Root                                |     52,996 B |             51,491 B |   1,505 B |   52,258 B |          139,350 B |         53,760 B |              513 B |
+| Bar + Canvas                        |     37,851 B |             34,234 B |   3,617 B |   35,007 B |           94,731 B |         38,656 B |              507 B |
+| Line + Canvas                       |     39,895 B |             36,141 B |   3,754 B |   36,996 B |           99,463 B |         40,704 B |              425 B |
+| Bar + Canvas + tooltip              |     41,211 B |             37,162 B |   4,049 B |   37,978 B |          102,023 B |         41,984 B |              464 B |
+| Bar + Canvas + a11y                 |     40,596 B |             36,567 B |   4,029 B |   37,315 B |          100,042 B |         41,472 B |              532 B |
+| Bar + Canvas + four core components |     37,930 B |             34,312 B |   3,618 B |   35,086 B |           94,967 B |         38,656 B |              506 B |
 
-Against a local 0.7.3 rebuild, this patch adds 850 B gzip to root and 860 B to Bar + Canvas. The shared core now contains the numeric record snapshot and positional selection logic. Registering `animate` brings Bar + Canvas to 37,935 B gzip, 2,996 B above the minimal chart. Distribution checks verify that the minimal bundles omit the reconciler and that root and the explicit registration retain it.
+Against a local 0.7.3 rebuild, this patch adds 988 B gzip to root and 928 B to Bar + Canvas. The shared core now contains the numeric record snapshot and positional selection logic. Registering `animate` brings Bar + Canvas to 38,009 B gzip, 3,002 B above the minimal chart. Distribution checks verify that the minimal bundles omit the reconciler and that root and the explicit registration retain it.
 
 ### Zoom and pan PR justification for size review
 
@@ -104,7 +104,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
   - Also compiles title/subtitle, axes (via shared `resolveAxisTicks`), gridlines, horizontal and rotated vertical (`-90°` left / `+90°` right) axis titles, line annotations, and legend (with dimmed `opacity: 0.4` + strikethrough for hidden items). All compiled text emits explicit `baseline: 'alphabetic'` with cap-height centering. Deterministic SVG regression checks run in `compile-scene.test.ts`.
 - **Reconciler & animator (`src/animate/reconciler.ts`):** Pure Scene IR reconciler (`reconcileScene`, `computeTransitionDuration`, `createAnimator`), stable `dataKey` mark identity matching (`NodeRef.key` + `SeriesTable.keyed` across reordering, insertion, removal, and value updates while retaining index-based fallback for unkeyed data and preserving positional `dataIndex` for hit-testing/events), all 7 contract easings, per-phase `enter` / `update` / `exit`, per-series `stagger`, `reducedMotion`, hex/rgb/rgba color interpolation, matching-skeleton SVG path morphing, baseline-anchored enter/exit, radial/wedge pie transitions, mid-flight retargeting, and target-scene export override via `RasterRequest.scene`.
 - **Scheduler (`src/scheduler/`):** Dirty flags (`DATA`, `LAYOUT`, `STYLE`, `RENDER`, `INTERACTION`), microtask batching, `flush()` revision barrier, `dispose()`.
-- **Full-resolution anchors** — Line compilers produce columns directly. Compilation packs other series into the same columns once. Point hits, tooltips and accessibility use these columns independently of marker sampling. Tooltips and keyboard navigation share the datum lookup when both are enabled. The point grid stores one cell ID per point and keeps the inclusive 10 px radius and painter-order ties. Only `/internal` uses lazy array views.
+- **Full-resolution anchors** — Line compilers produce columns directly, and single-series anchor columns omit per-datum `seriesIndices` and `kinds` buffers. Compilation packs multi-series or array chunks into the same columns once. Point hits, tooltips and accessibility use these columns independently of marker sampling. Tooltips and keyboard navigation share the datum lookup when both are enabled. The point grid stores one cell ID per point and keeps the inclusive 10 px radius and painter-order ties. Only `/internal` uses lazy array views.
 - **Column access** — All series tables provide `col(field)`. Record snapshots read enumerable getters on every row once per materialization. Events retain the original datum.
 - **Tooltip (`src/chart/tooltip.ts`, wired in `src/chart/chart.ts` & `src/adapter/dom-host.ts`):**
   - Pure resolver (`indexTooltip`, `resolveTooltip`, `clampTooltipPosition`) supports `trigger: 'auto' | 'item' | 'axis'`, nearest-point `10px` radius for line item trigger, grouped/dual-axis category slots, visible-arc pie share `%`, and custom `formatter` with error isolation (`chart.on('error', ...)`).

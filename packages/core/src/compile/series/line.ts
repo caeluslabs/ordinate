@@ -250,7 +250,10 @@ export const lineSeriesCompiler: SeriesCompiler = {
         y1Val = seriesRanges![i * 2 + 1]!;
       }
       const py = mapCoord(yBuilt, y1Val);
-      if (py === undefined) continue;
+      if (py === undefined) {
+        flush();
+        continue;
+      }
       xs[totalPoints] = px;
       ys[totalPoints] = py;
       if (bottoms) bottoms[totalPoints] = y0Px;

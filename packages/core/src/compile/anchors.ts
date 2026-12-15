@@ -6,10 +6,11 @@ import type { AnchorChunk, AnchorColumns, DatumAnchor } from './series-compiler.
 const KIND_NAMES = ['rect', 'circle', 'arc'] as const;
 
 export function materializeAnchor(cols: AnchorColumns, i: number): DatumAnchor {
-  const si = cols.seriesIndices[i]!;
+  const si = cols.seriesIndices?.[i] ?? 0;
   const di = cols.dataIndices[i]!;
   const val = cols.values[i]!;
   const pieTotal = cols.pieTotals?.[i];
+  const kindCode = cols.kinds ? cols.kinds[i]! : (cols.kindCode ?? (cols.allCircle ? 1 : 0));
   return {
     seriesId: cols.seriesIds[si]!,
     dataIndex: di,
@@ -17,7 +18,7 @@ export function materializeAnchor(cols: AnchorColumns, i: number): DatumAnchor {
     x: cols.xs[i]!,
     y: cols.ys[i]!,
     color: cols.colors?.[i] ?? cols.seriesColors[si]!,
-    kind: KIND_NAMES[cols.kinds[i]!]!,
+    kind: KIND_NAMES[kindCode]!,
     value: Number.isNaN(val) ? null : val,
     ...(pieTotal !== undefined && !Number.isNaN(pieTotal) && { pieTotal }),
   };
@@ -37,8 +38,6 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
     return {
       ...first,
       allCircle: first.kindCode === 1,
-      seriesIndices: new Uint32Array(first.count),
-      kinds: new Uint8Array(first.count).fill(first.kindCode),
       seriesIds: [first.seriesId],
       seriesColors: [first.color],
     };
@@ -52,12 +51,13 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         if (containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) count++;
     } else for (const a of chunk) if (containsPoint(plot, a.x, a.y)) count++;
   }
+  const singleChunk = chunks.length === 1 && first && 'count' in first ? first : undefined;
   const xs = new Float64Array(count);
   const ys = new Float64Array(count);
   const values = new Float64Array(count);
   const dataIndices = new Int32Array(count);
-  const seriesIndices = new Uint32Array(count);
-  const kinds = new Uint8Array(count);
+  const seriesIndices = singleChunk ? undefined : new Uint32Array(count);
+  const kinds = singleChunk ? undefined : new Uint8Array(count);
   const seriesIds: string[] = [];
   const seriesColors: string[] = [];
   const series = new Map<string, number>();
@@ -87,8 +87,8 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         ys.set(chunk.ys, offset);
         values.set(chunk.values, offset);
         dataIndices.set(chunk.dataIndices, offset);
-        seriesIndices.fill(si, offset, offset + chunk.count);
-        kinds.fill(chunk.kindCode, offset, offset + chunk.count);
+        seriesIndices?.fill(si, offset, offset + chunk.count);
+        kinds?.fill(chunk.kindCode, offset, offset + chunk.count);
         if (chunk.keys) for (let i = 0; i < chunk.count; i++) keys![offset + i] = chunk.keys[i];
         offset += chunk.count;
         continue;
@@ -99,8 +99,8 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         ys[offset] = chunk.ys[i]!;
         values[offset] = chunk.values[i]!;
         dataIndices[offset] = chunk.dataIndices[i]!;
-        seriesIndices[offset] = si;
-        kinds[offset] = chunk.kindCode;
+        if (seriesIndices) seriesIndices[offset] = si;
+        if (kinds) kinds[offset] = chunk.kindCode;
         if (chunk.keys) keys![offset] = chunk.keys[i];
         offset++;
       }
@@ -113,8 +113,8 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         ys[offset] = a.y;
         values[offset] = a.value ?? Number.NaN;
         dataIndices[offset] = a.dataIndex;
-        seriesIndices[offset] = si;
-        kinds[offset] = KIND_NAMES.indexOf(a.kind);
+        seriesIndices![offset] = si;
+        kinds![offset] = KIND_NAMES.indexOf(a.kind);
         if (a.color !== seriesColors[si]) (colors ??= new Array(count))[offset] = a.color;
         if (a.key !== a.dataIndex) (keys ??= new Array(count))[offset] = a.key;
         if (a.pieTotal !== undefined)
@@ -130,8 +130,8 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
     ys,
     values,
     dataIndices,
-    seriesIndices,
-    kinds,
+    ...(seriesIndices && { seriesIndices }),
+    ...(kinds ? { kinds } : singleChunk && { kindCode: singleChunk.kindCode }),
     seriesIds,
     seriesColors,
     ...(colors && { colors }),

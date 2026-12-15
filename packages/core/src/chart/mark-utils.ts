@@ -52,9 +52,15 @@ export function indexAnchorRefs(cols: AnchorColumns, data: DataEngineResult) {
     byRef.set(id, arr);
     return arr;
   });
-  for (let i = 0; i < cols.count; i++) {
-    const ref = refs[cols.seriesIndices[i]!];
-    if (ref) ref[cols.dataIndices[i]!] = i;
+  const { count, dataIndices, seriesIndices } = cols;
+  if (seriesIndices) {
+    for (let i = 0; i < count; i++) {
+      const ref = refs[seriesIndices[i]!];
+      if (ref) ref[dataIndices[i]!] = i;
+    }
+  } else {
+    const ref = refs[0];
+    if (ref) for (let i = 0; i < count; i++) ref[dataIndices[i]!] = i;
   }
   return byRef;
 }
