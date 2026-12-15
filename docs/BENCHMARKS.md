@@ -2,6 +2,32 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Dense line columns and automated history
+
+Measured December 15, 2026 on the same Apple M4, macOS arm64, Node v22.23.5 and Chromium 160.0.8195.19 as the [previous run](#record-preparation-and-million-point-stress-tests). Run `pnpm build`, `pnpm bench --stress --json` and `pnpm bench:browser --stress`. Both workloads use one warmup and five measured samples at 1M, so p95 is the maximum. Targets apply to local medians.
+
+| One million points                  | Previous p50 (ms) | New p50 (ms) | New p95 (ms) |
+| ----------------------------------- | ----------------: | -----------: | -----------: |
+| Headless record preparation         |            18.914 |       18.697 |       34.342 |
+| Headless line compilation           |            80.933 |       36.172 |       63.034 |
+| Chromium synchronous initialization |              68.6 |          7.7 |         16.9 |
+| Initial Canvas commit               |             143.8 |         38.5 |         51.1 |
+| Hover                               |               9.3 |          7.4 |         11.9 |
+| Selection                           |               0.2 |          0.2 |          0.3 |
+| Resize                              |              59.7 |         30.8 |         37.5 |
+| Data replacement                    |             130.2 |         35.9 |         43.7 |
+| Theme                               |              54.6 |          1.5 |          1.8 |
+
+The browser uses numeric pairs. Synchronous initialization includes validation and preparation. Commit includes the action through `flush()`. The previous headless values summarize three runs, while the previous Chromium figures use the final rerun of #133. Projection and decimation now operate on columns. Lines still need full-resolution anchors, and headless compile p95 exceeded 50 ms. Large structural changes still span multiple frame intervals.
+
+After forced GC the mounted page used **85.99 MiB JS heap** and **57.18 MiB backing storage** (143.17 MiB combined). CDP reports backing storage separately, including typed array buffers. The earlier 210.95 MiB figure measured JS heap alone. Neither figure covers native Canvas or total browser process memory. After disposal the two readings were 2.00 and 0.30 MiB.
+
+### Reading the performance history
+
+The Browser performance workflow runs both stress workloads on pushes to main. Each summary compares the current measurements with the median of up to five previous builds matching platform, CPU, Node and Chromium. A dash indicates missing comparable history. Increases indicate slower or larger results. Timing comparisons remain informational. Workload correctness assertions still fail the job.
+
+Download the `performance-history` artifact for the rolling `history.json` (up to 100 distinct commits) and the current raw headless report. The separate `browser-performance` artifact holds the browser report. The first run seeds history, as does a run after previous artifacts expire. Manual dispatches remain separate so experimental runs cannot change the reference series.
+
 ## Record preparation and million-point stress tests
 
 On December 15, 2026, median preparation of 100,000 records returned to **1.949 ms**. The same-machine 0.7.3 rebuild took 4.501 ms. The [earlier comparison](#performance-after-072) measured 2.009 ms in 0.7.2 and 5.819 ms in 0.7.3. The test uses an unkeyed line with two numeric fields. Preparation snapshots those fields into two Float64 columns and computes each numeric extent once per binding. It still reads getters once during materialization. Keyed data, gaps, sparse arrays and records with additional string fields retain row snapshots.
@@ -42,7 +68,7 @@ The browser verified datum identity, rendered revisions, pixel changes and DOM c
 
 A separate Chromium CPU profile across the five measured iterations traced 1,283 of 4,347 samples to `visibleSelection` or its callees before the fix. Selection scanned every row, then data replacement repeated the scan during pruning and rendering. Positional selections can now use their indices directly. Explicit `dataKey` selections still resolve against the current key order.
 
-The profile suggests three priorities for further work.
+The profile identified three priorities subsequently addressed by [dense line columns](#dense-line-columns-and-automated-history).
 
 1. Reduce temporary point objects and repeated full-resolution passes in line compilation. The post-optimization CPU profile attributed 692 of 2,577 samples to `compileScene` including callees, and 610 to garbage collection across the whole workload. The line compiler projects every point before decimation and retains full-resolution anchors for interaction.
 2. Reduce tuple copying during normalization. Initial load and data replacement each spent over 75 ms in synchronous work in the comparison run. `normalizeOptionsCore` accounted for 288 samples including callees. Preserve validation and datum identity.

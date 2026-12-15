@@ -36,9 +36,25 @@ export interface CompiledScene extends Omit<ColumnScene, 'anchors'> {
 }
 
 /** Preserve the array interface on /internal without allocating it in Chart. */
-export function compileSceneCore(...args: Parameters<typeof compileColumns>): CompiledScene {
-  const compiled = compileColumns(...args);
-  return { ...compiled, anchors: anchorView(compiled.anchors) };
+export function compileSceneCore(
+  options: CanonicalOptions,
+  data: DataEngineResult,
+  config: CompileSceneConfig,
+): CompiledScene {
+  const { scene, layout, theme, origins, interactionMeta, anchors, axisFormats } = compileColumns(
+    options,
+    data,
+    config,
+  );
+  return {
+    scene,
+    layout,
+    theme,
+    origins,
+    interactionMeta,
+    anchors: anchorView(anchors),
+    axisFormats,
+  };
 }
 
 /** Creates an isolated default series registry containing all built-in compilers. */

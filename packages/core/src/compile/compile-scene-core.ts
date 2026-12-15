@@ -42,6 +42,7 @@ import {
   type AnchorColumns,
   type ResolvedSeriesStates,
   type SeriesCompiler,
+  type SeriesCompilerResult,
   type SeriesInteractionMeta,
 } from './series-compiler.js';
 
@@ -152,8 +153,11 @@ export interface CompiledScene {
 export function compileSceneCore(
   options: CanonicalOptions,
   data: DataEngineResult,
-  config: CompileSceneConfig,
-): CompiledScene {
+  config: CompileSceneConfig & {
+    previousLines?: ReadonlyMap<string, SeriesCompilerResult> | undefined;
+  },
+): CompiledScene & { lines: ReadonlyMap<string, SeriesCompilerResult> } {
+  const lines = new Map<string, SeriesCompilerResult>();
   const theme = resolveTheme(options.theme, options.palette, config.registry);
   const tickCount = config.targetTicks ?? 5;
   const layout =
@@ -455,6 +459,7 @@ export function compileSceneCore(
       const isPie = s.spec.type === 'pie';
       const hiddenItems = isPie ? hiddenSlices : hidden;
       const result = compiler.compile({
+        previous: config.previousLines?.get(s.id),
         series: s,
         seriesIndex: seriesIdx,
         table,
@@ -473,6 +478,7 @@ export function compileSceneCore(
         ...(config.fullResolution !== undefined && { fullResolution: config.fullResolution }),
       });
 
+      if (s.type === 'line') lines.set(s.id, result);
       if (result.origin) origins.set(s.id, result.origin);
       if (result.meta) seriesMeta.set(s.id, result.meta);
       const chunk = result.anchors;
@@ -551,7 +557,7 @@ export function compileSceneCore(
   const anchors = mergeAnchorChunks(anchorChunks, options.zoom.enabled ? plot : undefined);
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
-  return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats };
+  return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats, lines };
 }
 
 function applyMarkStateStyle(

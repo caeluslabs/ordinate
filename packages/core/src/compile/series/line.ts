@@ -12,7 +12,7 @@ import {
   profileStyles,
 } from './helpers.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
-import { decimatePoints } from '../decimate.js';
+import { decimateIndices } from '../decimate.js';
 import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
@@ -165,6 +165,36 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const yBuilt = scales.get(s.axis.y);
     if (!xBuilt || !yBuilt) return { nodes: [], anchors: [] };
 
+    const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
+    const ptBaseStyle: SceneStyle = {
+      fill: strokeColor,
+      stroke: theme.background,
+      strokeWidth: 1.5,
+    };
+    const prior = ctx.previous;
+    if (prior?.meta && 'count' in prior.anchors) {
+      return {
+        ...prior,
+        nodes: prior.nodes.map((node) => ({
+          ...node,
+          style:
+            node.kind === 'circle'
+              ? ptBaseStyle
+              : node.id?.startsWith('area-')
+                ? baseAreaStyle
+                : baseLineStyle,
+        })),
+        anchors: { ...prior.anchors, color: strokeColor },
+        meta: {
+          ...prior.meta,
+          states,
+          baseLineStroke: strokeColor,
+          backgroundColor: theme.background,
+          baseAreaOpacity: baseAreaStyle.opacity ?? 0.15,
+        },
+      };
+    }
+
     const lineMark = s.composition.marks.find((m) => m.type === 'line');
     const curve: Curve =
       lineMark && 'curve' in lineMark && lineMark.curve ? lineMark.curve : 'linear';
@@ -177,19 +207,26 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const baseYPx = yBuilt.kind === 'linear' ? yBuilt.scale(baseYVal) : plot.y + plot.height;
     const origin = { horiz: false, basePx: round(baseYPx) };
 
-    type SegPoint = { x: number; y: number; y0: number; dataIndex: number; value: number };
-    const segments: SegPoint[][] = [];
-    let current: SegPoint[] = [];
-
     const len = table.rawData.length;
+    // Store projected coordinates once. Keep full precision through sampling,
+    // then round in place for the interaction columns.
+    const xs = new Float64Array(len);
+    const ys = new Float64Array(len);
+    const bottoms = areaMark && lineSpec.stack ? new Float64Array(len) : undefined;
+    // A complete tuple line already has a validated value column. If projection
+    // drops a point, compact only the remaining values into a private buffer.
+    const sourceValues = s.source.kind === 'points' ? s.source.columns?.[1] : undefined;
+    let values = sourceValues ?? new Float64Array(len);
+    const dataIndices = new Int32Array(len);
+    const segments: [number, number][] = [];
+    let start = 0;
+    let totalPoints = 0;
     const getX = table.col(lineSpec.encode.x);
     const getY = table.col(lineSpec.encode.y);
     const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
     const flush = () => {
-      if (current.length > 0) {
-        segments.push(current);
-        current = [];
-      }
+      if (totalPoints > start) segments.push([start, totalPoints]);
+      start = totalPoints;
     };
     const seriesRanges =
       lineSpec.stack && yBuilt.kind === 'linear' ? adjustments.stackRanges.get(s.id) : undefined;
@@ -214,62 +251,39 @@ export const lineSeriesCompiler: SeriesCompiler = {
       }
       const py = mapCoord(yBuilt, y1Val);
       if (py === undefined) continue;
-      current.push({ x: px, y: py, y0: y0Px, dataIndex: i, value: rawY });
+      xs[totalPoints] = px;
+      ys[totalPoints] = py;
+      if (bottoms) bottoms[totalPoints] = y0Px;
+      dataIndices[totalPoints] = i;
+      if (values === sourceValues && totalPoints !== i) values = values.slice();
+      if (values !== sourceValues) values[totalPoints] = rawY;
+      totalPoints++;
     }
     flush();
 
-    const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
     const nodes: SceneNode[] = [];
-    let totalPoints = 0;
-    for (const seg of segments) totalPoints += seg.length;
-
     const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
     const sample =
       allowDecimate && lineSpec.stack
-        ? stackSample(ctx, lineSpec.stack, segments[0] ?? [])
+        ? stackSample(ctx, lineSpec.stack, xs.subarray(0, segments[0]?.[1] ?? 0))
         : undefined;
     let anyDecimated = false;
-    const drawSegments = segments.map((seg) => {
-      if (!allowDecimate || seg.length <= 2) return seg;
-      if (lineSpec.stack) {
-        if (!sample) return seg;
-        anyDecimated = true;
-        return seg.filter((pt) => sample.has(pt.dataIndex));
-      }
-      const segSpan = Math.max(
-        1,
-        Math.min(plot.width, Math.abs(seg[seg.length - 1]!.x - seg[0]!.x)),
-      );
-      const res = decimatePoints(seg, segSpan);
-      if (res.decimated) anyDecimated = true;
-      return res.points;
-    });
-
-    const avgSpacing = totalPoints > 1 ? plot.width / (totalPoints - 1) : plot.width;
-    const suppressMarkers = allowDecimate && (anyDecimated || avgSpacing < 6);
-    const mlCoords = suppressMarkers ? new Float64Array(len * 2).fill(Number.NaN) : undefined;
-    let mlSize = 0;
-    const markerlessAnchors = mlCoords
-      ? {
-          get size() {
-            return mlSize;
-          },
-          has(k: number) {
-            return Number.isInteger(k) && k >= 0 && k < len && !Number.isNaN(mlCoords[k * 2]!);
-          },
-          get(k: number) {
-            if (!Number.isInteger(k) || k < 0 || k >= len) return undefined;
-            const x = mlCoords[k * 2]!;
-            return Number.isNaN(x) ? undefined : { x, y: mlCoords[k * 2 + 1]! };
-          },
-        }
-      : undefined;
-
-    drawSegments.forEach((drawSeg, segIdx) => {
-      const topPts: AnyPoint[] = drawSeg.map((pt) => [pt.x, pt.y]);
+    segments.forEach(([start, end], segIdx) => {
+      const span = Math.max(1, Math.min(plot.width, Math.abs(xs[end - 1]! - xs[start]!)));
+      const indices =
+        allowDecimate && !lineSpec.stack ? decimateIndices(xs, ys, start, end, span) : undefined;
+      if (sample || indices) anyDecimated = true;
+      const topPts: AnyPoint[] = [];
+      const bottomPts: AnyPoint[] = [];
+      const append = (i: number) => {
+        topPts.push([xs[i]!, ys[i]!]);
+        if (areaMark) bottomPts.push([xs[i]!, bottoms?.[i] ?? baseYPx]);
+      };
+      if (indices) indices.forEach(append);
+      else for (let i = start; i < end; i++) if (!sample || sample.has(dataIndices[i]!)) append(i);
       const topD = buildCurvePath(topPts, curve);
-      if (areaMark && drawSeg.length > 1) {
-        const bottomPts: AnyPoint[] = [...drawSeg].reverse().map((pt) => [pt.x, pt.y0]);
+      if (areaMark && topPts.length > 1) {
+        bottomPts.reverse();
         const revCurve: Curve =
           curve === 'stepBefore' ? 'stepAfter' : curve === 'stepAfter' ? 'stepBefore' : curve;
         const bottomD = buildCurvePath(bottomPts, revCurve).replace(/^M/, 'L');
@@ -280,51 +294,53 @@ export const lineSeriesCompiler: SeriesCompiler = {
           style: baseAreaStyle,
         });
       }
-      if (drawSeg.length > 1) {
+      if (topPts.length > 1) {
         nodes.push({ kind: 'path', id: `line-${segIdx}`, d: topD, style: baseLineStyle });
       }
     });
 
-    const ptBaseStyle: SceneStyle = {
-      fill: strokeColor,
-      stroke: theme.background,
-      strokeWidth: 1.5,
-    };
-    const xs = new Float64Array(totalPoints);
-    const ys = new Float64Array(totalPoints);
-    const values = new Float64Array(totalPoints);
-    const dataIndices = new Int32Array(totalPoints);
-    const keys = totalPoints > 0 && table.keyed ? new Array<Key>(totalPoints) : undefined;
-    let anchorIdx = 0;
-    for (const seg of segments) {
-      const ptBaseR = seg.length === 1 ? 4 : 3.5;
-      for (const pt of seg) {
-        const rx = round(pt.x);
-        const ry = round(pt.y);
-        // A singleton has no stroke or area path, so its marker is its only geometry.
-        if (!suppressMarkers || seg.length === 1) {
+    const suppressMarkers =
+      allowDecimate && (anyDecimated || (totalPoints > 1 && plot.width / (totalPoints - 1) < 6));
+    const keys = table.keyed ? new Array<Key>(totalPoints) : undefined;
+    // Gaps and isolated points need a reverse index. Continuous lines use the
+    // data index directly, sharing the rounded anchor coordinates.
+    const lookup =
+      suppressMarkers && segments.length > 1 ? new Int32Array(len).fill(-1) : undefined;
+    let size = 0;
+    for (const [start, end] of segments) {
+      const single = end - start === 1;
+      for (let i = start; i < end; i++) {
+        const di = dataIndices[i]!;
+        const cx = (xs[i] = round(xs[i]!));
+        const cy = (ys[i] = round(ys[i]!));
+        if (keys) keys[i] = keyAt(di);
+        if (!suppressMarkers || single) {
           nodes.push({
             kind: 'circle',
-            cx: rx,
-            cy: ry,
-            r: ptBaseR,
+            cx,
+            cy,
+            r: single ? 4 : 3.5,
             style: ptBaseStyle,
-            ref: nodeRef(pt.dataIndex),
+            ref: nodeRef(di),
           });
         } else {
-          const off = pt.dataIndex * 2;
-          if (Number.isNaN(mlCoords![off]!)) mlSize++;
-          mlCoords![off] = rx;
-          mlCoords![off + 1] = ry;
+          if (lookup) lookup[di] = i;
+          size++;
         }
-        xs[anchorIdx] = rx;
-        ys[anchorIdx] = ry;
-        values[anchorIdx] = pt.value;
-        dataIndices[anchorIdx] = pt.dataIndex;
-        if (keys) keys[anchorIdx] = keyAt(pt.dataIndex);
-        anchorIdx++;
       }
     }
+    const position = (k: number) => (lookup ? (lookup[k] ?? -1) : k - dataIndices[0]!);
+    const has = (k: number) => Number.isInteger(k) && position(k) >= 0 && position(k) < totalPoints;
+    const markerlessAnchors = suppressMarkers
+      ? {
+          size,
+          has,
+          get(k: number) {
+            const i = position(k);
+            return has(k) ? { x: xs[i]!, y: ys[i]! } : undefined;
+          },
+        }
+      : undefined;
 
     return {
       nodes,
@@ -333,10 +349,10 @@ export const lineSeriesCompiler: SeriesCompiler = {
         color: strokeColor,
         kindCode: 1,
         count: totalPoints,
-        xs,
-        ys,
-        values,
-        dataIndices,
+        xs: xs.subarray(0, totalPoints),
+        ys: ys.subarray(0, totalPoints),
+        values: values.subarray(0, totalPoints),
+        dataIndices: dataIndices.subarray(0, totalPoints),
         ...(keys && { keys }),
       },
       origin,

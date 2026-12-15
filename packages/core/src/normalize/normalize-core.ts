@@ -612,18 +612,38 @@ export function normalizeOptionsCore(
         source = norm.parseItems(dataArr, dataPath);
         encode = { name: 'name', value: 'value' };
       } else if (norm.scatterPoints || (norm.allowPoints && Array.isArray(first))) {
-        const points = Array.from(dataArr, (el, i) => {
+        const count = dataArr.length;
+        const xs = new Float64Array(norm.scatterPoints ? 0 : count);
+        const ys = new Float64Array(norm.scatterPoints ? 0 : count);
+        let mixed: (readonly [Category, number | null])[] | undefined = norm.scatterPoints
+          ? []
+          : undefined;
+        for (let i = 0; i < count; i++) {
+          const el = dataArr[i];
           if (!Array.isArray(el) || el.length !== 2) {
             invalidOption('Expected [x, y] tuple', `${dataPath}[${i}]`);
           }
-          return [
-            (norm.scatterPoints ? checkNumber : checkCategory)(el[0], `${dataPath}[${i}][0]`),
-            el[1] === null && !norm.scatterPoints
-              ? null
-              : checkNumber(el[1], `${dataPath}[${i}][1]`),
-          ] as const;
-        });
-        source = { kind: 'points', points };
+          const x: unknown = el[0];
+          const y: unknown = el[1];
+          if (!mixed && isFiniteNum(x) && isFiniteNum(y)) {
+            xs[i] = x;
+            ys[i] = y;
+            continue;
+          }
+          // A category or gap needs the general representation. Never reread getters.
+          mixed ??= Array.from({ length: i }, (_, j) => [xs[j]!, ys[j]!] as const);
+          mixed.push([
+            (norm.scatterPoints ? checkNumber : checkCategory)(x, `${dataPath}[${i}][0]`),
+            y === null && !norm.scatterPoints ? null : checkNumber(y, `${dataPath}[${i}][1]`),
+          ]);
+        }
+        source = mixed
+          ? { kind: 'points', points: mixed }
+          : {
+              kind: 'points',
+              points: dataArr as readonly (readonly [number, number])[],
+              columns: [xs, ys],
+            };
         encode = { x: '__x', y: '__y' };
       } else {
         const values = Array.from(dataArr, (el, i) => {
@@ -733,7 +753,8 @@ export function normalizeOptionsCore(
       } else if (src.kind === 'numeric' || src.kind === 'points') {
         const len = src.kind === 'numeric' ? src.values.length : src.points.length;
         for (let i = 0; i < len; i++) {
-          const n = src.kind === 'numeric' ? src.values[i]! : src.points[i]![1];
+          const n =
+            src.kind === 'numeric' ? src.values[i]! : (src.columns?.[1][i] ?? src.points[i]![1]);
           if (n !== null && n < 0) {
             invalidOption(
               `Percentage stack '${stack}' requires non-negative values`,

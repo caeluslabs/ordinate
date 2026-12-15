@@ -44,6 +44,45 @@ describe('applyTransforms', () => {
 });
 
 describe('materializeSeries', () => {
+  it('snapshots numeric tuple columns without rereading the input during materialization', () => {
+    let reads = 0;
+    const point = [1, 2];
+    Object.defineProperty(point, 1, { get: () => ++reads });
+    const data = [point, [2, 3]];
+    const opts = normalizeOptions({ type: 'line', data });
+    data[1]![1] = 10;
+    const table = materializeSeries(opts.series[0]);
+    expect(table.col('__y')(1)).toBe(3);
+    expect(table.rows).toEqual([
+      { __x: 1, __y: 1 },
+      { __x: 2, __y: 3 },
+    ]);
+    expect(reads).toBe(1);
+    expect(table.rawData[0]).toBe(point);
+  });
+
+  it('keeps a numeric prefix when a gap changes tuple storage', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      data: [
+        [0, 7],
+        [1, null],
+        [2, 9],
+      ],
+    });
+    const table = materializeSeries(opts.series[0]);
+    expect(table.rows.map((r) => r['__y'])).toEqual([7, null, 9]);
+    expect(() =>
+      normalizeOptions({
+        type: 'line',
+        data: [
+          [0, 7],
+          [1, Infinity],
+        ],
+      }),
+    ).toThrowError(expect.objectContaining({ path: 'data[1][1]' }));
+  });
+
   it('keeps numeric fields in input order and snapshots values independently of raw data', () => {
     const data = [
       { amount: -0, time: 7 },

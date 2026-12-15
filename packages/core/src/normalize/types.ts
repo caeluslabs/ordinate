@@ -96,6 +96,7 @@ export type NormalizedDataSource =
     }
   | {
       readonly kind: 'points';
+      readonly columns?: readonly [Float64Array, Float64Array];
       readonly points: readonly (readonly [Category, number | null])[];
     }
   | {
