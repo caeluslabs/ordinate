@@ -12,27 +12,27 @@
   },
   "consumers": {
     "root": {
-      "baseline": 52996,
+      "baseline": 51491,
       "ceiling": 53760
     },
     "bar-canvas": {
-      "baseline": 37851,
+      "baseline": 34234,
       "ceiling": 38656
     },
     "line-canvas": {
-      "baseline": 39895,
+      "baseline": 36141,
       "ceiling": 40704
     },
     "bar-canvas-tooltip": {
-      "baseline": 41211,
+      "baseline": 37162,
       "ceiling": 41984
     },
     "bar-canvas-a11y": {
-      "baseline": 40596,
+      "baseline": 36567,
       "ceiling": 41472
     },
     "bar-canvas-components": {
-      "baseline": 37930,
+      "baseline": 34312,
       "ceiling": 38656
     }
   }

@@ -10,7 +10,7 @@ import { indexPoints, type PointGeometry } from '../scene/point-hit.js';
 import type { ArcNode, CircleNode, NodeRef, RectNode, Scene, SceneNode } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
 import { indexAria, type AriaDataItem, type AriaIndex } from './a11y.js';
-import { datumValue } from './mark-utils.js';
+import { valueReader } from './mark-utils.js';
 import { indexTooltip, type TooltipGeometry } from './tooltip.js';
 
 const columns = new WeakMap<readonly DatumAnchor[], AnchorColumns>();
@@ -75,17 +75,23 @@ function collectSceneAnchors(
   data: DataEngineResult,
   theme?: ResolvedTheme,
 ): readonly DatumAnchor[] {
-  const seriesMeta = new Map(options.series.map((series, order) => [series.id, { series, order }]));
+  const seriesMeta = new Map(
+    options.series.map((series, order) => {
+      const table = data.tables.get(series.id);
+      const valueAt = table && valueReader(series.spec, table);
+      return [series.id, { series, order, table, valueAt }];
+    }),
+  );
   const pieTotals = new Map<string, number>();
   const collected: Array<Omit<DatumAnchor, 'pieTotal'> & { pieTotal?: number }> = [];
   visitDatumMarks(scene.root, (node, ref, x, y) => {
     const { seriesId, dataIndex } = ref;
     const meta = seriesMeta.get(seriesId);
-    const table = data.tables.get(seriesId);
-    if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
-    const { series, order } = meta;
+    if (!meta?.table || !meta.valueAt || dataIndex < 0 || dataIndex >= meta.table.rawData.length)
+      return;
+    const { series, order, table } = meta;
     const isPie = series.spec.type === 'pie';
-    const value = datumValue(series.spec, table.rows[dataIndex]!);
+    const value = meta.valueAt(dataIndex);
     if (node.kind === 'arc' && isPie && value !== null && value > 0) {
       if (!theme) {
         const mid = (node.startAngle + node.endAngle) / 2;
@@ -98,7 +104,7 @@ function collectSceneAnchors(
     collected.push({
       seriesId,
       dataIndex,
-      key: table.keys[dataIndex]!,
+      key: table.keyed ? table.keys[dataIndex]! : dataIndex,
       x,
       y,
       color:

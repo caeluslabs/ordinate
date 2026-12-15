@@ -5,7 +5,7 @@ import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layo
 import type { CanonicalOptions } from '../normalize/types.js';
 import {
   channels,
-  datumValue,
+  valueReader,
   percentLabel,
   seriesLabel,
   sizeLabel,
@@ -130,38 +130,27 @@ export function indexAria(
     const pie = spec.type === 'pie';
     if (!pie && hidden?.has(s.id)) continue;
     const visible = (i: number) => !pie || !hiddenSlices?.has(pieLegendId(s.id, keyAt(i)));
+    const getVal = valueReader(spec, table);
     let total = 0;
     if (pie) {
       for (let i = 0; i < len; i++) {
-        if (visible(i)) total += datumValue(spec, table.rows[i]!) ?? 0;
+        if (visible(i)) total += getVal(i) ?? 0;
       }
       if (total <= 0) continue;
     }
 
     const { cat, val } = channels(spec);
     const catField = pie ? spec.encode.name : spec.encode[cat];
-    const valField = pie
-      ? spec.encode.value
-      : spec.type === 'heatmap'
-        ? spec.encode.color
-        : spec.encode[val];
     const getCat = table.col(catField);
-    const getVal = table.col(valField);
     const sizeField = s.size?.field;
     const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
     const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
     const before = itemCount;
 
     const texts = (i: number) => {
-      if (pie) {
-        const row = table.rows[i]!;
-        const value = datumValue(spec, row);
-        const text = value === null ? '—' : formatValue(value, valFmt);
-        return [String(row[catField] ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
-      }
-      const rawV = getVal(i);
-      const value = typeof rawV === 'number' && Number.isFinite(rawV) ? rawV : null;
+      const value = getVal(i);
       const text = value === null ? '—' : formatValue(value, valFmt);
+      if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
       const extra = sizeField ? sizeLabel(sizeField, table.rows[i]!, formatValue) : '';
       return [formatValue(getCat(i), catFmt), text + extra];
     };
@@ -173,7 +162,7 @@ export function indexAria(
     handlers.set(s.id, { keyAt, announce });
     for (let i = 0; i < len; i++) {
       const ai = refs[i]!;
-      if (ai < 0 || !visible(i) || (pie && !datumValue(spec, table.rows[i]!))) continue;
+      if (ai < 0 || !visible(i) || (pie && !getVal(i))) continue;
       if (needTable) {
         const cells = texts(i);
         tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);

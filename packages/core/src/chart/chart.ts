@@ -56,12 +56,13 @@ import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/type
 import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
-import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
+import { hitTest, type HitResult } from '../scene/hit-test.js';
+import { linkHitTestScene } from '../scene/link-hit-test.js';
 import { indexPoints, findNearestPointHit, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 import type { AriaIndex, indexAria, toAriaHostState } from './a11y.js';
-import { datumValue } from './mark-utils.js';
+import { valueReader } from './mark-utils.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
 import type { indexTooltip, resolveTooltip, TooltipGeometry } from './tooltip.js';
 
@@ -124,6 +125,8 @@ function validateCanonicalTokens(options: CanonicalOptions, theme: ResolvedTheme
   });
 }
 
+type Selection = Map<string, { seriesId: string; key: Key }>;
+
 const selectionToken = (seriesId: string, key: Key): string =>
   `${seriesId}\0${typeof key}:${String(key)}`;
 
@@ -185,7 +188,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private dpr: number;
   private hovered: { seriesId: string; dataIndex: number } | null = null;
   private focusedIndex: number | null = null;
-  private selectedKeys = new Set<string>();
+  private selectedKeys: Selection = new Map();
   private hiddenLegend = createHiddenLegend();
   private legendHovered = false;
   private skipNextAnimation = false;
@@ -398,8 +401,33 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (s.spec.type !== 'pie' && hidden.series.has(s.id)) continue;
       const table = data.tables.get(s.id);
       if (!table) continue;
-      for (let i = 0; i < table.keys.length; i++) {
-        const key = table.keys[i]!;
+      // Positional keys already identify the row. Avoid allocating and scanning
+      // a million keys for a single click or a data replacement.
+      if (!table.keyed && this.selectedKeys.size < table.rawData.length) {
+        const indices: number[] = [];
+        for (const { seriesId, key } of this.selectedKeys.values()) {
+          if (
+            seriesId !== s.id ||
+            typeof key !== 'number' ||
+            !Number.isInteger(key) ||
+            key < 0 ||
+            key >= table.rawData.length ||
+            !(key in table.rawData)
+          )
+            continue;
+          if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) continue;
+          indices.push(key);
+        }
+        // Markerless lines synthesize selected markers in this paint order.
+        if (indices.length > 1) indices.sort((a, b) => a - b);
+        for (const i of indices) {
+          marks.set(selectionToken(s.id, i), markStateKey(s.id, i));
+        }
+        continue;
+      }
+      const keys = table.keys;
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i]!;
         const token = selectionToken(s.id, key);
         if (!this.selectedKeys.has(token)) continue;
         if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) continue;
@@ -433,36 +461,29 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     options: CanonicalOptions,
     data: DataEngineResult,
     hidden: HiddenLegend,
-  ): Set<string> {
+  ): Selection {
     if (options.interaction.selection === 'none' || this.selectedKeys.size === 0) {
-      return new Set();
+      return new Map();
     }
     const valid = this.visibleSelection(options, data, hidden);
-    const kept = [...this.selectedKeys].filter((tok) => valid.has(tok));
+    const kept = [...this.selectedKeys].filter(([tok]) => valid.has(tok));
     if (options.interaction.selection === 'single' && kept.length > 1) {
-      return new Set([kept[kept.length - 1]!]);
+      return new Map([kept[kept.length - 1]!]);
     }
-    return new Set(kept);
+    return new Map(kept);
   }
 
   private toggleSelection(seriesId: string, dataIndex: number): boolean {
     const mode = this.canonical.interaction.selection;
     if (mode === 'none') return false;
-    const key = this.dataResult.tables.get(seriesId)?.keys[dataIndex];
+    const table = this.dataResult.tables.get(seriesId);
+    if (!table || !(dataIndex in table.rawData)) return false;
+    const key = table.keyed ? table.keys[dataIndex] : dataIndex;
     if (key === undefined) return false;
     const tok = selectionToken(seriesId, key);
-    if (mode === 'single') {
-      if (this.selectedKeys.size === 1 && this.selectedKeys.has(tok)) {
-        this.selectedKeys.clear();
-      } else {
-        this.selectedKeys.clear();
-        this.selectedKeys.add(tok);
-      }
-    } else if (this.selectedKeys.has(tok)) {
-      this.selectedKeys.delete(tok);
-    } else {
-      this.selectedKeys.add(tok);
-    }
+    const selected = this.selectedKeys.delete(tok);
+    if (mode === 'single') this.selectedKeys.clear();
+    if (!selected) this.selectedKeys.set(tok, { seriesId, key });
     return true;
   }
 
@@ -694,13 +715,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const { seriesId, dataIndex } = hit.ref;
     const table = this.dataResult.tables.get(seriesId);
     const series = this.canonical.series.find((s) => s.id === seriesId);
-    if (!table || !series || dataIndex < 0 || dataIndex >= table.rows.length) return null;
+    if (!table || !series || dataIndex < 0 || dataIndex >= table.rawData.length) return null;
     return {
       seriesId,
       dataIndex,
-      key: table.keys[dataIndex]!,
+      key: table.keyed ? table.keys[dataIndex]! : dataIndex,
       datum: table.rawData[dataIndex] as Datum<Row>,
-      value: datumValue(series.spec, table.rows[dataIndex]!),
+      value: valueReader(series.spec, table)(dataIndex),
       position: { x: hit.x, y: hit.y },
       ...(event !== undefined && { event }),
     };
@@ -951,7 +972,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         ? prepareData(candidateCanonical, hidden.series, full.tables)
         : full;
       this.selectedKeys = replacing
-        ? new Set()
+        ? new Map()
         : this.pruneSelection(candidateCanonical, data, hidden);
       this.hiddenLegend = hidden;
       this.dataResult = data;

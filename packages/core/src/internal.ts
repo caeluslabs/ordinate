@@ -53,7 +53,8 @@ export { defineOptions, type ChartOptions, type ChartServices } from './chart/ch
 export { Chart } from './entries/builtin-chart.js';
 export * from './scene/types.js';
 export * from './scene/to-svg.js';
-export * from './scene/hit-test.js';
+export { hitTest, type HitResult } from './scene/hit-test.js';
+export { linkHitTestScene } from './scene/link-hit-test.js';
 export { findNearestPointHit, POINT_HIT_RADIUS } from './scene/point-hit.js';
 export * from './text/measurer.js';
 export * from './adapter/graphics-adapter.js';

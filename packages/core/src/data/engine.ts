@@ -46,23 +46,87 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
   invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
 }
 
+// Dense line compilers read columns directly. Retain two numbers per point
+// instead of a second set of row objects when the records have that shape.
+function snapshotRecords(
+  rows: readonly DataRow[],
+  compact: boolean,
+): {
+  buildRows: () => readonly DataRow[];
+  col: SeriesTable['col'];
+} {
+  const count = rows.length;
+  const first = 0 in rows ? { ...rows[0] } : undefined;
+  const fields = compact && first ? Object.keys(first) : [];
+  const a = fields[0]!;
+  const b = fields[1]!;
+  if (
+    !first ||
+    fields.length !== 2 ||
+    typeof first[a] !== 'number' ||
+    typeof first[b] !== 'number'
+  ) {
+    return finish([], first);
+  }
+
+  const left = new Float64Array(count);
+  const right = new Float64Array(count);
+  left[0] = first[a];
+  right[0] = first[b];
+  const unpack = (length: number) =>
+    Array.from({ length }, (_, i) => ({ [a]: left[i], [b]: right[i] }));
+
+  for (let i = 1; i < count; i++) {
+    if (!(i in rows)) return finish(unpack(i), undefined);
+    // Snapshot before inspecting fields. A later row can introduce getters.
+    const row = { ...rows[i] };
+    let field = 0;
+    for (const key in row) {
+      const value = row[key];
+      if (key !== (field === 0 ? a : b) || typeof value !== 'number') return finish(unpack(i), row);
+      if (field++ === 0) left[i] = value;
+      else right[i] = value;
+    }
+    if (field !== 2) return finish(unpack(i), row);
+  }
+  return {
+    buildRows: () => unpack(count),
+    col: (field) => {
+      const column = field === a ? left : field === b ? right : undefined;
+      return (i) => column?.[i];
+    },
+  };
+
+  // Preserve all fields and sparse holes without rereading the prefix.
+  function finish(records: DataRow[], current: DataRow | undefined) {
+    const i = records.length;
+    records.length = count;
+    if (current) records[i] = current;
+    for (let j = i + 1; j < count; j++) {
+      if (j in rows) records[j] = { ...rows[j] };
+    }
+    return { buildRows: () => records, col: (f: string) => (i: number) => records[i]?.[f] };
+  }
+}
+
 /** Materializes any `NormalizedSeries` data source into a uniform `SeriesTable`. */
 export function materializeSeries(series: NormalizedSeries): SeriesTable {
   const { source } = series;
   let buildRows: () => readonly DataRow[];
   let col: SeriesTable['col'];
   let rawData: readonly unknown[];
-  let recRows: readonly DataRow[] | undefined;
   let dataKey: string | undefined;
 
   switch (source.kind) {
     case 'records': {
-      // Snapshot enumerable fields once, including accessors on heterogeneous rows.
-      const recs = (recRows = source.rows.map((row) => ({ ...row })));
-      dataKey = source.dataKey;
       rawData = source.rows;
-      buildRows = () => recs;
-      col = (f) => (i) => recs[i]?.[f];
+      dataKey = source.dataKey;
+      const records = snapshotRecords(
+        source.rows,
+        series.spec.type === 'line' && dataKey === undefined,
+      );
+      buildRows = records.buildRows;
+      col = records.col;
       break;
     }
     case 'numeric': {
@@ -121,7 +185,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     },
     get keys(): readonly Key[] {
       return (cachedKeys ??=
-        dataKey !== undefined ? recRows!.map((r) => r[dataKey] as Key) : rawData.map((_, i) => i));
+        dataKey !== undefined ? this.rows.map((r) => r[dataKey] as Key) : rawData.map((_, i) => i));
     },
     ...(dataKey !== undefined && { keyed: true }),
     rawData,
@@ -154,6 +218,32 @@ class Extent {
     if (Number.isFinite(low) && low < this.min) this.min = low;
     if (Number.isFinite(high) && high > this.max) this.max = high;
   }
+}
+
+function numericExtent(
+  getVal: (i: number) => unknown,
+  count: number,
+  axisId: string,
+  type: AxisType,
+) {
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const val = getVal(i);
+    if (val === null || val === undefined) continue;
+    if (typeof val !== 'number' || !Number.isFinite(val)) {
+      invalidOption(
+        `Axis '${axisId}' (${type}) requires finite numeric values, got '${String(val)}'`,
+        `axes.${axisId}`,
+      );
+    }
+    if (type === 'log' && val <= 0) {
+      invalidOption(`Log axis '${axisId}' requires strictly positive values`, `axes.${axisId}`);
+    }
+    if (val < low) low = val;
+    if (val > high) high = val;
+  }
+  return [low, high] as const;
 }
 
 function resolveDomain(
@@ -312,24 +402,6 @@ export function prepareData(
     const full = new Extent();
     let hasBarValueAxis = false;
 
-    const requireFiniteNumber = (val: unknown): number => {
-      if (typeof val !== 'number' || !Number.isFinite(val)) {
-        invalidOption(
-          `Axis '${axisId}' (${type}) requires finite numeric values, got '${String(val)}'`,
-          `axes.${axisId}`,
-        );
-      }
-      return val;
-    };
-
-    const recordVal = (n: number, active: boolean) => {
-      if (type === 'log' && n <= 0) {
-        invalidOption(`Log axis '${axisId}' requires strictly positive values`, `axes.${axisId}`);
-      }
-      full.include(n);
-      if (active) shown.include(n);
-    };
-
     for (const b of bindings) {
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
@@ -337,12 +409,9 @@ export function prepareData(
       if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
-      const getVal = b.table.col(b.field);
-      for (let i = 0; i < b.table.rawData.length; i++) {
-        const val = getVal(i);
-        if (val === null || val === undefined) continue;
-        recordVal(requireFiniteNumber(val), active);
-      }
+      const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);
+      full.include(low, high);
+      if (active) shown.include(low, high);
     }
 
     const stackExt = adjustments.stackAxisExtents.get(axisId);
@@ -354,8 +423,11 @@ export function prepareData(
         hasVisible ? stackExt.visMax : stackExt.fullMax,
       );
       if (stackExt.hasFullPercent) {
-        recordVal(0, !hasVisible || stackExt.hasPercent);
-        recordVal(100, !hasVisible || stackExt.hasPercent);
+        if (type === 'log') {
+          invalidOption(`Log axis '${axisId}' requires strictly positive values`, `axes.${axisId}`);
+        }
+        full.include(0, 100);
+        if (!hasVisible || stackExt.hasPercent) shown.include(0, 100);
       }
     }
     if (hasBarValueAxis && type === 'linear') {

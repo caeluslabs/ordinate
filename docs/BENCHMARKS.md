@@ -2,9 +2,55 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Record preparation and million-point stress tests
+
+On December 15, 2026, median preparation of 100,000 records returned to **1.949 ms**. The same-machine 0.7.3 rebuild took 4.501 ms. The [earlier comparison](#performance-after-072) measured 2.009 ms in 0.7.2 and 5.819 ms in 0.7.3. The test uses an unkeyed line with two numeric fields. Preparation snapshots those fields into two Float64 columns and computes each numeric extent once per binding. It still reads getters once during materialization. Keyed data, gaps, sparse arrays and records with additional string fields retain row snapshots.
+
+### Headless results
+
+Run `pnpm build`, then `pnpm bench --json` and `pnpm bench --stress --json`. Both builds used the same harness on an Apple M4 with 16 GiB RAM, macOS arm64 and Node v22.23.5. Each cell reports the median of that percentile across three independent runs, in milliseconds. Each run uses one warmup and five samples at these sizes, so p95 is the slowest sample. The 100k results use the default command. The 1M results use the stress command.
+
+| Stage                           | 0.7.3 (`0515f1a`) p50 | Current p50 | Current p95 |
+| ------------------------------- | --------------------: | ----------: | ----------: |
+| Prepare 100k records            |                 4.501 |       1.949 |       3.553 |
+| Compile 100k line               |                 6.138 |       6.365 |      13.206 |
+| Prepare 1M records              |                54.641 |      18.914 |      32.754 |
+| Compile 1M line                 |               100.687 |      80.933 |     195.054 |
+| Cold hit on 1M separate circles |                35.418 |      35.406 |     120.237 |
+| Cold hit on 1M line anchors     |                 8.734 |       8.467 |       9.166 |
+| Warm hover commit on 1M line    |                 0.021 |       0.070 |       0.117 |
+| Item tooltip lookup on 1M line  |                 0.015 |       0.017 |       0.021 |
+
+Compilation dominates the line workload and varies substantially across runs. The three 1M compile medians ranged from 79.009 to 118.997 ms. The separate circle test includes grid construction. The first full-resolution line hit builds a smaller index. A separate `pnpm bench --stress --profile-format --json` run measured 2.442 ms for tooltip indexing and 4.451 ms for the accessibility model at 1M. The process-wide Node heap reading at 1M fell from 581.7 to 453.6 MiB. This includes fixtures, excludes external typed-array storage and uses no forced GC.
+
+### Chromium results at one million points
+
+Run `pnpm bench:browser --stress` with the [browser setup](#real-browser-rendering-57). Chromium 160.0.8195.19 ran the numeric tuple fixture at DPR 2 with animation disabled, one warmup and five samples. This workload bypasses record snapshots. The two runs compare the implementation immediately before and after the positional selection optimization. All times are milliseconds. Commit includes the synchronous action through `flush()`. Frame opportunity includes two subsequent animation frame callbacks.
+
+| Stage            | Before selection fix, commit p50 | Sync p50 | Commit p50 | Commit p95 | Frame opportunity p50 |
+| ---------------- | -------------------------------: | -------: | ---------: | ---------: | --------------------: |
+| Initial          |                            142.1 |     76.3 |      153.3 |      178.9 |                 155.5 |
+| Hover            |                              7.2 |      7.9 |        8.1 |       10.7 |                  26.2 |
+| Selection        |                            117.1 |      0.1 |        0.2 |        0.2 |                  26.1 |
+| Resize           |                             64.6 |      0.8 |       76.8 |       91.4 |                  92.8 |
+| Data replacement |                            407.4 |     80.3 |      154.4 |      258.5 |                 164.6 |
+| Theme            |                             49.3 |      0.1 |       68.9 |      145.4 |                  75.1 |
+
+After restoring paint order for multiple selections, a final stress rerun measured 1.919 ms for preparation at 100k and 18.964 ms at 1M. The 1M headless compile took 135.291 ms. Browser commit medians were 143.8 ms for initial load, 9.3 ms for hover, 0.2 ms for selection, 59.7 ms for resize, 130.2 ms for replacement and 54.6 ms for theme changes.
+
+The browser verified datum identity, rendered revisions, pixel changes and DOM cleanup. In the comparison run, page JS heap after forced GC measured 0.74 MiB before load, 210.95 MiB mounted after the theme change and 2.00 MiB after disposal. Native memory is outside this measurement. The five samples recorded 21 long tasks, up to 262 ms, including fixture work.
+
+A separate Chromium CPU profile across the five measured iterations traced 1,283 of 4,347 samples to `visibleSelection` or its callees before the fix. Selection scanned every row, then data replacement repeated the scan during pruning and rendering. Positional selections can now use their indices directly. Explicit `dataKey` selections still resolve against the current key order.
+
+The profile suggests three priorities for further work.
+
+1. Reduce temporary point objects and repeated full-resolution passes in line compilation. The post-optimization CPU profile attributed 692 of 2,577 samples to `compileScene` including callees, and 610 to garbage collection across the whole workload. The line compiler projects every point before decimation and retains full-resolution anchors for interaction.
+2. Reduce tuple copying during normalization. Initial load and data replacement each spent over 75 ms in synchronous work in the comparison run. `normalizeOptionsCore` accounted for 288 samples including callees. Preserve validation and datum identity.
+3. Investigate large resize and theme commits. Both still invoke scene compilation. Median pixel readbacks took only 1.1–1.2 ms. These local timings include run-to-run variation and are informational.
+
 ## Performance after 0.7.2
 
-Measured December 15, 2026 on one Apple M4 with 16 GiB RAM, macOS arm64, Node v22.23.5 and Chromium 160.0.8195.19. The three readings in each cell follow the same order, **0.7.1 release (`25a348e`) → 0.7.2 runtime (`1c95f2e`) → this candidate**. All three use the same benchmark scripts and built ESM. The 0.7.2 version commit (`26de2bf`) changed only release metadata. See [bundle measurements](STATUS.md#bundle-size-pnpm-size).
+Measured December 15, 2026 on one Apple M4 with 16 GiB RAM, macOS arm64, Node v22.23.5 and Chromium 160.0.8195.19. The three readings in each cell follow the same order, **0.7.1 release (`25a348e`) → 0.7.2 runtime (`1c95f2e`) → 0.7.3 runtime (`e719c08`)**. All three use the same benchmark scripts and built ESM. The 0.7.2 version commit (`26de2bf`) changed only release metadata. See [bundle measurements](STATUS.md#bundle-size-pnpm-size).
 
 At 100k points the median initial Canvas commit fell from 58.3 to 19.0 ms and mounted JS heap from 61.86 to 23.21 MiB. Most of both gains were already present in `1c95f2e`. This pass reduced median cold anchor lookup from 2.055 to 0.844 ms and first hover commit from 4.7 to 3.4 ms. Hover frame opportunity still took 31.3 ms versus 27.3 ms in 0.7.1.
 
@@ -18,7 +64,7 @@ Run `pnpm build` and `pnpm bench --json`. The [corrected workload](#corrected-wo
 |  10,000 | 0.791 → 0.573 → 0.631 |  2.130 → 1.419 → 1.962 | 0.007 → 0.014 → 0.005 | 0.281 → 0.231 → 0.101 |   55.5 → 43.6 → 14.9 |
 | 100,000 | 4.847 → 2.009 → 5.819 | 23.324 → 9.513 → 5.951 | 0.013 → 0.009 → 0.008 | 3.190 → 2.055 → 0.844 | 236.2 → 103.1 → 70.6 |
 
-Record preparation grew from 2.009 to 5.819 ms at 100k. The candidate snapshots all records so getters introduced on later rows are evaluated once during materialization. The browser fixture uses numeric pairs and bypasses this record-copying step.
+Record preparation grew from 2.009 to 5.819 ms at 100k. Version 0.7.3 snapshots all records so getters introduced on later rows are evaluated once during materialization. The browser fixture uses numeric pairs and bypasses this record-copying step.
 
 ### Chromium Canvas
 
@@ -323,7 +369,7 @@ All timings below are milliseconds. Frame opportunity is a double-rAF proxy, not
 |  10,000 |                   0.68 |                  7.32 |                   1.91 |                   0 |
 | 100,000 |                   0.68 |                 53.71 |                   1.90 |     20 (100–204 ms) |
 
-All measured stages passed the expected-hit, rendered-revision and pixel-change assertions. No 1M stress workload was executed. The timings are a reference, not CI budgets. The 100k workload still spends substantial time on structural updates, even though interaction commits are much shorter. The post-disposal heap is not identical to the pre-load heap; these observations do not establish a leak or prove complete reclamation.
+All measured stages passed the expected-hit, rendered-revision and pixel-change assertions. The original reference run stopped at 100k. See the [later 1M results](#record-preparation-and-million-point-stress-tests). The timings are a reference, not CI budgets. The 100k workload still spends substantial time on structural updates, even though interaction commits are much shorter. The post-disposal heap is not identical to the pre-load heap; these observations do not establish a leak or prove complete reclamation.
 
 ---
 

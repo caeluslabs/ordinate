@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-15 (package version 0.7.2, API contract v0.4). The modular animation changes are pending release. [Runtime and heap measurements](BENCHMARKS.md#performance-after-072)
+Verified on 2026-12-15 (package version 0.7.3, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Record preparation and million-point measurements](BENCHMARKS.md#record-preparation-and-million-point-stress-tests)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,34 +12,40 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      75,575 B |      73,578 B |    281,043 B |         76,800 B |            3,222 B |
-| `dist/core.js`       |      47,118 B |      45,173 B |    173,770 B |         47,995 B |            2,822 B |
+| `dist/index.js`      |      75,575 B |      74,249 B |    283,170 B |         76,800 B |            2,551 B |
+| `dist/core.js`       |      47,118 B |      45,978 B |    176,315 B |         47,995 B |            2,017 B |
 | `dist/series.js`     |      16,472 B |      16,265 B |     59,647 B |         17,408 B |            1,143 B |
-| `dist/components.js` |      22,908 B |      22,921 B |     83,440 B |         23,429 B |              508 B |
-| `dist/renderers.js`  |       7,835 B |       9,120 B |     30,791 B |          9,216 B |               96 B |
-| `dist/all.js`        |      75,577 B |      73,581 B |    281,055 B |         76,800 B |            3,219 B |
-| `dist/internal.js`   |      76,221 B |      75,601 B |    289,004 B |         77,312 B |            1,711 B |
+| `dist/components.js` |      22,908 B |      22,824 B |     83,091 B |         23,429 B |              605 B |
+| `dist/renderers.js`  |       7,835 B |       8,302 B |     27,754 B |          9,216 B |              914 B |
+| `dist/all.js`        |      75,577 B |      74,251 B |    283,182 B |         76,800 B |            2,549 B |
+| `dist/internal.js`   |      76,221 B |      76,318 B |    291,283 B |         77,312 B |              994 B |
 
-### PR justification for the animation budget transfer
+The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
+
+### 0.7.3 animation budget transfer
 
 With the same locked toolchain, moving the reconciler from core to the optional component changes the reachable gzip sizes from 50,835 to 45,173 B for core and from 19,204 to 22,921 B for components compared with `1c95f2e`. The combined measurement drops 1,945 B. Components exceeds its previous 19,712 B ceiling and 21,495 B cumulative limit.
 
-Following the [component boundary precedent](decisions/component-boundaries.md), transfer exactly the 3,717 B component increase from core to components in both allocations. Core’s baseline changes from 50,835 to 47,118 B and its ceiling from 51,712 to 47,995 B. The component baseline changes from 19,191 to 22,908 B and its ceiling from 19,712 to 23,429 B. Combined baselines remain 70,026 B and ceilings remain 71,424 B. Growth allowances and all consumer budgets are unchanged.
+Following the [component boundary precedent](decisions/component-boundaries.md), transfer exactly the 3,717 B component increase from core to components in both allocations. Core’s baseline changes from 50,835 to 47,118 B and its ceiling from 51,712 to 47,995 B. The component baseline changes from 19,191 to 22,908 B and its ceiling from 19,712 to 23,429 B. Combined baselines remain 70,026 B and ceilings remain 71,424 B. The animation transfer left growth allowances and consumer budgets unchanged.
 
 ### Minified browser consumer bundles
 
 `pnpm check:dist` builds each fixture separately and checks which component implementations it retains. [Component boundaries](decisions/component-boundaries.md)
 
-The six baselines match the local rebuild of `1c95f2e`. Adding `animate` to Bar + Canvas brings the bundle to 37,094 B gzip, 3,015 B above the minimal chart. Distribution checks verify that the minimal bundles omit the reconciler and that root and the explicit registration retain it.
+#### PR justification for lower consumer baselines
 
-| Fixture                             | Gzip baseline | Measured gzip |   Change | Minified raw | Absolute ceiling | Effective headroom |
-| ----------------------------------- | ------------: | ------------: | -------: | -----------: | ---------------: | -----------------: |
-| Root                                |      52,996 B |      51,270 B | -1,726 B |    137,314 B |         53,760 B |            2,490 B |
-| Bar + Canvas                        |      37,851 B |      34,079 B | -3,772 B |     92,637 B |         38,656 B |            4,577 B |
-| Line + Canvas                       |      39,895 B |      35,976 B | -3,919 B |     97,366 B |         40,704 B |            4,728 B |
-| Bar + Canvas + tooltip              |      41,211 B |      37,008 B | -4,203 B |     99,803 B |         41,984 B |            4,976 B |
-| Bar + Canvas + a11y                 |      40,596 B |      36,426 B | -4,170 B |     98,069 B |         41,472 B |            5,046 B |
-| Bar + Canvas + four core components |      37,930 B |      34,167 B | -3,763 B |     92,873 B |         38,656 B |            4,489 B |
+[Linux CI for 0.7.3](https://github.com/caeluslabs/ordinate/actions/runs/49501500498/job/152392834527) passed on `0515f1a` and confirmed smaller bundles after modular animation became optional. The six new baselines use those gzip readings so the cumulative check protects the reduction. The locked local rebuild matched all six Linux minified raw sizes. Entry baselines, absolute ceilings and fixtures stay unchanged. The growth allowances remain 2,304 B per entry and 1,280 B per consumer.
+
+| Fixture                             | Old baseline | Linux 0.7.3 baseline | Reduction | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
+| ----------------------------------- | -----------: | -------------------: | --------: | ---------: | -----------------: | ---------------: | -----------------: |
+| Root                                |     52,996 B |             51,491 B |   1,505 B |   51,755 B |          138,385 B |         53,760 B |            1,016 B |
+| Bar + Canvas                        |     37,851 B |             34,234 B |   3,617 B |   34,651 B |           93,898 B |         38,656 B |              863 B |
+| Line + Canvas                       |     39,895 B |             36,141 B |   3,754 B |   36,546 B |           98,627 B |         40,704 B |              875 B |
+| Bar + Canvas + tooltip              |     41,211 B |             37,162 B |   4,049 B |   37,540 B |          101,064 B |         41,984 B |              902 B |
+| Bar + Canvas + a11y                 |     40,596 B |             36,567 B |   4,029 B |   36,901 B |           99,140 B |         41,472 B |              946 B |
+| Bar + Canvas + four core components |     37,930 B |             34,312 B |   3,618 B |   34,736 B |           94,134 B |         38,656 B |              856 B |
+
+Against a local 0.7.3 rebuild, this patch adds 485 B gzip to root and 572 B to Bar + Canvas. The shared core now contains the numeric record snapshot and positional selection logic. Registering `animate` brings Bar + Canvas to 37,649 B gzip, 2,998 B above the minimal chart. Distribution checks verify that the minimal bundles omit the reconciler and that root and the explicit registration retain it.
 
 ### Zoom and pan PR justification for size review
 
@@ -58,6 +64,8 @@ Use pre-change Components as its baseline. The other four exceed the cumulative 
 With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional registration reduces that increase to 433 B. Line + Canvas grows by 429 B. Distribution checks verify that both the gesture handler and viewport calculation drop out of unrelated modular builds. All modular consumer baselines and limits stay fixed.
 
 ## Implemented
+
+- Unkeyed lines with two numeric record fields keep compact columns and reconstruct rows on demand. A change in field order, missing data or additional string fields switches to row snapshots without replaying getters. Pointer events read the value column directly. Sparse positional selections resolve by index while explicit keys still follow reordered records.
 
 - The Canvas adapter caches paths for reused scene nodes and avoids redundant drawing state changes. Canvas and SVG share scene geometry helpers, and layout shares resolved axis metadata with rendering, tooltips, and accessibility.
 
@@ -152,6 +160,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Further capabilities (not committed release dates): other A5 types, log scale, live SVG renderer, line color encoding, streaming, and SSR/React.
+1. The [one-million-point runs](BENCHMARKS.md#record-preparation-and-million-point-stress-tests) passed in Node and Chromium. Investigate full-resolution line projection and temporary allocations, tuple normalization and repeated compilation on resize and theme changes. In the final rerun, median Canvas commits at 1M took 143.8 ms for initial load, 130.2 ms for replacement and 0.2 ms for positional selection.
+2. Further capabilities (not committed release dates): other A5 types, log scale, live SVG renderer, line color encoding, streaming, and SSR/React.
 
-The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational, and the optional million-point browser stress workload has not been executed in the reference run. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).
+The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).
