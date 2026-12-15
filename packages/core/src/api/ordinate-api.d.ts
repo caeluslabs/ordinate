@@ -144,9 +144,12 @@ export interface CartesianEncoding<Row> {
   color?: Field<Row>;
 }
 export interface ScatterEncoding<Row> extends CartesianEncoding<Row> { size?: Field<Row>; }
+export interface HistogramEncoding<Row> { value: Field<Row>; }
+export interface HistogramBin { readonly x0: number; readonly x1: number; readonly count: number; }
 export interface PieEncoding<Row> { name: Field<Row>; value: Field<Row>; color?: Field<Row>; }
 type RecordSource<Row, E> = { data?: readonly Row[]; dataKey?: Field<Row>; encode: E };
 type PositionalSource<D> = { data: D; dataKey?: never; encode?: never };
+type HistogramSource<Row> = { data?: readonly Row[]; dataKey?: never; encode: HistogramEncoding<Row> } | PositionalSource<readonly number[]>;
 type CartesianSource<Row> = RecordSource<Row, CartesianEncoding<Row>> | PositionalSource<NumericData | PointData>;
 type PieSource<Row> = RecordSource<Row, PieEncoding<Row>> | PositionalSource<NumericData | PieData>;
 export type BarSeriesOption<Row, A extends string = string, I extends string = string> =
@@ -188,8 +191,14 @@ export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieS
   type: 'pie'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
+export type HistogramSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, BarStyle> & HistogramSource<Row> & {
+    type: 'histogram'; axis?: AxisBinding<A>; bins?: number | readonly number[]; labels?: never;
+    stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
+    orientation?: never; innerRadius?: never; outerRadius?: never;
+  };
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I>;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I>;
 type RequireData<S> = S extends RadarSeriesOption | HeatmapSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
@@ -217,7 +226,7 @@ export interface InitOptions {
   renderer?: 'canvas' | 'svg';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number];
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };
@@ -239,8 +248,8 @@ export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: nev
 type SeriesFields<Row, A extends string> = {
   name?: string; color?: Color; style?: BarStyle | ScatterStyle; states?: SeriesBase<string, BarStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData; dataKey?: Field<Row>;
-  encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row>>;
-  axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; stack?: string;
+  encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row>>;
+  axis?: AxisBinding<A>; bins?: number | readonly number[]; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
   decimation?: 'auto' | 'off';
   area?: boolean | { style?: GraphicStyle };

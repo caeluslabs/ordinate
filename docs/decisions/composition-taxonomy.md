@@ -31,5 +31,6 @@
 | `radar`                                | area, line, point | radar                   | none                                             |
 | `scatter`                              | point             | cartesian               | none                                             |
 | `scatter` with size encoding (bubble)  | point with size   | cartesian               | none                                             |
+| `histogram`                            | rect (`x`, `x2`)  | cartesian               | `bin` transform (none post-scale)                |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

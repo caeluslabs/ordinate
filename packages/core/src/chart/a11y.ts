@@ -142,6 +142,7 @@ export function indexAria(
     const { cat, val } = channels(spec);
     const catField = pie ? spec.encode.name : spec.encode[cat];
     const getCat = table.col(catField);
+    const getCatEnd = spec.type === 'histogram' ? table.col(spec.encode.x2) : undefined;
     const sizeField = s.size?.field;
     const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
     const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
@@ -151,8 +152,11 @@ export function indexAria(
       const value = getVal(i);
       const text = value === null ? '—' : formatValue(value, valFmt);
       if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
+      const catLabel = getCatEnd
+        ? `${formatValue(getCat(i), catFmt)}–${formatValue(getCatEnd(i), catFmt)}`
+        : formatValue(getCat(i), catFmt);
       const extra = sizeField ? sizeLabel(sizeField, table.rows[i]!, formatValue) : '';
-      return [formatValue(getCat(i), catFmt), text + extra];
+      return [catLabel, text + extra];
     };
     const announce = (i: number, cells = texts(i)) =>
       `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
@@ -199,9 +203,13 @@ export function indexAria(
       const { cat, val } = channels(firstCart.spec);
       headers = [
         options.axes[firstCart.axis?.[cat] ?? '']?.title ??
-          (firstCart.type === 'scatter' ? 'X' : 'Category'),
+          (firstCart.type === 'scatter'
+            ? 'X'
+            : firstCart.type === 'histogram'
+              ? 'Range'
+              : 'Category'),
         options.axes[firstCart.axis?.[val] ?? '']?.title ??
-          (firstCart.type === 'scatter' ? 'Y' : 'Value'),
+          (firstCart.type === 'scatter' ? 'Y' : firstCart.type === 'histogram' ? 'Count' : 'Value'),
       ];
     }
     if (multiSeries) headers.unshift('Series');

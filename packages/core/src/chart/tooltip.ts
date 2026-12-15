@@ -53,6 +53,7 @@ interface TooltipSeriesMeta {
   readonly len: number;
   readonly isPie: boolean;
   readonly getCat: (index: number) => unknown;
+  readonly getCatEnd?: (index: number) => unknown;
   readonly label: string;
   readonly catFmt: Format | undefined;
   readonly valFmt: Format | undefined;
@@ -106,7 +107,8 @@ export function indexTooltip(
   const horizontal = cartesian.length > 0 && cartesian.every((s) => channels(s.spec).val === 'x');
   const mode: 'item' | 'axis' =
     options.tooltip.trigger === 'auto'
-      ? (cartesian.length > 1 && cartesian.some((s) => s.type !== 'scatter')) ||
+      ? (cartesian.length > 1 &&
+          cartesian.some((s) => s.type !== 'scatter' && s.type !== 'histogram')) ||
         cartesian.some((s) => s.spec.type === 'line')
         ? 'axis'
         : 'item'
@@ -128,6 +130,7 @@ export function indexTooltip(
       len: table.rawData.length,
       isPie,
       getCat: table.col(catField),
+      ...(series.spec.type === 'histogram' && { getCatEnd: table.col(series.spec.encode.x2) }),
       label: seriesLabel(series),
       catFmt: resolvedFormats?.get(series.axis?.[ch.cat] ?? ''),
       valFmt: resolvedFormats?.get(series.axis?.[ch.val] ?? ''),
@@ -264,12 +267,14 @@ function finalizeTooltip(
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
   const title = firstMeta.isPie
     ? firstMeta.series.name
-    : (() => {
-        const rawCat = firstMeta.getCat(firstA.dataIndex);
-        return typeof rawCat === 'number' && firstMeta.catFmt === undefined
-          ? rawCat
-          : index.formatValue(rawCat, firstMeta.catFmt);
-      })();
+    : firstMeta.getCatEnd
+      ? `${index.formatValue(firstMeta.getCat(firstA.dataIndex), firstMeta.catFmt)}–${index.formatValue(firstMeta.getCatEnd(firstA.dataIndex), firstMeta.catFmt)}`
+      : (() => {
+          const rawCat = firstMeta.getCat(firstA.dataIndex);
+          return typeof rawCat === 'number' && firstMeta.catFmt === undefined
+            ? rawCat
+            : index.formatValue(rawCat, firstMeta.catFmt);
+        })();
 
   const rows: TooltipRow[] = anchorIndices.map((ai) => {
     const a = materializeAnchor(index.cols, ai);

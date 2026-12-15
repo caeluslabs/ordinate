@@ -135,3 +135,19 @@ it('composes radar profiles as a closed line with vertices and an optional fill'
     for (const mark of c.marks) expect(mark.encode).toEqual(xy);
   }
 });
+
+it('maps histogram observations into binned rect marks with optional thresholds', () => {
+  const encode = { x: '__x0', x2: '__x1', y: '__count' };
+  expect(compose({ type: 'histogram', encode, valueField: '__value' })).toEqual({
+    coordinate: { type: 'cartesian' },
+    transforms: [{ type: 'bin', field: '__value' }],
+    adjustments: [],
+    marks: [{ type: 'rect', encode }],
+  });
+  expect(compose({ type: 'histogram', encode, valueField: 'latency', bins: [0, 10, 25] })).toEqual({
+    coordinate: { type: 'cartesian' },
+    transforms: [{ type: 'bin', field: 'latency', thresholds: [0, 10, 25] }],
+    adjustments: [],
+    marks: [{ type: 'rect', encode }],
+  });
+});

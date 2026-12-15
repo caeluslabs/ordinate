@@ -16,10 +16,10 @@ await withBrowser(async ({ newPage, url }) => {
         async ({ dpr, baseline }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
-          const { bar, line, pie } = await import('/series.js');
+          const { bar, histogram, line, pie } = await import('/series.js');
           const { canvas, svg } = await import('/renderers.js');
           const { axis, tooltip, a11y, legend } = await import('/components.js');
-          Chart.use([bar, line, pie, canvas, svg, axis, tooltip, a11y, legend]);
+          Chart.use([bar, histogram, line, pie, canvas, svg, axis, tooltip, a11y, legend]);
           await document.fonts.ready;
           const check = (ok, message) => {
             if (!ok) throw new Error(message);
@@ -46,6 +46,13 @@ await withBrowser(async ({ newPage, url }) => {
                 { id: 'a', type: 'bar', data: [25, 70, 40], style: { borderRadius: 8 } },
                 { id: 'b', type: 'bar', data: [55, 40, 80], style: { borderRadius: 3 } },
               ],
+            },
+            histogram: {
+              ...common,
+              type: 'histogram',
+              bins: [0, 20, 40, 60, 80, 100],
+              style: { borderRadius: 2 },
+              data: [8, 12, 16, 22, 25, 29, 31, 35, 41, 43, 46, 48, 49, 52, 55, 57, 62, 65, 72, 84],
             },
             heatmap: {
               ...common,

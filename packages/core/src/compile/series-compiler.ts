@@ -227,6 +227,17 @@ export interface SeriesNormalizer {
     chartState: unknown,
   ) => void;
   readonly parseItems?: (localData: readonly unknown[], dataPath: string) => NormalizedDataSource;
+  readonly parseSource?: (ctx: {
+    readonly raw: AnyRow;
+    readonly path: string;
+    readonly sharedData?: readonly AnyRow[] | undefined;
+    readonly keysFor: (rows: readonly AnyRow[]) => readonly string[];
+    readonly parsed: SeriesParseResult;
+  }) => {
+    readonly source: NormalizedDataSource;
+    readonly encode: Record<string, string>;
+    readonly specFields?: AnyRow;
+  };
   normalizeAppearance?(
     theme: string | ThemeOptions,
     palette: readonly Color[] | undefined,

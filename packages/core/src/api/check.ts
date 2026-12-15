@@ -165,3 +165,37 @@ new Chart('#c', { type: 'line', data: [1, 10, 100], axes: { y: { type: 'log', mi
 new Chart('#c', { type: 'scatter', data: [[1, 10], [100, 1000]], axes: { x: { type: 'log' }, y: { type: 'log' } } });
 // @ts-expect-error unknown axis type
 new Chart('#c', { type: 'line', data: [1, 10], axes: { y: { type: 'sqrt' } } });
+
+const samples = [{ latency: 12 }, { latency: 28 }, { latency: 41 }];
+const hist = new Chart('#c', {
+  type: 'histogram', id: 'h', data: [12, 18, 22, 31, 45], bins: 8,
+  style: { borderRadius: 2 }, states: { hover: { borderRadius: 4 } },
+});
+hist.update({ series: [{ id: 'h', bins: [0, 15, 30, 50] }] });
+hist.update({ series: [{ id: 'h', bins: null }] });
+hist.on('click', { series: 'h' }, (e) => console.log(e.datum));
+new Chart('#c', { type: 'histogram', data: samples, encode: { value: 'latency' } });
+defineOptions({
+  data: samples, axes: { x2: { position: 'top' } },
+  series: [{ type: 'histogram', encode: { value: 'latency' }, bins: [0, 20, 50], axis: { x: 'x2' } }],
+});
+// @ts-expect-error histogram bins supply x boundaries, so shorthand labels cannot be applied
+new Chart('#c', { type: 'histogram', labels: ['A'], data: [1, 2, 3] });
+// @ts-expect-error histogram aggregates observations into bins without per-row dataKey
+new Chart('#c', { type: 'histogram', data: samples, dataKey: 'latency', encode: { value: 'latency' } });
+// @ts-expect-error histogram cannot be stacked
+new Chart('#c', { series: [{ type: 'histogram', data: [1, 2, 3], stack: 'a' }] });
+// @ts-expect-error histogram does not support horizontal orientation
+new Chart('#c', { type: 'histogram', data: [1, 2, 3], orientation: 'horizontal' });
+// @ts-expect-error histogram does not support curve smoothing
+new Chart('#c', { type: 'histogram', data: [1, 2, 3], smooth: true });
+// @ts-expect-error histogram does not support area fill
+new Chart('#c', { type: 'histogram', data: [1, 2, 3], area: true });
+// @ts-expect-error histogram does not support innerRadius
+new Chart('#c', { type: 'histogram', data: [1, 2, 3], innerRadius: '50%' });
+// @ts-expect-error histogram positional observations must be finite numbers without null gaps
+new Chart('#c', { type: 'histogram', data: [1, null, 2] });
+// @ts-expect-error unknown encode.value field
+new Chart('#c', { type: 'histogram', data: samples, encode: { value: 'missing' } });
+// @ts-expect-error histogram encodes a value field rather than x/y coordinates
+new Chart('#c', { type: 'histogram', data: [{ x: 1, y: 2 }], encode: { x: 'x', y: 'y' } });

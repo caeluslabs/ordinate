@@ -33,6 +33,7 @@ export interface Grid {
   columns: Column[];
   slices: boolean;
   heatmap?: boolean;
+  histogram?: boolean;
   radar?: boolean;
   radarMax?: number | undefined;
   count: number;
@@ -113,12 +114,19 @@ function seriesId(series: readonly Series[], prefix = 'dataset-'): string {
 
 function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Grid | undefined {
   const first = series[0]!;
-  if (first.type === 'pie' || !first.encode) return;
+  if (first.type === 'pie' || first.type === 'histogram' || !first.encode) return;
   const labelKey = first.encode.x;
   const fields: string[] = [];
   const columns: Column[] = [];
   for (const item of series) {
-    if (item.type === 'pie' || !item.encode || item.encode.x !== labelKey || item.data) return;
+    if (
+      item.type === 'pie' ||
+      item.type === 'histogram' ||
+      !item.encode ||
+      item.encode.x !== labelKey ||
+      item.data
+    )
+      return;
     const field = item.encode.y;
     if (fields.includes(field) || field === labelKey) return;
     fields.push(field);
@@ -190,6 +198,7 @@ const seriesKeys = new Set([
   'step',
   'area',
   'decimation',
+  'bins',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -217,6 +226,11 @@ function withValues(
       throw new Error('Expected numeric cells.');
     return { ...series, data };
   }
+  if (series.type === 'histogram') {
+    if (!data.every((n): n is number => typeof n === 'number'))
+      throw new Error('Enter a finite value for each sample.');
+    return { ...series, data };
+  }
   if (series.type !== 'radar') return { ...series, data };
   if (!data.every((n): n is number => typeof n === 'number'))
     throw new Error('Enter a score for each axis.');
@@ -236,7 +250,8 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
   delete added.color;
   if (added.style) {
     added.style = { ...added.style };
-    if (added.type === 'bar' && 'fill' in added.style) delete added.style.fill;
+    if ((added.type === 'bar' || added.type === 'histogram') && 'fill' in added.style)
+      delete added.style.fill;
     if (added.type === 'line' || added.type === 'radar') delete added.style.stroke;
   }
   if (options.series) chart.update({ series: [added] });
@@ -372,9 +387,12 @@ export function dataGrid(options: Options): Grid | undefined {
   )
     return;
   const points = Array.isArray(first[0]);
+  const histogram = series.every((s) => s.type === 'histogram');
   const labels = points
     ? (first as PointData).map((p) => p[0])
-    : (options.labels ?? first.map((_, i) => String(i)));
+    : histogram
+      ? first.map((_, i) => i + 1)
+      : (options.labels ?? first.map((_, i) => String(i)));
   const columns: Column[] = [];
   for (const item of series) {
     if (points !== Array.isArray(item.data![0])) return;
@@ -392,23 +410,27 @@ export function dataGrid(options: Options): Grid | undefined {
   return {
     labels,
     heatmap: series[0]?.type === 'heatmap',
+    histogram,
     radar: series[0]?.type === 'radar',
     radarMax: options.radar?.max,
     labelTitle:
       series[0]?.type === 'heatmap'
         ? 'Column'
-        : series[0]?.type === 'radar'
-          ? 'Axis'
-          : labels[0] instanceof Date
-            ? 'Date (UTC)'
-            : points
-              ? 'X'
-              : 'Label',
+        : histogram
+          ? 'Sample'
+          : series[0]?.type === 'radar'
+            ? 'Axis'
+            : labels[0] instanceof Date
+              ? 'Date (UTC)'
+              : points
+                ? 'X'
+                : 'Label',
     columns,
     slices: false,
     count: series.length,
     save(chart, keys, values) {
-      const labels = !points && (options.labels || keys !== this.labels) ? { labels: keys } : {};
+      const labels =
+        !points && !histogram && (options.labels || keys !== this.labels) ? { labels: keys } : {};
       if (options.series) {
         if (series.some((s) => !s.id)) {
           const next = series.map((s, i) => {

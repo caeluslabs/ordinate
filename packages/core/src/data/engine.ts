@@ -181,6 +181,20 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
             : () => undefined;
       break;
     }
+    case 'bins': {
+      const { bins } = source;
+      rawData = bins;
+      buildRows = () => bins.map((b) => ({ __x0: b.x0, __x1: b.x1, __count: b.count }));
+      col = (f) =>
+        f === '__x0'
+          ? (i) => bins[i]?.x0
+          : f === '__x1'
+            ? (i) => bins[i]?.x1
+            : f === '__count'
+              ? (i) => bins[i]?.count
+              : () => undefined;
+      break;
+    }
   }
 
   let cachedRows: readonly DataRow[] | undefined;
@@ -343,6 +357,9 @@ export function prepareData(
     if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
       invalidOption(`Bar values require a linear axis, got '${type}'`, `axes.${axisId}.type`);
     }
+    if (type !== 'linear' && bindings.some((b) => b.series.type === 'histogram')) {
+      invalidOption(`Histogram requires linear axes, got '${type}'`, `axes.${axisId}.type`);
+    }
     if (
       type === 'log' &&
       bindings.some((b) => b.isValue && b.series.spec.type !== 'pie' && b.series.spec.stack)
@@ -424,12 +441,22 @@ export function prepareData(
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
       const active = !hasVisible || b.visible;
-      if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
+      if ((spec.type === 'bar' || spec.type === 'histogram') && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
       const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);
       full.include(low, high);
       if (active) shown.include(low, high);
+      if (spec.type === 'histogram' && !b.isValue) {
+        const [endLo, endHi] = numericExtent(
+          b.table.col(spec.encode.x2),
+          b.table.rawData.length,
+          axisId,
+          type,
+        );
+        full.include(endLo, endHi);
+        if (active) shown.include(endLo, endHi);
+      }
     }
 
     const stackExt = adjustments.stackAxisExtents.get(axisId);

@@ -74,3 +74,32 @@ export function niceDomain(min: number, max: number, targetCount = 5): [number, 
     Number.isFinite(nHi) && nHi >= hi ? nHi : hi,
   ];
 }
+
+/** Nice bin boundaries covering [min, max]: edges[0] <= min, edges[last] >= max, strictly increasing. */
+export function niceEdges(min: number, max: number, targetCount = 5): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    throw new RangeError('niceEdges requires finite bounds');
+  }
+  if (min === max) return [min];
+  const [lo, hi] = min < max ? [min, max] : [max, min];
+  const prep = prepareTicks(lo, hi, targetCount, true);
+  if (!prep || prep.last - prep.first > 1000) return [lo, hi];
+  const edges: number[] = [];
+  for (let i = prep.first; i <= prep.last; i++) {
+    const v = scaleTick(i, prep.nice, prep.exp);
+    if (Number.isFinite(v) && (edges.length === 0 || v > edges[edges.length - 1]!)) {
+      edges.push(v);
+    }
+  }
+  // prepareTicks applies a 1e-9 tolerance; extend by one step when lo or hi falls just outside.
+  if (edges.length > 0 && edges[0]! > lo) {
+    const prev = scaleTick(prep.first - 1, prep.nice, prep.exp);
+    if (Number.isFinite(prev) && prev < edges[0]!) edges.unshift(prev);
+  }
+  if (edges.length > 0 && edges[edges.length - 1]! < hi) {
+    const next = scaleTick(prep.last + 1, prep.nice, prep.exp);
+    if (Number.isFinite(next) && next > edges[edges.length - 1]!) edges.push(next);
+  }
+  if (edges.length < 2 || edges[0]! > lo || edges[edges.length - 1]! < hi) return [lo, hi];
+  return edges;
+}
