@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.7.2
+
+### Patch Changes
+
+- 1c95f2e: Optimize path animation, hit testing, and stacked data processing. Keep series-specific validation and composition with registered chart types so modular builds can omit unused chart logic.
+
 ## 0.7.1
 
 ### Patch Changes
