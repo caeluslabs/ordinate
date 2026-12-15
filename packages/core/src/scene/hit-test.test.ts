@@ -1,7 +1,8 @@
+import { createPointHitIndex } from '../chart/scene-indexes.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { DatumAnchor } from '../compile/series-compiler.js';
 import { hitTest, linkHitTestScene } from './hit-test.js';
-import { createPointHitIndex, findNearestPointHit, POINT_HIT_RADIUS } from './point-hit.js';
+import { findNearestPointHit, POINT_HIT_RADIUS } from './point-hit.js';
 import * as spatialIndex from './spatial-index.js';
 import type { CircleNode, GroupNode, RectNode, Scene, SceneNode } from './types.js';
 

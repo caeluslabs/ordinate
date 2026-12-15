@@ -10,7 +10,7 @@ import type { GroupNode, Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { Chart as AllChart, OrdinateError as AllError, all } from './all.js';
 import { Chart as BuiltinChart } from './builtin-chart.js';
-import { a11y, annotations, axis, legend, title, tooltip } from './components.js';
+import { a11y, animate, annotations, axis, legend, title, tooltip } from './components.js';
 import { Chart as CoreChart, OrdinateError as CoreError } from './core.js';
 import { canvas, svg } from './renderers.js';
 import { bar, heatmap, line, pie, radar, scatter } from './series.js';
@@ -134,6 +134,41 @@ describe('A10 modular subpath entries and Chart.use', () => {
           { registry: barOnly, adapter: env.adapter, host: env.host },
         ),
     ).toThrowError(/Unknown component 'tooltip'/);
+  });
+
+  it('opts into transitions at registration, including after the first render', async () => {
+    const env = createTestHostEnv();
+    const registry = createRegistry();
+    registry.use(bar as never);
+    let pending = 0;
+    const host: HostEnvironment = {
+      ...env.host,
+      requestFrame() {
+        pending++;
+        return () => {
+          pending--;
+        };
+      },
+    };
+    const chart = new InternalCoreChart('#chart', { type: 'bar', data: [1] }, undefined, {
+      registry,
+      host,
+      adapter: env.adapter,
+    });
+    await chart.flush();
+    expect(pending).toBe(0);
+    expect(() => chart.update({ animation: true })).toThrowError(
+      expect.objectContaining({ code: 'unknown-type', path: 'animation' }),
+    );
+    chart.update({ animation: false });
+    await chart.flush();
+    expect(pending).toBe(0);
+    registry.use(animate as never);
+    chart.update({ animation: { duration: 200 }, data: [2] });
+    await chart.flush();
+    expect(pending).toBe(1);
+    chart.dispose();
+    expect(pending).toBe(0);
   });
 
   it('keeps core decorations without compatibility registrations (#60)', async () => {

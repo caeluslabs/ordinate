@@ -1,0 +1,141 @@
+import type { Key } from '../api/ordinate-api.js';
+import type { Rect } from '../layout/types.js';
+import { containsPoint } from '../scene/bounds.js';
+import type { AnchorChunk, AnchorColumns, DatumAnchor } from './series-compiler.js';
+
+const KIND_NAMES = ['rect', 'circle', 'arc'] as const;
+
+export function materializeAnchor(cols: AnchorColumns, i: number): DatumAnchor {
+  const si = cols.seriesIndices[i]!;
+  const di = cols.dataIndices[i]!;
+  const val = cols.values[i]!;
+  const pieTotal = cols.pieTotals?.[i];
+  return {
+    seriesId: cols.seriesIds[si]!,
+    dataIndex: di,
+    key: cols.keys?.[i] ?? di,
+    x: cols.xs[i]!,
+    y: cols.ys[i]!,
+    color: cols.colors?.[i] ?? cols.seriesColors[si]!,
+    kind: KIND_NAMES[cols.kinds[i]!]!,
+    value: Number.isNaN(val) ? null : val,
+    ...(pieTotal !== undefined && !Number.isNaN(pieTotal) && { pieTotal }),
+  };
+}
+
+export function anchorChunkOverflows(chunk: AnchorChunk, plot: Rect): boolean {
+  if (!('count' in chunk)) return chunk.some((a) => !containsPoint(plot, a.x, a.y));
+  for (let i = 0; i < chunk.count; i++) {
+    if (!containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) return true;
+  }
+  return false;
+}
+
+export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): AnchorColumns {
+  const first = chunks[0];
+  if (!plot && chunks.length === 1 && first && 'count' in first) {
+    return {
+      ...first,
+      allCircle: first.kindCode === 1,
+      seriesIndices: new Uint32Array(first.count),
+      kinds: new Uint8Array(first.count).fill(first.kindCode),
+      seriesIds: [first.seriesId],
+      seriesColors: [first.color],
+    };
+  }
+
+  let count = 0;
+  for (const chunk of chunks) {
+    if (!plot) count += 'count' in chunk ? chunk.count : chunk.length;
+    else if ('count' in chunk) {
+      for (let i = 0; i < chunk.count; i++)
+        if (containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) count++;
+    } else for (const a of chunk) if (containsPoint(plot, a.x, a.y)) count++;
+  }
+  const xs = new Float64Array(count);
+  const ys = new Float64Array(count);
+  const values = new Float64Array(count);
+  const dataIndices = new Int32Array(count);
+  const seriesIndices = new Uint32Array(count);
+  const kinds = new Uint8Array(count);
+  const seriesIds: string[] = [];
+  const seriesColors: string[] = [];
+  const series = new Map<string, number>();
+  let keys: (Key | undefined)[] | undefined;
+  let colors: (string | undefined)[] | undefined;
+  let pieTotals: Float64Array | undefined;
+  const register = (id: string, color: string) => {
+    let si = series.get(id);
+    if (si === undefined) {
+      si = seriesIds.length;
+      series.set(id, si);
+      seriesIds.push(id);
+      seriesColors.push(color);
+    }
+    return si;
+  };
+
+  let allCircle = true;
+  let offset = 0;
+  for (const chunk of chunks) {
+    if ('count' in chunk) {
+      if (chunk.kindCode !== 1) allCircle = false;
+      const si = register(chunk.seriesId, chunk.color);
+      if (chunk.keys) keys ??= new Array(count);
+      if (!plot) {
+        xs.set(chunk.xs, offset);
+        ys.set(chunk.ys, offset);
+        values.set(chunk.values, offset);
+        dataIndices.set(chunk.dataIndices, offset);
+        seriesIndices.fill(si, offset, offset + chunk.count);
+        kinds.fill(chunk.kindCode, offset, offset + chunk.count);
+        if (chunk.keys) for (let i = 0; i < chunk.count; i++) keys![offset + i] = chunk.keys[i];
+        offset += chunk.count;
+        continue;
+      }
+      for (let i = 0; i < chunk.count; i++) {
+        if (!containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) continue;
+        xs[offset] = chunk.xs[i]!;
+        ys[offset] = chunk.ys[i]!;
+        values[offset] = chunk.values[i]!;
+        dataIndices[offset] = chunk.dataIndices[i]!;
+        seriesIndices[offset] = si;
+        kinds[offset] = chunk.kindCode;
+        if (chunk.keys) keys![offset] = chunk.keys[i];
+        offset++;
+      }
+    } else {
+      for (const a of chunk) {
+        if (plot && !containsPoint(plot, a.x, a.y)) continue;
+        if (a.kind !== 'circle') allCircle = false;
+        const si = register(a.seriesId, a.color);
+        xs[offset] = a.x;
+        ys[offset] = a.y;
+        values[offset] = a.value ?? Number.NaN;
+        dataIndices[offset] = a.dataIndex;
+        seriesIndices[offset] = si;
+        kinds[offset] = KIND_NAMES.indexOf(a.kind);
+        if (a.color !== seriesColors[si]) (colors ??= new Array(count))[offset] = a.color;
+        if (a.key !== a.dataIndex) (keys ??= new Array(count))[offset] = a.key;
+        if (a.pieTotal !== undefined)
+          (pieTotals ??= new Float64Array(count).fill(Number.NaN))[offset] = a.pieTotal;
+        offset++;
+      }
+    }
+  }
+  return {
+    count,
+    allCircle,
+    xs,
+    ys,
+    values,
+    dataIndices,
+    seriesIndices,
+    kinds,
+    seriesIds,
+    seriesColors,
+    ...(colors && { colors }),
+    ...(keys && { keys }),
+    ...(pieTotals && { pieTotals }),
+  };
+}

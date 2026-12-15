@@ -1,10 +1,10 @@
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
-import {
+import type {
   createAnimator,
   shouldAnimate,
-  type Animator,
-  type SeriesOrigin,
+  Animator,
+  SeriesOrigin,
 } from '../animate/reconciler.js';
 import type {
   ChartOptions,
@@ -57,25 +57,21 @@ import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
 import { createScheduler, Dirty, type ScheduleFn, type Scheduler } from '../scheduler/scheduler.js';
 import { hitTest, linkHitTestScene, type HitResult } from '../scene/hit-test.js';
-import {
-  createPointHitIndex,
-  findNearestPointHit,
-  type PointHitIndex,
-} from '../scene/point-hit.js';
+import { indexPoints, findNearestPointHit, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
-import type { AriaModel, buildAriaModel, toAriaHostState } from './a11y.js';
+import type { AriaIndex, indexAria, toAriaHostState } from './a11y.js';
 import { datumValue } from './mark-utils.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
-import type { buildTooltipIndex, resolveTooltip, TooltipIndex } from './tooltip.js';
+import type { indexTooltip, resolveTooltip, TooltipGeometry } from './tooltip.js';
 
 interface TooltipComponentDefinition {
-  readonly buildTooltipIndex: typeof buildTooltipIndex;
+  readonly indexTooltip: typeof indexTooltip;
   readonly resolveTooltip: typeof resolveTooltip;
 }
 
 interface A11yComponentDefinition {
-  readonly buildAriaModel: typeof buildAriaModel;
+  readonly indexAria: typeof indexAria;
   readonly toAriaHostState: typeof toAriaHostState;
 }
 
@@ -163,13 +159,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private layout: ChartLayout | null = null;
   private baseScene: Scene | null = null;
   private interactionMeta: CompiledInteractionMeta | null = null;
-  private pointHitIndex: PointHitIndex | null = null;
+  private pointHitIndex: PointGeometry | null = null;
   private origins: ReadonlyMap<string, SeriesOrigin> = new Map();
   private cachedSelectedMarks: Set<string> | undefined = undefined;
   private selectionDirty = true;
   private scene: Scene | null = null;
-  private tooltipIndex: TooltipIndex | null = null;
-  private ariaModel: AriaModel | null = null;
+  private tooltipIndex: TooltipGeometry | null = null;
+  private ariaModel: AriaIndex | null = null;
   private readonly registry: Registry;
   private readonly customRegistry: boolean;
   private registeredSynced = 0;
@@ -177,7 +173,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private readonly adapter: GraphicsAdapter;
   private readonly host: HostEnvironment;
   private readonly scheduler: Scheduler;
-  private readonly animator: Animator | null;
+  private animator: Animator | null = null;
   private readonly listeners = new Set<ListenerEntry>();
   private readonly teardowns: Array<() => void> = [];
   private stopResize: (() => void) | null = null;
@@ -244,22 +240,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       height: Math.max(1, this.height),
       devicePixelRatio: this.dpr,
     });
-
-    this.animator = this.host.requestFrame
-      ? createAnimator({
-          requestFrame: (cb) => this.host.requestFrame!(cb),
-          now: () => this.host.now?.() ?? Date.now(),
-          onFrame: (frame) => {
-            if (this.disposed) return;
-            const rendered = this.applyCurrentInteraction(frame);
-            if (!this.animator?.active && this.baseScene && frame === this.baseScene) {
-              this.scene = rendered;
-              if (rendered !== this.baseScene) linkHitTestScene(rendered, this.baseScene);
-            }
-            this.adapter.render(rendered);
-          },
-        })
-      : null;
 
     this.scheduler = createScheduler((flags, rev) => this.commit(flags, rev), {
       ...(services.schedule !== undefined && { schedule: services.schedule }),
@@ -508,6 +488,17 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   private validateOptions(raw: AnyRow, canonical: CanonicalOptions): void {
     const theme = resolveTheme(canonical.theme, canonical.palette, this.registry);
     validateCanonicalTokens(canonical, theme);
+    if (
+      raw['animation'] !== undefined &&
+      canonical.animation.enabled &&
+      !this.registry.has('component', 'animate')
+    ) {
+      throw new OrdinateError(
+        'unknown-type',
+        "Unknown component 'animate'. Register it with Chart.use(animate)",
+        { path: 'animation' },
+      );
+    }
     if (canonical.zoom.enabled) this.registry.require('component', 'zoom');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
       this.registry.require('component', 'tooltip');
@@ -581,13 +572,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       // Built-in themes change colors only. Injected compilers may also change geometry.
       const reuseGeometry = !layoutChanged && !this.customRegistry;
       if (!reuseGeometry || !this.pointHitIndex) {
-        this.pointHitIndex = createPointHitIndex(compiled.anchors, this.baseScene);
+        this.pointHitIndex = indexPoints(compiled.anchors, this.baseScene);
       }
       this.origins = compiled.origins;
       const tipComp = this.registry.get<TooltipComponentDefinition>('component', 'tooltip');
       this.tooltipIndex =
         tipComp && this.canonical.tooltip.enabled
-          ? tipComp.buildTooltipIndex(
+          ? tipComp.indexTooltip(
               this.baseScene,
               this.displayedOptions,
               this.dataResult,
@@ -601,14 +592,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           : null;
       const a11yComp = this.registry.get<A11yComponentDefinition>('component', 'a11y');
       if (a11yComp && (!reuseGeometry || !this.ariaModel)) {
-        this.ariaModel = a11yComp.buildAriaModel(
-          this.baseScene,
+        this.ariaModel = a11yComp.indexAria(
           this.displayedOptions,
           this.dataResult,
           this.hiddenLegend.series,
           compiled.anchors,
           this.hiddenLegend.slices,
           compiled.axisFormats,
+          this.tooltipIndex?.byRef,
         );
       }
       if (
@@ -616,7 +607,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         (!this.ariaModel ||
           !this.ariaModel.enabled ||
           !this.ariaModel.keyboard ||
-          this.focusedIndex >= this.ariaModel.items.length)
+          this.focusedIndex >= this.ariaModel.count)
       ) {
         this.focusedIndex = null;
       }
@@ -636,12 +627,35 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
 
-    const immediate =
-      this.skipNextAnimation ||
-      (!structural && (flags & Dirty.INTERACTION) !== 0) ||
-      !shouldAnimate(this.canonical.animation, this.host.prefersReducedMotion?.() ?? false);
+    const animation =
+      structural &&
+      this.host.requestFrame &&
+      this.registry.get<{
+        createAnimator: typeof createAnimator;
+        shouldAnimate: typeof shouldAnimate;
+      }>('component', 'animate');
+    const skip = this.skipNextAnimation;
     this.skipNextAnimation = false;
-    if (this.animator && structural) {
+    if (animation) {
+      this.animator ??= animation.createAnimator({
+        requestFrame: (cb) => this.host.requestFrame!(cb),
+        now: () => this.host.now?.() ?? Date.now(),
+        onFrame: (frame) => {
+          if (this.disposed) return;
+          const rendered = this.applyCurrentInteraction(frame);
+          if (!this.animator?.active && this.baseScene && frame === this.baseScene) {
+            this.scene = rendered;
+            if (rendered !== this.baseScene) linkHitTestScene(rendered, this.baseScene);
+          }
+          this.adapter.render(rendered);
+        },
+      });
+      const immediate =
+        skip ||
+        !animation.shouldAnimate(
+          this.canonical.animation,
+          this.host.prefersReducedMotion?.() ?? false,
+        );
       this.animator.start(this.baseScene!, this.canonical.animation, this.origins, immediate);
     } else {
       this.adapter.render(this.scene);
@@ -819,7 +833,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private focusAriaItem(index: number, event?: Event): void {
-    const item = this.ariaModel?.items[index];
+    const item = this.ariaModel?.itemAt(index);
     if (!item) return;
     this.focusedIndex = index;
     const ref = { seriesId: item.seriesId, dataIndex: item.dataIndex };
@@ -832,7 +846,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   private handleKeyDown(key: string, event?: Event): void {
     if (this.disposed || !this.ariaModel?.enabled || !this.ariaModel.keyboard) return;
-    const items = this.ariaModel.items;
+    const { count, itemAt } = this.ariaModel;
     if (
       key === 'ArrowRight' ||
       key === 'ArrowDown' ||
@@ -841,27 +855,27 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       key === 'Home' ||
       key === 'End'
     ) {
-      if (items.length === 0) return;
+      if (count === 0) return;
       event?.preventDefault?.();
       const cur = this.focusedIndex;
       const next =
         key === 'Home'
           ? 0
           : key === 'End'
-            ? items.length - 1
+            ? count - 1
             : key === 'ArrowRight' || key === 'ArrowDown'
               ? cur === null
                 ? 0
-                : (cur + 1) % items.length
+                : (cur + 1) % count
               : cur === null
-                ? items.length - 1
-                : (cur - 1 + items.length) % items.length;
+                ? count - 1
+                : (cur - 1 + count) % count;
       this.focusAriaItem(next, event);
       return;
     }
     if (key === 'Enter' || key === ' ') {
       if (this.focusedIndex === null) return;
-      const item = items[this.focusedIndex];
+      const item = itemAt(this.focusedIndex);
       if (!item) return;
       event?.preventDefault?.();
       if (this.toggleSelection(item.seriesId, item.dataIndex)) {

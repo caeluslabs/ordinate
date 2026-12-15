@@ -1,11 +1,13 @@
+import { anchorView } from '../chart/scene-indexes.js';
+import type { DatumAnchor } from './series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import { createRegistry, type Registry } from '../registry/registry.js';
 import {
   applyInteractionStates,
-  compileSceneCore,
+  compileSceneCore as compileColumns,
   markStateKey,
-  type CompiledScene,
+  type CompiledScene as ColumnScene,
   type CompileInteractionState,
   type CompileSceneConfig,
 } from './compile-scene-core.js';
@@ -14,9 +16,7 @@ import { BUILTIN_COMPILERS } from '../normalize/normalize.js';
 export { buildCurvePath } from './series/line.js';
 export {
   applyInteractionStates,
-  compileSceneCore,
   markStateKey,
-  type CompiledScene,
   type CompileInteractionState,
   type CompileSceneConfig,
 };
@@ -30,6 +30,16 @@ export type {
   SeriesCompilerResult,
   SeriesInteractionMeta,
 } from './series-compiler.js';
+
+export interface CompiledScene extends Omit<ColumnScene, 'anchors'> {
+  readonly anchors: readonly DatumAnchor[];
+}
+
+/** Preserve the array interface on /internal without allocating it in Chart. */
+export function compileSceneCore(...args: Parameters<typeof compileColumns>): CompiledScene {
+  const compiled = compileColumns(...args);
+  return { ...compiled, anchors: anchorView(compiled.anchors) };
+}
 
 /** Creates an isolated default series registry containing all built-in compilers. */
 export function createDefaultSeriesRegistry(): Registry {

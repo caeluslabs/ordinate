@@ -149,10 +149,11 @@ export interface AnchorColumns {
   readonly pieTotals?: Float64Array;
 }
 
+export type AnchorChunk = SeriesAnchorColumns | readonly DatumAnchor[];
+
 export interface SeriesCompilerResult {
   readonly nodes: readonly SceneNode[];
-  readonly anchors: readonly DatumAnchor[];
-  readonly anchorCols?: SeriesAnchorColumns;
+  readonly anchors: AnchorChunk;
   readonly origin?: SeriesOrigin;
   readonly meta?: SeriesInteractionMeta;
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;

@@ -163,8 +163,8 @@ export function computeChartAdjustments(
       ? (visPercentTotals.get(stackId) ?? new Map<string | number, number>())
       : undefined;
     const ext = percent ? ensureExtent(valAxisId) : undefined;
-    const getCat = table.col ? table.col(catF) : (i: number) => table.rows[i]?.[catF];
-    const getVal = table.col ? table.col(valF) : (i: number) => table.rows[i]?.[valF];
+    const getCat = table.col(catF);
+    const getVal = table.col(valF);
     for (let i = 0; i < len; i++) {
       const val = getVal(i);
       if (val === null || val === undefined) continue;
@@ -247,8 +247,8 @@ export function computeChartAdjustments(
     const pctTotals = mode === 'percent' ? visPercentTotals.get(stackId) : undefined;
     const posMap = getMap(runPosAcc, stackId);
     const negMap = mode === 'percent' ? posMap : getMap(runNegAcc, stackId);
-    const getCat = table.col ? table.col(catF) : (i: number) => table.rows[i]?.[catF];
-    const getVal = table.col ? table.col(valF) : (i: number) => table.rows[i]?.[valF];
+    const getCat = table.col(catF);
+    const getVal = table.col(valF);
     for (let i = 0; i < len; i++) {
       const v = getVal(i);
       if (typeof v !== 'number' || !Number.isFinite(v)) continue;

@@ -1,5 +1,6 @@
+import { buildTooltipIndex } from '../chart/scene-indexes.js';
 import { describe, expect, it, vi } from 'vitest';
-import { buildTooltipIndex, resolveTooltip } from '../chart/tooltip.js';
+import { resolveTooltip } from '../chart/tooltip.js';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import { normalizeOptions } from '../normalize/normalize.js';

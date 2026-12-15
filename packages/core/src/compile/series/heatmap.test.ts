@@ -1,6 +1,6 @@
+import { buildAriaModel, buildTooltipIndex } from '../../chart/scene-indexes.js';
 import { expect, it } from 'vitest';
-import { buildAriaModel } from '../../chart/a11y.js';
-import { buildTooltipIndex, resolveTooltip } from '../../chart/tooltip.js';
+import { resolveTooltip } from '../../chart/tooltip.js';
 import { prepareData } from '../../data/engine.js';
 import { normalizeOptions } from '../../normalize/normalize.js';
 import { hitTest } from '../../scene/hit-test.js';

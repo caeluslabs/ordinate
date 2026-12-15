@@ -1,29 +1,17 @@
 import type { Datum, Format, TooltipContext } from '../api/ordinate-api.js';
-import type { DatumAnchor } from '../compile/series-compiler.js';
+import { materializeAnchor } from '../compile/anchors.js';
+import type { AnchorColumns } from '../compile/series-compiler.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, SeriesTable } from '../data/types.js';
-import { createValueFormatter, resolveAxisFormatMap } from '../layout/layout.js';
+import { createValueFormatter } from '../layout/layout.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
 import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { containsPoint } from '../scene/bounds.js';
 import type { HitResult } from '../scene/hit-test.js';
-import {
-  createPointHitIndex,
-  findNearestPointHit,
-  getAnchorCols,
-  POINT_HIT_RADIUS,
-  type PointHitIndex,
-} from '../scene/point-hit.js';
+import { findNearestPointHit, POINT_HIT_RADIUS, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import {
-  channels,
-  datumValue,
-  percentLabel,
-  seriesLabel,
-  sizeLabel,
-  visitDatumMarks,
-} from './mark-utils.js';
+import { channels, indexAnchorRefs, percentLabel, seriesLabel, sizeLabel } from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -71,7 +59,7 @@ interface TooltipSeriesMeta {
   readonly sizeField: string | undefined;
 }
 
-export interface TooltipIndex {
+export interface TooltipGeometry {
   readonly enabled: boolean;
   readonly mode: 'item' | 'axis';
   readonly horizontal: boolean;
@@ -81,9 +69,9 @@ export interface TooltipIndex {
   readonly theme: TooltipTheme;
   readonly formatter?: (items: readonly TooltipContext<AnyRow>[]) => string;
   readonly byRef: ReadonlyMap<string, Int32Array>;
-  readonly anchors: readonly DatumAnchor[];
+  readonly cols: AnchorColumns;
   readonly seriesMetaById: ReadonlyMap<string, TooltipSeriesMeta>;
-  readonly pointHitIndex: PointHitIndex;
+  readonly pointHitIndex: PointGeometry;
   readonly slots: Float64Array;
   readonly slotOrders: Int32Array | null;
   readonly slotFirst: Int32Array;
@@ -94,63 +82,25 @@ export interface TooltipIndex {
 const EMPTY_F64 = new Float64Array(0);
 const EMPTY_I32 = new Int32Array(0);
 
-function collectSceneAnchors(
-  scene: Scene,
-  seriesMeta: ReadonlyMap<string, { series: NormalizedSeries; order: number }>,
-  data: DataEngineResult,
-  theme: ResolvedTheme,
-): DatumAnchor[] {
-  const pieTotals = new Map<string, number>();
-  const collected: Array<Omit<DatumAnchor, 'pieTotal'> & { pieTotal?: number }> = [];
-  visitDatumMarks(scene.root, (node, ref, x, y) => {
-    const { seriesId, dataIndex } = ref;
-    const meta = seriesMeta.get(seriesId);
-    const table = data.tables.get(seriesId);
-    if (!meta || !table || dataIndex < 0 || dataIndex >= table.rows.length) return;
-    const { series, order } = meta;
-    const isPie = series.spec.type === 'pie';
-    const value = datumValue(series.spec, table.rows[dataIndex]!);
-    if (node.kind === 'arc' && isPie && value !== null && value > 0) {
-      pieTotals.set(seriesId, (pieTotals.get(seriesId) ?? 0) + value);
-    }
-    collected.push({
-      seriesId,
-      dataIndex,
-      key: table.keys[dataIndex]!,
-      x,
-      y,
-      color: node.style?.fill ?? theme.palette[(isPie ? dataIndex : order) % theme.palette.length]!,
-      kind: node.kind,
-      value,
-      ...(isPie && { pieTotal: 0 }),
-    });
-  });
-  for (const a of collected) {
-    if (a.pieTotal !== undefined) a.pieTotal = pieTotals.get(a.seriesId) ?? 0;
-  }
-  return collected;
-}
-
-/** Pre-indexes full-resolution `DatumAnchor` entries (or fallback scene nodes) for fast tooltip lookup. */
-export function buildTooltipIndex(
+export function indexTooltip(
   scene: Scene,
   options: CanonicalOptions,
   data: DataEngineResult,
   layout: ChartLayout,
   theme: ResolvedTheme,
-  anchors?: readonly DatumAnchor[],
-  pointHitIndex?: PointHitIndex,
-  previousGeometry?: TooltipIndex | null,
-  axisFormats?: ReadonlyMap<string, Format | undefined>,
-): TooltipIndex {
+  anchorCols: AnchorColumns,
+  pointHitIndex: PointGeometry,
+  previousGeometry: TooltipGeometry | null | undefined,
+  resolvedFormats: ReadonlyMap<string, Format | undefined> | undefined,
+): TooltipGeometry {
   const tipTheme: TooltipTheme = {
     background: theme.background,
     text: theme.tokens['text'] ?? '#334155',
     muted: theme.mutedText,
     border: theme.tokens['border'] ?? '#e2e8f0',
   };
-  if (previousGeometry && anchors) {
-    return { ...previousGeometry, theme: tipTheme, anchors };
+  if (previousGeometry) {
+    return { ...previousGeometry, theme: tipTheme, cols: anchorCols };
   }
   const cartesian = options.series.filter((s) => s.axis);
   const horizontal = cartesian.length > 0 && cartesian.every((s) => channels(s.spec).val === 'x');
@@ -163,16 +113,6 @@ export function buildTooltipIndex(
       : options.tooltip.trigger;
 
   const formatValue = createValueFormatter(options.locale);
-  const byRef = new Map<string, Int32Array>();
-  const rawMeta = new Map(options.series.map((series, order) => [series.id, { series, order }]));
-  const sourceAnchors = options.tooltip.enabled
-    ? (anchors ?? collectSceneAnchors(scene, rawMeta, data, theme))
-    : [];
-  const resolvedFormats =
-    sourceAnchors.length > 0
-      ? (axisFormats ?? layout.axisFormats ?? resolveAxisFormatMap(options, data))
-      : undefined;
-
   const seriesMetaById = new Map<string, TooltipSeriesMeta>();
   for (let order = 0; order < options.series.length; order++) {
     const series = options.series[order]!;
@@ -181,14 +121,13 @@ export function buildTooltipIndex(
     const isPie = series.spec.type === 'pie';
     const ch = channels(series.spec);
     const catField = isPie ? series.spec.encode.name : series.spec.encode[ch.cat];
-    const rows = table.col ? undefined : table.rows;
     seriesMetaById.set(series.id, {
       series,
       order,
       table,
       len: table.rawData.length,
       isPie,
-      getCat: table.col ? table.col(catField) : (i: number) => rows![i]?.[catField],
+      getCat: table.col(catField),
       label: seriesLabel(series),
       catFmt: resolvedFormats?.get(series.axis?.[ch.cat] ?? ''),
       valFmt: resolvedFormats?.get(series.axis?.[ch.val] ?? ''),
@@ -202,66 +141,20 @@ export function buildTooltipIndex(
   const slotFirstArr: number[] = [];
   const slotExtra = new Map<number, number[]>();
 
-  const anchorCols = getAnchorCols(sourceAnchors);
-  if (anchorCols) {
+  const byRef = indexAnchorRefs(anchorCols, data);
+  if (slotMap) {
     const metaBySi = anchorCols.seriesIds.map((sid) => seriesMetaById.get(sid));
-    const refBySi = anchorCols.seriesIds.map((sid, si) => {
-      const m = metaBySi[si];
-      if (!m) return undefined;
-      const arr = new Int32Array(m.len).fill(-1);
-      byRef.set(sid, arr);
-      return arr;
-    });
     const { seriesIndices, dataIndices, xs, ys } = anchorCols;
     for (let ai = 0; ai < anchorCols.count; ai++) {
-      const si = seriesIndices[ai]!;
-      const m = metaBySi[si];
-      const ref = refBySi[si];
+      const m = metaBySi[seriesIndices[ai]!];
       const di = dataIndices[ai]!;
-      if (!m || !ref || di < 0 || di >= m.len) continue;
-      ref[di] = ai;
-      if (!slotMap || m.isPie) continue;
+      if (!m || m.isPie || di < 0 || di >= m.len) continue;
       const ax = xs[ai]!;
       const ay = ys[ai]!;
       if (!containsPoint(plot, horizontal ? plot.x : ax, horizontal ? ay : plot.y)) continue;
       const rawCat = m.getCat(di);
       const ck = typeof rawCat === 'number' ? rawCat : categoryKey(rawCat);
       const coord = horizontal ? ay : ax;
-      const slotId = slotMap.get(ck);
-      if (slotId === undefined) {
-        slotMap.set(ck, slotCoords.length);
-        slotCoords.push(coord);
-        slotFirstArr.push(ai);
-      } else {
-        slotCoords[slotId] = slotCoords[slotId]! + coord;
-        const ex = slotExtra.get(slotId);
-        if (ex) ex.push(ai);
-        else slotExtra.set(slotId, [ai]);
-      }
-    }
-  } else {
-    let lastSid = '';
-    let lastMeta: TooltipSeriesMeta | undefined;
-    let lastRef: Int32Array | undefined;
-
-    for (let ai = 0; ai < sourceAnchors.length; ai++) {
-      const a = sourceAnchors[ai]!;
-      if (a.seriesId !== lastSid) {
-        lastSid = a.seriesId;
-        lastMeta = seriesMetaById.get(lastSid);
-        lastRef = byRef.get(lastSid);
-        if (!lastRef && lastMeta) {
-          lastRef = new Int32Array(lastMeta.len).fill(-1);
-          byRef.set(lastSid, lastRef);
-        }
-      }
-      if (!lastMeta || !lastRef || a.dataIndex < 0 || a.dataIndex >= lastMeta.len) continue;
-      lastRef[a.dataIndex] = ai;
-      if (!slotMap || lastMeta.isPie) continue;
-      if (!containsPoint(plot, horizontal ? plot.x : a.x, horizontal ? a.y : plot.y)) continue;
-      const rawCat = lastMeta.getCat(a.dataIndex);
-      const ck = typeof rawCat === 'number' ? rawCat : categoryKey(rawCat);
-      const coord = horizontal ? a.y : a.x;
       const slotId = slotMap.get(ck);
       if (slotId === undefined) {
         slotMap.set(ck, slotCoords.length);
@@ -317,9 +210,9 @@ export function buildTooltipIndex(
     theme: tipTheme,
     ...(options.tooltip.formatter !== undefined && { formatter: options.tooltip.formatter }),
     byRef,
-    anchors: sourceAnchors,
+    cols: anchorCols,
     seriesMetaById,
-    pointHitIndex: pointHitIndex ?? createPointHitIndex(sourceAnchors, scene),
+    pointHitIndex,
     slots,
     slotOrders,
     slotFirst,
@@ -329,7 +222,7 @@ export function buildTooltipIndex(
 }
 
 function finalizeTooltip(
-  index: TooltipIndex,
+  index: TooltipGeometry,
   x: number,
   y: number,
   anchorIndices: readonly number[],
@@ -347,7 +240,7 @@ function finalizeTooltip(
   };
   if (index.formatter) {
     const contexts: TooltipContext<AnyRow>[] = anchorIndices.map((ai) => {
-      const a = index.anchors[ai]!;
+      const a = materializeAnchor(index.cols, ai);
       const meta = index.seriesMetaById.get(a.seriesId)!;
       return {
         seriesId: a.seriesId,
@@ -367,7 +260,7 @@ function finalizeTooltip(
     return text.length === 0 ? null : { ...base, text };
   }
 
-  const firstA = index.anchors[firstAnchorIndex]!;
+  const firstA = materializeAnchor(index.cols, firstAnchorIndex);
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
   const title = firstMeta.isPie
     ? firstMeta.series.name
@@ -379,7 +272,7 @@ function finalizeTooltip(
       })();
 
   const rows: TooltipRow[] = anchorIndices.map((ai) => {
-    const a = index.anchors[ai]!;
+    const a = materializeAnchor(index.cols, ai);
     const meta = index.seriesMetaById.get(a.seriesId)!;
     if (meta.isPie) {
       const sliceName = String(meta.getCat(a.dataIndex) ?? a.key);
@@ -438,7 +331,7 @@ function findNearestSlot(slots: Float64Array, orders: Int32Array | null, target:
 
 /** Resolves the tooltip state for pointer `(x, y)` and optional shape hit result. */
 export function resolveTooltip(
-  index: TooltipIndex,
+  index: TooltipGeometry,
   x: number,
   y: number,
   hit: HitResult | null,
@@ -447,7 +340,7 @@ export function resolveTooltip(
   if (!index.enabled) return null;
 
   if (index.mode === 'axis') {
-    const { plot, slots, slotOrders, slotFirst, slotExtra, horizontal, anchors, seriesMetaById } =
+    const { plot, slots, slotOrders, slotFirst, slotExtra, horizontal, cols, seriesMetaById } =
       index;
     if (slots.length === 0 || plot.width <= 0 || plot.height <= 0 || !containsPoint(plot, x, y)) {
       return null;
@@ -460,8 +353,8 @@ export function resolveTooltip(
     const anchorIndices = extra
       ? [firstAi, ...extra].sort(
           (a, b) =>
-            seriesMetaById.get(anchors[a]!.seriesId)!.order -
-            seriesMetaById.get(anchors[b]!.seriesId)!.order,
+            seriesMetaById.get(cols.seriesIds[cols.seriesIndices[a]!]!)!.order -
+            seriesMetaById.get(cols.seriesIds[cols.seriesIndices[b]!]!)!.order,
         )
       : [firstAi];
     const guide: TooltipGuide = horizontal

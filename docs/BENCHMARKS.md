@@ -2,6 +2,59 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Performance after 0.7.2
+
+Measured December 15, 2026 on one Apple M4 with 16 GiB RAM, macOS arm64, Node v22.23.5 and Chromium 160.0.8195.19. The three readings in each cell follow the same order, **0.7.1 release (`25a348e`) → 0.7.2 runtime (`1c95f2e`) → this candidate**. All three use the same benchmark scripts and built ESM. The 0.7.2 version commit (`26de2bf`) changed only release metadata. See [bundle measurements](STATUS.md#bundle-size-pnpm-size).
+
+At 100k points the median initial Canvas commit fell from 58.3 to 19.0 ms and mounted JS heap from 61.86 to 23.21 MiB. Most of both gains were already present in `1c95f2e`. This pass reduced median cold anchor lookup from 2.055 to 0.844 ms and first hover commit from 4.7 to 3.4 ms. Hover frame opportunity still took 31.3 ms versus 27.3 ms in 0.7.1.
+
+### Headless record data
+
+Run `pnpm build` and `pnpm bench --json`. The [corrected workload](#corrected-workload-52) uses 3 warmups and 15 samples at 1k and 10k, then 1 warmup and 5 samples at 100k. Timings are medians in ms. The final column measures process-wide Node heap without forced GC and includes fixtures.
+
+|  Points |               Prepare |                Compile |          Hover commit |       Cold anchor hit |           Heap (MiB) |
+| ------: | --------------------: | ---------------------: | --------------------: | --------------------: | -------------------: |
+|   1,000 | 0.072 → 0.062 → 0.075 |  0.490 → 0.412 → 0.379 | 0.019 → 0.021 → 0.023 | 0.239 → 0.259 → 0.128 |   11.7 → 10.2 → 15.7 |
+|  10,000 | 0.791 → 0.573 → 0.631 |  2.130 → 1.419 → 1.962 | 0.007 → 0.014 → 0.005 | 0.281 → 0.231 → 0.101 |   55.5 → 43.6 → 14.9 |
+| 100,000 | 4.847 → 2.009 → 5.819 | 23.324 → 9.513 → 5.951 | 0.013 → 0.009 → 0.008 | 3.190 → 2.055 → 0.844 | 236.2 → 103.1 → 70.6 |
+
+Record preparation grew from 2.009 to 5.819 ms at 100k. The candidate snapshots all records so getters introduced on later rows are evaluated once during materialization. The browser fixture uses numeric pairs and bypasses this record-copying step.
+
+### Chromium Canvas
+
+Run `pnpm bench:browser` after the build. The [browser workload](#real-browser-rendering-57) uses an 800 × 400 host resized to 840 × 420, DPR 2, one warmup and five samples per size, with transitions disabled. Commit measures the action through `flush()`. Frame opportunity measures the action through two subsequent animation frame callbacks. It does not measure compositor presentation. All timings are milliseconds. The p95 of five samples is the largest observation.
+
+|  Points | Stage       |         Commit p50 |         Commit p95 | Frame opportunity p50 | Frame opportunity p95 |
+| ------: | ----------- | -----------------: | -----------------: | --------------------: | --------------------: |
+|   1,000 | initial     |    3.8 → 2.4 → 2.8 |    4.6 → 2.9 → 3.7 |    30.3 → 30.7 → 30.5 |    31.1 → 31.5 → 30.8 |
+|   1,000 | hover       |    0.9 → 1.1 → 0.9 |    1.6 → 1.3 → 1.1 |    29.7 → 29.1 → 29.6 |    31.7 → 30.1 → 30.5 |
+|   1,000 | selection   |    0.3 → 0.3 → 0.4 |    0.3 → 0.5 → 0.5 |    21.8 → 19.8 → 20.8 |    23.9 → 21.6 → 23.4 |
+|   1,000 | resize      |    1.9 → 1.9 → 1.8 |    3.1 → 2.0 → 1.9 |    26.5 → 22.0 → 21.9 |    26.7 → 23.1 → 23.3 |
+|   1,000 | replacement |    1.3 → 1.6 → 1.5 |    2.1 → 1.7 → 1.5 |    30.8 → 30.6 → 30.6 |    31.6 → 31.1 → 30.7 |
+|   1,000 | theme       |    0.6 → 0.5 → 0.7 |    0.6 → 0.7 → 0.8 |    21.3 → 20.5 → 20.8 |    25.2 → 20.8 → 21.4 |
+|  10,000 | initial     |    8.1 → 5.3 → 4.7 |   10.1 → 5.8 → 5.4 |    30.8 → 30.6 → 30.4 |    31.0 → 31.2 → 31.2 |
+|  10,000 | hover       |    1.4 → 2.8 → 1.1 |    2.0 → 3.2 → 2.3 |    30.7 → 30.5 → 30.5 |    31.2 → 30.7 → 31.2 |
+|  10,000 | selection   |    1.1 → 1.3 → 1.5 |    1.3 → 1.4 → 1.6 |    25.0 → 24.0 → 23.2 |    26.0 → 24.6 → 24.6 |
+|  10,000 | resize      |    6.3 → 2.9 → 2.4 |    8.0 → 4.4 → 3.0 |    25.2 → 24.9 → 24.3 |    26.0 → 25.1 → 25.0 |
+|  10,000 | replacement |    8.4 → 5.0 → 5.1 |    9.5 → 5.8 → 5.7 |    31.1 → 31.0 → 31.0 |    31.6 → 31.2 → 31.3 |
+|  10,000 | theme       |    1.3 → 1.0 → 1.1 |    1.7 → 1.5 → 1.9 |    24.2 → 23.6 → 23.1 |    25.0 → 24.8 → 23.5 |
+| 100,000 | initial     | 58.3 → 20.5 → 19.0 | 78.2 → 23.0 → 22.3 |    60.8 → 26.5 → 26.4 |    80.7 → 27.1 → 27.1 |
+| 100,000 | hover       |    3.3 → 4.7 → 3.4 |    4.7 → 6.4 → 4.2 |    27.3 → 31.1 → 31.3 |    30.6 → 31.3 → 31.3 |
+| 100,000 | selection   |   10.3 → 9.7 → 9.7 |  11.6 → 10.4 → 9.9 |    26.3 → 26.3 → 26.1 |    26.5 → 26.5 → 26.5 |
+| 100,000 | resize      |   48.1 → 8.5 → 6.7 | 49.3 → 19.6 → 15.1 |    60.0 → 26.8 → 26.5 |    60.2 → 27.5 → 26.7 |
+| 100,000 | replacement | 71.6 → 32.7 → 33.3 | 78.0 → 35.6 → 36.2 |    81.5 → 48.2 → 48.0 |    81.7 → 49.0 → 48.8 |
+| 100,000 | theme       |   10.5 → 4.0 → 3.7 |   11.4 → 6.1 → 8.0 |    25.6 → 25.5 → 25.6 |    25.8 → 25.8 → 25.8 |
+
+The browser reports one post-GC JS heap snapshot per phase in MiB. These values include the page and exclude native browser memory.
+
+|  Points |        Before load | Mounted after theme update |     After disposal |
+| ------: | -----------------: | -------------------------: | -----------------: |
+|   1,000 | 0.72 → 0.74 → 0.74 |         2.61 → 2.28 → 2.25 | 1.93 → 2.00 → 1.97 |
+|  10,000 | 0.72 → 0.74 → 0.74 |         8.11 → 4.21 → 4.17 | 1.95 → 2.05 → 1.99 |
+| 100,000 | 0.72 → 0.74 → 0.74 |      61.86 → 23.25 → 23.21 | 1.94 → 2.05 → 1.99 |
+
+All three builds passed the workload assertions for datum identity, rendered revisions, pixel changes and disposal. Timings are local observations and may vary between runs. These measurements do not establish animation playback speed.
+
 ## Theme and palette updates
 
 `node scripts/bench-browser.mjs` measures a dark-theme update on a dense line with item tooltips, keyboard accessibility and a selected point. The table reports median time from calling `update()` until `flush()` resolves. Each size uses one warmup and five measured runs on the same Apple M4, Node v22.23.5 and Chromium 159.0.8154.6 at DPR 2.

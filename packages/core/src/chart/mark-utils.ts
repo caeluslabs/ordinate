@@ -1,7 +1,7 @@
-import type { DataRow } from '../data/types.js';
+import type { AnchorColumns } from '../compile/series-compiler.js';
+import type { DataEngineResult, DataRow } from '../data/types.js';
 import type { SeriesSpec } from '../model/from-series.js';
 import type { NormalizedSeries } from '../normalize/types.js';
-import type { ArcNode, CircleNode, NodeRef, RectNode, SceneNode } from '../scene/types.js';
 
 export const refKey = (seriesId: string, dataIndex: number): string => `${seriesId}:${dataIndex}`;
 
@@ -41,16 +41,18 @@ export function datumValue(spec: SeriesSpec, row: DataRow): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** Visit only referenced datum marks, in scene traversal order. */
-export function visitDatumMarks(
-  node: SceneNode,
-  visit: (node: RectNode | CircleNode | ArcNode, ref: NodeRef, x: number, y: number) => void,
-): void {
-  if (node.kind === 'group') {
-    for (const child of node.children) visitDatumMarks(child, visit);
-  } else if (node.ref && (node.kind === 'rect' || node.kind === 'circle' || node.kind === 'arc')) {
-    if (node.kind === 'rect')
-      visit(node, node.ref, node.x + node.width / 2, node.y + node.height / 2);
-    else visit(node, node.ref, node.cx, node.cy);
+export function indexAnchorRefs(cols: AnchorColumns, data: DataEngineResult) {
+  const byRef = new Map<string, Int32Array>();
+  const refs = cols.seriesIds.map((id) => {
+    const table = data.tables.get(id);
+    if (!table) return;
+    const arr = new Int32Array(table.rawData.length).fill(-1);
+    byRef.set(id, arr);
+    return arr;
+  });
+  for (let i = 0; i < cols.count; i++) {
+    const ref = refs[cols.seriesIndices[i]!];
+    if (ref) ref[cols.dataIndices[i]!] = i;
   }
+  return byRef;
 }

@@ -44,6 +44,23 @@ describe('applyTransforms', () => {
 });
 
 describe('materializeSeries', () => {
+  it('reads later record getters once and shares the snapshot across columns and rows', () => {
+    let reads = 0;
+    const data = Array.from({ length: 300 }, (_, x) => ({ x, y: x }));
+    data[299] = {
+      x: 299,
+      get y() {
+        return ++reads;
+      },
+    };
+    const opts = normalizeOptions({ type: 'line', data, encode: { x: 'x', y: 'y' } });
+    const table = materializeSeries(opts.series[0]);
+    expect(table.col('y')(299)).toBe(1);
+    expect(table.rows[299]?.['y']).toBe(1);
+    expect(reads).toBe(1);
+    expect(table.rawData[299]).toBe(data[299]);
+  });
+
   it('materializes records, numeric arrays, tuples, and pie items with stable keys', () => {
     const records = normalizeOptions({
       data: [

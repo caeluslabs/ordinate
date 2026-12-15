@@ -78,12 +78,16 @@ export function findNearestByCoord<T extends { readonly coord: number }>(
  */
 export function createGridIndex(
   count: number,
-  writeBox: (index: number, out: Box2D) => boolean,
+  source:
+    | ((index: number, out: Box2D) => boolean)
+    | { readonly xs: Float64Array; readonly ys: Float64Array },
   threshold = SPATIAL_INDEX_THRESHOLD,
 ): GridIndex2D | null {
   if (count < threshold) return null;
 
-  const boxes = new Float64Array(count * 4);
+  // Point coordinates already have stable storage. Only shapes need temporary boxes.
+  const points = typeof source === 'function' ? undefined : source;
+  const boxes = new Float64Array(points ? 0 : count * 4);
   const box: Box2D = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   let minX = Infinity;
   let minY = Infinity;
@@ -91,15 +95,20 @@ export function createGridIndex(
   let maxY = -Infinity;
 
   for (let i = 0; i < count; i++) {
-    const off = i * 4;
-    if (!writeBox(i, box)) {
-      boxes[off] = NaN;
-      continue;
+    if (typeof source === 'function') {
+      const off = i * 4;
+      if (!source(i, box)) {
+        boxes[off] = NaN;
+        continue;
+      }
+      boxes[off] = box.minX;
+      boxes[off + 1] = box.minY;
+      boxes[off + 2] = box.maxX;
+      boxes[off + 3] = box.maxY;
+    } else {
+      box.minX = box.maxX = source.xs[i]!;
+      box.minY = box.maxY = source.ys[i]!;
     }
-    boxes[off] = box.minX;
-    boxes[off + 1] = box.minY;
-    boxes[off + 2] = box.maxX;
-    boxes[off + 3] = box.maxY;
     if (box.minX < minX) minX = box.minX;
     if (box.minY < minY) minY = box.minY;
     if (box.maxX > maxX) maxX = box.maxX;
@@ -118,14 +127,23 @@ export function createGridIndex(
 
   const numCells = cols * rows;
   const offsets = new Uint32Array(numCells + 1);
-  const cellBounds = new Uint8Array(count * 4);
+  // A point needs one cell ID (at most 128 × 128 cells), a shape needs four bounds.
+  const cells = points ? new Uint16Array(count) : new Uint8Array(count * 4);
   const overflowList: number[] = [];
 
   for (let i = 0; i < count; i++) {
+    if (points) {
+      const col = clampCell(Math.floor((points.xs[i]! - minX) / cellW), cols);
+      const row = clampCell(Math.floor((points.ys[i]! - minY) / cellH), rows);
+      const cell = row * cols + col;
+      cells[i] = cell;
+      offsets[cell]!++;
+      continue;
+    }
     const off = i * 4;
     const bx0 = boxes[off]!;
     if (Number.isNaN(bx0)) {
-      cellBounds[off] = 255;
+      cells[off] = 255;
       continue;
     }
     const by0 = boxes[off + 1]!;
@@ -137,47 +155,41 @@ export function createGridIndex(
     const r1 = clampCell(Math.floor((by1 - minY) / cellH), rows);
 
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > MAX_CELLS_PER_ITEM) {
-      cellBounds[off] = 255;
+      cells[off] = 255;
       overflowList.push(i);
       continue;
     }
-    cellBounds[off] = c0;
-    cellBounds[off + 1] = c1;
-    cellBounds[off + 2] = r0;
-    cellBounds[off + 3] = r1;
+    cells[off] = c0;
+    cells[off + 1] = c1;
+    cells[off + 2] = r0;
+    cells[off + 3] = r1;
     for (let r = r0; r <= r1; r++) {
       const rowBase = r * cols;
       for (let c = c0; c <= c1; c++) {
-        const idx = rowBase + c + 1;
-        offsets[idx] = offsets[idx]! + 1;
+        offsets[rowBase + c]!++;
       }
     }
   }
 
-  let total = 0;
-  for (let idx = 0; idx < numCells; idx++) {
-    const c = offsets[idx + 1]!;
-    offsets[idx] = total;
-    total += c;
-  }
-  offsets[numCells] = total;
-
-  const items = new Uint32Array(total);
-  const cursor = offsets.slice(0, numCells);
-  for (let i = 0; i < count; i++) {
+  // Turn counts into end offsets, then fill backwards to retain painter order.
+  for (let i = 1; i <= numCells; i++) offsets[i]! += offsets[i - 1]!;
+  const items = new Uint32Array(offsets[numCells]!);
+  for (let i = count - 1; i >= 0; i--) {
+    if (points) {
+      const cell = cells[i]!;
+      items[--offsets[cell]!] = i;
+      continue;
+    }
     const off = i * 4;
-    const c0 = cellBounds[off]!;
+    const c0 = cells[off]!;
     if (c0 === 255) continue;
-    const c1 = cellBounds[off + 1]!;
-    const r0 = cellBounds[off + 2]!;
-    const r1 = cellBounds[off + 3]!;
+    const c1 = cells[off + 1]!;
+    const r0 = cells[off + 2]!;
+    const r1 = cells[off + 3]!;
     for (let r = r0; r <= r1; r++) {
       const rowBase = r * cols;
       for (let c = c0; c <= c1; c++) {
-        const cell = rowBase + c;
-        const pos = cursor[cell]!;
-        cursor[cell] = pos + 1;
-        items[pos] = i;
+        items[--offsets[rowBase + c]!] = i;
       }
     }
   }
@@ -193,14 +205,7 @@ export function visitGridPoint(
   y: number,
   visitor: (index: number) => void,
 ): void {
-  if (x < grid.minX || x > grid.maxX || y < grid.minY || y > grid.maxY) return;
-  const { overflow, offsets, items } = grid;
-  for (let i = 0; i < overflow.length; i++) visitor(overflow[i]!);
-  const c = clampCell(Math.floor((x - grid.minX) / grid.cellW), grid.cols);
-  const r = clampCell(Math.floor((y - grid.minY) / grid.cellH), grid.rows);
-  const cell = r * grid.cols + c;
-  const end = offsets[cell + 1]!;
-  for (let i = offsets[cell]!; i < end; i++) visitor(items[i]!);
+  visitGridBox(grid, x, y, x, y, visitor);
 }
 
 /** Visits all item indices whose cell overlaps `[qMinX..qMaxX] x [qMinY..qMaxY]`. */

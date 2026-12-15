@@ -120,8 +120,8 @@ export const barSeriesCompiler: SeriesCompiler = {
     const dodgeCount = dodge.count;
 
     const len = table.rawData.length;
-    const getCat = table.col ? table.col(catField) : (i: number) => table.rows[i]?.[catField];
-    const getVal = table.col ? table.col(valField) : (i: number) => table.rows[i]?.[valField];
+    const getCat = table.col(catField);
+    const getVal = table.col(valField);
     const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
     const rawBand =
       catBuilt.kind === 'band'

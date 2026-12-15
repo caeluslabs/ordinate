@@ -46,34 +46,19 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
   invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
 }
 
-function hasOwnGetter(row: Record<string, unknown> | undefined): boolean {
-  if (!row) return false;
-  for (const key in row) {
-    if (Object.hasOwn(row, key) && Object.getOwnPropertyDescriptor(row, key)?.get) return true;
-  }
-  return false;
-}
-
-const fieldOf = (t: SeriesTable, f: string) => {
-  if (t.col) return t.col(f);
-  const rows = t.rows;
-  return (i: number) => rows[i]?.[f];
-};
-
 /** Materializes any `NormalizedSeries` data source into a uniform `SeriesTable`. */
 export function materializeSeries(series: NormalizedSeries): SeriesTable {
   const { source } = series;
   let buildRows: () => readonly DataRow[];
-  let col: ((field: string) => (index: number) => unknown) | undefined;
+  let col: SeriesTable['col'];
   let rawData: readonly unknown[];
   let recRows: readonly DataRow[] | undefined;
   let dataKey: string | undefined;
 
   switch (source.kind) {
     case 'records': {
-      const raw = source.rows as readonly DataRow[];
-      const recs = (recRows =
-        raw.length <= 256 || hasOwnGetter(raw[0]) ? raw.map((r) => ({ ...r })) : raw);
+      // Snapshot enumerable fields once, including accessors on heterogeneous rows.
+      const recs = (recRows = source.rows.map((row) => ({ ...row })));
       dataKey = source.dataKey;
       rawData = source.rows;
       buildRows = () => recs;
@@ -128,7 +113,8 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
 
   let cachedRows: readonly DataRow[] | undefined;
   let cachedKeys: readonly Key[] | undefined;
-  const table: SeriesTable = {
+  return {
+    col,
     seriesId: series.id,
     get rows(): readonly DataRow[] {
       return (cachedRows ??= buildRows());
@@ -140,8 +126,6 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     ...(dataKey !== undefined && { keyed: true }),
     rawData,
   };
-  if (col) Object.defineProperty(table, 'col', { value: col });
-  return table;
 }
 
 /**
@@ -204,7 +188,7 @@ interface AxisBindingEntry {
 
 function* boundValues(bindings: readonly AxisBindingEntry[]): Iterable<unknown> {
   for (const { table, field } of bindings) {
-    const getVal = fieldOf(table, field);
+    const getVal = table.col(field);
     for (let i = 0; i < table.rawData.length; i++) yield getVal(i);
   }
 }
@@ -271,7 +255,7 @@ export function prepareData(
       }
       const categories = new Set<string>();
       for (const b of bindings) {
-        const getVal = fieldOf(b.table, b.field);
+        const getVal = b.table.col(b.field);
         for (let i = 0; i < b.table.rawData.length; i++) {
           const val = getVal(i);
           if (val === null || val === undefined) continue;
@@ -289,7 +273,7 @@ export function prepareData(
       const allowIso = axisCfg?.type === 'time';
       for (const b of bindings) {
         const active = !hasVisible || b.visible;
-        const getVal = fieldOf(b.table, b.field);
+        const getVal = b.table.col(b.field);
         for (let i = 0; i < b.table.rawData.length; i++) {
           const val = getVal(i);
           if (val === null || val === undefined) continue;
@@ -353,7 +337,7 @@ export function prepareData(
       if (spec.type === 'bar' && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
-      const getVal = fieldOf(b.table, b.field);
+      const getVal = b.table.col(b.field);
       for (let i = 0; i < b.table.rawData.length; i++) {
         const val = getVal(i);
         if (val === null || val === undefined) continue;

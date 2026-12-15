@@ -17,8 +17,6 @@ import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
   round,
-  type DatumAnchor,
-  type SeriesAnchorColumns,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
@@ -184,12 +182,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
     let current: SegPoint[] = [];
 
     const len = table.rawData.length;
-    const getX = table.col
-      ? table.col(lineSpec.encode.x)
-      : (i: number) => table.rows[i]?.[lineSpec.encode.x];
-    const getY = table.col
-      ? table.col(lineSpec.encode.y)
-      : (i: number) => table.rows[i]?.[lineSpec.encode.y];
+    const getX = table.col(lineSpec.encode.x);
+    const getY = table.col(lineSpec.encode.y);
     const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
     const flush = () => {
       if (current.length > 0) {
@@ -296,10 +290,10 @@ export const lineSeriesCompiler: SeriesCompiler = {
       stroke: theme.background,
       strokeWidth: 1.5,
     };
-    const xs = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
-    const ys = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
-    const values = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
-    const dataIndices = totalPoints > 0 ? new Int32Array(totalPoints) : undefined;
+    const xs = new Float64Array(totalPoints);
+    const ys = new Float64Array(totalPoints);
+    const values = new Float64Array(totalPoints);
+    const dataIndices = new Int32Array(totalPoints);
     const keys = totalPoints > 0 && table.keyed ? new Array<Key>(totalPoints) : undefined;
     let anchorIdx = 0;
     for (const seg of segments) {
@@ -323,50 +317,28 @@ export const lineSeriesCompiler: SeriesCompiler = {
           mlCoords![off] = rx;
           mlCoords![off + 1] = ry;
         }
-        xs![anchorIdx] = rx;
-        ys![anchorIdx] = ry;
-        values![anchorIdx] = pt.value;
-        dataIndices![anchorIdx] = pt.dataIndex;
+        xs[anchorIdx] = rx;
+        ys[anchorIdx] = ry;
+        values[anchorIdx] = pt.value;
+        dataIndices[anchorIdx] = pt.dataIndex;
         if (keys) keys[anchorIdx] = keyAt(pt.dataIndex);
         anchorIdx++;
       }
     }
 
-    const anchorCols: SeriesAnchorColumns | undefined =
-      totalPoints > 0
-        ? {
-            seriesId: s.id,
-            color: strokeColor,
-            kindCode: 1,
-            count: totalPoints,
-            xs: xs!,
-            ys: ys!,
-            values: values!,
-            dataIndices: dataIndices!,
-            ...(keys !== undefined && { keys }),
-          }
-        : undefined;
-    let materializedAnchors: DatumAnchor[] | undefined;
-
     return {
       nodes,
-      get anchors(): readonly DatumAnchor[] {
-        if (!anchorCols) return [];
-        return (materializedAnchors ??= Array.from({ length: anchorCols.count }, (_, i) => {
-          const di = anchorCols.dataIndices[i]!;
-          return {
-            seriesId: anchorCols.seriesId,
-            dataIndex: di,
-            key: anchorCols.keys ? anchorCols.keys[i]! : di,
-            x: anchorCols.xs[i]!,
-            y: anchorCols.ys[i]!,
-            color: anchorCols.color,
-            kind: 'circle' as const,
-            value: anchorCols.values[i]!,
-          };
-        }));
+      anchors: {
+        seriesId: s.id,
+        color: strokeColor,
+        kindCode: 1,
+        count: totalPoints,
+        xs,
+        ys,
+        values,
+        dataIndices,
+        ...(keys && { keys }),
       },
-      ...(anchorCols !== undefined && { anchorCols }),
       origin,
       meta: {
         seriesId: s.id,
