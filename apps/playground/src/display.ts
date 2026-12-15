@@ -61,7 +61,10 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
 function horizontal(options: Options) {
   return (options.series ?? [options]).every(
     (s) =>
-      (s.type === 'bar' || s.type === 'rangeBar' || s.type === 'waterfall') &&
+      (s.type === 'bar' ||
+        s.type === 'rangeBar' ||
+        s.type === 'waterfall' ||
+        s.type === 'boxplot') &&
       s.orientation === 'horizontal',
   );
 }
@@ -276,7 +279,10 @@ export function createDisplay(
       editable &&
       all.every(
         (s) =>
-          (s.type === 'bar' || s.type === 'rangeBar' || s.type === 'waterfall') &&
+          (s.type === 'bar' ||
+            s.type === 'rangeBar' ||
+            s.type === 'waterfall' ||
+            s.type === 'boxplot') &&
           !s.encode &&
           !s.axis,
       );
@@ -359,11 +365,12 @@ export function createDisplay(
     }
     const setting = typeof options.legend === 'object' ? options.legend.enabled : options.legend;
     const pie = all.some((s) => s.type === 'pie');
+    const gauge = all.some((s) => s.type === 'gauge');
     legend.checked =
       typeof setting === 'boolean'
         ? setting
         : heatmap || pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
-    grid.parentElement!.hidden = pie || heatmap;
+    grid.parentElement!.hidden = pie || heatmap || gauge;
     grid.checked = radar
       ? options.radar?.grid !== false
       : options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);

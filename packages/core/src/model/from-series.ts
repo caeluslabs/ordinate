@@ -93,6 +93,37 @@ export type SeriesSpec =
       grouped?: boolean;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'boxplot';
+      encode: {
+        x: string;
+        y: string;
+        min: string;
+        q1: string;
+        median: string;
+        q3: string;
+        max: string;
+        low: string;
+        high: string;
+        outliers?: string;
+      };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'gauge';
+      encode: { x: string; y: string };
+      min: number;
+      max: number;
+      startAngle: number;
+      endAngle: number;
+      innerRadius: number | `${number}%`;
+      outerRadius: number | `${number}%`;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

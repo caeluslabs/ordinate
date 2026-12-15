@@ -788,7 +788,9 @@ describe('compileScene', () => {
     const defaultReg = createDefaultSeriesRegistry();
     expect(defaultReg.list('series')).toEqual([
       'bar',
+      'boxplot',
       'candlestick',
+      'gauge',
       'heatmap',
       'histogram',
       'line',

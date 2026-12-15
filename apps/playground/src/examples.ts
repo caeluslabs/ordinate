@@ -44,7 +44,8 @@ export interface Example {
     | 'Heatmap'
     | 'Histogram'
     | 'Range'
-    | 'Financial';
+    | 'Financial'
+    | 'Distribution';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -720,6 +721,46 @@ export const examples: readonly Example[] = [
       ],
       style: { borderRadius: 4 },
       axes: { y: { title: 'Amount ($k)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'boxplot',
+    title: 'Boxplot',
+    category: 'Distribution',
+    range: [12, 82],
+    pointLabels: ['API', 'Auth', 'DB', 'Cache', 'Search', 'Queue', 'CDN', 'Worker', 'Billing'],
+    description: 'Service latency distribution showing min, quartiles, median, max, and outliers.',
+    options: () => ({
+      type: 'boxplot',
+      id: 'latency',
+      name: 'Latency (ms)',
+      labels: ['API', 'Auth', 'DB', 'Cache', 'Search'],
+      data: [
+        { min: 14, q1: 38, median: 48, q3: 60, max: 76, outliers: [88] },
+        { min: 18, q1: 40, median: 50, q3: 62, max: 78 },
+        { min: 20, q1: 42, median: 54, q3: 66, max: 82, outliers: [94] },
+        { min: 12, q1: 36, median: 44, q3: 55, max: 70 },
+        { min: 16, q1: 39, median: 49, q3: 61, max: 75 },
+      ],
+      axes: { y: { title: 'Latency (ms)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'gauge',
+    title: 'Gauge',
+    category: 'Pie',
+    range: [15, 95],
+    description: 'Polar KPI dial tracking current CPU utilization against a 0–100% range.',
+    options: () => ({
+      type: 'gauge',
+      id: 'cpu',
+      name: 'CPU Load',
+      data: [{ name: 'CPU Load', value: 72 }],
+      min: 0,
+      max: 100,
+      style: { pointer: true, borderRadius: 4 },
       aria: { keyboard: true, dataTable: true },
     }),
   },

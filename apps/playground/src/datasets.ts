@@ -1,8 +1,10 @@
 import type {
+  BoxplotSummary,
   CandlestickDatum,
   Chart,
   ChartOptions,
   FullOptions,
+  GaugeItem,
   NumericData,
   PieData,
   PointData,
@@ -22,7 +24,8 @@ interface Column {
   name: string;
   values: NumericData;
   field?: string | undefined;
-  coordinate?: 'X' | 'Y' | 'Size' | 'Low' | 'High' | 'Open' | 'Close';
+  coordinate?:
+    'X' | 'Y' | 'Size' | 'Low' | 'High' | 'Open' | 'Close' | 'Min' | 'Q1' | 'Median' | 'Q3' | 'Max';
   dataset?: number;
   percent?: boolean;
   percentStack?: boolean;
@@ -40,6 +43,8 @@ export interface Grid {
   range?: boolean;
   candlestick?: boolean;
   waterfall?: boolean;
+  boxplot?: boolean;
+  gauge?: boolean;
   radar?: boolean;
   radarMax?: number | undefined;
   count: number;
@@ -127,6 +132,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'rangeArea' ||
     first.type === 'candlestick' ||
     first.type === 'waterfall' ||
+    first.type === 'boxplot' ||
+    first.type === 'gauge' ||
     !first.encode
   )
     return;
@@ -141,6 +148,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'rangeArea' ||
       item.type === 'candlestick' ||
       item.type === 'waterfall' ||
+      item.type === 'boxplot' ||
+      item.type === 'gauge' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -218,6 +227,12 @@ const seriesKeys = new Set([
   'area',
   'decimation',
   'bins',
+  'min',
+  'max',
+  'startAngle',
+  'endAngle',
+  'innerRadius',
+  'outerRadius',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -238,7 +253,17 @@ function asSeries(current: Options): FullOptions<ExampleRow> {
 function withValues(
   series: Exclude<
     Series,
-    { type: 'pie' | 'scatter' | 'rangeBar' | 'rangeArea' | 'candlestick' | 'waterfall' }
+    {
+      type:
+        | 'pie'
+        | 'scatter'
+        | 'rangeBar'
+        | 'rangeArea'
+        | 'candlestick'
+        | 'waterfall'
+        | 'boxplot'
+        | 'gauge';
+    }
   >,
   data: NumericData | PointData,
 ): Series {
@@ -268,6 +293,8 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'rangeArea' ||
     template.type === 'candlestick' ||
     template.type === 'waterfall' ||
+    template.type === 'boxplot' ||
+    template.type === 'gauge' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -667,9 +694,186 @@ function waterfallGrid(options: Options, series: readonly Series[]): Grid | unde
   };
 }
 
+// A projection of BoxplotSummary arrays into editable Min/Q1/Median/Q3/Max columns.
+function boxplotGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const first = series[0];
+  if (
+    !first ||
+    first.type !== 'boxplot' ||
+    first.encode ||
+    !first.data ||
+    first.data.length === 0 ||
+    Array.isArray(first.data[0]) ||
+    typeof first.data[0] !== 'object'
+  ) {
+    return;
+  }
+  const labels = options.labels ?? first.data.map((_, i) => String(i));
+  const columns: Column[] = [];
+  for (const [dataset, item] of series.entries()) {
+    if (
+      item.type !== 'boxplot' ||
+      item.encode ||
+      !item.data ||
+      item.data.length !== labels.length
+    ) {
+      return;
+    }
+    const items = item.data as readonly BoxplotSummary[];
+    const name = nameOf(item, dataset);
+    columns.push(
+      { name, coordinate: 'Min', dataset, values: items.map((s) => s.min) },
+      { name, coordinate: 'Q1', dataset, values: items.map((s) => s.q1) },
+      { name, coordinate: 'Median', dataset, values: items.map((s) => s.median) },
+      { name, coordinate: 'Q3', dataset, values: items.map((s) => s.q3) },
+      { name, coordinate: 'Max', dataset, values: items.map((s) => s.max) },
+    );
+  }
+  const pack = (
+    mins: NumericData,
+    q1s: NumericData,
+    meds: NumericData,
+    q3s: NumericData,
+    maxs: NumericData,
+    existing?: readonly BoxplotSummary[],
+  ): readonly BoxplotSummary[] =>
+    mins.map((min, r) => {
+      const outliers = existing?.[r]?.outliers;
+      return {
+        min: min!,
+        q1: q1s[r]!,
+        median: meds[r]!,
+        q3: q3s[r]!,
+        max: maxs[r]!,
+        ...(outliers?.length ? { outliers } : {}),
+      };
+    });
+
+  return {
+    labels,
+    boxplot: true,
+    labelTitle: 'Category',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, keys, values) {
+      const packed = series.map((s, i) =>
+        pack(
+          values[i * 5]!,
+          values[i * 5 + 1]!,
+          values[i * 5 + 2]!,
+          values[i * 5 + 3]!,
+          values[i * 5 + 4]!,
+          s.type === 'boxplot' ? (s.data as readonly BoxplotSummary[]) : undefined,
+        ),
+      );
+      if (!options.series) {
+        chart.update({ labels: keys, data: packed[0]! });
+      } else if (series.every((s) => s.id)) {
+        chart.update({
+          labels: keys,
+          series: series.map((s, i) => ({ id: s.id!, data: packed[i]! })),
+        });
+      } else {
+        const next = series.map((s, i) => ({ ...s, data: packed[i]! }) as Series);
+        chart.replace({ ...options, labels: keys, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, mins) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'boxplot' || template.encode) return;
+      const packed: readonly BoxplotSummary[] = labels.map((_, r) => {
+        const min = typeof mins[r] === 'number' ? Math.max(8, Math.min(14, mins[r]!)) : 10;
+        const q1 = 16 + Math.floor(Math.random() * 5);
+        const median = 22 + Math.floor(Math.random() * 5);
+        const q3 = 28 + Math.floor(Math.random() * 5);
+        const max = 35 + Math.floor(Math.random() * 12);
+        return { min, q1, median, q3, max };
+      });
+      const added = {
+        ...template,
+        id: seriesId(current.series),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: packed,
+      };
+      delete added.color;
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
+// A projection of single-KPI gauge series into editable value rows.
+function gaugeGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const first = series[0];
+  if (!first || first.type !== 'gauge' || !first.data || first.data.length !== 1) return;
+  const parseItem = (el: number | GaugeItem, fallback: string) =>
+    typeof el === 'number'
+      ? { name: fallback, value: el }
+      : { name: el.name ?? fallback, value: el.value };
+  const firstItem = parseItem(first.data[0]!, first.name ?? 'Value');
+  const labels: readonly Label[] = [firstItem.name];
+  const columns: Column[] = [];
+  for (const [dataset, item] of series.entries()) {
+    if (item.type !== 'gauge' || item.data.length !== 1) return;
+    const parsed = parseItem(item.data[0]!, item.name ?? 'Value');
+    columns.push({ name: nameOf(item, dataset), values: [parsed.value] });
+  }
+  return {
+    labels,
+    gauge: true,
+    labelTitle: 'Metric',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, keys, values) {
+      const label = String(keys[0]!);
+      if (!options.series) {
+        chart.update({ data: [{ name: label, value: values[0]![0]! }] });
+      } else if (series.every((s) => s.id)) {
+        chart.update({
+          series: series.map((s, i) => ({
+            id: s.id!,
+            data: [{ name: label, value: values[i]![0]! }],
+          })),
+        });
+      } else {
+        const next = series.map(
+          (s, i) => ({ ...s, data: [{ name: label, value: values[i]![0]! }] }) as Series,
+        );
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, values) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'gauge') return;
+      const added = {
+        ...template,
+        id: seriesId(current.series),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: [{ name: String(labels[0]!), value: values[0]! }],
+      };
+      delete added.color;
+      if (added.style) {
+        added.style = { ...added.style };
+        delete added.style.fill;
+      }
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
+  if (series.some((s) => s.type === 'boxplot'))
+    return boxplotGrid(options, asSeries(options).series);
+  if (series.some((s) => s.type === 'gauge')) return gaugeGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'candlestick'))
     return candlestickGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'waterfall'))
@@ -690,6 +894,8 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'rangeArea' &&
         s.type !== 'candlestick' &&
         s.type !== 'waterfall' &&
+        s.type !== 'boxplot' &&
+        s.type !== 'gauge' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -750,6 +956,8 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'rangeArea' ||
               s.type === 'candlestick' ||
               s.type === 'waterfall' ||
+              s.type === 'boxplot' ||
+              s.type === 'gauge' ||
               s.encode
             )
               throw new Error('Expected positional data.');
@@ -806,6 +1014,21 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
   if (grid.candlestick) {
     const coord = column?.coordinate;
     const [lo, hi] = coord === 'Low' ? [21, 29] : coord === 'High' ? [43, 58] : [31, 41];
+    const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
+    return { min: lo, max: hi, sample, source };
+  }
+  if (grid.boxplot) {
+    const coord = column?.coordinate;
+    const [lo, hi] =
+      coord === 'Min'
+        ? [8, 14]
+        : coord === 'Q1'
+          ? [16, 20]
+          : coord === 'Median'
+            ? [22, 26]
+            : coord === 'Q3'
+              ? [28, 32]
+              : [35, 48];
     const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
     return { min: lo, max: hi, sample, source };
   }

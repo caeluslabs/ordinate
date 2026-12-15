@@ -86,7 +86,8 @@ export function renderTable(
     note.textContent = 'Edit this data layout directly in Code.';
     return;
   }
-  const scatter = Boolean(grid.columns[0]?.coordinate) && !grid.range && !grid.candlestick;
+  const scatter =
+    Boolean(grid.columns[0]?.coordinate) && !grid.range && !grid.candlestick && !grid.boxplot;
   const hideLabels = scatter || Boolean(grid.histogram);
   note.textContent = grid.heatmap
     ? 'Each dataset is a row on the chart. Leave a cell blank for missing data.'
@@ -94,25 +95,29 @@ export function renderTable(
       ? 'Edit raw observations. Bins and counts update automatically.'
       : grid.candlestick
         ? 'Edit Open, High, Low, and Close values (Low ≤ Open/Close ≤ High).'
-        : grid.waterfall
-          ? 'Edit positive/negative deltas. Blank total rows aggregate prior steps.'
-          : grid.range
-            ? 'Edit Low and High bounds for each label (Low must be ≤ High).'
-            : grid.radar
-              ? grid.radarMax === undefined
-                ? 'Edit the axis labels and scores. All axes share an automatic scale.'
-                : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
-              : scatter
-                ? grid.columns.some((c) => c.coordinate === 'Size')
-                  ? 'Edit X and Y to move a bubble. Size controls its area.'
-                  : 'Edit X or Y to move a point in its dataset.'
-                : grid.slices
-                  ? 'Edit slice names and values. Values must be zero or greater.'
-                  : grid.columns.some((c) => c.percent)
-                    ? 'Enter margins as percentages. Leave a value blank for a gap.'
-                    : grid.columns.every((c) => c.percentStack)
-                      ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
-                      : 'Edit a cell to update the chart. Leave a value blank for a gap.';
+        : grid.boxplot
+          ? 'Edit 5-number summaries (Min ≤ Q1 ≤ Median ≤ Q3 ≤ Max).'
+          : grid.gauge
+            ? 'Edit metric name and KPI value.'
+            : grid.waterfall
+              ? 'Edit positive/negative deltas. Blank total rows aggregate prior steps.'
+              : grid.range
+                ? 'Edit Low and High bounds for each label (Low must be ≤ High).'
+                : grid.radar
+                  ? grid.radarMax === undefined
+                    ? 'Edit the axis labels and scores. All axes share an automatic scale.'
+                    : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
+                  : scatter
+                    ? grid.columns.some((c) => c.coordinate === 'Size')
+                      ? 'Edit X and Y to move a bubble. Size controls its area.'
+                      : 'Edit X or Y to move a point in its dataset.'
+                    : grid.slices
+                      ? 'Edit slice names and values. Values must be zero or greater.'
+                      : grid.columns.some((c) => c.percent)
+                        ? 'Enter margins as percentages. Leave a value blank for a gap.'
+                        : grid.columns.every((c) => c.percentStack)
+                          ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
+                          : 'Edit a cell to update the chart. Leave a value blank for a gap.';
   const table = document.createElement('table');
   table.setAttribute('aria-label', 'Edit chart data');
   const header = table.createTHead().insertRow();
@@ -139,7 +144,8 @@ export function renderTable(
       if (!grid.heatmap) h.prepend(dot(palette[index % palette.length]!));
       if (
         grid.count > 1 &&
-        ((!scatter && !grid.range && !grid.candlestick) || grid.columns[i + 1]?.dataset !== index)
+        ((!scatter && !grid.range && !grid.candlestick && !grid.boxplot) ||
+          grid.columns[i + 1]?.dataset !== index)
       )
         h.append(removal(column.name, index, edits));
     }
@@ -207,7 +213,14 @@ export function renderTable(
           (input) => {
             const raw = input.value.trim();
             const number =
-              raw || grid.slices || grid.radar || grid.range || grid.candlestick || hideLabels
+              raw ||
+              grid.slices ||
+              grid.radar ||
+              grid.range ||
+              grid.candlestick ||
+              grid.boxplot ||
+              grid.gauge ||
+              hideLabels
                 ? numberValue(raw)
                 : null;
             if (
@@ -264,7 +277,11 @@ export function renderPalette(
     : 'Colors repeat in order. Pick a swatch or enter a hex value.';
   const datasets = grid?.columns.filter(
     (c) =>
-      !c.coordinate || c.coordinate === 'X' || c.coordinate === 'Low' || c.coordinate === 'Open',
+      !c.coordinate ||
+      c.coordinate === 'X' ||
+      c.coordinate === 'Low' ||
+      c.coordinate === 'Open' ||
+      c.coordinate === 'Min',
   );
   colors.forEach((color, i) => {
     const row = document.createElement('div');

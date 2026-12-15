@@ -5,6 +5,7 @@ import { isPlainObject } from '../../normalize/option-object.js';
 import type { AnyRow } from '../../normalize/types.js';
 import {
   BASE_STYLE_SCHEMA,
+  checkNumber,
   checkSchema,
   checkStyleOption,
   GRAPHIC_STYLE_SCHEMA,
@@ -19,6 +20,30 @@ import { resolveStyleColors, type SeriesCompilerContext } from '../series-compil
 
 export const TAU = Math.PI * 2;
 export const CART_ENCODE_KEYS = /* @__PURE__ */ words('x y color');
+const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
+
+export function parseRadius(
+  value: unknown,
+  path: string,
+): readonly [number | `${number}%`, boolean, number] {
+  if (typeof value === 'number') return [checkNumber(value, path, 0), false, value];
+  const match = typeof value === 'string' ? PERCENT_RE.exec(value) : null;
+  if (match?.[1] !== undefined) {
+    const pct = Number(match[1]);
+    if (pct >= 0 && pct <= 100) return [value as `${number}%`, true, pct];
+  }
+  invalidOption('Expected a non-negative number or percentage (0%-100%)', path);
+}
+
+export function resolveRadiusPx(
+  spec: number | `${number}%` | undefined,
+  maxR: number,
+  fallback: number,
+): number {
+  if (spec === undefined) return fallback;
+  if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
+  return (parseFloat(spec) / 100) * maxR;
+}
 
 export const cartesianCompose = (
   marks: Composition<AnyRow>['marks'],

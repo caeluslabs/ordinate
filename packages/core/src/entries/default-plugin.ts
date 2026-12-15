@@ -4,7 +4,9 @@ import { a11y, animate, annotations, axis, legend, title, tooltip, zoom } from '
 import { canvas, svg } from './renderers.js';
 import {
   bar,
+  boxplot,
   candlestick,
+  gauge,
   heatmap,
   histogram,
   line,
@@ -18,7 +20,9 @@ import {
 
 export const BUILTIN_USABLES: readonly InternalUsable[] = [
   bar as unknown as InternalUsable,
+  boxplot as unknown as InternalUsable,
   candlestick as unknown as InternalUsable,
+  gauge as unknown as InternalUsable,
   line as unknown as InternalUsable,
   pie as unknown as InternalUsable,
   heatmap as unknown as InternalUsable,

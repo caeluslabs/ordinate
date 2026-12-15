@@ -16,13 +16,25 @@ await withBrowser(async ({ newPage, url }) => {
         async ({ dpr, baseline }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
-          const { bar, candlestick, histogram, line, pie, rangeArea, rangeBar, waterfall } =
-            await import('/series.js');
+          const {
+            bar,
+            boxplot,
+            candlestick,
+            gauge,
+            histogram,
+            line,
+            pie,
+            rangeArea,
+            rangeBar,
+            waterfall,
+          } = await import('/series.js');
           const { canvas, svg } = await import('/renderers.js');
           const { axis, tooltip, a11y, legend } = await import('/components.js');
           Chart.use([
             bar,
+            boxplot,
             candlestick,
+            gauge,
             histogram,
             line,
             pie,
@@ -224,6 +236,28 @@ await withBrowser(async ({ newPage, url }) => {
                 { name: 'Loss', value: -40 },
                 { name: 'Net', total: true },
               ],
+            },
+            boxplot: {
+              ...common,
+              type: 'boxplot',
+              labels: ['A', 'B', 'C', 'D'],
+              color: '#2563eb',
+              style: { medianColor: '#f97316', whiskerWidth: 2, outlierRadius: 4 },
+              data: [
+                { min: 10, q1: 25, median: 45, q3: 70, max: 85, outliers: [95] },
+                { min: 15, q1: 30, median: 50, q3: 75, max: 90 },
+                { min: 12, q1: 22, median: 40, q3: 68, max: 82 },
+                { min: 18, q1: 35, median: 55, q3: 78, max: 92, outliers: [5] },
+              ],
+            },
+            gauge: {
+              ...common,
+              type: 'gauge',
+              color: '#2563eb',
+              innerRadius: '48%',
+              outerRadius: '92%',
+              style: { trackColor: '#f97316', borderRadius: 4, pointer: true, valueText: false },
+              data: [{ name: 'Load', value: 72 }],
             },
           };
           // Strip text only from geometry comparisons, with deterministic approximate layout.

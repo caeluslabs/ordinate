@@ -2,10 +2,12 @@ import type {
   AnimationPhase,
   AxisOptions,
   BarStyle,
+  BoxplotStyle,
   CandlestickStyle,
   Category,
   Color,
   Easing,
+  GaugeStyle,
   GraphicStyle,
   HistogramBin,
   LineStyle,
@@ -128,13 +130,42 @@ export interface NormalizedSeries {
   readonly type: SeriesSpec['type'];
   readonly color?: Color;
   readonly style?:
-    BarStyle | LineStyle | PieStyle | ScatterStyle | CandlestickStyle | WaterfallStyle;
+    | BarStyle
+    | LineStyle
+    | PieStyle
+    | ScatterStyle
+    | CandlestickStyle
+    | WaterfallStyle
+    | BoxplotStyle
+    | GaugeStyle;
   readonly states?: {
-    readonly hover?: Partial<BarStyle | LineStyle | PieStyle | CandlestickStyle | WaterfallStyle>;
-    readonly selected?: Partial<
-      BarStyle | LineStyle | PieStyle | CandlestickStyle | WaterfallStyle
+    readonly hover?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
     >;
-    readonly dimmed?: Partial<BarStyle | LineStyle | PieStyle | CandlestickStyle | WaterfallStyle>;
+    readonly selected?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
+    >;
+    readonly dimmed?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
+    >;
   };
   readonly axis?: { readonly x: string; readonly y: string };
   readonly area?: { readonly enabled: boolean; readonly style?: GraphicStyle };

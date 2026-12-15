@@ -48,7 +48,9 @@ const PUBLIC_ENTRIES = [
     name: 'series',
     exports: [
       'bar',
+      'boxplot',
       'candlestick',
+      'gauge',
       'heatmap',
       'histogram',
       'line',

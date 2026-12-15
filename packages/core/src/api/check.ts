@@ -341,3 +341,78 @@ new Chart('#c', { type: 'waterfall', data: [10, -5], outerRadius: '90%' });
 new Chart('#c', { type: 'waterfall', data: [10, -5], bins: 5 });
 // @ts-expect-error unknown waterfall encode field
 new Chart('#c', { type: 'waterfall', data: wfRows, encode: { x: 'step', y: 'missing' } });
+
+// ---- boxplot & gauge ----
+const bpRows = [{ group: 'A', lo: 10, q1: 15, med: 20, q3: 28, hi: 35 }];
+const bp = new Chart('#c', {
+  type: 'boxplot', id: 'bp', labels: ['A', 'B'],
+  data: [[10, 14, 18, 22, 30, 48], [12, 16, 20, 24, 28]],
+  orientation: 'horizontal',
+  style: { boxWidth: 24, medianColor: '#ffffff', whiskerWidth: 1.5, outlierRadius: 3 },
+});
+bp.update({ series: [{ id: 'bp', orientation: 'vertical', style: { boxWidth: null } }] });
+new Chart('#c', {
+  type: 'boxplot', labels: ['A', 'B'],
+  data: [{ min: 10, q1: 15, median: 20, q3: 25, max: 32, outliers: [4, 42] }, { min: 12, q1: 18, median: 22, q3: 29, max: 35 }],
+});
+new Chart('#c', {
+  type: 'boxplot', data: bpRows, dataKey: 'group',
+  encode: { x: 'group', min: 'lo', q1: 'q1', median: 'med', q3: 'q3', max: 'hi' },
+  axis: { x: 'x', y: 'y' },
+});
+defineOptions({
+  data: bpRows,
+  series: [{ type: 'boxplot', encode: { x: 'group', min: 'lo', q1: 'q1', median: 'med', q3: 'q3', max: 'hi' } }],
+});
+// @ts-expect-error boxplot cannot be stacked
+new Chart('#c', { series: [{ type: 'boxplot', data: [[1, 2, 3]], stack: 'a' }] });
+// @ts-expect-error boxplot does not support stackMode
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], stackMode: 'normal' });
+// @ts-expect-error boxplot does not support smooth
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], smooth: true });
+// @ts-expect-error boxplot does not support step
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], step: 'after' });
+// @ts-expect-error boxplot does not support area
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], area: true });
+// @ts-expect-error boxplot does not support decimation
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], decimation: 'off' });
+// @ts-expect-error boxplot does not support innerRadius
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], innerRadius: '50%' });
+// @ts-expect-error boxplot does not support outerRadius
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], outerRadius: '80%' });
+// @ts-expect-error boxplot does not support bins
+new Chart('#c', { type: 'boxplot', data: [[1, 2, 3]], bins: 4 });
+// @ts-expect-error unknown boxplot encode field
+new Chart('#c', { type: 'boxplot', data: bpRows, encode: { x: 'group', min: 'lo', q1: 'q1', median: 'med', q3: 'q3', max: 'missing' } });
+
+const g = new Chart('#c', { type: 'gauge', id: 'g', data: [72] });
+g.update({ series: [{ id: 'g', data: [{ name: 'CPU', value: 84 }], min: 0, max: 100, startAngle: -135, endAngle: 135, style: { borderRadius: 6, pointer: true, valueText: false } }] });
+new Chart('#c', {
+  type: 'gauge',
+  data: [{ name: 'CPU', value: 72 }],
+  min: 0, max: 100, startAngle: -120, endAngle: 120,
+  innerRadius: '72%', outerRadius: '92%',
+  style: { trackColor: '#e2e8f0', borderRadius: 4, pointer: true, valueText: true },
+});
+// @ts-expect-error gauge does not support axis
+new Chart('#c', { type: 'gauge', data: [72], axis: { x: 'x' } });
+// @ts-expect-error gauge cannot be stacked
+new Chart('#c', { series: [{ type: 'gauge', data: [72], stack: 'a' }] });
+// @ts-expect-error gauge does not support stackMode
+new Chart('#c', { type: 'gauge', data: [72], stackMode: 'percent' });
+// @ts-expect-error gauge does not support smooth
+new Chart('#c', { type: 'gauge', data: [72], smooth: true });
+// @ts-expect-error gauge does not support step
+new Chart('#c', { type: 'gauge', data: [72], step: 'after' });
+// @ts-expect-error gauge does not support area
+new Chart('#c', { type: 'gauge', data: [72], area: true });
+// @ts-expect-error gauge does not support orientation
+new Chart('#c', { type: 'gauge', data: [72], orientation: 'horizontal' });
+// @ts-expect-error gauge does not support decimation
+new Chart('#c', { type: 'gauge', data: [72], decimation: 'off' });
+// @ts-expect-error gauge does not support bins
+new Chart('#c', { type: 'gauge', data: [72], bins: 5 });
+// @ts-expect-error gauge does not support encode
+new Chart('#c', { type: 'gauge', data: [{ name: 'CPU', value: 72 }], encode: { x: 'name', y: 'value' } });
+// @ts-expect-error gauge does not support dataKey
+new Chart('#c', { type: 'gauge', data: [{ name: 'CPU', value: 72 }], dataKey: 'name' });

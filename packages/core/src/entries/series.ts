@@ -1,7 +1,9 @@
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
+import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
 import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { gaugeSeriesCompiler } from '../compile/series/gauge.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
@@ -71,3 +73,13 @@ export const waterfall: Registration = /* @__PURE__ */ builtin(
   'waterfall',
   waterfallSeriesCompiler,
 );
+
+/** Statistical box-and-whisker series registration for `Chart.use(boxplot)`. */
+export const boxplot: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'boxplot',
+  boxplotSeriesCompiler,
+);
+
+/** Polar KPI dial series registration for `Chart.use(gauge)`. */
+export const gauge: Registration = /* @__PURE__ */ builtin('series', 'gauge', gaugeSeriesCompiler);
