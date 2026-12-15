@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.7.4
+
+### Patch Changes
+
+- f9fa869: Speed up preparation of unkeyed line data with two numeric fields. Avoid building full row and key arrays on first hover and scanning every point for a single positional selection. Reduce the renderer bundle by keeping interaction updates in Chart.
+- 3df6c30: Reduce memory and preparation time for numeric line tuples. Project lines directly into interaction columns and reuse line geometry on theme and palette updates.
+
 ## 0.7.3
 
 ### Patch Changes
