@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      79,510 B |      79,510 B |    306,220 B |         80,384 B |              874 B |
-| `dist/core.js`       |      47,118 B |      48,477 B |    187,016 B |         48,640 B |              163 B |
-| `dist/series.js`     |      19,619 B |      19,619 B |     75,066 B |         19,968 B |              349 B |
-| `dist/components.js` |      22,908 B |      24,860 B |     91,699 B |         25,088 B |              228 B |
+| `dist/index.js`      |      79,597 B |      79,597 B |    306,252 B |         80,384 B |              787 B |
+| `dist/core.js`       |      47,118 B |      48,326 B |    185,920 B |         48,640 B |              314 B |
+| `dist/series.js`     |      19,747 B |      19,747 B |     75,098 B |         19,968 B |              221 B |
+| `dist/components.js` |      22,908 B |      24,704 B |     90,603 B |         25,088 B |              384 B |
 | `dist/renderers.js`  |       7,835 B |       8,302 B |     27,754 B |          9,216 B |              914 B |
-| `dist/all.js`        |      79,512 B |      79,512 B |    306,232 B |         80,384 B |              872 B |
-| `dist/internal.js`   |      81,620 B |      81,620 B |    314,630 B |         82,432 B |              812 B |
+| `dist/all.js`        |      79,599 B |      79,599 B |    306,264 B |         80,384 B |              785 B |
+| `dist/internal.js`   |      81,698 B |      81,698 B |    314,636 B |         82,432 B |              734 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,19 +38,19 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 55,628 B |   55,628 B |          149,906 B |         56,576 B |              948 B |
-| Bar + Canvas                        | 36,119 B |   36,345 B |           98,715 B |         38,656 B |            1,054 B |
+| Root                                | 55,732 B |   55,732 B |          149,906 B |         56,576 B |              844 B |
+| Bar + Canvas                        | 36,119 B |   36,342 B |           98,715 B |         38,656 B |            1,057 B |
 | Line + Canvas                       | 38,154 B |   38,371 B |          103,589 B |         40,704 B |            1,063 B |
-| Bar + Canvas + tooltip              | 39,088 B |   39,369 B |          106,215 B |         41,984 B |              999 B |
-| Bar + Canvas + a11y                 | 38,422 B |   38,701 B |          104,177 B |         41,472 B |            1,001 B |
-| Bar + Canvas + four core components | 36,199 B |   36,429 B |           98,951 B |         38,656 B |            1,050 B |
+| Bar + Canvas + tooltip              | 39,088 B |   39,370 B |          106,215 B |         41,984 B |              998 B |
+| Bar + Canvas + a11y                 | 38,422 B |   38,706 B |          104,177 B |         41,472 B |              996 B |
+| Bar + Canvas + four core components | 36,199 B |   36,423 B |           98,951 B |         38,656 B |            1,056 B |
 
 #### Histogram PR justification for size review
 
 Compared with `67054c7`, histogram adds a series compiler, a source parser, bin extents and interval labels for tooltips and accessibility. Automatic bins share the numeric tick helpers. Equal-width bins use integer weights before division to preserve exact zero crossings and fall back to scaled weights on overflow.
 
-- **Entries** grew by 3,173 B for series, 2,937 B each for index and all, and 2,950 B for internal. These exceed the previous ceilings and the 2,304 B growth allowance, so the table above records new measured baselines and ceilings for those four bundles. Core (+443 B), components (+332 B) and renderers (unchanged) retain their limits.
-- **Consumers** retain the 1,280 B growth allowance. Root grew by 2,102 B to 55,628 B because it includes histogram by default. Its new baseline matches that measurement and its 56,576 B ceiling leaves 948 B. Modular fixtures retain all previous limits.
+- **Entries** grew by 3,301 B for series, 3,024 B each for index and all, and 3,028 B for internal. These exceed the previous ceilings and the 2,304 B growth allowance, so the table above records new measured baselines and ceilings for those four bundles. Core (+292 B), components (+176 B) and renderers (unchanged) retain their limits.
+- **Consumers** retain the 1,280 B growth allowance. Root grew by 2,206 B to 55,732 B because it includes histogram by default. Its new baseline matches that measurement and its 56,576 B ceiling leaves 844 B. Modular fixtures retain all previous limits.
 
 #### Logarithmic scales PR justification for size review
 
