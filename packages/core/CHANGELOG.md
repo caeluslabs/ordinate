@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.7.5
+
+### Patch Changes
+
+- d557295: Reduce memory use for single-series line charts and keep hit testing aligned across gaps where a value cannot be projected.
+
 ## 0.7.4
 
 ### Patch Changes
