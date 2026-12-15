@@ -9,12 +9,7 @@ import {
   type CompileInteractionState,
   type CompileSceneConfig,
 } from './compile-scene-core.js';
-import { barSeriesCompiler } from './series/bar.js';
-import { lineSeriesCompiler } from './series/line.js';
-import { heatmapSeriesCompiler } from './series/heatmap.js';
-import { radarSeriesCompiler } from './series/radar.js';
-import { scatterSeriesCompiler } from './series/scatter.js';
-import { pieSeriesCompiler } from './series/pie.js';
+import { BUILTIN_COMPILERS } from '../normalize/normalize.js';
 
 export { buildCurvePath } from './series/line.js';
 export {
@@ -39,14 +34,7 @@ export type {
 /** Creates an isolated default series registry containing all built-in compilers. */
 export function createDefaultSeriesRegistry(): Registry {
   const registry = createRegistry();
-  for (const definition of [
-    barSeriesCompiler,
-    lineSeriesCompiler,
-    pieSeriesCompiler,
-    heatmapSeriesCompiler,
-    radarSeriesCompiler,
-    scatterSeriesCompiler,
-  ]) {
+  for (const definition of BUILTIN_COMPILERS) {
     registry.register({ kind: 'series', id: definition.type, definition });
   }
   return registry;

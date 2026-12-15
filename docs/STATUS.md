@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-14 with rendering optimizations based on `698ade8` (package version 0.7.0, API contract v0.4).
+Verified on 2026-12-15 with modular series compilation (package version 0.7.1, API contract v0.4).
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      70,126 B |      69,480 B |    268,446 B |         70,656 B |            1,176 B |
-| `dist/core.js`       |      50,249 B |      50,393 B |    195,806 B |         53,527 B |            2,160 B |
-| `dist/series.js`     |      25,255 B |      26,732 B |    101,840 B |         27,136 B |              404 B |
-| `dist/components.js` |      14,538 B |      16,354 B |     58,180 B |         16,896 B |              488 B |
-| `dist/renderers.js`  |       7,835 B |       9,170 B |     30,901 B |          9,216 B |               46 B |
-| `dist/all.js`        |      70,128 B |      69,482 B |    268,458 B |         70,656 B |            1,174 B |
-| `dist/internal.js`   |      70,719 B |      70,075 B |    271,515 B |         71,680 B |            1,605 B |
+| `dist/index.js`      |      75,575 B |      76,044 B |    292,470 B |         76,288 B |              244 B |
+| `dist/core.js`       |      50,835 B |      50,835 B |    195,968 B |         51,712 B |              877 B |
+| `dist/series.js`     |      16,472 B |      16,472 B |     60,760 B |         17,408 B |              936 B |
+| `dist/components.js` |      19,191 B |      19,204 B |     69,841 B |         19,712 B |              508 B |
+| `dist/renderers.js`  |       7,835 B |       9,094 B |     30,881 B |          9,216 B |              122 B |
+| `dist/all.js`        |      75,577 B |      76,046 B |    292,482 B |         76,288 B |              242 B |
+| `dist/internal.js`   |      76,221 B |      76,800 B |    295,870 B |         76,800 B |                0 B |
 
 ### Minified browser consumer bundles
 
@@ -26,12 +26,12 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Fixture                             | Gzip baseline | Measured gzip | Minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| Root                                |      48,914 B |      48,533 B |    132,351 B |         49,664 B |            1,131 B |
-| Bar + Canvas                        |      37,246 B |      36,900 B |    102,518 B |         39,936 B |            1,626 B |
-| Line + Canvas                       |      38,141 B |      38,303 B |    106,174 B |         40,960 B |            1,118 B |
-| Bar + Canvas + tooltip              |      39,051 B |      39,572 B |    109,224 B |         41,984 B |              759 B |
-| Bar + Canvas + a11y                 |      38,696 B |      39,134 B |    107,920 B |         40,960 B |              842 B |
-| Bar + Canvas + four core components |      37,310 B |      36,955 B |    102,706 B |         39,936 B |            1,635 B |
+| Root                                |      52,996 B |      52,996 B |    142,326 B |         53,760 B |              764 B |
+| Bar + Canvas                        |      37,851 B |      37,851 B |    103,182 B |         38,656 B |              805 B |
+| Line + Canvas                       |      39,895 B |      39,895 B |    108,370 B |         40,704 B |              809 B |
+| Bar + Canvas + tooltip              |      41,211 B |      41,211 B |    111,439 B |         41,984 B |              773 B |
+| Bar + Canvas + a11y                 |      40,596 B |      40,596 B |    109,686 B |         41,472 B |              876 B |
+| Bar + Canvas + four core components |      37,930 B |      37,930 B |    103,418 B |         38,656 B |              726 B |
 
 ### Zoom and pan PR justification for size review
 
@@ -65,8 +65,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
 - **Diagnostics (`src/diagnostics/`):** `OrdinateError` with stable `ErrorCode` (imported from `src/api/ordinate-api.ts`) and option `path`, plus `didYouMean` / `unknownMessage` suggestions.
-- **Validation & normalization (`src/normalize/`):** Shorthand and canonical options normalize into `CanonicalOptions`; strict unknown-key rejection, single-pass own-enumerable record key discovery with per-normalization dataset reuse (#54), scoped style checks (including `series[].states` per chart type), ISO date validation, BCP-47 `locale` and `Intl` format validation, `normalizeInit`, and explicit `OrdinateError` rejections for remaining unimplemented/silent-no-op options (`line` `encode.color`, `stackMode` without `stack`, `category` `min`/`max`, `labels` on non-numeric sources, unbound `annotations`, eager `axes.*.type: 'log'`).
-- **Composition model (`src/model/`):** Discriminated mark/coordinate/transform/adjustment types (`composition.ts`), `resolveCurve` (`curve.ts`), and `compose` recipes for `bar`, `line`, `pie`, `scatter`, `radar` and `heatmap` (`from-series.ts`).
+- **Validation & normalization (`src/normalize/`):** Shorthand and canonical options normalize into `CanonicalOptions` via schema-driven assertion helpers in `validate.ts` and registry-driven `normalizeOptionsCore` (`normalize-core.ts`, with `normalize.ts` wrapping built-in defaults for internal callers); strict unknown-key rejection, single-pass own-enumerable record key discovery with per-normalization dataset reuse (#54), scoped style checks (including `series[].states` per chart type), ISO date validation, BCP-47 `locale` and `Intl` format validation, `normalizeInit`, and explicit `OrdinateError` rejections for remaining unimplemented/silent-no-op options (`line` `encode.color`, `stackMode` without `stack`, `category` `min`/`max`, `labels` on non-numeric sources, unbound `annotations`, eager `axes.*.type: 'log'`).
+- **Composition model (`src/model/`):** Discriminated mark/coordinate/transform/adjustment types (`composition.ts`), `resolveCurve` (`curve.ts`), and `SeriesNormalizer` validation + `compose` recipes co-located on each `SeriesCompiler` (`src/compile/series/*.ts` + `helpers.ts`, with `from-series.ts` delegating) so modular `/core` builds tree-shake unused series completely.
 - **Data engine & shared adjustments (`src/data/engine.ts`, `src/data/adjustments.ts`):** Series materialization, row transforms (`sort`, `bin`, `normalize`, `cumulative`), `Symbol('rowIndex')` key alignment across sorts, shared `computeChartAdjustments` (normal pos/neg & percent stacking, outer bar cap tracking, unstacked bar dodge groups, and stack extents reused by `compileScene`), axis scale type/domain inference (bar and normal linear stack zero-baselines, per-axis hidden fallback (#46), category `min`/`max` guard), and optional `hiddenSeries` rescaling with full-series validation and reuse of candidate tables during hidden legend updates (#55).
 - **Scales (`src/scales/`):** `linear`, `band` (category), and `time`, plus `niceDomain` / `niceTicks` and `niceTimeDomain` / `timeTicks`.
 - **Text measurement (`src/text/`):** `TextMeasurer` interface, `fontToCss`, `createApproximateMeasurer`, `withCache`, and `createCanvasMeasurer` (sets `textBaseline = 'alphabetic'` and forwards finite `actualBoundingBoxAscent` / `actualBoundingBoxDescent` when provided).

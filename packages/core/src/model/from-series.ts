@@ -1,6 +1,6 @@
 import type { StepPosition } from '../api/ordinate-api.js';
-import type { Adjustment, Composition, Mark } from './composition.js';
-import { resolveCurve } from './curve.js';
+import { normalizerOf } from '../normalize/normalize.js';
+import type { Composition } from './composition.js';
 
 type AnyRow = Record<string, unknown>;
 
@@ -61,75 +61,5 @@ export type SeriesSpec =
  * how each series maps to marks; new chart types arrive as new recipes here.
  */
 export function compose(spec: SeriesSpec): Composition<AnyRow> {
-  switch (spec.type) {
-    case 'heatmap':
-      return {
-        coordinate: { type: 'cartesian' },
-        marks: [{ type: 'rect', encode: { ...spec.encode } }],
-      };
-    case 'radar': {
-      const encode = { ...spec.encode };
-      const marks: [Mark<AnyRow>, ...Mark<AnyRow>[]] = [
-        { type: 'line', encode, curve: 'linear' },
-        { type: 'point', encode },
-      ];
-      if (spec.area) marks.unshift({ type: 'area', encode, curve: 'linear' });
-      return { coordinate: { type: 'radar' }, marks };
-    }
-    case 'scatter':
-      return {
-        coordinate: { type: 'cartesian' },
-        marks: [{ type: 'point', encode: { ...spec.encode } }],
-      };
-    case 'bar': {
-      const horizontal = spec.orientation === 'horizontal';
-      const categoryField = horizontal ? spec.encode.y : spec.encode.x;
-      const adjustments: Adjustment<AnyRow>[] = spec.stack
-        ? [{ type: 'stack', groupBy: categoryField, mode: spec.stackMode ?? 'normal' }]
-        : spec.grouped
-          ? [{ type: 'dodge' }]
-          : [];
-      return {
-        coordinate: horizontal ? { type: 'cartesian', transpose: true } : { type: 'cartesian' },
-        ...(adjustments.length > 0 && { adjustments }),
-        marks: [{ type: 'rect', encode: { ...spec.encode } }],
-      };
-    }
-    case 'line': {
-      const curve = resolveCurve({ smooth: spec.smooth, step: spec.step });
-      const encode = { ...spec.encode };
-      const line: Mark<AnyRow> = { type: 'line', encode, curve };
-      const marks: [Mark<AnyRow>, ...Mark<AnyRow>[]] = spec.area
-        ? [{ type: 'area', encode, curve }, line]
-        : [line];
-      return {
-        coordinate: { type: 'cartesian' },
-        ...(spec.stack && {
-          adjustments: [
-            { type: 'stack', groupBy: spec.encode.x, mode: spec.stackMode ?? 'normal' },
-          ] satisfies Adjustment<AnyRow>[],
-        }),
-        marks,
-      };
-    }
-    case 'pie':
-      return {
-        coordinate: {
-          type: 'polar',
-          ...(spec.innerRadius !== undefined && { innerRadius: spec.innerRadius }),
-          ...(spec.outerRadius !== undefined && { outerRadius: spec.outerRadius }),
-        },
-        adjustments: [{ type: 'stack', mode: 'percent' }],
-        marks: [
-          {
-            type: 'arc',
-            encode: {
-              angle: spec.encode.value,
-              group: spec.encode.name,
-              color: spec.encode.color ?? spec.encode.name,
-            },
-          },
-        ],
-      };
-  }
+  return normalizerOf(spec.type).compose(spec);
 }

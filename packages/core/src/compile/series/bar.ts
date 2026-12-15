@@ -1,4 +1,6 @@
 import { categoryKey } from '../../data/category.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { checkEnum, fail, joinPath, words } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   barRadii,
@@ -10,10 +12,77 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { cartesianCompose, CART_ENCODE_KEYS, checkBarPieStyle } from './helpers.js';
+
+const ORIENTATIONS = ['vertical', 'horizontal'] as const;
 
 /** Registered Scene IR compiler for cartesian `bar` series (vertical, horizontal, dodged, stacked). */
 export const barSeriesCompiler: SeriesCompiler = {
   type: 'bar',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words('color style encode axis orientation stack stackMode'),
+    cartesian: true,
+    stackable: true,
+    encodeKeys: CART_ENCODE_KEYS,
+    allowPoints: true,
+    checkStyle: checkBarPieStyle,
+    initChart: () => new Map<string, number>(),
+    parseSeries({ raw, path, axes, axis, stack, chartState }) {
+      const orientation =
+        raw['orientation'] === undefined
+          ? 'vertical'
+          : checkEnum(
+              raw['orientation'],
+              ORIENTATIONS,
+              'orientation',
+              joinPath(path, 'orientation'),
+            );
+      if (axes[orientation === 'horizontal' ? axis!.x : axis!.y]?.type === 'log') {
+        fail('unsupported', "Log scale is not supported for 'bar' series", joinPath(path, 'axis'));
+      }
+      if (stack === undefined) {
+        const groups = chartState as Map<string, number>;
+        const key = `${orientation}:${axis!.x}:${axis!.y}`;
+        groups.set(key, (groups.get(key) ?? 0) + 1);
+      }
+      return {
+        specFields: { orientation },
+        ...(orientation === 'horizontal' && {
+          numericEncode: { x: '__value', y: '__category' },
+        }),
+      };
+    },
+    finalizeSeries(pending, chartState) {
+      const spec = pending.spec as Extract<SeriesSpec, { type: 'bar' }>;
+      if (
+        spec.stack === undefined &&
+        ((chartState as Map<string, number>).get(
+          `${spec.orientation}:${pending.base.axis!.x}:${pending.base.axis!.y}`,
+        ) ?? 0) > 1
+      ) {
+        return { spec: { ...spec, grouped: true } as SeriesSpec };
+      }
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'bar' }>;
+      const horiz = spec.orientation === 'horizontal';
+      return cartesianCompose(
+        [{ type: 'rect', encode: { ...spec.encode } }],
+        spec.stack
+          ? [
+              {
+                type: 'stack',
+                groupBy: horiz ? spec.encode.y : spec.encode.x,
+                mode: spec.stackMode ?? 'normal',
+              },
+            ]
+          : spec.grouped
+            ? [{ type: 'dodge' }]
+            : [],
+        horiz,
+      );
+    },
+  },
   compile(ctx: SeriesCompilerContext) {
     const {
       series: s,

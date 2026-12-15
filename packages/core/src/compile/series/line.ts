@@ -1,11 +1,21 @@
 import type { Key } from '../../api/ordinate-api.js';
-import type { Curve } from '../../model/composition.js';
+import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
+import type { Curve, Mark } from '../../model/composition.js';
+import { resolveCurve } from '../../model/curve.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { checkEnum, defined, fail, joinPath, words } from '../../normalize/validate.js';
+import {
+  cartesianCompose,
+  CART_ENCODE_KEYS,
+  checkLineStyle,
+  normalizeArea,
+  profileStyles,
+} from './helpers.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
 import { decimatePoints } from '../decimate.js';
 import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
-  profileStyles,
   round,
   type DatumAnchor,
   type SeriesAnchorColumns,
@@ -47,7 +57,6 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
   }
 
   if (curve === 'monotone') {
-    // Fritsch-Carlson monotone cubic Hermite interpolation (never overshoots data).
     const dx: number[] = [];
     const slope: number[] = [];
     for (let i = 0; i < n - 1; i++) {
@@ -98,6 +107,57 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
 /** Registered Scene IR compiler for cartesian `line` & `area` series. */
 export const lineSeriesCompiler: SeriesCompiler = {
   type: 'line',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words(
+      'color style encode axis stack stackMode smooth step area decimation',
+    ),
+    cartesian: true,
+    stackable: true,
+    encodeKeys: CART_ENCODE_KEYS,
+    allowPoints: true,
+    checkStyle: checkLineStyle,
+    checkEncode(encode, encodePath) {
+      if (encode['color'] !== undefined) {
+        fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
+      }
+    },
+    parseSeries({ raw, path }) {
+      const optEnum = <T extends string>(k: string, vals: readonly T[]) =>
+        raw[k] === undefined ? undefined : checkEnum(raw[k], vals, k, joinPath(path, k));
+      const decimation = optEnum('decimation', ['auto', 'off']);
+      const step = optEnum('step', ['before', 'middle', 'after']);
+      const smooth = raw['smooth'] as boolean | number | undefined;
+      if (smooth !== undefined && typeof smooth !== 'boolean' && typeof smooth !== 'number') {
+        invalidOption('Expected boolean or number between 0 and 1', joinPath(path, 'smooth'));
+      }
+      try {
+        resolveCurve({ smooth, step });
+      } catch (err) {
+        if (err instanceof OrdinateError) {
+          fail(err.code, err.message, joinPath(path, step !== undefined ? 'step' : 'smooth'));
+        }
+        throw err;
+      }
+      const area = normalizeArea(raw, path);
+      return {
+        area,
+        decimation,
+        specFields: defined({ smooth, step, area: area?.enabled ? true : undefined }),
+      };
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'line' }>;
+      const curve = resolveCurve({ smooth: spec.smooth, step: spec.step });
+      const encode = { ...spec.encode };
+      const line: Mark<Record<string, unknown>> = { type: 'line', encode, curve };
+      return cartesianCompose(
+        spec.area ? [{ type: 'area', encode, curve }, line] : [line],
+        spec.stack
+          ? [{ type: 'stack', groupBy: spec.encode.x, mode: spec.stackMode ?? 'normal' }]
+          : undefined,
+      );
+    },
+  },
   compile(ctx: SeriesCompilerContext) {
     const { series: s, table, states, theme, plot, scales, hidden, nodeRef, adjustments } = ctx;
     if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [], anchors: [] };
@@ -131,6 +191,12 @@ export const lineSeriesCompiler: SeriesCompiler = {
       ? table.col(lineSpec.encode.y)
       : (i: number) => table.rows[i]?.[lineSpec.encode.y];
     const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
+    const flush = () => {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+    };
     const seriesRanges =
       lineSpec.stack && yBuilt.kind === 'linear' ? adjustments.stackRanges.get(s.id) : undefined;
     for (let i = 0; i < len; i++) {
@@ -138,10 +204,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       const rawY = getY(i);
       const px = mapCoord(xBuilt, rawX);
       if (px === undefined || typeof rawY !== 'number' || !Number.isFinite(rawY)) {
-        if (current.length > 0) {
-          segments.push(current);
-          current = [];
-        }
+        flush();
         continue;
       }
       let y0Px = baseYPx;
@@ -149,10 +212,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       if (lineSpec.stack && yBuilt.kind === 'linear') {
         const rStart = seriesRanges?.[i * 2];
         if (rStart === undefined || Number.isNaN(rStart)) {
-          if (current.length > 0) {
-            segments.push(current);
-            current = [];
-          }
+          flush();
           continue;
         }
         y0Px = yBuilt.scale(rStart);
@@ -162,7 +222,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       if (py === undefined) continue;
       current.push({ x: px, y: py, y0: y0Px, dataIndex: i, value: rawY });
     }
-    if (current.length > 0) segments.push(current);
+    flush();
 
     const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
     const nodes: SceneNode[] = [];

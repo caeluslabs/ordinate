@@ -1,18 +1,33 @@
 import type { TextMeasurer } from '../text/measurer.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
-import type { Format, GraphicStyle, Key } from '../api/ordinate-api.js';
+import type {
+  AxisOptions,
+  Category,
+  Color,
+  Format,
+  GraphicStyle,
+  Key,
+  ThemeOptions,
+} from '../api/ordinate-api.js';
 import type { ChartAdjustments } from '../data/adjustments.js';
 import { categoryKey } from '../data/category.js';
 import type { DataRow, SeriesTable } from '../data/types.js';
 import type { Rect } from '../layout/types.js';
-import type { NormalizedSeries } from '../normalize/types.js';
+import type { Composition } from '../model/composition.js';
+import type { SeriesSpec } from '../model/from-series.js';
+import type {
+  AnyRow,
+  NormalizedDataSource,
+  NormalizedLegend,
+  NormalizedSeries,
+  NormalizedTooltip,
+} from '../normalize/types.js';
 import type { BandScale } from '../scales/band.js';
 import type { LinearScale } from '../scales/linear.js';
 import type { TimeScale } from '../scales/time.js';
 import type { NodeRef, SceneNode, SceneStyle } from '../scene/types.js';
 import { resolveColor, type ResolvedTheme } from '../theme/theme.js';
 
-export const TAU = Math.PI * 2;
 export const round = (n: number): number => Math.round(n * 100) / 100;
 
 export type BarCornerMask = readonly [0 | 1, 0 | 1, 0 | 1, 0 | 1];
@@ -143,9 +158,79 @@ export interface SeriesCompilerResult {
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;
 }
 
+export interface ChartNormalizeContext {
+  readonly input: AnyRow;
+  readonly labels?: readonly Category[] | undefined;
+  readonly sharedData?: readonly AnyRow[] | undefined;
+  readonly legend: NormalizedLegend;
+  readonly tooltip: NormalizedTooltip;
+}
+
+export interface SeriesNormalizeContext {
+  readonly raw: AnyRow;
+  readonly path: string;
+  readonly index: number;
+  readonly id: string;
+  readonly explicitId: boolean;
+  readonly axes: Record<string, AxisOptions>;
+  readonly axis?: { readonly x: string; readonly y: string } | undefined;
+  readonly stack?: string | undefined;
+  readonly chartState: unknown;
+}
+
+export interface SeriesParseResult {
+  readonly specFields?: AnyRow;
+  readonly name?: string | undefined;
+  readonly area?: { readonly enabled: boolean; readonly style?: GraphicStyle } | undefined;
+  readonly decimation?: 'auto' | 'off' | undefined;
+  readonly numericMax?: number | undefined;
+  readonly numericEncode?: Record<string, string>;
+  readonly onNumeric?: (value: number) => void;
+}
+
+export interface PendingSeries {
+  readonly base: Omit<NormalizedSeries, 'spec' | 'composition' | 'heatmap' | 'radar' | 'size'>;
+  readonly spec: SeriesSpec;
+  readonly path: string;
+  readonly normalizer: SeriesNormalizer;
+}
+
+export interface SeriesNormalizer {
+  readonly extraKeys: readonly string[];
+  readonly cartesian?: boolean;
+  readonly stackable?: boolean;
+  readonly exclusiveMessage?: string;
+  readonly encodeKeys?: readonly string[];
+  readonly reqChannels?: readonly [string, string];
+  readonly allowPoints?: boolean;
+  readonly scatterPoints?: boolean;
+  readonly numericMin?: number;
+  readonly allowNullNumeric?: boolean;
+  readonly numericEncode?: Record<string, string>;
+  readonly checkStyle?: (value: unknown, path: string) => unknown;
+  readonly checkStateStyle?: (value: unknown, path: string) => unknown;
+  readonly checkEncode?: (encode: Record<string, string>, encodePath: string) => void;
+  readonly validateRow?: (
+    row: AnyRow,
+    encode: Record<string, string>,
+    prefix: string,
+    chartState: unknown,
+  ) => void;
+  readonly parseItems?: (localData: readonly unknown[], dataPath: string) => NormalizedDataSource;
+  normalizeAppearance?(
+    theme: string | ThemeOptions,
+    palette: readonly Color[] | undefined,
+  ): { readonly theme: string | ThemeOptions; readonly palette?: readonly Color[] | undefined };
+  initChart?(ctx: ChartNormalizeContext): unknown;
+  parseSeries?(ctx: SeriesNormalizeContext): SeriesParseResult;
+  finalizeSeries?(pending: PendingSeries, chartState: unknown): Partial<NormalizedSeries> | void;
+  compose(spec: SeriesSpec): Composition<AnyRow>;
+}
+
 /** Strategy interface registered under `'series'` in `Registry` for modular chart compilation. */
 export interface SeriesCompiler {
   readonly type: string;
+  readonly normalizer?: SeriesNormalizer;
   compile(ctx: SeriesCompilerContext): SeriesCompilerResult;
 }
 
@@ -177,29 +262,4 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
     return Number.isFinite(ms) ? built.scale(ms) : undefined;
   }
   return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
-}
-
-export function profileStyles({
-  series: s,
-  seriesIndex: idx,
-  baseColor,
-  theme,
-}: SeriesCompilerContext) {
-  const explicitLineStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
-  const strokeColor = explicitLineStyle.stroke ?? baseColor;
-  const explicitAreaStyle = s.area?.style
-    ? resolveStyleColors(s.area.style, theme, `series[${idx}].area.style`)
-    : {};
-  const baseLineStyle: SceneStyle = {
-    stroke: strokeColor,
-    strokeWidth: 2,
-    ...explicitLineStyle,
-  };
-  const baseAreaStyle: SceneStyle = {
-    fill: strokeColor,
-    opacity: 0.15,
-    ...explicitAreaStyle,
-  };
-
-  return { strokeColor, baseLineStyle, baseAreaStyle };
 }

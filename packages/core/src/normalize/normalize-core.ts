@@ -1,0 +1,776 @@
+import type {
+  AnimationPhase,
+  AxisOptions,
+  AxisType,
+  BarStyle,
+  Category,
+  Easing,
+} from '../api/ordinate-api.js';
+import type { PendingSeries, SeriesNormalizer } from '../compile/series-compiler.js';
+import { invalidOption } from '../diagnostics/errors.js';
+import { unknownMessage } from '../diagnostics/suggest.js';
+import type { SeriesSpec } from '../model/from-series.js';
+import { isPlainObject } from './option-object.js';
+import type {
+  AnyRow,
+  CanonicalOptions,
+  NormalizedAnimation,
+  NormalizedAnnotation,
+  NormalizedAria,
+  NormalizedDataSource,
+  NormalizedInit,
+  NormalizedInteraction,
+  NormalizedLegend,
+  NormalizedResponsive,
+  NormalizedSeries,
+  NormalizedTitle,
+  NormalizedTooltip,
+  NormalizedZoom,
+} from './types.js';
+import {
+  checkArray,
+  checkColor,
+  checkEnum,
+  checkGraphicStyle,
+  checkNumber,
+  checkObj,
+  checkPalette,
+  checkPositive,
+  checkSchema,
+  checkStyleOption,
+  checkUnknownKeys,
+  defined,
+  fail,
+  joinPath,
+  normalizeThemeOptions,
+  vBool,
+  vEnum,
+  vNum0,
+  words,
+  type ObjectSchema,
+  type Validator,
+} from './validate.js';
+
+const SERIES_TYPES = /* @__PURE__ */ words('bar line pie scatter radar heatmap');
+const POSITIONS = /* @__PURE__ */ words('left right top bottom');
+const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
+  'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
+);
+
+const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
+  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius',
+);
+const SERIES_KEYS = [...words('id name type data dataKey states'), ...SERIES_EXTRA_KEYS];
+const COMMON_KEYS = /* @__PURE__ */ words(
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels radar',
+);
+
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isValidDate = (v: unknown): v is Date => v instanceof Date && Number.isFinite(v.getTime());
+
+function checkString(value: unknown, path: string): string {
+  if (typeof value !== 'string' || !value) invalidOption('Expected a non-empty string', path);
+  return value;
+}
+
+const vAnyStr: Validator<string> = (v, p) =>
+  typeof v === 'string' ? v : invalidOption('Expected a string', p);
+
+function checkComponent<T = AnyRow>(
+  value: unknown,
+  schema: ObjectSchema,
+  name: string,
+  defaults: AnyRow,
+  allowAuto = false,
+): T {
+  const obj =
+    value === undefined
+      ? {}
+      : typeof value === 'boolean' || (allowAuto && value === 'auto')
+        ? { enabled: value }
+        : checkSchema(
+            value,
+            schema,
+            `${name} option`,
+            name,
+            allowAuto
+              ? `Expected boolean, "auto", or ${name} object`
+              : `Expected boolean or ${name} object`,
+          );
+  return { ...defaults, ...obj } as T;
+}
+
+function checkCategory(value: unknown, path: string): Category {
+  if (typeof value === 'string' || isFiniteNum(value) || isValidDate(value)) {
+    return value;
+  }
+  invalidOption('Expected a string, finite number, or valid Date', path);
+}
+
+function checkField(field: string, keys: readonly string[], path: string): void {
+  if (keys.length > 0 && !keys.includes(field)) {
+    fail('unknown-field', unknownMessage('field', field, keys), path);
+  }
+}
+
+function checkRecordIds(rows: readonly AnyRow[], key: string, path: string): void {
+  const seen = new Set<string | number>();
+  rows.forEach((row, i) => {
+    const v = row[key];
+    if (typeof v !== 'string' && !isFiniteNum(v)) {
+      invalidOption(`Key '${key}' at row ${i} must be a string or finite number`, path);
+    }
+    if (seen.has(v)) fail('duplicate-id', `Duplicate dataKey '${String(v)}'`, path);
+    seen.add(v);
+  });
+}
+
+function records(data: unknown, path: string): readonly AnyRow[] {
+  if (!Array.isArray(data) || !data.every(isPlainObject)) {
+    invalidOption('Expected an array of records', path);
+  }
+  return data;
+}
+
+function normalizeTitle(value: unknown, path: string): NormalizedTitle | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string') return { text: value, align: 'left' };
+  if (!isPlainObject(value) || typeof value['text'] !== 'string') {
+    invalidOption('Expected a string or { text, align? }', path);
+  }
+  checkUnknownKeys(value, ['text', 'align'], 'title option', path);
+  const align =
+    value['align'] === undefined
+      ? 'left'
+      : checkEnum(value['align'], words('left center right'), 'align', joinPath(path, 'align'));
+  return { text: value['text'], align };
+}
+
+const vBound =
+  (key: 'min' | 'max'): Validator<number | Date> =>
+  (v, p, out) => {
+    const isNum = isFiniteNum(v);
+    const isDate = isValidDate(v);
+    if (!isNum && !isDate) invalidOption('Expected a finite number or valid Date', p);
+    const t = out['type'] as AxisType | undefined;
+    if (t === 'category') invalidOption(`Category axis does not support '${key}'`, p);
+    if ((t === 'linear' || t === 'log') && isDate) {
+      invalidOption(`Axis '${t}' requires numeric ${key}`, p);
+    }
+    if (t === 'log' && isNum && v <= 0) invalidOption(`Log axis ${key} must be > 0`, p);
+    return v as number | Date;
+  };
+
+const AXIS_SCHEMA: ObjectSchema = {
+  type: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('category linear time log'), 'axis type'),
+  position: /* @__PURE__ */ vEnum(POSITIONS, 'axis position'),
+  title: vAnyStr,
+  min: /* @__PURE__ */ vBound('min'),
+  max: /* @__PURE__ */ vBound('max'),
+  format: (v, p) => {
+    if (typeof v === 'string') {
+      fail('unsupported', 'String formatters require a registered formatter', p);
+    }
+    if (typeof v !== 'function' && !isPlainObject(v)) {
+      invalidOption('Expected an Intl options object or callback', p);
+    }
+    return v;
+  },
+  grid: (v, p) => checkStyleOption(v, 'grid', p),
+};
+
+function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptions {
+  const out = checkSchema(value, AXIS_SCHEMA, 'axis option', path) as AxisOptions;
+  if (out.min !== undefined && out.max !== undefined) {
+    if (out.min instanceof Date !== out.max instanceof Date) {
+      invalidOption('Axis bounds must use the same type', path);
+    }
+    if (+out.min > +out.max) invalidOption('Axis min must be <= max', path);
+  }
+  if (out.format !== undefined && isPlainObject(out.format)) {
+    const fmtPath = joinPath(path, 'format');
+    const fmt = out.format as AnyRow;
+    const isDate = 'date' in fmt;
+    if (isDate) {
+      checkUnknownKeys(fmt, ['date'], 'date format option', fmtPath);
+      if (!isPlainObject(fmt['date'])) {
+        invalidOption('Expected an Intl.DateTimeFormatOptions object', `${fmtPath}.date`);
+      }
+    }
+    try {
+      if (isDate) new Intl.DateTimeFormat(locale, fmt['date'] as Intl.DateTimeFormatOptions);
+      else new Intl.NumberFormat(locale, fmt as Intl.NumberFormatOptions);
+    } catch (cause) {
+      invalidOption(
+        `Invalid Intl.${isDate ? 'DateTimeFormat' : 'NumberFormat'} options`,
+        isDate ? `${fmtPath}.date` : fmtPath,
+        cause,
+      );
+    }
+  }
+  return out;
+}
+
+const INIT_DIM = (v: unknown, p: string): number | 'auto' =>
+  v === 'auto' ? 'auto' : checkPositive(v, p);
+
+const INIT_SCHEMA: ObjectSchema = {
+  renderer: (v, p) => {
+    if (v === 'svg') fail('unsupported', "Use 'canvas' with export('svg')", p);
+    return checkEnum(v, ['canvas', 'svg'], 'renderer', p);
+  },
+  width: INIT_DIM,
+  height: INIT_DIM,
+  devicePixelRatio: checkPositive,
+};
+
+/** Validates `InitOptions`. Rejects live `'svg'` renderer explicitly rather than falling back. */
+export function normalizeInit(init?: unknown): NormalizedInit {
+  if (init === undefined) return { renderer: 'canvas', width: 'auto', height: 'auto' };
+  return {
+    width: 'auto',
+    height: 'auto',
+    ...checkSchema(init, INIT_SCHEMA, 'init option', 'init'),
+    renderer: 'canvas',
+  } as NormalizedInit;
+}
+
+export function normalizeAppearance(input: AnyRow, normalizer?: SeriesNormalizer) {
+  const raw = input['theme'];
+  const theme =
+    raw === undefined
+      ? 'light'
+      : typeof raw === 'string'
+        ? checkString(raw, 'theme')
+        : normalizeThemeOptions(raw);
+  const palette =
+    input['palette'] === undefined ? undefined : checkPalette(input['palette'], 'palette');
+  return normalizer?.normalizeAppearance
+    ? normalizer.normalizeAppearance(theme, palette)
+    : { theme, palette };
+}
+
+export function normalizeOptionsCore(
+  input: unknown,
+  getNormalizer: (type: SeriesSpec['type']) => SeriesNormalizer,
+): CanonicalOptions {
+  if (!isPlainObject(input)) invalidOption('Options must be an object');
+  if (input['grid'] !== undefined) {
+    invalidOption("Use 'axes.x.grid' or 'axes.y.grid'", 'grid');
+  }
+
+  const hasType = input['type'] !== undefined;
+  const hasSeries = input['series'] !== undefined;
+  if (hasType && hasSeries) invalidOption("Cannot mix top-level 'type' and 'series'", 'series');
+  if (!hasType && !hasSeries) invalidOption("Expected 'type' or 'series'");
+  const mode: 'shorthand' | 'canonical' = hasType ? 'shorthand' : 'canonical';
+  checkUnknownKeys(
+    input,
+    hasType ? [...COMMON_KEYS, ...SERIES_KEYS] : [...COMMON_KEYS, 'data', 'dataKey', 'series'],
+    'option',
+    '',
+  );
+
+  const labels =
+    input['labels'] === undefined
+      ? undefined
+      : checkArray(input['labels'], 'labels').map((v, i) => checkCategory(v, `labels[${i}]`));
+
+  const recordKeys = new Map<readonly AnyRow[], string[]>();
+  const keysFor = (rows: readonly AnyRow[]): string[] => {
+    let keys = recordKeys.get(rows);
+    if (!keys) {
+      const unique = new Set<string>();
+      for (const row of rows) {
+        if (!row) continue;
+        for (const k in row) {
+          if (Object.hasOwn(row, k)) unique.add(k);
+        }
+      }
+      recordKeys.set(rows, (keys = [...unique].sort()));
+    }
+    return keys;
+  };
+  const recordKey = (value: unknown, path: string, rows?: readonly AnyRow[]) => {
+    const key = checkString(value, path);
+    if (rows) {
+      checkField(key, keysFor(rows), path);
+      checkRecordIds(rows, key, path);
+    }
+    return key;
+  };
+
+  const sharedData =
+    !hasType && input['data'] !== undefined ? records(input['data'], 'data') : undefined;
+  const sharedKey =
+    !hasType && input['dataKey'] !== undefined
+      ? recordKey(input['dataKey'], 'dataKey', sharedData)
+      : undefined;
+
+  const locale = input['locale'] === undefined ? undefined : checkString(input['locale'], 'locale');
+  if (locale !== undefined) {
+    try {
+      Intl.getCanonicalLocales(locale);
+    } catch (cause) {
+      invalidOption(`Invalid locale '${locale}'`, 'locale', cause);
+    }
+  }
+
+  const axes: Record<string, AxisOptions> = {};
+  if (input['axes'] !== undefined) {
+    if (!isPlainObject(input['axes'])) invalidOption('Expected an object', 'axes');
+    for (const [id, raw] of Object.entries(input['axes'])) {
+      if (raw !== undefined) axes[id] = normalizeAxis(raw, `axes.${id}`, locale);
+    }
+  }
+  const availableAxes = [...new Set(['x', 'y', ...Object.keys(axes)])];
+  const bindAxis = (v: unknown, ap: string) =>
+    checkEnum(checkString(v, ap), availableAxes, 'axis', ap, 'invalid-binding');
+
+  const title = normalizeTitle(input['title'], 'title');
+  const subtitle = normalizeTitle(input['subtitle'], 'subtitle');
+
+  const comp = <T>(name: string, schema: ObjectSchema, defaults: AnyRow, allowAuto = false) =>
+    checkComponent<T>(input[name], schema, name, defaults, allowAuto);
+
+  const legend = comp<NormalizedLegend>(
+    'legend',
+    {
+      enabled: (v, p) =>
+        typeof v === 'boolean' || v === 'auto' ? v : invalidOption('Expected boolean or "auto"', p),
+      position: vEnum(POSITIONS, 'legend position'),
+      interactive: vBool,
+    },
+    { enabled: 'auto', position: 'top', interactive: true },
+    true,
+  );
+  const tooltip = comp<NormalizedTooltip>(
+    'tooltip',
+    {
+      enabled: vBool,
+      trigger: vEnum(words('auto item axis'), 'tooltip trigger'),
+      formatter: (v, p) =>
+        typeof v === 'function' ? v : invalidOption('Expected a formatter function', p),
+    },
+    { enabled: true, trigger: 'auto' },
+  );
+  const responsive = comp<NormalizedResponsive>(
+    'responsive',
+    { aspectRatio: checkPositive, minHeight: vNum0 },
+    { enabled: input['responsive'] !== false },
+  );
+  const aria = comp<NormalizedAria>(
+    'aria',
+    { description: vAnyStr, keyboard: vBool, dataTable: vBool },
+    {
+      enabled: input['aria'] !== false,
+      keyboard: input['aria'] !== false,
+      dataTable: false,
+    },
+  );
+
+  let zoom: NormalizedZoom = { enabled: false, wheel: false, pan: false };
+  if (input['zoom'] !== undefined && input['zoom'] !== false) {
+    const obj = comp<NormalizedZoom>(
+      'zoom',
+      { axes: checkArray, wheel: vBool, pan: vBool },
+      { wheel: true, pan: true },
+    );
+    obj.axes?.forEach((a, i) => bindAxis(a, `zoom.axes[${i}]`));
+    const ids = obj.axes ?? ['x'];
+    if (!ids.length || new Set(ids).size !== ids.length) {
+      invalidOption('Provide one or more distinct axes', 'zoom.axes');
+    }
+    zoom = { ...obj, enabled: true, axes: [...ids] };
+  }
+
+  const interaction: NormalizedInteraction = {
+    hover: true,
+    selection: 'none',
+    ...(checkSchema(
+      input['interaction'] ?? {},
+      { hover: vBool, selection: vEnum(words('none single multiple'), 'selection') },
+      'interaction option',
+      'interaction',
+    ) as Partial<NormalizedInteraction>),
+  };
+
+  const vEasing = vEnum(EASINGS, 'easing');
+  const vPhase: Validator<AnimationPhase> = (v, p) =>
+    checkSchema(
+      v,
+      { duration: vNum0, delay: vNum0, easing: vEasing },
+      'animation phase option',
+      p,
+    ) as AnimationPhase;
+  const animEnabled = input['animation'] !== false;
+  const animation = comp<NormalizedAnimation>(
+    'animation',
+    {
+      duration: vNum0,
+      easing: vEasing,
+      reducedMotion: vEnum(words('system always never'), 'reducedMotion'),
+      stagger: vNum0,
+      enter: vPhase,
+      update: vPhase,
+      exit: vPhase,
+    },
+    {
+      enabled: animEnabled,
+      duration: animEnabled ? 400 : 0,
+      easing: 'cubicOut',
+      reducedMotion: 'system',
+    },
+  );
+
+  const annotations: NormalizedAnnotation[] = [];
+  if (input['annotations'] !== undefined) {
+    const seenAnn = new Set<string>();
+    checkArray(input['annotations'], 'annotations').forEach((raw, i) => {
+      const p = `annotations[${i}]`;
+      const ann = checkObj(raw, words('id type axis value label'), 'annotation option', p);
+      const id = checkString(ann['id'], `${p}.id`);
+      if (seenAnn.has(id)) fail('duplicate-id', `Duplicate annotation id '${id}'`, `${p}.id`);
+      seenAnn.add(id);
+      checkEnum(ann['type'], ['line'], 'annotation type', `${p}.type`, 'unknown-type');
+      annotations.push({
+        id,
+        type: 'line',
+        axis: bindAxis(ann['axis'], `${p}.axis`),
+        value: checkNumber(ann['value'], `${p}.value`),
+        ...(ann['label'] !== undefined && { label: checkString(ann['label'], `${p}.label`) }),
+      });
+    });
+  }
+
+  const rawList: [AnyRow, string][] =
+    mode === 'shorthand'
+      ? input['data'] !== undefined
+        ? [[input, '']]
+        : invalidOption('Series requires a data source', 'data')
+      : Array.isArray(input['series']) && input['series'].length > 0
+        ? input['series'].map((item, i) => [
+            isPlainObject(item) ? item : invalidOption('Expected an object', `series[${i}]`),
+            `series[${i}]`,
+          ])
+        : invalidOption("'series' must be a non-empty array", 'series');
+
+  const presentNormalizers = new Map<SeriesSpec['type'], SeriesNormalizer>();
+  for (const [raw] of rawList) {
+    const t = raw['type'];
+    if (typeof t === 'string' && (SERIES_TYPES as readonly string[]).includes(t)) {
+      const typed = t as SeriesSpec['type'];
+      if (!presentNormalizers.has(typed)) presentNormalizers.set(typed, getNormalizer(typed));
+    }
+  }
+  if (input['radar'] !== undefined && !presentNormalizers.has('radar')) {
+    invalidOption('Requires radar series', 'radar');
+  }
+  const chartStates = new Map<SeriesSpec['type'], unknown>();
+  const chartCtx = { input, labels, sharedData, legend, tooltip };
+  for (const [t, norm] of presentNormalizers) {
+    if (norm.initChart) chartStates.set(t, norm.initChart(chartCtx));
+  }
+
+  const usedIds = new Set<string>();
+  for (const [raw, p] of rawList) {
+    if (raw['id'] !== undefined) {
+      const idPath = joinPath(p, 'id');
+      const id = checkString(raw['id'], idPath);
+      if (usedIds.has(id)) fail('duplicate-id', `Duplicate series id '${id}'`, idPath);
+      usedIds.add(id);
+    }
+  }
+  let anonCounter = 0;
+  const nextAnonId = (): string => {
+    while (usedIds.has(`__series_${anonCounter}`)) anonCounter++;
+    return `__series_${anonCounter++}`;
+  };
+
+  const exclusive = [...presentNormalizers].find(([, n]) => n.exclusiveMessage);
+  const pending: PendingSeries[] = rawList.map(([raw, path], index) => {
+    const p = (k: string) => joinPath(path, k);
+    const type = checkEnum(raw['type'], SERIES_TYPES, 'series type', p('type'), 'unknown-type');
+    if (exclusive && exclusive[0] !== type) {
+      invalidOption(exclusive[1].exclusiveMessage!, p('type'));
+    }
+    const norm = presentNormalizers.get(type)!;
+    for (const bad of SERIES_EXTRA_KEYS) {
+      if (!norm.extraKeys.includes(bad) && raw[bad] !== undefined) {
+        invalidOption(`'${bad}' is not supported on '${type}' series`, p(bad));
+      }
+    }
+    if (path) checkUnknownKeys(raw, SERIES_KEYS, 'series option', path);
+
+    const explicitId = raw['id'] !== undefined;
+    const id = explicitId ? (raw['id'] as string) : nextAnonId();
+    const styleChecker = norm.checkStyle ?? checkGraphicStyle;
+    const stateChecker = norm.checkStateStyle ?? styleChecker;
+    const opt = <T>(key: string, fn: (v: unknown, fp: string) => T) =>
+      raw[key] === undefined ? undefined : fn(raw[key], p(key));
+
+    const explicitName = opt('name', checkString);
+    const color = opt('color', checkColor);
+    const style = opt('style', styleChecker) as BarStyle | undefined;
+
+    const states = opt('states', (v, sp) =>
+      checkSchema(
+        v,
+        { hover: stateChecker, selected: stateChecker, dimmed: stateChecker },
+        'state name',
+        sp,
+      ),
+    ) as NormalizedSeries['states'];
+
+    const axis = norm.cartesian
+      ? ({
+          x: 'x',
+          y: 'y',
+          ...(raw['axis'] !== undefined &&
+            checkSchema(raw['axis'], { x: bindAxis, y: bindAxis }, 'axis channel', p('axis'))),
+        } as { x: string; y: string })
+      : undefined;
+
+    let stack: string | undefined;
+    let stackMode: 'normal' | 'percent' | undefined;
+    if (norm.stackable) {
+      stack = opt('stack', checkString);
+      stackMode = opt('stackMode', (v, fp) => checkEnum(v, ['normal', 'percent'], 'stackMode', fp));
+      if (stackMode !== undefined && stack === undefined) {
+        invalidOption("'stackMode' requires 'stack'", p('stackMode'));
+      }
+    }
+
+    const chartState = chartStates.get(type);
+    const parsed =
+      norm.parseSeries?.({
+        raw,
+        path,
+        index,
+        id,
+        explicitId,
+        axes,
+        axis,
+        stack,
+        chartState,
+      }) ?? {};
+
+    const dataPath = p('data');
+    const encodePath = p('encode');
+    const localData = raw['data'];
+    let source: NormalizedDataSource;
+    let encode: Record<string, string>;
+
+    if (raw['encode'] !== undefined) {
+      const encoding = checkObj(raw['encode'], norm.encodeKeys!, 'encoding channel', encodePath);
+      const rows = localData === undefined ? sharedData : records(localData, dataPath);
+      if (!rows) invalidOption('Series requires a data source', dataPath);
+      const keys = keysFor(rows);
+      let dataKey = sharedKey;
+      if (raw['dataKey'] !== undefined) {
+        dataKey = recordKey(raw['dataKey'], p('dataKey'), rows);
+      } else if (localData !== undefined && sharedKey !== undefined) {
+        if (keys.includes(sharedKey)) checkRecordIds(rows, sharedKey, 'dataKey');
+        else dataKey = undefined;
+      }
+      source = defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource;
+      const field = (channel: string) => {
+        const fp = `${encodePath}.${channel}`;
+        const fname = checkString(encoding[channel], fp);
+        checkField(fname, keys, fp);
+        return fname;
+      };
+      const [k1, k2] = norm.reqChannels ?? (['x', 'y'] as const);
+      encode = { [k1]: field(k1), [k2]: field(k2) };
+      for (const ch of ['color', 'size']) {
+        if (encoding[ch] !== undefined) encode[ch] = field(ch);
+      }
+      norm.checkEncode?.(encode, encodePath);
+      if (norm.validateRow) {
+        const sourcePath = localData === undefined ? 'data' : dataPath;
+        rows.forEach((row, i) =>
+          norm.validateRow!(row, encode, `${sourcePath}[${i}].`, chartState),
+        );
+      }
+    } else {
+      if (raw['dataKey'] !== undefined) {
+        invalidOption("'dataKey' requires 'encode'", p('dataKey'));
+      }
+      if (localData === undefined) {
+        invalidOption(
+          sharedData !== undefined
+            ? "Record data requires 'encode'"
+            : 'Series requires a data source',
+          sharedData !== undefined ? encodePath : dataPath,
+        );
+      }
+      const dataArr = checkArray(localData, dataPath);
+      const first = dataArr[0];
+
+      if (isPlainObject(first)) {
+        if (!norm.parseItems) invalidOption("Record data requires 'encode'", encodePath);
+        source = norm.parseItems(dataArr, dataPath);
+        encode = { name: 'name', value: 'value' };
+      } else if (norm.scatterPoints || (norm.allowPoints && Array.isArray(first))) {
+        const points = Array.from(dataArr, (el, i) => {
+          if (!Array.isArray(el) || el.length !== 2) {
+            invalidOption('Expected [x, y] tuple', `${dataPath}[${i}]`);
+          }
+          return [
+            (norm.scatterPoints ? checkNumber : checkCategory)(el[0], `${dataPath}[${i}][0]`),
+            el[1] === null && !norm.scatterPoints
+              ? null
+              : checkNumber(el[1], `${dataPath}[${i}][1]`),
+          ] as const;
+        });
+        source = { kind: 'points', points };
+        encode = { x: '__x', y: '__y' };
+      } else {
+        const values = Array.from(dataArr, (el, i) => {
+          if (el === null && norm.allowNullNumeric !== false) return null;
+          const v = checkNumber(el, `${dataPath}[${i}]`, norm.numericMin, parsed.numericMax);
+          parsed.onNumeric?.(v);
+          return v;
+        });
+        if (labels !== undefined && labels.length !== values.length) {
+          invalidOption(
+            `labels length (${labels.length}) must match data length (${values.length})`,
+            'labels',
+          );
+        }
+        source = defined({ kind: 'numeric', values, labels }) as NormalizedDataSource;
+        encode = parsed.numericEncode ?? norm.numericEncode ?? { x: '__category', y: '__value' };
+      }
+    }
+
+    const spec = defined({
+      type,
+      encode,
+      ...parsed.specFields,
+      stack,
+      stackMode,
+    }) as unknown as SeriesSpec;
+
+    return {
+      base: {
+        id,
+        explicitId,
+        name: explicitName ?? parsed.name,
+        type,
+        color,
+        style,
+        states,
+        axis,
+        area: parsed.area,
+        decimation: parsed.decimation,
+        source,
+      } as PendingSeries['base'],
+      spec,
+      path,
+      normalizer: norm,
+    };
+  });
+
+  for (const [id, cfg] of Object.entries(axes)) {
+    if (cfg.type === 'log') {
+      fail('unsupported', 'Log scale is not yet implemented', `axes.${id}.type`);
+    }
+  }
+  if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
+    invalidOption("'labels' requires numeric data", 'labels');
+  }
+  if (annotations.length > 0) {
+    const boundAxes = new Set(
+      pending.flatMap((s) => (s.base.axis ? [s.base.axis.x, s.base.axis.y] : [])),
+    );
+    annotations.forEach((ann, i) => {
+      if (!boundAxes.has(ann.axis)) {
+        fail(
+          'invalid-binding',
+          `Annotation '${ann.id}' targets axis '${ann.axis}', which has no bound cartesian series`,
+          `annotations[${i}].axis`,
+        );
+      }
+    });
+  }
+
+  const stacks = new Map<
+    string,
+    { x: string; y: string; orient: string | undefined; mode: 'normal' | 'percent' }
+  >();
+
+  for (const s of pending) {
+    if (s.spec.type !== 'bar' && s.spec.type !== 'line') continue;
+    const { stack, stackMode } = s.spec;
+    if (stack === undefined) continue;
+    const orient = s.spec.type === 'bar' ? s.spec.orientation : undefined;
+    const base = s.base;
+    const m = stackMode ?? 'normal';
+    const prev = stacks.get(stack);
+    if (prev) {
+      if (prev.x !== base.axis?.x || prev.y !== base.axis?.y || prev.orient !== orient) {
+        fail(
+          'invalid-binding',
+          `Stack '${stack}' members must share compatible axes`,
+          joinPath(s.path, 'stack'),
+        );
+      }
+      if (prev.mode !== m) {
+        invalidOption(`Stack '${stack}' requires one stackMode`, joinPath(s.path, 'stackMode'));
+      }
+    } else {
+      stacks.set(stack, { x: base.axis!.x, y: base.axis!.y, orient, mode: m });
+    }
+
+    if (m === 'percent') {
+      const src = base.source;
+      const vf = orient === 'horizontal' ? s.spec.encode.x : s.spec.encode.y;
+      if (src.kind === 'records') {
+        src.rows.forEach((r, i) => {
+          const v = r[vf];
+          if (v != null) checkNumber(v, joinPath(s.path, `data[${i}].${vf}`), 0);
+        });
+      } else if (src.kind === 'numeric' || src.kind === 'points') {
+        const len = src.kind === 'numeric' ? src.values.length : src.points.length;
+        for (let i = 0; i < len; i++) {
+          const n = src.kind === 'numeric' ? src.values[i]! : src.points[i]![1];
+          if (n !== null && n < 0) {
+            invalidOption(
+              `Percentage stack '${stack}' requires non-negative values`,
+              joinPath(s.path, `data[${i}]`),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const series = pending.map((s): NormalizedSeries => {
+    const patch = s.normalizer.finalizeSeries?.(s, chartStates.get(s.base.type));
+    const spec = patch?.spec ?? s.spec;
+    return defined({
+      ...s.base,
+      ...patch,
+      spec,
+      composition: s.normalizer.compose(spec),
+    }) as NormalizedSeries;
+  }) as unknown as readonly [NormalizedSeries, ...NormalizedSeries[]];
+
+  return defined({
+    mode,
+    title,
+    subtitle,
+    locale,
+    axes,
+    legend,
+    tooltip,
+    ...normalizeAppearance(input, presentNormalizers.get(series[0].type)),
+    animation,
+    responsive,
+    aria,
+    zoom,
+    interaction,
+    annotations,
+    series,
+  }) as CanonicalOptions;
+}
