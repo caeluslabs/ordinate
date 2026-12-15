@@ -12,13 +12,15 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      75,575 B |      76,044 B |    292,470 B |         76,288 B |              244 B |
+| `dist/index.js`      |      75,575 B |      76,044 B |    292,470 B |         76,800 B |              756 B |
 | `dist/core.js`       |      50,835 B |      50,835 B |    195,968 B |         51,712 B |              877 B |
 | `dist/series.js`     |      16,472 B |      16,472 B |     60,760 B |         17,408 B |              936 B |
 | `dist/components.js` |      19,191 B |      19,204 B |     69,841 B |         19,712 B |              508 B |
 | `dist/renderers.js`  |       7,835 B |       9,094 B |     30,881 B |          9,216 B |              122 B |
-| `dist/all.js`        |      75,577 B |      76,046 B |    292,482 B |         76,288 B |              242 B |
-| `dist/internal.js`   |      76,221 B |      76,800 B |    295,870 B |         76,800 B |                0 B |
+| `dist/all.js`        |      75,577 B |      76,046 B |    292,482 B |         76,800 B |              754 B |
+| `dist/internal.js`   |      76,221 B |      76,800 B |    295,870 B |         77,312 B |              512 B |
+
+Linux CI for [#129](https://github.com/caeluslabs/ordinate/actions/runs/49493383365) measured 76,350 B for index, 76,352 B for all and 77,102 B for internal with identical raw byte counts. The ceilings round those sizes up to the next 512 B boundary. Growth allowances remain unchanged.
 
 ### Minified browser consumer bundles
 
