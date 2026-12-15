@@ -20,7 +20,7 @@ export * from './scales/linear.js';
 export * from './scales/log.js';
 export * from './scales/band.js';
 export * from './scales/time.js';
-export * from './scales/ticks.js';
+export { niceDomain, niceStep, niceTicks } from './scales/ticks.js';
 export * from './layout/types.js';
 export * from './layout/layout.js';
 export * from './theme/theme.js';

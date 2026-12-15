@@ -6,6 +6,7 @@ import type {
   Color,
   Easing,
   GraphicStyle,
+  HistogramBin,
   LineStyle,
   PieStyle,
   ScatterStyle,
@@ -102,6 +103,10 @@ export type NormalizedDataSource =
   | {
       readonly kind: 'pie';
       readonly items: readonly { readonly name: string; readonly value: number }[];
+    }
+  | {
+      readonly kind: 'bins';
+      readonly bins: readonly HistogramBin[];
     };
 
 export interface NormalizedSeries {

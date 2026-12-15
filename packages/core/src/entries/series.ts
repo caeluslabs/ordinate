@@ -1,6 +1,7 @@
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
+import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
@@ -31,3 +32,10 @@ export const heatmap: Registration = /* @__PURE__ */ builtin(
   heatmapSeriesCompiler,
 );
 export const radar: Registration = /* @__PURE__ */ builtin('series', 'radar', radarSeriesCompiler);
+
+/** Histogram series registration for `Chart.use(histogram)`. */
+export const histogram: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'histogram',
+  histogramSeriesCompiler,
+);

@@ -9,6 +9,7 @@ const reserved = new Set([
   'series:line',
   'series:pie',
   'series:heatmap',
+  'series:histogram',
   'series:radar',
   'series:scatter',
   'component:animate',

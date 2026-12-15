@@ -33,7 +33,8 @@ export interface Example {
   readonly range: readonly [number, number];
   readonly slug: string;
   readonly title: string;
-  readonly category: 'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar' | 'Heatmap';
+  readonly category:
+    'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar' | 'Heatmap' | 'Histogram';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -563,6 +564,26 @@ export const examples: readonly Example[] = [
       data: [12, 85, 640, 4800, 36000, 240000],
       style: { strokeWidth: 2.5 },
       axes: { y: { type: 'log', title: 'Requests / min' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'histogram',
+    title: 'Histogram',
+    category: 'Histogram',
+    range: [12, 96],
+    description:
+      'Distribution of API response times in ms. Observations group automatically into bins.',
+    options: () => ({
+      type: 'histogram',
+      id: 'latency',
+      name: 'Requests',
+      data: [
+        18, 22, 24, 27, 29, 31, 33, 35, 36, 38, 41, 42, 44, 45, 47, 49, 51, 53, 56, 58, 61, 64, 68,
+        74, 79, 86, 91, 94,
+      ],
+      style: { borderRadius: 2 },
+      axes: { x: { title: 'Response time (ms)' }, y: { title: 'Requests' } },
       aria: { keyboard: true, dataTable: true },
     }),
   },

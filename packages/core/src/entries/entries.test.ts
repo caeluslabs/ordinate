@@ -13,7 +13,7 @@ import { Chart as BuiltinChart } from './builtin-chart.js';
 import { a11y, animate, annotations, axis, legend, title, tooltip } from './components.js';
 import { Chart as CoreChart, OrdinateError as CoreError } from './core.js';
 import { canvas, svg } from './renderers.js';
-import { bar, heatmap, line, pie, radar, scatter } from './series.js';
+import { bar, heatmap, histogram, line, pie, radar, scatter } from './series.js';
 
 function createTestHostEnv(width = 320, height = 200) {
   let lastScene: Scene | null = null;
@@ -233,6 +233,7 @@ describe('A10 modular subpath entries and Chart.use', () => {
       bar as never,
       line as never,
       heatmap as never,
+      histogram as never,
       radar as never,
       scatter as never,
       pie as never,
@@ -245,7 +246,15 @@ describe('A10 modular subpath entries and Chart.use', () => {
       canvas as never,
       svg as never,
     ]);
-    expect(fullReg.list('series')).toEqual(['bar', 'heatmap', 'line', 'pie', 'radar', 'scatter']);
+    expect(fullReg.list('series')).toEqual([
+      'bar',
+      'heatmap',
+      'histogram',
+      'line',
+      'pie',
+      'radar',
+      'scatter',
+    ]);
     expect(fullReg.list('renderer')).toEqual(['canvas', 'svg']);
     expect(all.id).toBe('ordinate-all');
   });
@@ -353,5 +362,35 @@ describe('A10 modular subpath entries and Chart.use', () => {
       expect(rootClicks).toEqual(rootEnters);
       rootChart.dispose();
     }
+  });
+
+  it('registers histogram modularly in /core and rejects it until registered', async () => {
+    const env = createTestHostEnv(360, 220);
+    const registry = createRegistry();
+    registry.use([canvas as never]);
+
+    expect(
+      () =>
+        new InternalCoreChart('#chart', { type: 'histogram', data: [1, 2, 3, 4] }, undefined, {
+          registry,
+          adapter: env.adapter,
+          host: env.host,
+        }),
+    ).toThrowError(/Unknown series 'histogram'/);
+
+    registry.use([histogram as never]);
+    const chart = new InternalCoreChart(
+      '#chart',
+      { type: 'histogram', id: 'hist', data: [1, 2, 2, 3, 4, 8, 9] },
+      undefined,
+      { registry, adapter: env.adapter, host: env.host },
+    );
+    await chart.flush();
+    expect(env.rendered()).toBe(true);
+    const group = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-hist',
+    );
+    expect(group?.children.length).toBeGreaterThan(0);
+    chart.dispose();
   });
 });

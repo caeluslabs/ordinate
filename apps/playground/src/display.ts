@@ -217,7 +217,7 @@ export function createDisplay(
     update(
       (options) => ({
         series: (options.series ?? [options])
-          .filter((s) => s.type === 'bar')
+          .filter((s) => s.type === 'bar' || s.type === 'histogram')
           .map((s) => ({
             id: s.id!,
             style: { borderRadius: radius.valueAsNumber },
@@ -250,7 +250,7 @@ export function createDisplay(
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
     const heatmap = all[0]?.type === 'heatmap';
     const radar = all[0]?.type === 'radar';
-    const bars = all.filter((s) => s.type === 'bar');
+    const bars = all.filter((s) => s.type === 'bar' || s.type === 'histogram');
     const line = lines[0];
     const bar = bars[0];
     const editable = all.every((s) => s.id);

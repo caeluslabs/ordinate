@@ -789,6 +789,7 @@ describe('compileScene', () => {
     expect(defaultReg.list('series')).toEqual([
       'bar',
       'heatmap',
+      'histogram',
       'line',
       'pie',
       'radar',

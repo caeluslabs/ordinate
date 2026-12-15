@@ -7,10 +7,10 @@ function niceStepParts(raw: number): readonly [number, number] {
   return nice === 10 ? [1, exp + 1] : [nice, exp];
 }
 
-const scaleTick = (index: number, nice: number, exp: number): number =>
+export const scaleTick = (index: number, nice: number, exp: number): number =>
   Number(`${index * nice}e${exp}`);
 
-function prepareTicks(lo: number, hi: number, targetCount: number, domain: boolean) {
+export function prepareTicks(lo: number, hi: number, targetCount: number, domain: boolean) {
   const count = Math.max(1, Number.isFinite(targetCount) ? targetCount : 5);
   const raw = hi / count - lo / count;
   if (!(raw > 0) || !Number.isFinite(raw)) return null;

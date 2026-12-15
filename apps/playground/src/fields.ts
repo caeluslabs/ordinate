@@ -87,23 +87,26 @@ export function renderTable(
     return;
   }
   const scatter = Boolean(grid.columns[0]?.coordinate);
+  const hideLabels = scatter || Boolean(grid.histogram);
   note.textContent = grid.heatmap
     ? 'Each dataset is a row on the chart. Leave a cell blank for missing data.'
-    : grid.radar
-      ? grid.radarMax === undefined
-        ? 'Edit the axis labels and scores. All axes share an automatic scale.'
-        : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
-      : scatter
-        ? grid.columns.some((c) => c.coordinate === 'Size')
-          ? 'Edit X and Y to move a bubble. Size controls its area.'
-          : 'Edit X or Y to move a point in its dataset.'
-        : grid.slices
-          ? 'Edit slice names and values. Values must be zero or greater.'
-          : grid.columns.some((c) => c.percent)
-            ? 'Enter margins as percentages. Leave a value blank for a gap.'
-            : grid.columns.every((c) => c.percentStack)
-              ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
-              : 'Edit a cell to update the chart. Leave a value blank for a gap.';
+    : grid.histogram
+      ? 'Edit raw observations. Bins and counts update automatically.'
+      : grid.radar
+        ? grid.radarMax === undefined
+          ? 'Edit the axis labels and scores. All axes share an automatic scale.'
+          : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
+        : scatter
+          ? grid.columns.some((c) => c.coordinate === 'Size')
+            ? 'Edit X and Y to move a bubble. Size controls its area.'
+            : 'Edit X or Y to move a point in its dataset.'
+          : grid.slices
+            ? 'Edit slice names and values. Values must be zero or greater.'
+            : grid.columns.some((c) => c.percent)
+              ? 'Enter margins as percentages. Leave a value blank for a gap.'
+              : grid.columns.every((c) => c.percentStack)
+                ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
+                : 'Edit a cell to update the chart. Leave a value blank for a gap.';
   const table = document.createElement('table');
   table.setAttribute('aria-label', 'Edit chart data');
   const header = table.createTHead().insertRow();
@@ -116,7 +119,7 @@ export function renderTable(
     header.append(th);
     return inner;
   }
-  if (!scatter) heading(grid.labelTitle);
+  if (!hideLabels) heading(grid.labelTitle);
   grid.columns.forEach((column, i) => {
     const h = heading(
       column.coordinate
@@ -145,7 +148,7 @@ export function renderTable(
       const original = grid.labels[i]!;
       const label =
         original instanceof Date ? original.toISOString().slice(0, 19) : String(original);
-      if (!scatter) {
+      if (!hideLabels) {
         const field = inputField(grid.labelTitle + ' ' + (i + 1), label, (input) => {
           const text = input.value.trim();
           if (!text) throw new Error('Enter a label.');
@@ -194,7 +197,7 @@ export function renderTable(
           value,
           (input) => {
             const raw = input.value.trim();
-            const number = raw || grid.slices || grid.radar || scatter ? numberValue(raw) : null;
+            const number = raw || grid.slices || grid.radar || hideLabels ? numberValue(raw) : null;
             if (
               (grid.slices || grid.radar || column.percentStack || column.coordinate === 'Size') &&
               number !== null &&

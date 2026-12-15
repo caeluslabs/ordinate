@@ -51,14 +51,14 @@ import {
   type Validator,
 } from './validate.js';
 
-const SERIES_TYPES = /* @__PURE__ */ words('bar line pie scatter radar heatmap');
+const SERIES_TYPES = /* @__PURE__ */ words('bar line pie scatter radar heatmap histogram');
 const POSITIONS = /* @__PURE__ */ words('left right top bottom');
 const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
   'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
 );
 
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
-  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius',
+  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins',
 );
 const SERIES_KEYS = [...words('id name type data dataKey states'), ...SERIES_EXTRA_KEYS];
 const COMMON_KEYS = /* @__PURE__ */ words(
@@ -560,8 +560,14 @@ export function normalizeOptionsCore(
     const localData = raw['data'];
     let source: NormalizedDataSource;
     let encode: Record<string, string>;
+    let specFields = parsed.specFields;
 
-    if (raw['encode'] !== undefined) {
+    if (norm.parseSource) {
+      const custom = norm.parseSource({ raw, path, sharedData, keysFor, parsed });
+      source = custom.source;
+      encode = custom.encode;
+      if (custom.specFields) specFields = { ...specFields, ...custom.specFields };
+    } else if (raw['encode'] !== undefined) {
       const encoding = checkObj(raw['encode'], norm.encodeKeys!, 'encoding channel', encodePath);
       const rows = localData === undefined ? sharedData : records(localData, dataPath);
       if (!rows) invalidOption('Series requires a data source', dataPath);
@@ -666,7 +672,7 @@ export function normalizeOptionsCore(
     const spec = defined({
       type,
       encode,
-      ...parsed.specFields,
+      ...specFields,
       stack,
       stackMode,
     }) as unknown as SeriesSpec;

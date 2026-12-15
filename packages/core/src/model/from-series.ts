@@ -54,6 +54,14 @@ export type SeriesSpec =
       encode: { name: string; value: string; color?: string };
       innerRadius?: number | `${number}%`;
       outerRadius?: number | `${number}%`;
+    }
+  | {
+      type: 'histogram';
+      encode: { x: string; x2: string; y: string };
+      valueField: string;
+      bins?: number | readonly number[];
+      stack?: never;
+      stackMode?: never;
     };
 
 /**
