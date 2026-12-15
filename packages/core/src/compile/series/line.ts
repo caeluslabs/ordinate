@@ -119,7 +119,14 @@ export const lineSeriesCompiler: SeriesCompiler = {
         fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
       }
     },
-    parseSeries({ raw, path }) {
+    parseSeries({ raw, path, axes, axis, stack }) {
+      if (stack !== undefined && axes[axis!.y]?.type === 'log') {
+        fail(
+          'unsupported',
+          "Log scale is not supported for stacked 'line' series",
+          joinPath(path, 'stack'),
+        );
+      }
       const optEnum = <T extends string>(k: string, vals: readonly T[]) =>
         raw[k] === undefined ? undefined : checkEnum(raw[k], vals, k, joinPath(path, k));
       const decimation = optEnum('decimation', ['auto', 'off']);

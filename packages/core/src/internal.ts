@@ -17,6 +17,7 @@ export {
 export * from './data/types.js';
 export * from './data/engine.js';
 export * from './scales/linear.js';
+export * from './scales/log.js';
 export * from './scales/band.js';
 export * from './scales/time.js';
 export * from './scales/ticks.js';

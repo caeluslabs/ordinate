@@ -524,6 +524,34 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
       path: 'axis',
     });
     expectError(
+      () =>
+        normalizeOptions({
+          type: 'bar',
+          orientation: 'horizontal',
+          data: [1],
+          axes: { x: { type: 'log' } },
+        }),
+      { code: 'unsupported', path: 'axis' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          series: [{ type: 'line', stack: 's', data: [1, 10] }],
+          axes: { y: { type: 'log' } },
+        }),
+      { code: 'unsupported', path: 'series[0].stack' },
+    );
+    expectError(
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1, 10],
+          axes: { y: { type: 'log' } },
+          annotations: [{ id: 'a0', type: 'line', axis: 'y', value: 0 }],
+        }),
+      { code: 'invalid-option', path: 'annotations[0].value' },
+    );
+    expectError(
       () => normalizeOptions({ type: 'line', data: [1], axes: { y: { format: '$.2f' } } }),
       { code: 'unsupported', path: 'axes.y.format' },
     );
@@ -734,13 +762,30 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
         }),
       { code: 'invalid-option', path: 'labels' },
     );
+    const logLine = normalizeOptions({
+      type: 'line',
+      data: [1, 10, 100],
+      axes: { y: { type: 'log', min: 1, max: 1000 } },
+      annotations: [{ id: 'goal', type: 'line', axis: 'y', value: 10 }],
+    });
+    expect(logLine.axes['y']).toEqual({ type: 'log', min: 1, max: 1000 });
+    const logDual = normalizeOptions({
+      labels: ['A', 'B'],
+      axes: { y2: { type: 'log', position: 'right' } },
+      series: [
+        { id: 'b', type: 'bar', data: [10, 20] },
+        { id: 'l', type: 'line', axis: { y: 'y2' }, data: [1, 100] },
+      ],
+    });
+    expect(logDual.axes['y2']?.type).toBe('log');
     expectError(
-      () => normalizeOptions({ type: 'line', data: [1, 10], axes: { y: { type: 'log' } } }),
-      { code: 'unsupported', path: 'axes.y.type' },
-    );
-    expectError(
-      () => normalizeOptions({ type: 'line', data: [1, 10], axes: { y2: { type: 'log' } } }),
-      { code: 'unsupported', path: 'axes.y2.type' },
+      () =>
+        normalizeOptions({
+          type: 'line',
+          data: [1],
+          axes: { y: { type: 'log', min: new Date('2026-01-01T00:00:00Z') } },
+        }),
+      { code: 'invalid-option', path: 'axes.y.min' },
     );
     expectError(
       () =>

@@ -1,6 +1,7 @@
 import type { AxisOptions, Format } from '../api/ordinate-api.js';
 import type { DataEngineResult, InferredAxis } from '../data/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
+import { logTicks, niceLogDomain } from '../scales/log.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
 import { containsPoint } from '../scene/bounds.js';
@@ -368,7 +369,9 @@ export function resolveAxisFormat(
   explicit: Format | undefined,
   locale?: string,
 ): Format | undefined {
-  if (explicit !== undefined || resolved.kind !== 'linear') return explicit;
+  if (explicit !== undefined || (resolved.kind !== 'linear' && resolved.kind !== 'log')) {
+    return explicit;
+  }
   const finite = resolved.ticks.filter((t) => Number.isFinite(t));
   if (finite.length === 0) return undefined;
   let maxAbs = 0;
@@ -379,6 +382,13 @@ export function resolveAxisFormat(
   if (maxAbs === 0) return undefined;
 
   const sorted = [...finite].sort((a, b) => a - b);
+  if (
+    resolved.kind === 'log' &&
+    sorted.length >= 2 &&
+    sorted[sorted.length - 1]! / sorted[0]! >= 10
+  ) {
+    return undefined;
+  }
   let minStep = Infinity;
   for (let i = 1; i < sorted.length; i++) {
     const diff = sorted[i]! - sorted[i - 1]!;
@@ -428,6 +438,13 @@ export function resolveAxisTicks(
     const lo = cfg?.min !== undefined ? new Date(cfg.min) : n0;
     const hi = cfg?.max !== undefined ? new Date(cfg.max) : n1;
     return { kind: 'time', domain: [lo, hi], ticks: timeTicks(lo, hi, tickCount) };
+  }
+  if (inferred.type === 'log') {
+    const [d0, d1] = inferred.domain ?? [1, 10];
+    const [n0, n1] = niceLogDomain(d0, d1);
+    const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
+    const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
+    return { kind: 'log', domain: [lo, hi], ticks: logTicks(lo, hi, tickCount) };
   }
   const [d0, d1] = inferred.domain ?? [0, 1];
   const [n0, n1] = niceDomain(d0, d1, tickCount);

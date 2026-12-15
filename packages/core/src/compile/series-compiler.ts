@@ -24,6 +24,7 @@ import type {
 } from '../normalize/types.js';
 import type { BandScale } from '../scales/band.js';
 import type { LinearScale } from '../scales/linear.js';
+import type { LogScale } from '../scales/log.js';
 import type { TimeScale } from '../scales/time.js';
 import type { NodeRef, SceneNode, SceneStyle } from '../scene/types.js';
 import { resolveColor, type ResolvedTheme } from '../theme/theme.js';
@@ -47,6 +48,12 @@ export type BuiltAxisScale =
   | {
       readonly kind: 'linear';
       readonly scale: LinearScale;
+      readonly ticks: readonly number[];
+      readonly format: Format | undefined;
+    }
+  | {
+      readonly kind: 'log';
+      readonly scale: LogScale;
       readonly ticks: readonly number[];
       readonly format: Format | undefined;
     }
@@ -263,6 +270,11 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
     const ms =
       raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(String(raw));
     return Number.isFinite(ms) ? built.scale(ms) : undefined;
+  }
+  if (built.kind === 'log') {
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0
+      ? built.scale(raw)
+      : undefined;
   }
   return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
 }

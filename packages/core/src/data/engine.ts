@@ -261,9 +261,11 @@ function resolveDomain(
   visible: boolean,
   shown: Extent,
   full: Extent,
+  fallback = 0,
 ): readonly [number, number] {
   let lo =
-    min ?? (Number.isFinite(shown.min) ? shown.min : Number.isFinite(full.min) ? full.min : 0);
+    min ??
+    (Number.isFinite(shown.min) ? shown.min : Number.isFinite(full.min) ? full.min : fallback);
   let hi =
     max ?? (Number.isFinite(shown.max) ? shown.max : Number.isFinite(full.max) ? full.max : lo);
   if (visible && lo > hi) {
@@ -335,11 +337,19 @@ export function prepareData(
     const axisCfg = options.axes[axisId];
     const type =
       axisCfg?.type !== undefined ? axisCfg.type : inferScaleType(boundValues(bindings), undefined);
-    if (type !== 'linear' && bindings.some((b) => b.series.type === 'scatter')) {
-      invalidOption('Scatter requires linear axes', `axes.${axisId}.type`);
+    if (type !== 'linear' && type !== 'log' && bindings.some((b) => b.series.type === 'scatter')) {
+      invalidOption('Scatter requires linear or log axes', `axes.${axisId}.type`);
     }
     if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
       invalidOption(`Bar values require a linear axis, got '${type}'`, `axes.${axisId}.type`);
+    }
+    if (
+      type === 'log' &&
+      bindings.some((b) => b.isValue && b.series.spec.type !== 'pie' && b.series.spec.stack)
+    ) {
+      throw new OrdinateError('unsupported', 'Log scale is not supported for stacked series', {
+        path: `axes.${axisId}.type`,
+      });
     }
 
     if (type === 'category') {
@@ -461,7 +471,8 @@ export function prepareData(
     };
     const cfgMin = checkNumericBound(axisCfg?.min, 'min');
     const cfgMax = checkNumericBound(axisCfg?.max, 'max');
-    const domain = resolveDomain(axisId, cfgMin, cfgMax, hasVisible, shown, full);
+    const fallback = type === 'log' ? (cfgMax !== undefined && cfgMax < 1 ? cfgMax / 10 : 1) : 0;
+    const domain = resolveDomain(axisId, cfgMin, cfgMax, hasVisible, shown, full, fallback);
     resolvedAxes.set(axisId, { id: axisId, type, domain });
   }
 
@@ -471,7 +482,7 @@ export function prepareData(
   options.zoom.axes?.forEach((id, i) => {
     const axis = axes.get(id);
     if (!axis || axis.type === 'category')
-      throw new OrdinateError('unsupported', 'Zoom needs a bound time or linear axis', {
+      throw new OrdinateError('unsupported', 'Zoom needs a bound time, linear, or log axis', {
         path: `zoom.axes[${i}]`,
       });
   });

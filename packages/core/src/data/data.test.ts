@@ -321,9 +321,19 @@ describe('prepareData', () => {
     expect(res.axes.get('y')?.domain).toEqual([0, 250]);
     expect(res.axes.get('y2')?.domain).toEqual([0.25, 0.4]);
 
-    const baseLine = normalizeOptions({ type: 'line', data: [10, 0, 100] });
-    const badLog = { ...baseLine, axes: { ...baseLine.axes, y: { type: 'log' as const } } };
+    const badLog = normalizeOptions({
+      type: 'line',
+      data: [10, 0, 100],
+      axes: { y: { type: 'log' } },
+    });
     expect(() => prepareData(badLog)).toThrow(OrdinateError);
+
+    const negLog = normalizeOptions({
+      type: 'line',
+      data: [10, -5, 100],
+      axes: { y: { type: 'log' } },
+    });
+    expect(() => prepareData(negLog)).toThrow(OrdinateError);
 
     const badTime = normalizeOptions({
       type: 'line',
@@ -432,5 +442,65 @@ describe('scatter domains', () => {
     expect(() => prepareData(options)).toThrowError(
       expect.objectContaining({ code: 'invalid-option', path: 'axes.other.type' }),
     );
+  });
+});
+
+describe('log domains', () => {
+  it('computes positive domains for line and scatter series, hidden series, and empty data', () => {
+    const lineOpts = normalizeOptions({
+      axes: { y: { type: 'log' } },
+      series: [
+        { id: 'a', type: 'line', data: [12, 480] },
+        { id: 'b', type: 'line', data: [3, 9500] },
+      ],
+    });
+    expect(prepareData(lineOpts).axes.get('y')).toMatchObject({ type: 'log', domain: [3, 9500] });
+    expect(prepareData(lineOpts, new Set(['b'])).axes.get('y')?.domain).toEqual([12, 480]);
+
+    const scatterOpts = normalizeOptions({
+      type: 'scatter',
+      data: [
+        [0.5, 2],
+        [50, 2000],
+      ],
+      axes: { x: { type: 'log' }, y: { type: 'log' } },
+    });
+    const scatterData = prepareData(scatterOpts);
+    expect(scatterData.axes.get('x')).toMatchObject({ type: 'log', domain: [0.5, 50] });
+    expect(scatterData.axes.get('y')).toMatchObject({ type: 'log', domain: [2, 2000] });
+
+    const allNull = normalizeOptions({
+      type: 'line',
+      data: [null, null],
+      axes: { y: { type: 'log' } },
+    });
+    expect(prepareData(allNull).axes.get('y')?.domain).toEqual([1, 1]);
+
+    const smallMaxEmpty = normalizeOptions({
+      type: 'line',
+      data: [],
+      axes: { y: { type: 'log', max: 0.01 } },
+    });
+    expect(prepareData(smallMaxEmpty).axes.get('y')?.domain).toEqual([0.001, 0.01]);
+  });
+
+  it('rejects stacked series on a log axis and non-numeric strings on log axes', () => {
+    const baseLine = normalizeOptions({
+      series: [
+        { id: 'a', type: 'line', stack: 's', data: [1, 10] },
+        { id: 'b', type: 'line', stack: 's', data: [2, 20] },
+      ],
+    });
+    expect(() => prepareData({ ...baseLine, axes: { y: { type: 'log' } } })).toThrowError(
+      expect.objectContaining({ code: 'unsupported', path: 'axes.y.type' }),
+    );
+
+    const strOnLog = normalizeOptions({
+      type: 'line',
+      labels: ['a', 'b'],
+      data: [1, 10],
+      axes: { x: { type: 'log' } },
+    });
+    expect(() => prepareData(strOnLog)).toThrow(OrdinateError);
   });
 });

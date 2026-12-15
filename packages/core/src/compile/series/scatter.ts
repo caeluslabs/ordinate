@@ -76,7 +76,12 @@ export const scatterSeriesCompiler: SeriesCompiler = {
     if (!s.axis || s.spec.type !== 'scatter' || hidden?.has(s.id)) return { nodes, anchors };
     const xAxis = scales.get(s.axis.x);
     const yAxis = scales.get(s.axis.y);
-    if (xAxis?.kind !== 'linear' || yAxis?.kind !== 'linear') return { nodes, anchors };
+    if (
+      (xAxis?.kind !== 'linear' && xAxis?.kind !== 'log') ||
+      (yAxis?.kind !== 'linear' && yAxis?.kind !== 'log')
+    ) {
+      return { nodes, anchors };
+    }
     const { encode } = s.spec;
     const { size } = s;
     const { radius = size ? 20 : 4, shape = 'circle' } = (s.style ?? {}) as ScatterStyle;
@@ -89,8 +94,11 @@ export const scatterSeriesCompiler: SeriesCompiler = {
       if (!amount) return;
       const r = size ? radius * Math.sqrt(amount / size.max) : radius;
       const value = row[encode.y] as number;
-      const x = round(xAxis.scale(row[encode.x] as number));
-      const y = round(yAxis.scale(value));
+      const px = xAxis.scale(row[encode.x] as number);
+      const py = yAxis.scale(value);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+      const x = round(px);
+      const y = round(py);
       const color = encodeColor(row, encode.color, style.fill);
       nodes.push({
         kind: 'circle',

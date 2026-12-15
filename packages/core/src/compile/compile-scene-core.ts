@@ -3,7 +3,6 @@ import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
 import { categoryKey } from '../data/category.js';
 import type { DataEngineResult, DataRow, InferredAxis } from '../data/types.js';
-import { OrdinateError } from '../diagnostics/errors.js';
 import { containsPoint } from '../scene/bounds.js';
 import { anchorChunkOverflows, mergeAnchorChunks } from './anchors.js';
 import {
@@ -18,6 +17,7 @@ import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { createRegistry, type Registry } from '../registry/registry.js';
 import { createBandScale } from '../scales/band.js';
 import { createLinearScale } from '../scales/linear.js';
+import { createLogScale } from '../scales/log.js';
 import { createTimeScale } from '../scales/time.js';
 import type {
   CircleNode,
@@ -226,11 +226,6 @@ export function compileSceneCore(
       ? [plot.x, plot.x + plot.width]
       : [plot.y + plot.height, plot.y];
 
-    if (inferred.type === 'log') {
-      throw new OrdinateError('unsupported', 'Log scale is not yet implemented', {
-        path: `axes.${id}.type`,
-      });
-    }
     const cfg = options.axes[id];
     const pre = reuseLayoutAxes ? layout.resolvedAxes?.get(id) : undefined;
     const resolved = pre?.ticks ?? resolveAxisTicks(inferred, cfg, tickCount);
@@ -248,6 +243,10 @@ export function compileSceneCore(
     if (resolved.kind === 'time') {
       const scale = createTimeScale(resolved.domain, range);
       return { kind: 'time', scale, ticks: resolved.ticks, format };
+    }
+    if (resolved.kind === 'log') {
+      const scale = createLogScale(resolved.domain, range);
+      return { kind: 'log', scale, ticks: resolved.ticks, format };
     }
     const scale = createLinearScale(resolved.domain, range);
     return { kind: 'linear', scale, ticks: resolved.ticks, format };
