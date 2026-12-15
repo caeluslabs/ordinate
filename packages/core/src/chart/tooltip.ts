@@ -11,14 +11,7 @@ import type { HitResult } from '../scene/hit-test.js';
 import { findNearestPointHit, POINT_HIT_RADIUS, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import {
-  channels,
-  indexAnchorRefs,
-  percentLabel,
-  rangeFields,
-  seriesLabel,
-  sizeLabel,
-} from './mark-utils.js';
+import { channels, indexAnchorRefs, percentLabel, seriesLabel, sizeLabel } from './mark-utils.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -61,7 +54,6 @@ interface TooltipSeriesMeta {
   readonly isPie: boolean;
   readonly getCat: (index: number) => unknown;
   readonly getCatEnd?: (index: number) => unknown;
-  readonly range?: readonly [(index: number) => unknown, (index: number) => unknown];
   readonly label: string;
   readonly catFmt: Format | undefined;
   readonly valFmt: Format | undefined;
@@ -131,7 +123,6 @@ export function indexTooltip(
     const isPie = series.spec.type === 'pie';
     const ch = channels(series.spec);
     const catField = isPie ? series.spec.encode.name : series.spec.encode[ch.cat];
-    const range = rangeFields(series.spec);
     seriesMetaById.set(series.id, {
       series,
       order,
@@ -140,7 +131,6 @@ export function indexTooltip(
       isPie,
       getCat: table.col(catField),
       ...(series.spec.type === 'histogram' && { getCatEnd: table.col(series.spec.encode.x2) }),
-      ...(range && { range: [table.col(range[0]), table.col(range[1])] }),
       label: seriesLabel(series),
       catFmt: resolvedFormats?.get(series.axis?.[ch.cat] ?? ''),
       valFmt: resolvedFormats?.get(series.axis?.[ch.val] ?? ''),
@@ -302,10 +292,9 @@ function finalizeTooltip(
       const pctText = a.value !== null && total > 0 ? ` (${percentLabel(a.value, total)})` : '';
       return { label: sliceName, color: a.color, value: `${numText}${pctText}` };
     }
-    const val = meta.range
-      ? a.value === null
-        ? '—'
-        : pair(meta.range[0](a.dataIndex), meta.range[1](a.dataIndex), meta.valFmt)
+    const formatCell = meta.series.traits?.formatCell;
+    const val = formatCell
+      ? formatCell(meta.series.spec, meta.table, a.dataIndex, meta.valFmt, index.formatValue)
       : index.formatValue(
           a.value === null
             ? '—'

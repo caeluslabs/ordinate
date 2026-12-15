@@ -180,3 +180,55 @@ it('maps rangeBar (vertical, horizontal, dodged) and rangeArea (with optional cu
     marks: [{ type: 'area', encode: { x: 'm', y: 'lo', y2: 'hi' }, curve: 'monotone' }],
   });
 });
+
+it('maps candlestick and waterfall (vertical, horizontal, dodged)', () => {
+  expect(
+    compose({
+      type: 'candlestick',
+      encode: { x: 'd', y: 'c', open: 'o', high: 'h', low: 'l', close: 'c' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: 'd', y: 'h' } },
+      { type: 'rect', encode: { x: 'd', y: 'o', y2: 'c' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'candlestick',
+      encode: { x: 'd', y: 'c', open: 'o', high: 'h', low: 'l', close: 'c' },
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    adjustments: [{ type: 'dodge' }],
+    marks: [
+      { type: 'line', encode: { x: 'd', y: 'h' } },
+      { type: 'rect', encode: { x: 'd', y: 'o', y2: 'c' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'waterfall',
+      encode: { x: '__cat', y: '__start', y2: '__end', delta: '__delta', total: '__total' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    transforms: [{ type: 'cumulative', field: '__delta' }],
+    marks: [{ type: 'rect', encode: { x: '__cat', y: '__start', y2: '__end' } }],
+  });
+  expect(
+    compose({
+      type: 'waterfall',
+      encode: { x: '__start', x2: '__end', y: '__cat', delta: '__delta', total: '__total' },
+      orientation: 'horizontal',
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    transforms: [{ type: 'cumulative', field: '__delta' }],
+    adjustments: [{ type: 'dodge' }],
+    marks: [{ type: 'rect', encode: { x: '__start', x2: '__end', y: '__cat' } }],
+  });
+});

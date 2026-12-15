@@ -6,6 +6,7 @@ import { identity, type BuiltinIdentity } from './builtin.js';
 // Lightweight reservation metadata: core never imports the built-in implementations.
 const reserved = new Set([
   'series:bar',
+  'series:candlestick',
   'series:line',
   'series:pie',
   'series:heatmap',
@@ -14,6 +15,7 @@ const reserved = new Set([
   'series:rangeArea',
   'series:rangeBar',
   'series:scatter',
+  'series:waterfall',
   'component:animate',
   'component:zoom',
   'component:tooltip',

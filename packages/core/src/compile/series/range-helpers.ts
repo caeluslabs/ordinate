@@ -1,5 +1,6 @@
 import type { Category, RangePointData } from '../../api/ordinate-api.js';
-import type { SeriesNormalizer } from '../series-compiler.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import type { SeriesNormalizer, SeriesTraits } from '../series-compiler.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import { unknownMessage } from '../../diagnostics/suggest.js';
 import { isPlainObject } from '../../normalize/option-object.js';
@@ -65,6 +66,40 @@ function validateRangePair(
     invalidOption('Range low must be <= high', loPath);
   }
 }
+
+const rangeFields = (spec: SeriesSpec): readonly [string, string] => {
+  const e = spec.encode as Record<string, string>;
+  const v = 'orientation' in spec && spec.orientation === 'horizontal' ? 'x' : 'y';
+  return [e[v]!, e[`${v}2`]!];
+};
+
+const toNum = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : v instanceof Date ? v.getTime() : null;
+
+export const readRangeValue: NonNullable<SeriesTraits['readValue']> = (spec, table) => {
+  const [f0, f1] = rangeFields(spec);
+  const a = table.col(f0);
+  const b = table.col(f1);
+  return (i) => {
+    const lo = toNum(a(i));
+    if (lo === null) return null;
+    const hi = toNum(b(i));
+    return hi !== null ? (lo + hi) / 2 : null;
+  };
+};
+
+export const formatRangeCell: NonNullable<SeriesTraits['formatCell']> = (
+  spec,
+  table,
+  index,
+  fmt,
+  format,
+) => {
+  const [f0, f1] = rangeFields(spec);
+  const lo = table.col(f0)(index);
+  const hi = table.col(f1)(index);
+  return lo === null || hi === null ? '—' : `${format(lo, fmt)}–${format(hi, fmt)}`;
+};
 
 export function rangeMidpoint(rawLo: unknown, rawHi: unknown): number | null {
   const a =

@@ -788,6 +788,7 @@ describe('compileScene', () => {
     const defaultReg = createDefaultSeriesRegistry();
     expect(defaultReg.list('series')).toEqual([
       'bar',
+      'candlestick',
       'heatmap',
       'histogram',
       'line',
@@ -796,6 +797,7 @@ describe('compileScene', () => {
       'rangeArea',
       'rangeBar',
       'scatter',
+      'waterfall',
     ]);
 
     const emptyReg = createRegistry();

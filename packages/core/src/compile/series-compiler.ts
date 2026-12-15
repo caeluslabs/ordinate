@@ -205,8 +205,26 @@ export interface PendingSeries {
   readonly normalizer: SeriesNormalizer;
 }
 
+export interface SeriesTraits {
+  readonly dodge?: boolean;
+  readonly includeZero?: boolean;
+  readonly linearValue?: boolean;
+  readonly clipBounded?: boolean;
+  readonly acceptsLabels?: boolean;
+  readonly valueHeader?: string;
+  readonly readValue?: (spec: SeriesSpec, table: SeriesTable) => (i: number) => number | null;
+  readonly formatCell?: (
+    spec: SeriesSpec,
+    table: SeriesTable,
+    index: number,
+    fmt: Format | undefined,
+    format: (value: unknown, fmt: Format | undefined) => string,
+  ) => string;
+}
+
 export interface SeriesNormalizer {
   readonly extraKeys: readonly string[];
+  readonly traits?: SeriesTraits;
   readonly cartesian?: boolean;
   readonly stackable?: boolean;
   readonly exclusiveMessage?: string;
@@ -237,6 +255,7 @@ export interface SeriesNormalizer {
     readonly parsed: SeriesParseResult;
     readonly axes: Record<string, AxisOptions>;
     readonly axis?: { readonly x: string; readonly y: string } | undefined;
+    readonly labels?: readonly Category[] | undefined;
   }) => {
     readonly source: NormalizedDataSource;
     readonly encode: Record<string, string>;

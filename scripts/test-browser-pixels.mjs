@@ -16,16 +16,19 @@ await withBrowser(async ({ newPage, url }) => {
         async ({ dpr, baseline }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
-          const { bar, histogram, line, pie, rangeArea, rangeBar } = await import('/series.js');
+          const { bar, candlestick, histogram, line, pie, rangeArea, rangeBar, waterfall } =
+            await import('/series.js');
           const { canvas, svg } = await import('/renderers.js');
           const { axis, tooltip, a11y, legend } = await import('/components.js');
           Chart.use([
             bar,
+            candlestick,
             histogram,
             line,
             pie,
             rangeArea,
             rangeBar,
+            waterfall,
             canvas,
             svg,
             axis,
@@ -191,6 +194,35 @@ await withBrowser(async ({ newPage, url }) => {
                 ['E', 15, 55],
                 ['F', 30, 80],
                 ['G', 20, 65],
+              ],
+            },
+            candlestick: {
+              ...common,
+              type: 'candlestick',
+              style: { risingColor: '#2563eb', fallingColor: '#dc2626', borderRadius: 2 },
+              data: [
+                ['A', 20, 58, 15, 50],
+                ['B', 50, 62, 22, 26],
+                ['C', 26, 70, 20, 64],
+                ['D', 45, 55, 35, 45],
+                ['E', 64, 72, 28, 32],
+              ],
+            },
+            waterfall: {
+              ...common,
+              type: 'waterfall',
+              style: {
+                positiveColor: '#2563eb',
+                negativeColor: '#dc2626',
+                totalColor: '#f97316',
+                borderRadius: 3,
+              },
+              data: [
+                { name: 'Start', value: 45 },
+                { name: 'Gain', value: 35 },
+                { name: 'Gap', value: null },
+                { name: 'Loss', value: -40 },
+                { name: 'Net', total: true },
               ],
             },
           };

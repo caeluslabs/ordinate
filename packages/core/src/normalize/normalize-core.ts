@@ -52,7 +52,7 @@ import {
 } from './validate.js';
 
 const SERIES_TYPES = /* @__PURE__ */ words(
-  'bar line pie scatter radar heatmap histogram rangeBar rangeArea',
+  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall',
 );
 const POSITIONS = /* @__PURE__ */ words('left right top bottom');
 const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
@@ -575,6 +575,7 @@ export function normalizeOptionsCore(
         parsed,
         axes,
         axis,
+        labels,
       });
       source = custom.source;
       encode = custom.encode;
@@ -709,7 +710,10 @@ export function normalizeOptionsCore(
     };
   });
 
-  if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
+  if (
+    labels !== undefined &&
+    !pending.some((s) => s.base.source.kind === 'numeric' || s.normalizer.traits?.acceptsLabels)
+  ) {
     invalidOption("'labels' requires numeric data", 'labels');
   }
   if (annotations.length > 0) {
@@ -791,6 +795,7 @@ export function normalizeOptionsCore(
       spec,
       composition: s.normalizer.compose(spec),
       extraDomainFields: s.normalizer.extraDomainFields,
+      traits: s.normalizer.traits,
     }) as NormalizedSeries;
   }) as unknown as readonly [NormalizedSeries, ...NormalizedSeries[]];
 

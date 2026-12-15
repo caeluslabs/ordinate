@@ -48,6 +48,7 @@ const PUBLIC_ENTRIES = [
     name: 'series',
     exports: [
       'bar',
+      'candlestick',
       'heatmap',
       'histogram',
       'line',
@@ -56,6 +57,7 @@ const PUBLIC_ENTRIES = [
       'rangeArea',
       'rangeBar',
       'scatter',
+      'waterfall',
     ],
   },
   {
@@ -265,6 +267,7 @@ assert.ok(
 );
 for (const excluded of [
   'var lineSeriesCompiler',
+  'var candlestickSeriesCompiler',
   'var pieSeriesCompiler',
   'var heatmapSeriesCompiler',
   'var histogramSeriesCompiler',
@@ -272,6 +275,7 @@ for (const excluded of [
   'var rangeAreaSeriesCompiler',
   'var rangeBarSeriesCompiler',
   'var scatterSeriesCompiler',
+  'var waterfallSeriesCompiler',
   'function bindZoom',
   'function changeView',
   'function buildTooltipIndex',

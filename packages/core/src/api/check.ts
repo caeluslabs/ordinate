@@ -264,3 +264,80 @@ new Chart('#c', { type: 'rangeBar', data: [['A', 1, null]] });
 new Chart('#c', { type: 'rangeArea', data: [['A', 1]] });
 // @ts-expect-error unknown encode.high field
 new Chart('#c', { type: 'rangeBar', data: ranges, encode: { x: 'month', low: 'lo', high: 'missing' } });
+
+// ---- candlestick & waterfall ----
+const candles = [{ day: 'Mon', o: 100, h: 112, l: 96, c: 108 }];
+const cs = new Chart('#c', {
+  type: 'candlestick', id: 'cs',
+  data: [['Mon', 100, 112, 96, 108], ['Tue', 108, 115, 104, 105]],
+  style: { risingColor: '#16a34a', fallingColor: '#dc2626', wickWidth: 2, borderRadius: 2 },
+  zoom: true,
+});
+cs.update({ series: [{ id: 'cs', style: { wickWidth: null } }] });
+new Chart('#c', {
+  type: 'candlestick', data: candles, dataKey: 'day',
+  encode: { x: 'day', open: 'o', high: 'h', low: 'l', close: 'c' },
+  axis: { x: 'x', y: 'y' },
+});
+defineOptions({
+  data: candles,
+  series: [{ type: 'candlestick', encode: { x: 'day', open: 'o', high: 'h', low: 'l', close: 'c' } }],
+});
+// @ts-expect-error candlestick supplies x in tuples so labels cannot be applied
+new Chart('#c', { type: 'candlestick', labels: ['Mon'], data: [['Mon', 10, 12, 9, 11]] });
+// @ts-expect-error candlestick tuple requires 5 elements
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9]] });
+// @ts-expect-error candlestick does not support orientation
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], orientation: 'horizontal' });
+// @ts-expect-error candlestick cannot be stacked
+new Chart('#c', { series: [{ type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], stack: 'a' }] });
+// @ts-expect-error candlestick does not support stackMode
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], stackMode: 'normal' });
+// @ts-expect-error candlestick does not support smooth
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], smooth: true });
+// @ts-expect-error candlestick does not support step
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], step: 'after' });
+// @ts-expect-error candlestick does not support area
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], area: true });
+// @ts-expect-error candlestick does not support decimation
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], decimation: 'off' });
+// @ts-expect-error candlestick does not support innerRadius
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], innerRadius: '50%' });
+// @ts-expect-error candlestick does not support outerRadius
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], outerRadius: '80%' });
+// @ts-expect-error candlestick does not support bins
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 12, 9, 11]], bins: 4 });
+// @ts-expect-error unknown candlestick encode field
+new Chart('#c', { type: 'candlestick', data: candles, encode: { x: 'day', open: 'o', high: 'h', low: 'l', close: 'missing' } });
+
+const wfRows = [{ step: 'Start', delta: 100, isTotal: false }, { step: 'Net', delta: 0, isTotal: true }];
+new Chart('#c', { type: 'waterfall', labels: ['Start', 'Tax', 'Gap'], data: [100, -20, null] });
+const wf = new Chart('#c', {
+  type: 'waterfall', id: 'wf',
+  data: [{ name: 'Start', value: 100 }, { name: 'Tax', value: -20 }, { name: 'Gap', value: null }, { name: 'Net', total: true }],
+  orientation: 'horizontal',
+  style: { positiveColor: '#16a34a', negativeColor: '#dc2626', totalColor: '#2563eb', borderRadius: 4, connector: { stroke: '#94a3b8', lineDash: [2, 2] } },
+});
+wf.update({ series: [{ id: 'wf', orientation: 'vertical', style: { connector: false } }] });
+new Chart('#c', { type: 'waterfall', data: wfRows, dataKey: 'step', encode: { x: 'step', y: 'delta', total: 'isTotal' } });
+defineOptions({ data: wfRows, series: [{ type: 'waterfall', encode: { x: 'step', y: 'delta' } }] });
+// @ts-expect-error waterfall cannot be stacked
+new Chart('#c', { series: [{ type: 'waterfall', data: [10, -5], stack: 'a' }] });
+// @ts-expect-error waterfall does not support stackMode
+new Chart('#c', { type: 'waterfall', data: [10, -5], stackMode: 'percent' });
+// @ts-expect-error waterfall does not support smooth
+new Chart('#c', { type: 'waterfall', data: [10, -5], smooth: true });
+// @ts-expect-error waterfall does not support step
+new Chart('#c', { type: 'waterfall', data: [10, -5], step: 'before' });
+// @ts-expect-error waterfall does not support area
+new Chart('#c', { type: 'waterfall', data: [10, -5], area: true });
+// @ts-expect-error waterfall does not support decimation
+new Chart('#c', { type: 'waterfall', data: [10, -5], decimation: 'auto' });
+// @ts-expect-error waterfall does not support innerRadius
+new Chart('#c', { type: 'waterfall', data: [10, -5], innerRadius: 10 });
+// @ts-expect-error waterfall does not support outerRadius
+new Chart('#c', { type: 'waterfall', data: [10, -5], outerRadius: '90%' });
+// @ts-expect-error waterfall does not support bins
+new Chart('#c', { type: 'waterfall', data: [10, -5], bins: 5 });
+// @ts-expect-error unknown waterfall encode field
+new Chart('#c', { type: 'waterfall', data: wfRows, encode: { x: 'step', y: 'missing' } });

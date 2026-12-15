@@ -78,6 +78,21 @@ export type SeriesSpec =
       step?: StepPosition;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'candlestick';
+      encode: { x: string; y: string; open: string; high: string; low: string; close: string };
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'waterfall';
+      encode: { x: string; y: string; x2?: string; y2?: string; delta: string; total: string };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

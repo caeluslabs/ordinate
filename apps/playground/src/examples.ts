@@ -43,7 +43,8 @@ export interface Example {
     | 'Radar'
     | 'Heatmap'
     | 'Histogram'
-    | 'Range';
+    | 'Range'
+    | 'Financial';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -645,6 +646,80 @@ export const examples: readonly Example[] = [
       smooth: true,
       style: { opacity: 0.28 },
       axes: { y: { title: 'Units' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'candlestick',
+    title: 'Candlestick',
+    category: 'Financial',
+    range: [20, 60],
+    pointLabels: [
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+      'W2 M',
+      'W2 T',
+      'W2 W',
+      'W2 Th',
+      'W2 F',
+    ],
+    description: 'Daily open, high, low, and close prices with green/red directional candles.',
+    options: () => ({
+      type: 'candlestick',
+      id: 'ohlc',
+      name: 'Session',
+      data: [
+        ['Mon', 32, 48, 25, 40],
+        ['Tue', 40, 52, 27, 31],
+        ['Wed', 31, 46, 24, 41],
+        ['Thu', 41, 55, 28, 35],
+        ['Fri', 35, 49, 26, 42],
+        ['Sat', 42, 54, 29, 36],
+      ],
+      style: { borderRadius: 2 },
+      axes: { y: { title: 'Price ($)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'waterfall',
+    title: 'Waterfall',
+    category: 'Financial',
+    range: [-35, 65],
+    pointLabels: [
+      'Start',
+      'Sales',
+      'Services',
+      'Refunds',
+      'OpEx',
+      'Net',
+      'Q2',
+      'Q3',
+      'Q4',
+      'Bonus',
+      'Tax',
+      'Final',
+    ],
+    description: 'Cumulative cashflow bridge tracking gains, costs, and running subtotals.',
+    options: () => ({
+      type: 'waterfall',
+      id: 'bridge',
+      name: 'Cashflow ($k)',
+      data: [
+        { name: 'Start', value: 50 },
+        { name: 'Sales', value: 42 },
+        { name: 'Services', value: 18 },
+        { name: 'Refunds', value: -16 },
+        { name: 'OpEx', value: -28 },
+        { name: 'Net', total: true },
+      ],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'Amount ($k)' } },
       aria: { keyboard: true, dataTable: true },
     }),
   },

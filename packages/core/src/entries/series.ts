@@ -1,6 +1,7 @@
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
+import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
@@ -9,6 +10,7 @@ import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
 import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
+import { waterfallSeriesCompiler } from '../compile/series/waterfall.js';
 
 export type { Registration } from '../api/ordinate-api.js';
 
@@ -54,4 +56,18 @@ export const rangeArea: Registration = /* @__PURE__ */ builtin(
   'series',
   'rangeArea',
   rangeAreaSeriesCompiler,
+);
+
+/** OHLC candlestick series registration for `Chart.use(candlestick)`. */
+export const candlestick: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'candlestick',
+  candlestickSeriesCompiler,
+);
+
+/** Cumulative waterfall series registration for `Chart.use(waterfall)`. */
+export const waterfall: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'waterfall',
+  waterfallSeriesCompiler,
 );

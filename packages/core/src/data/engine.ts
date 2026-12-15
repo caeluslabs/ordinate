@@ -119,7 +119,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
 
   switch (source.kind) {
     case 'records': {
-      rawData = source.rows;
+      rawData = source.rawData ?? source.rows;
       dataKey = source.dataKey;
       const records = snapshotRecords(
         source.rows,
@@ -353,8 +353,8 @@ export function prepareData(
     if (type !== 'linear' && type !== 'log' && bindings.some((b) => b.series.type === 'scatter')) {
       invalidOption('Scatter requires linear or log axes', `axes.${axisId}.type`);
     }
-    if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.type === 'bar')) {
-      invalidOption(`Bar values require a linear axis, got '${type}'`, `axes.${axisId}.type`);
+    if (type !== 'linear' && bindings.some((b) => b.isValue && b.series.traits?.linearValue)) {
+      invalidOption(`Series values require a linear axis, got '${type}'`, `axes.${axisId}.type`);
     }
     if (type !== 'linear' && bindings.some((b) => b.series.type === 'histogram')) {
       invalidOption(`Histogram requires linear axes, got '${type}'`, `axes.${axisId}.type`);
@@ -440,7 +440,7 @@ export function prepareData(
       const { spec } = b.series;
       if (spec.type === 'pie') continue;
       const active = !hasVisible || b.visible;
-      if ((spec.type === 'bar' || spec.type === 'histogram') && b.isValue) hasBarValueAxis = true;
+      if (b.series.traits?.includeZero && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
       const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);

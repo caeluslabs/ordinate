@@ -7,7 +7,6 @@ import {
   channels,
   valueReader,
   percentLabel,
-  rangeFields,
   seriesLabel,
   sizeLabel,
   indexAnchorRefs,
@@ -131,7 +130,7 @@ export function indexAria(
     const pie = spec.type === 'pie';
     if (!pie && hidden?.has(s.id)) continue;
     const visible = (i: number) => !pie || !hiddenSlices?.has(pieLegendId(s.id, keyAt(i)));
-    const getVal = valueReader(spec, table);
+    const getVal = valueReader(s, table);
     let total = 0;
     if (pie) {
       for (let i = 0; i < len; i++) {
@@ -144,9 +143,6 @@ export function indexAria(
     const catField = pie ? spec.encode.name : spec.encode[cat];
     const getCat = table.col(catField);
     const getCatEnd = spec.type === 'histogram' ? table.col(spec.encode.x2) : undefined;
-    const range = rangeFields(spec);
-    const getLo = range ? table.col(range[0]) : undefined;
-    const getHi = range ? table.col(range[1]) : undefined;
     const sizeField = s.size?.field;
     const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
     const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
@@ -156,12 +152,11 @@ export function indexAria(
       const value = getVal(i);
       const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
         `${formatValue(a, fmt)}–${formatValue(b, fmt)}`;
-      const text =
-        value === null
+      const text = s.traits?.formatCell
+        ? s.traits.formatCell(spec, table, i, valFmt, formatValue)
+        : value === null
           ? '—'
-          : getLo && getHi
-            ? pair(getLo(i), getHi(i), valFmt)
-            : formatValue(value, valFmt);
+          : formatValue(value, valFmt);
       if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
       const catLabel = getCatEnd
         ? pair(getCat(i), getCatEnd(i), catFmt)
@@ -220,13 +215,8 @@ export function indexAria(
               ? 'Range'
               : 'Category'),
         options.axes[firstCart.axis?.[val] ?? '']?.title ??
-          (firstCart.type === 'scatter'
-            ? 'Y'
-            : firstCart.type === 'histogram'
-              ? 'Count'
-              : rangeFields(firstCart.spec)
-                ? 'Range'
-                : 'Value'),
+          firstCart.traits?.valueHeader ??
+          (firstCart.type === 'scatter' ? 'Y' : firstCart.type === 'histogram' ? 'Count' : 'Value'),
       ];
     }
     if (multiSeries) headers.unshift('Series');

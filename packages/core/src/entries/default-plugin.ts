@@ -4,6 +4,7 @@ import { a11y, animate, annotations, axis, legend, title, tooltip, zoom } from '
 import { canvas, svg } from './renderers.js';
 import {
   bar,
+  candlestick,
   heatmap,
   histogram,
   line,
@@ -12,10 +13,12 @@ import {
   rangeArea,
   rangeBar,
   scatter,
+  waterfall,
 } from './series.js';
 
 export const BUILTIN_USABLES: readonly InternalUsable[] = [
   bar as unknown as InternalUsable,
+  candlestick as unknown as InternalUsable,
   line as unknown as InternalUsable,
   pie as unknown as InternalUsable,
   heatmap as unknown as InternalUsable,
@@ -24,6 +27,7 @@ export const BUILTIN_USABLES: readonly InternalUsable[] = [
   rangeArea as unknown as InternalUsable,
   rangeBar as unknown as InternalUsable,
   scatter as unknown as InternalUsable,
+  waterfall as unknown as InternalUsable,
   animate as unknown as InternalUsable,
   zoom as unknown as InternalUsable,
   tooltip as unknown as InternalUsable,

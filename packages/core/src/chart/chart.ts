@@ -7,6 +7,7 @@ import type {
   SeriesOrigin,
 } from '../animate/reconciler.js';
 import type {
+  CandlestickDatum,
   ChartOptions,
   ChartPatch,
   DataEvent,
@@ -26,6 +27,7 @@ import type {
   SvgExportOptions,
   Unsubscribe,
   Usable as PublicUsable,
+  WaterfallItem,
 } from '../api/ordinate-api.js';
 import {
   applyInteractionStates,
@@ -81,7 +83,14 @@ interface A11yComponentDefinition {
 export type { ChartOptions } from '../api/ordinate-api.js';
 
 type InferData<Row> = {
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData;
+  data?:
+    | readonly Row[]
+    | NumericData
+    | PointData
+    | PieData
+    | RangePointData
+    | readonly CandlestickDatum[]
+    | readonly WaterfallItem[];
 };
 
 /** Typed helper for defining and inferring chart options (identity at runtime). */
@@ -731,7 +740,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       dataIndex,
       key: table.keyed ? table.keys[dataIndex]! : dataIndex,
       datum: table.rawData[dataIndex] as Datum<Row>,
-      value: valueReader(series.spec, table)(dataIndex),
+      value: valueReader(series, table)(dataIndex),
       position: { x: hit.x, y: hit.y },
       ...(event !== undefined && { event }),
     };

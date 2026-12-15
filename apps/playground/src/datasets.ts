@@ -1,4 +1,5 @@
 import type {
+  CandlestickDatum,
   Chart,
   ChartOptions,
   FullOptions,
@@ -7,6 +8,7 @@ import type {
   PointData,
   RangePointData,
   SeriesOption,
+  WaterfallItem,
 } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from './examples.js';
 
@@ -20,7 +22,7 @@ interface Column {
   name: string;
   values: NumericData;
   field?: string | undefined;
-  coordinate?: 'X' | 'Y' | 'Size' | 'Low' | 'High';
+  coordinate?: 'X' | 'Y' | 'Size' | 'Low' | 'High' | 'Open' | 'Close';
   dataset?: number;
   percent?: boolean;
   percentStack?: boolean;
@@ -36,6 +38,8 @@ export interface Grid {
   heatmap?: boolean;
   histogram?: boolean;
   range?: boolean;
+  candlestick?: boolean;
+  waterfall?: boolean;
   radar?: boolean;
   radarMax?: number | undefined;
   count: number;
@@ -121,6 +125,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'histogram' ||
     first.type === 'rangeBar' ||
     first.type === 'rangeArea' ||
+    first.type === 'candlestick' ||
+    first.type === 'waterfall' ||
     !first.encode
   )
     return;
@@ -133,6 +139,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'histogram' ||
       item.type === 'rangeBar' ||
       item.type === 'rangeArea' ||
+      item.type === 'candlestick' ||
+      item.type === 'waterfall' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -228,7 +236,10 @@ function asSeries(current: Options): FullOptions<ExampleRow> {
   return { ...common, series: [base] };
 }
 function withValues(
-  series: Exclude<Series, { type: 'pie' | 'scatter' | 'rangeBar' | 'rangeArea' }>,
+  series: Exclude<
+    Series,
+    { type: 'pie' | 'scatter' | 'rangeBar' | 'rangeArea' | 'candlestick' | 'waterfall' }
+  >,
   data: NumericData | PointData,
 ): Series {
   if (series.encode) throw new Error('Expected positional data.');
@@ -255,6 +266,8 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'scatter' ||
     template.type === 'rangeBar' ||
     template.type === 'rangeArea' ||
+    template.type === 'candlestick' ||
+    template.type === 'waterfall' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -473,9 +486,194 @@ function rangeGrid(options: Options, series: readonly Series[]): Grid | undefine
   };
 }
 
+// A projection of candlestick OHLC tuples into editable Open/High/Low/Close columns.
+function candlestickGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const first = series[0];
+  if (
+    !first ||
+    first.type !== 'candlestick' ||
+    first.encode ||
+    !first.data ||
+    first.data.length === 0
+  ) {
+    return;
+  }
+  const labels = (first.data as readonly CandlestickDatum[]).map((p) => p[0]);
+  const columns: Column[] = [];
+  for (const [dataset, item] of series.entries()) {
+    if (
+      item.type !== 'candlestick' ||
+      item.encode ||
+      !item.data ||
+      item.data.length !== labels.length
+    ) {
+      return;
+    }
+    const pts = item.data as readonly CandlestickDatum[];
+    if (!pts.every(([x], i) => x.valueOf() === labels[i]!.valueOf())) return;
+    const name = nameOf(item, dataset);
+    columns.push(
+      { name, coordinate: 'Open', dataset, values: pts.map((p) => p[1]) },
+      { name, coordinate: 'High', dataset, values: pts.map((p) => p[2]) },
+      { name, coordinate: 'Low', dataset, values: pts.map((p) => p[3]) },
+      { name, coordinate: 'Close', dataset, values: pts.map((p) => p[4]) },
+    );
+  }
+  return {
+    labels,
+    candlestick: true,
+    labelTitle: 'Label',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, keys, values) {
+      const packed = series.map((_, i) =>
+        keys.map(
+          (x, r) =>
+            [
+              x,
+              values[i * 4]![r]!,
+              values[i * 4 + 1]![r]!,
+              values[i * 4 + 2]![r]!,
+              values[i * 4 + 3]![r]!,
+            ] as const,
+        ),
+      );
+      if (!options.series) {
+        chart.update({ data: packed[0]! });
+      } else if (series.every((s) => s.id)) {
+        chart.update({
+          series: series.map((s, i) => ({ id: s.id!, data: packed[i]! })),
+        });
+      } else {
+        const next = series.map((s, i) => ({ ...s, data: packed[i]! }) as Series);
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, opens) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'candlestick' || template.encode) return;
+      const packed: CandlestickDatum[] = labels.map((x, r) => {
+        const o = typeof opens[r] === 'number' ? Math.max(31, Math.min(41, opens[r]!)) : 35;
+        const c = 31 + Math.floor(Math.random() * 11);
+        const lo = 21 + Math.floor(Math.random() * 8);
+        const hi = 44 + Math.floor(Math.random() * 12);
+        return [x, o, hi, lo, c];
+      });
+      const added = {
+        ...template,
+        id: seriesId(current.series),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: packed,
+      };
+      delete added.color;
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
+// A projection of waterfall item arrays into editable step values (with total rows preserved).
+function waterfallGrid(options: Options, series: readonly Series[]): Grid | undefined {
+  const first = series[0];
+  if (
+    !first ||
+    first.type !== 'waterfall' ||
+    first.encode ||
+    !first.data ||
+    first.data.length === 0 ||
+    typeof first.data[0] !== 'object' ||
+    first.data[0] === null
+  ) {
+    return;
+  }
+  const firstItems = first.data as readonly WaterfallItem[];
+  const labels = firstItems.map((it, i) => it.name ?? String(i));
+  const columns: Column[] = [];
+  for (const [dataset, item] of series.entries()) {
+    if (
+      item.type !== 'waterfall' ||
+      item.encode ||
+      !item.data ||
+      item.data.length !== labels.length
+    ) {
+      return;
+    }
+    const items = item.data as readonly WaterfallItem[];
+    columns.push({
+      name: nameOf(item, dataset),
+      values: items.map((it) => (it.total ? null : (it.value ?? null))),
+    });
+  }
+  const pack = (keys: readonly Label[], vals: NumericData, template?: readonly WaterfallItem[]) =>
+    keys.map((name, r) =>
+      vals[r] === null && template?.[r]?.total
+        ? { name: String(name), total: true }
+        : { name: String(name), value: vals[r]! },
+    );
+  return {
+    labels,
+    waterfall: true,
+    labelTitle: 'Step',
+    columns,
+    slices: false,
+    count: series.length,
+    save(chart, keys, values) {
+      if (!options.series) {
+        chart.update({ data: pack(keys, values[0]!, firstItems) });
+      } else if (series.every((s) => s.id)) {
+        chart.update({
+          series: series.map((s, i) => ({
+            id: s.id!,
+            data: pack(
+              keys,
+              values[i]!,
+              s.type === 'waterfall' ? (s.data as readonly WaterfallItem[]) : undefined,
+            ),
+          })),
+        });
+      } else {
+        const next = series.map(
+          (s, i) =>
+            ({
+              ...s,
+              data: pack(
+                keys,
+                values[i]!,
+                s.type === 'waterfall' ? (s.data as readonly WaterfallItem[]) : undefined,
+              ),
+            }) as Series,
+        );
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
+    },
+    add(chart, values) {
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'waterfall' || template.encode) return;
+      const added = {
+        ...template,
+        id: seriesId(current.series),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: pack(labels, values, template.data as readonly WaterfallItem[]),
+      };
+      delete added.color;
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
+    },
+    remove: removeSeries,
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
+  if (series.some((s) => s.type === 'candlestick'))
+    return candlestickGrid(options, asSeries(options).series);
+  if (series.some((s) => s.type === 'waterfall'))
+    return waterfallGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'rangeBar' || s.type === 'rangeArea'))
     return rangeGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'scatter'))
@@ -490,6 +688,8 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'pie' &&
         s.type !== 'rangeBar' &&
         s.type !== 'rangeArea' &&
+        s.type !== 'candlestick' &&
+        s.type !== 'waterfall' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -548,6 +748,8 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'scatter' ||
               s.type === 'rangeBar' ||
               s.type === 'rangeArea' ||
+              s.type === 'candlestick' ||
+              s.type === 'waterfall' ||
               s.encode
             )
               throw new Error('Expected positional data.');
@@ -601,6 +803,12 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
   }
   const [lower, max] = percent ? [25, 55] : range;
   const min = grid.slices || source.percentStack ? Math.max(0, lower) : lower;
+  if (grid.candlestick) {
+    const coord = column?.coordinate;
+    const [lo, hi] = coord === 'Low' ? [21, 29] : coord === 'High' ? [43, 58] : [31, 41];
+    const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
+    return { min: lo, max: hi, sample, source };
+  }
   if (grid.range) {
     const mid = Math.floor((min + max) / 2);
     const isHigh = column?.coordinate === 'High';

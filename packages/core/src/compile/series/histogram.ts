@@ -202,6 +202,7 @@ export const histogramSeriesCompiler: SeriesCompiler = {
   type: 'histogram',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis bins'),
+    traits: { includeZero: true },
     cartesian: true,
     checkStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>

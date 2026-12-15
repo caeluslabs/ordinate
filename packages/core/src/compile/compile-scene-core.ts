@@ -495,7 +495,7 @@ export function compileSceneCore(
           bounded &&
           ((s.spec.type === 'line' &&
             (typeof s.spec.smooth === 'number' || (s.area?.enabled && s.spec.stack))) ||
-            s.spec.type === 'rangeArea' ||
+            s.traits?.clipBounded ||
             anchorChunkOverflows(chunk, plot) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({

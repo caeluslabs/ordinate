@@ -60,7 +60,9 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
 
 function horizontal(options: Options) {
   return (options.series ?? [options]).every(
-    (s) => (s.type === 'bar' || s.type === 'rangeBar') && s.orientation === 'horizontal',
+    (s) =>
+      (s.type === 'bar' || s.type === 'rangeBar' || s.type === 'waterfall') &&
+      s.orientation === 'horizontal',
   );
 }
 
@@ -217,7 +219,14 @@ export function createDisplay(
     update(
       (options) => ({
         series: (options.series ?? [options])
-          .filter((s) => s.type === 'bar' || s.type === 'histogram' || s.type === 'rangeBar')
+          .filter(
+            (s) =>
+              s.type === 'bar' ||
+              s.type === 'histogram' ||
+              s.type === 'rangeBar' ||
+              s.type === 'candlestick' ||
+              s.type === 'waterfall',
+          )
           .map((s) => ({
             id: s.id!,
             style: { borderRadius: radius.valueAsNumber },
@@ -252,7 +261,12 @@ export function createDisplay(
     const heatmap = all[0]?.type === 'heatmap';
     const radar = all[0]?.type === 'radar';
     const bars = all.filter(
-      (s) => s.type === 'bar' || s.type === 'histogram' || s.type === 'rangeBar',
+      (s) =>
+        s.type === 'bar' ||
+        s.type === 'histogram' ||
+        s.type === 'rangeBar' ||
+        s.type === 'candlestick' ||
+        s.type === 'waterfall',
     );
     const line = lines[0];
     const curveHost = curved[0];
@@ -260,7 +274,12 @@ export function createDisplay(
     const editable = all.every((s) => s.id);
     const canRotate =
       editable &&
-      all.every((s) => (s.type === 'bar' || s.type === 'rangeBar') && !s.encode && !s.axis);
+      all.every(
+        (s) =>
+          (s.type === 'bar' || s.type === 'rangeBar' || s.type === 'waterfall') &&
+          !s.encode &&
+          !s.axis,
+      );
     const stacked = editable && all.every((s) => s.stack && s.stack === all[0]!.stack);
     const percent = all[0]!.stackMode === 'percent';
     const rotated = horizontal(options);

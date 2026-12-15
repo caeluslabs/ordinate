@@ -14,7 +14,12 @@ import {
 } from '../series-compiler.js';
 import { cartesianCompose } from './helpers.js';
 import { buildCurvePath } from './line.js';
-import { parseRangeSource, rangeMidpoint } from './range-helpers.js';
+import {
+  formatRangeCell,
+  parseRangeSource,
+  rangeMidpoint,
+  readRangeValue,
+} from './range-helpers.js';
 
 type AnyPoint = readonly [number, number];
 
@@ -23,6 +28,12 @@ export const rangeAreaSeriesCompiler: SeriesCompiler = {
   type: 'rangeArea',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis smooth step'),
+    traits: {
+      clipBounded: true,
+      valueHeader: 'Range',
+      readValue: readRangeValue,
+      formatCell: formatRangeCell,
+    },
     cartesian: true,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'rangeArea' ? [spec.encode.y2] : [],

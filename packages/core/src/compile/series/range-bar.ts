@@ -13,7 +13,12 @@ import {
   type SeriesCompilerContext,
 } from '../series-compiler.js';
 import { cartesianCompose, checkBarPieStyle } from './helpers.js';
-import { parseRangeSource, rangeMidpoint } from './range-helpers.js';
+import {
+  formatRangeCell,
+  parseRangeSource,
+  rangeMidpoint,
+  readRangeValue,
+} from './range-helpers.js';
 
 const ORIENTATIONS = ['vertical', 'horizontal'] as const;
 const ALL_CORNERS: BarCornerMask = [1, 1, 1, 1];
@@ -23,6 +28,12 @@ export const rangeBarSeriesCompiler: SeriesCompiler = {
   type: 'rangeBar',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis orientation'),
+    traits: {
+      dodge: true,
+      valueHeader: 'Range',
+      readValue: readRangeValue,
+      formatCell: formatRangeCell,
+    },
     cartesian: true,
     checkStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>

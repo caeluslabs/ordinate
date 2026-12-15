@@ -41,6 +41,8 @@ export type Category = string | number | Date;
 export type NumericData = readonly (number | null)[];
 export type PointData = readonly (readonly [Category, number | null])[];
 export type RangePointData = readonly (readonly [Category, number, number] | readonly [Category, null, null])[];
+export type CandlestickDatum = readonly [Category, number, number, number, number];
+export type WaterfallItem = { readonly name?: string; readonly value?: number | null; readonly total?: boolean };
 export type ScatterData = readonly (readonly [number, number])[];
 export type PieData = readonly { readonly name: string; readonly value: number }[];
 export type Color = string; // CSS color or $theme-token[/0..100]; checked at runtime.
@@ -67,6 +69,8 @@ export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
 export interface ScatterStyle extends GraphicStyle { radius?: number; shape?: 'circle' | 'square' | 'diamond'; }
 /** Slice borderRadius is a non-negative CSS pixel radius, clamped to fit each rim. */
 export interface PieStyle extends GraphicStyle { borderRadius?: number; }
+export interface CandlestickStyle extends GraphicStyle { risingColor?: Color; fallingColor?: Color; wickWidth?: number; borderRadius?: number; }
+export interface WaterfallStyle extends BarStyle { positiveColor?: Color; negativeColor?: Color; totalColor?: Color; connector?: boolean | GraphicStyle; }
 export type AxisType = 'category' | 'linear' | 'time' | 'log';
 export interface AxisOptions {
   type?: AxisType;
@@ -149,12 +153,16 @@ export interface HistogramEncoding<Row> { value: Field<Row>; }
 export interface HistogramBin { readonly x0: number; readonly x1: number; readonly count: number; }
 export interface RangeEncoding<Row> { x: Field<Row>; low: Field<Row>; high: Field<Row>; }
 export interface RangeBarEncoding<Row> extends RangeEncoding<Row> { color?: Field<Row>; }
+export interface CandlestickEncoding<Row> { x: Field<Row>; open: Field<Row>; high: Field<Row>; low: Field<Row>; close: Field<Row>; }
+export interface WaterfallEncoding<Row> { x: Field<Row>; y: Field<Row>; total?: Field<Row>; }
 export interface PieEncoding<Row> { name: Field<Row>; value: Field<Row>; color?: Field<Row>; }
 type RecordSource<Row, E> = { data?: readonly Row[]; dataKey?: Field<Row>; encode: E };
 type PositionalSource<D> = { data: D; dataKey?: never; encode?: never };
 type HistogramSource<Row> = { data?: readonly Row[]; dataKey?: never; encode: HistogramEncoding<Row> } | PositionalSource<readonly number[]>;
 type RangeBarSource<Row> = RecordSource<Row, RangeBarEncoding<Row>> | PositionalSource<RangePointData>;
 type RangeAreaSource<Row> = RecordSource<Row, RangeEncoding<Row>> | PositionalSource<RangePointData>;
+type CandlestickSource<Row> = RecordSource<Row, CandlestickEncoding<Row>> | PositionalSource<readonly CandlestickDatum[]>;
+type WaterfallSource<Row> = RecordSource<Row, WaterfallEncoding<Row>> | PositionalSource<NumericData | readonly WaterfallItem[]>;
 type CartesianSource<Row> = RecordSource<Row, CartesianEncoding<Row>> | PositionalSource<NumericData | PointData>;
 type PieSource<Row> = RecordSource<Row, PieEncoding<Row>> | PositionalSource<NumericData | PieData>;
 export type BarSeriesOption<Row, A extends string = string, I extends string = string> =
@@ -214,8 +222,20 @@ export type RangeAreaSeriesOption<Row, A extends string = string, I extends stri
     stack?: never; stackMode?: never; area?: never; orientation?: never; decimation?: never;
     innerRadius?: never; outerRadius?: never; bins?: never;
   };
+export type CandlestickSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, CandlestickStyle> & CandlestickSource<Row> & {
+    type: 'candlestick'; axis?: AxisBinding<A>; labels?: never;
+    stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
+    orientation?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
+  };
+export type WaterfallSeriesOption<Row, A extends string = string, I extends string = string> =
+  SeriesBase<I, WaterfallStyle> & WaterfallSource<Row> & {
+    type: 'waterfall'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
+    stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
+    decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
+  };
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I>;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I>;
 type RequireData<S> = S extends RadarSeriesOption | HeatmapSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
@@ -232,7 +252,7 @@ export type ChartOptions<Row = never, A extends string = string, I extends strin
   ShorthandOptions<Row, A, I> | FullOptions<Row, A, I>;
 // Separate inference anchor: row type is inferred from shared or shorthand record data.
 // Local record series can be explicitly typed by the caller in this initial contract.
-type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData };
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] };
 export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
   options: FullOptions<Row, A, I>
 ): FullOptions<Row, A, I>;
@@ -243,7 +263,7 @@ export interface InitOptions {
   renderer?: 'canvas' | 'svg';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number];
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };
@@ -263,9 +283,9 @@ export type Unsubscribe = () => void;
 export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
-  name?: string; color?: Color; style?: BarStyle | ScatterStyle; states?: SeriesBase<string, BarStyle>['states'];
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData; dataKey?: Field<Row>;
-  encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row>>;
+  name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle>['states'];
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[]; dataKey?: Field<Row>;
+  encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row>>;
   axis?: AxisBinding<A>; bins?: number | readonly number[]; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
   decimation?: 'auto' | 'off';
@@ -277,7 +297,7 @@ export type SeriesPatch<Row, A extends string> =
   | ({ id: string; type?: never; remove?: never } & ResetPatch<SeriesFields<Row, A>>)
   | (SeriesOption<Row, A> & { id: string; remove?: never });
 export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | null | undefined;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;
   series?: readonly SeriesPatch<Row, A>[] | undefined;
