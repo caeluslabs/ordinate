@@ -2084,6 +2084,65 @@ describe('Chart', () => {
     chart.dispose();
   });
 
+  it('selects a positional record without reading unrelated rows and prunes removed indices', async () => {
+    const env = createFakeEnv();
+    const data = Array.from({ length: 400 }, (_, t) => ({ t, amount: t }));
+    const chart = new Chart(
+      '#chart',
+      {
+        type: 'line',
+        id: 'dense',
+        data,
+        encode: { x: 't', y: 'amount' },
+        animation: false,
+        interaction: { selection: 'multiple' },
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const group = () =>
+      env.lastScene!.root.children.find(
+        (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+      )!;
+    const markers = () => group().children.filter((n) => n.kind === 'circle');
+    try {
+      const click = vi.fn();
+      chart.on('click', click);
+      await chart.flush();
+      const path = group().children.find((n) => n.kind === 'path')!;
+      const [x, y] = path.d.split(' ').slice(-2).map(Number);
+      const first = data[0]!;
+      const read = vi.fn(() => first);
+      Object.defineProperty(data, 0, { get: read });
+      const last = data[399]!;
+      last.amount = 100;
+      env.pointer!.onClick(x!, y!);
+      await chart.flush();
+      expect(read).not.toHaveBeenCalled();
+      expect(click).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 399, value: 399, datum: last }),
+      );
+      expect(markers().map((n) => n.ref?.dataIndex)).toEqual([399]);
+      // Selection recency and marker paint order are independent.
+      const [firstX, firstY] = path.d.split(' ').slice(1, 3).map(Number);
+      env.pointer!.onClick(firstX!, firstY!);
+      await chart.flush();
+      expect(markers().map((n) => n.ref?.dataIndex)).toEqual([0, 399]);
+      env.pointer!.onClick(firstX!, firstY!);
+      await chart.flush();
+      chart.update({ data: data.slice() });
+      await chart.flush();
+      expect(markers().map((n) => n.ref?.dataIndex)).toEqual([399]);
+      chart.update({ data: data.slice(0, 300) });
+      await chart.flush();
+      chart.update({ data });
+      await chart.flush();
+      expect(markers()).toHaveLength(0);
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('renders a 200,000-point line and dispatches a click on the final datum', async () => {
     const env = createFakeEnv();
     const last = 199_999;

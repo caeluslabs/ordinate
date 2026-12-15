@@ -22,7 +22,7 @@ new Chart('#chart', {
 });
 ```
 
-The root and `/all` entries include transitions. In the next release after 0.7.2, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
+The root and `/all` entries include transitions. Starting in 0.7.3, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
 
 ### Scatter plots
 

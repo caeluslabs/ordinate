@@ -1,5 +1,5 @@
 import type { AnchorColumns } from '../compile/series-compiler.js';
-import type { DataEngineResult, DataRow } from '../data/types.js';
+import type { DataEngineResult, DataRow, SeriesTable } from '../data/types.js';
 import type { SeriesSpec } from '../model/from-series.js';
 import type { NormalizedSeries } from '../normalize/types.js';
 
@@ -28,17 +28,19 @@ export function sizeLabel(
   return field ? ` · ${field} ${format(row[field], undefined)}` : '';
 }
 
-/** Numeric value reported for the same datum in pointer events and tooltip contexts. */
-export function datumValue(spec: SeriesSpec, row: DataRow): number | null {
-  const value =
-    row[
-      spec.type === 'pie'
-        ? spec.encode.value
-        : spec.type === 'heatmap'
-          ? spec.encode.color
-          : spec.encode[channels(spec).val]
-    ];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+/** Read a datum without forcing the whole table to materialize on first hover. */
+export function valueReader(spec: SeriesSpec, table: SeriesTable) {
+  const read = table.col(
+    spec.type === 'pie'
+      ? spec.encode.value
+      : spec.type === 'heatmap'
+        ? spec.encode.color
+        : spec.encode[channels(spec).val],
+  );
+  return (i: number): number | null => {
+    const value = read(i);
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
 }
 
 export function indexAnchorRefs(cols: AnchorColumns, data: DataEngineResult) {

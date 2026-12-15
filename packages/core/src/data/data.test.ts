@@ -44,6 +44,79 @@ describe('applyTransforms', () => {
 });
 
 describe('materializeSeries', () => {
+  it('keeps numeric fields in input order and snapshots values independently of raw data', () => {
+    const data = [
+      { amount: -0, time: 7 },
+      { amount: 3.25, time: 4 },
+    ];
+    const opts = normalizeOptions({ type: 'line', data, encode: { x: 'time', y: 'amount' } });
+    const prepared = prepareData(opts);
+    const table = prepared.tables.get(opts.series[0].id)!;
+    data[1]!.amount = 99;
+    expect(prepared.axes.get('x')?.domain).toEqual([4, 7]);
+    expect(prepared.axes.get('y')?.domain).toEqual([-0, 3.25]);
+    expect(table.col('amount')(1)).toBe(3.25);
+    expect(table.col('missing')(1)).toBeUndefined();
+    expect(table.rows).toEqual([
+      { amount: -0, time: 7 },
+      { amount: 3.25, time: 4 },
+    ]);
+    expect(Object.keys(table.rows[1]!)).toEqual(['amount', 'time']);
+    expect(table.rows).toBe(table.rows);
+    expect(table.rawData).toBe(data);
+  });
+
+  it('preserves sparse and heterogeneous records without replaying getters on the prefix', () => {
+    let reads = 0;
+    const data = [
+      {
+        x: 0,
+        get y() {
+          return ++reads;
+        },
+      },
+      { x: 1, y: 8 },
+      {
+        x: 2,
+        y: 9,
+        get label() {
+          return ++reads;
+        },
+      },
+      { x: 3, y: 10 },
+      { y: null, x: 4 },
+    ];
+    Reflect.deleteProperty(data, 3);
+    const opts = normalizeOptions({ type: 'line', data, encode: { x: 'x', y: 'y' } });
+    const table = materializeSeries(opts.series[0]);
+    expect(reads).toBe(2);
+    expect(table.rows[0]).toEqual({ x: 0, y: 1 });
+    expect(table.col('label')(2)).toBe(2);
+    expect(3 in table.rows).toBe(false);
+    expect(table.col('y')(4)).toBeNull();
+    expect(reads).toBe(2);
+  });
+
+  it('rejects non-finite values in numeric columns even for hidden series', () => {
+    const opts = normalizeOptions({
+      series: [
+        { type: 'line', id: 'visible', data: [1, 2] },
+        {
+          type: 'line',
+          id: 'hidden',
+          data: [
+            { x: 0, y: 4 },
+            { x: 1, y: Infinity },
+          ],
+          encode: { x: 'x', y: 'y' },
+        },
+      ],
+    });
+    expect(() => prepareData(opts, new Set(['hidden']))).toThrowError(
+      expect.objectContaining({ code: 'invalid-option', path: 'axes.y' }),
+    );
+  });
+
   it('reads later record getters once and shares the snapshot across columns and rows', () => {
     let reads = 0;
     const data = Array.from({ length: 300 }, (_, x) => ({ x, y: x }));

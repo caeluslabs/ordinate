@@ -1,0 +1,127 @@
+import {
+  ensureHitIndex,
+  hitIndexCache,
+  isHitLeaf,
+  type HitLeaf,
+  type OverlayHit,
+} from './hit-test.js';
+import type { ArcNode, CircleNode, GroupNode, RectNode, Scene, SceneNode } from './types.js';
+
+function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
+  if (
+    a.kind !== b.kind ||
+    a.ref!.seriesId !== b.ref!.seriesId ||
+    a.ref!.dataIndex !== b.ref!.dataIndex ||
+    a.ref!.key !== b.ref!.key
+  ) {
+    return false;
+  }
+  if (a.kind === 'rect') {
+    const br = b as RectNode;
+    const ar = a.radius;
+    const rr = br.radius;
+    return (
+      a.x === br.x &&
+      a.y === br.y &&
+      a.width === br.width &&
+      a.height === br.height &&
+      (ar === rr || (Array.isArray(ar) && Array.isArray(rr) && ar.every((v, i) => v === rr[i])))
+    );
+  }
+  if (a.cx !== (b as CircleNode | ArcNode).cx || a.cy !== (b as CircleNode | ArcNode).cy)
+    return false;
+  if (a.kind === 'circle')
+    return a.r === (b as CircleNode).r && a.shape === (b as CircleNode).shape;
+  const ba = b as ArcNode;
+  return (
+    a.cornerRadius === ba.cornerRadius &&
+    a.innerRadius === ba.innerRadius &&
+    a.outerRadius === ba.outerRadius &&
+    a.startAngle === ba.startAngle &&
+    a.endAngle === ba.endAngle
+  );
+}
+
+/**
+ * Links an interaction scene to its immutable neutral source grid. Unchanged subtrees are skipped;
+ * changed groups are traversed in paint order. Overlay entries sort after their preceding base
+ * position, with subOrder distinguishing insertions at the same position.
+ */
+export function linkHitTestScene(target: Scene, source: Scene): void {
+  if (target === source || hitIndexCache.has(target)) return;
+  const srcIdx = ensureHitIndex(source);
+  if (!srcIdx || !srcIdx.groupCounts) {
+    if (!srcIdx) hitIndexCache.set(target, null);
+    return;
+  }
+
+  const superseded = new Set<number>();
+  const overlay: OverlayHit[] = [];
+  const counts = srcIdx.groupCounts;
+  let clips = srcIdx.clips;
+  const trackClip = (group: GroupNode): void => {
+    if (group.clip && !clips.includes(group.clip)) clips = [...clips, group.clip];
+  };
+  let cursor = 0;
+  let lastPos = -1;
+  let sub = 0;
+
+  const hitCount = (n: SceneNode): number =>
+    n.kind === 'group' ? (counts.get(n) ?? 0) : isHitLeaf(n) ? 1 : 0;
+
+  const advance = (c: number): void => {
+    if (!c) return;
+    cursor += c;
+    lastPos = cursor - 1;
+    sub = 0;
+  };
+
+  const supersede = (n: SceneNode): void => {
+    const c = hitCount(n);
+    for (let i = 0; i < c; i++) superseded.add(cursor + i);
+    advance(c);
+  };
+
+  const pushOverlay = (n: SceneNode): void => {
+    if (n.kind === 'group') {
+      trackClip(n);
+      for (const child of n.children) pushOverlay(child);
+    } else if (isHitLeaf(n)) {
+      overlay.push({ node: n, basePos: lastPos, subOrder: ++sub });
+    }
+  };
+
+  const diff = (src: GroupNode, dst: GroupNode): void => {
+    trackClip(dst);
+    const shared = Math.min(src.children.length, dst.children.length);
+    for (let i = 0; i < shared; i++) {
+      const s = src.children[i]!;
+      const d = dst.children[i]!;
+      if (s === d) {
+        advance(hitCount(s));
+      } else if (s.kind === 'group' && d.kind === 'group') {
+        diff(s, d);
+      } else if (isHitLeaf(s) && isHitLeaf(d)) {
+        const idx = cursor;
+        advance(1);
+        if (!sameGeomAndRef(s, d)) {
+          superseded.add(idx);
+          overlay.push({ node: d, basePos: idx, subOrder: 0 });
+        }
+      } else {
+        supersede(s);
+        pushOverlay(d);
+      }
+    }
+    for (let i = shared; i < src.children.length; i++) supersede(src.children[i]!);
+    for (let i = shared; i < dst.children.length; i++) pushOverlay(dst.children[i]!);
+  };
+
+  if (source.root !== target.root) diff(source.root, target.root);
+  hitIndexCache.set(
+    target,
+    superseded.size === 0 && overlay.length === 0 && clips === srcIdx.clips
+      ? srcIdx
+      : { nodes: srcIdx.nodes, grid: srcIdx.grid, clips, superseded, overlay },
+  );
+}

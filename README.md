@@ -37,7 +37,7 @@ Chart.use([bar, canvas]);
 const chart = new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb'], data: [100, 200] });
 ```
 
-The root and `/all` entries include transitions. In the next release after 0.7.2, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
+The root and `/all` entries include transitions. Starting in 0.7.3, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
 
 With `/core`, register a series and Canvas renderer; register `tooltip`, `zoom` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md). The `svg` registration enables vector export, not a live SVG adapter.
 
