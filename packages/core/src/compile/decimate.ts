@@ -1,72 +1,50 @@
-export interface PointLike {
-  readonly x: number;
-  readonly y: number;
-}
-
 /**
  * Min-max screen-space bucket decimation for monotonic x-ordered segments.
  * Preserves endpoints and per-pixel-column min/max extrema in index order so vertical
  * peaks/valleys remain sharp without distorting backtracking/non-monotonic paths.
  */
-export function decimatePoints<T extends PointLike>(
-  points: readonly T[],
+export function decimateIndices(
+  xs: Float64Array,
+  ys: Float64Array,
+  start: number,
+  end: number,
   pixelWidth: number,
-  values?: Float64Array,
-): { readonly points: readonly T[]; readonly decimated: boolean } {
-  const n = points.length;
-  if (n <= 2 || pixelWidth <= 0) return { points, decimated: false };
+): number[] | undefined {
+  const n = end - start;
   const buckets = Math.max(1, Math.floor(pixelWidth));
-  if (n <= Math.max(2, buckets * 2)) return { points, decimated: false };
-
-  let dir = 0;
-  for (let i = 1; i < n; i++) {
-    const dx = points[i]!.x - points[i - 1]!.x;
-    if (dx > 0) {
-      if (dir < 0) return { points, decimated: false };
-      dir = 1;
-    } else if (dx < 0) {
-      if (dir > 0) return { points, decimated: false };
-      dir = -1;
-    }
-  }
-
-  const first = points[0]!;
-  const last = points[n - 1]!;
-  const xMin = Math.min(first.x, last.x);
-  const xSpan = Math.abs(last.x - first.x);
-
-  const out: T[] = [first];
+  if (n <= buckets * 2 || pixelWidth <= 0) return;
+  const first = xs[start]!;
+  const last = xs[end - 1]!;
+  const xMin = Math.min(first, last);
+  const xSpan = Math.abs(last - first);
+  const out = [start];
   let curBucket = -1;
   let minIdx = -1;
   let maxIdx = -1;
-
-  const flushBucket = (): void => {
+  const flushBucket = () => {
     if (minIdx < 0) return;
-    const a = points[Math.min(minIdx, maxIdx)]!;
-    const b = points[Math.max(minIdx, maxIdx)]!;
-    if (a !== first && a !== last) out.push(a);
-    if (b !== first && b !== last && b !== a) out.push(b);
+    const a = Math.min(minIdx, maxIdx);
+    const b = Math.max(minIdx, maxIdx);
+    if (a !== start && a !== end - 1) out.push(a);
+    if (b !== start && b !== end - 1 && b !== a) out.push(b);
   };
-
-  for (let i = 0; i < n; i++) {
-    const pt = points[i]!;
+  let prev = first;
+  for (let i = start; i < end; i++) {
+    const x = xs[i]!;
+    if (last >= first ? x < prev : x > prev) return;
+    prev = x;
     const bucket =
-      xSpan <= 0
-        ? 0
-        : Math.min(buckets - 1, Math.max(0, Math.floor(((pt.x - xMin) / xSpan) * buckets)));
+      xSpan === 0 ? 0 : Math.min(buckets - 1, Math.floor(((x - xMin) / xSpan) * buckets));
     if (bucket !== curBucket) {
       flushBucket();
       curBucket = bucket;
-      minIdx = i;
-      maxIdx = i;
+      minIdx = maxIdx = i;
     } else {
-      const y = values?.[i] ?? pt.y;
-      if (y < (values?.[minIdx] ?? points[minIdx]!.y)) minIdx = i;
-      if (y > (values?.[maxIdx] ?? points[maxIdx]!.y)) maxIdx = i;
+      if (ys[i]! < ys[minIdx]!) minIdx = i;
+      if (ys[i]! > ys[maxIdx]!) maxIdx = i;
     }
   }
   flushBucket();
-  if (out[out.length - 1] !== last) out.push(last);
-
-  return { points: out, decimated: out.length < n };
+  out.push(end - 1);
+  return out.length < n ? out : undefined;
 }

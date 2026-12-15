@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { decimatePoints } from './decimate.js';
+import { decimateIndices } from './decimate.js';
+
+function decimatePoints(points: { x: number; y: number }[], width: number) {
+  const selected = decimateIndices(
+    Float64Array.from(points, (p) => p.x),
+    Float64Array.from(points, (p) => p.y),
+    0,
+    points.length,
+    width,
+  );
+  return { points: selected?.map((i) => points[i]!) ?? points, decimated: !!selected };
+}
 
 describe('decimatePoints', () => {
   it('passes through short or non-monotonic paths without dropping points', () => {

@@ -87,6 +87,7 @@ export interface CompiledInteractionMeta {
 }
 
 export interface SeriesCompilerContext {
+  readonly previous?: SeriesCompilerResult | undefined;
   readonly series: NormalizedSeries;
   readonly seriesIndex: number;
   readonly table: SeriesTable;

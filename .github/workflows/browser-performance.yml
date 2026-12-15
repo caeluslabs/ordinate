@@ -1,11 +1,21 @@
 name: Browser performance
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       stress:
         description: Include the expensive 1M-point workload
         type: boolean
         default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   profile:
@@ -22,9 +32,32 @@ jobs:
       - run: pnpm --filter @caelushq/ordinate build
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: node scripts/bench-browser.mjs > browser-performance.json
-        if: '!inputs.stress'
+        if: github.event_name == 'workflow_dispatch' && !inputs.stress
       - run: node scripts/bench-browser.mjs --stress > browser-performance.json
-        if: inputs.stress
+        if: github.event_name == 'push' || inputs.stress
+      - name: Collect main branch performance history
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/bench.mjs --stress --json > headless.json
+          previous=$(gh run list --workflow browser-performance.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$previous" ]; then
+            artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous/artifacts" --jq '.artifacts[] | select(.name=="performance-history" and (.expired | not)) | .id')
+            if [ -n "$artifact" ]; then
+              gh run download "$previous" --name performance-history --dir previous
+            fi
+          fi
+          node scripts/performance-history.mjs >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: performance-history
+          path: |
+            history.json
+            headless.json
+          retention-days: 90
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: browser-performance

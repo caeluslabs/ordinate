@@ -1,3 +1,4 @@
+import * as decimation from '../compile/decimate.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HostEnvironment, KeyboardHandlers, PointerHandlers } from '../adapter/dom-host.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from '../adapter/graphics-adapter.js';
@@ -2082,6 +2083,38 @@ describe('Chart', () => {
     expect(chart.getOption().labels).toEqual(labels);
     expect(bars()).toHaveLength(labels.length);
     chart.dispose();
+  });
+
+  it('reuses dense line projection for palette updates and invalidates it on data and layout changes', async () => {
+    const env = createFakeEnv();
+    const data = Array.from({ length: 2000 }, (_, i) => [i, i % 7] as const);
+    const chart = new BuiltinChart(
+      '#c',
+      { type: 'line', data, animation: false, palette: ['#112233'] },
+      undefined,
+      env,
+    );
+    const sample = vi.spyOn(decimation, 'decimateIndices');
+    try {
+      await chart.flush();
+      expect(sample).toHaveBeenCalledTimes(1);
+      chart.update({ palette: ['#445566'] });
+      await chart.flush();
+      expect(sample).toHaveBeenCalledTimes(1);
+      expect(await chart.export('svg')).toContain('#445566');
+      expect((await chart.export('svg', { fullResolution: true })).match(/<circle /g)).toHaveLength(
+        data.length,
+      );
+      env.setSize(600, 350);
+      await chart.flush();
+      expect(sample).toHaveBeenCalledTimes(2);
+      chart.update({ data: data.slice(1) });
+      await chart.flush();
+      expect(sample).toHaveBeenCalledTimes(3);
+    } finally {
+      sample.mockRestore();
+      chart.dispose();
+    }
   });
 
   it('selects a positional record without reading unrelated rows and prunes removed indices', async () => {

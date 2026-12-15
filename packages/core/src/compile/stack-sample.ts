@@ -1,13 +1,11 @@
-import { decimatePoints, type PointLike } from './decimate.js';
+import { decimateIndices } from './decimate.js';
 import type { SeriesCompilerContext } from './series-compiler.js';
-
-type GridPoint = PointLike & { readonly dataIndex: number };
 
 /** One union per stack; retain full paths when compatibility cannot be proved. */
 export function stackSample(
   ctx: SeriesCompilerContext,
   stack: string,
-  grid: readonly GridPoint[],
+  grid: Float64Array,
 ): ReadonlySet<number> | undefined {
   const { samples } = ctx.stackContext;
   if (!samples.has(stack)) samples.set(stack, sample(ctx, stack, grid));
@@ -17,7 +15,7 @@ export function stackSample(
 function sample(
   ctx: SeriesCompilerContext,
   stack: string,
-  grid: readonly GridPoint[],
+  grid: Float64Array,
 ): ReadonlySet<number> | undefined {
   const { series, tables } = ctx.stackContext;
   const axis = ctx.series.axis!;
@@ -34,9 +32,9 @@ function sample(
     return;
   }
   const getTableX = ctx.table.col(spec.encode.x);
-  const span = Math.max(1, Math.min(ctx.plot.width, Math.abs(grid[n - 1]!.x - grid[0]!.x)));
+  const span = Math.max(1, Math.min(ctx.plot.width, Math.abs(grid[n - 1]! - grid[0]!)));
   if (n <= 2 * Math.floor(span)) return;
-  if (grid.some((p, i) => i > 0 && p.x === grid[i - 1]!.x)) return;
+  if (grid.some((p, i) => i > 0 && p === grid[i - 1]!)) return;
 
   const selected = new Set<number>();
   const ends = new Float64Array(n);
@@ -64,7 +62,9 @@ function sample(
       }
       ends[i] = end;
     }
-    for (const point of decimatePoints(grid, span, ends).points) selected.add(point.dataIndex);
+    const indices = decimateIndices(grid, ends, 0, n, span);
+    if (!indices) return;
+    for (const i of indices) selected.add(i);
     if (selected.size === n) return;
   }
   return selected;

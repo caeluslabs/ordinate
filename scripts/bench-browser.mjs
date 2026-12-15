@@ -23,8 +23,7 @@ await withBrowser(async ({ browser, newPage, url }) => {
       const cdp = await page.context().newCDPSession(page);
       const heap = async () => {
         await cdp.send('HeapProfiler.collectGarbage');
-        const { usedSize } = await cdp.send('Runtime.getHeapUsage');
-        return usedSize;
+        return cdp.send('Runtime.getHeapUsage');
       };
       const heapBefore = await heap();
       const runs = [];
@@ -207,7 +206,16 @@ await withBrowser(async ({ browser, newPage, url }) => {
         samples,
         stages,
         longTasks: runs.map((run) => run.longTasks),
-        heapBytes: { before: heapBefore, loaded: heapLoaded, disposed: heapDisposed },
+        heapBytes: {
+          before: heapBefore.usedSize,
+          loaded: heapLoaded.usedSize,
+          disposed: heapDisposed.usedSize,
+        },
+        backingBytes: {
+          before: heapBefore.backingStorageSize,
+          loaded: heapLoaded.backingStorageSize,
+          disposed: heapDisposed.backingStorageSize,
+        },
       });
     } finally {
       await page.close();

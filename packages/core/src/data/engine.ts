@@ -154,11 +154,19 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
       break;
     }
     case 'points': {
-      const { points } = source;
+      const { points, columns } = source;
       rawData = points;
-      buildRows = () => points.map(([x, y]) => ({ __x: x, __y: y }));
-      col = (f) =>
-        f === '__x' ? (i) => points[i]?.[0] : f === '__y' ? (i) => points[i]?.[1] : () => undefined;
+      col = (field) => {
+        if (field !== '__x' && field !== '__y') return () => undefined;
+        const axis = field === '__x' ? 0 : 1;
+        const values = columns?.[axis];
+        return values ? (i) => values[i] : (i) => points[i]?.[axis];
+      };
+      buildRows = () => {
+        const x = col('__x');
+        const y = col('__y');
+        return Array.from({ length: points.length }, (_, i) => ({ __x: x(i), __y: y(i) }));
+      };
       break;
     }
     case 'pie': {

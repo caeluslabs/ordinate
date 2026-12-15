@@ -35,6 +35,7 @@ import {
 import {
   resolveStyleColors,
   type SeriesCompiler,
+  type SeriesCompilerResult,
   type SeriesNormalizer,
 } from '../compile/series-compiler.js';
 import type { changeView, ViewGesture } from './viewport.js';
@@ -539,7 +540,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
   }
 
+  private lineCache: ReadonlyMap<string, SeriesCompilerResult> | undefined;
+
   private invalidateGeometry(): void {
+    this.lineCache = undefined;
     this.baseScene = null;
     this.pointHitIndex = null;
     this.tooltipIndex = null;
@@ -561,6 +565,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       height: this.height,
       measurer: this.adapter.measurer,
       layout: this.layout!,
+      previousLines: fullResolution || this.customRegistry ? undefined : this.lineCache,
       registry: this.registry,
       ...((series.size || slices.size) && { hidden: series, hiddenSlices: slices }),
       ...(fullResolution && { fullResolution }),
@@ -579,6 +584,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.layout;
     if (layoutChanged) {
+      this.lineCache = undefined;
       this.layout = layoutChart(this.displayedOptions, this.dataResult, {
         width: this.width,
         height: this.height,
@@ -588,6 +594,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const structural = layoutChanged || (flags & Dirty.STYLE) !== 0 || !this.baseScene;
     if (structural) {
       const compiled = this.compileScene();
+      if (!this.customRegistry) this.lineCache = compiled.lines;
       this.baseScene = compiled.scene;
       this.interactionMeta = compiled.interactionMeta;
       // Built-in themes change colors only. Injected compilers may also change geometry.
