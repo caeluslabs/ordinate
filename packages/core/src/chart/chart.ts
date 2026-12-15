@@ -32,7 +32,11 @@ import {
   markStateKey,
   type CompiledInteractionMeta,
 } from '../compile/compile-scene-core.js';
-import { resolveStyleColors } from '../compile/series-compiler.js';
+import {
+  resolveStyleColors,
+  type SeriesCompiler,
+  type SeriesNormalizer,
+} from '../compile/series-compiler.js';
 import type { changeView, ViewGesture } from './viewport.js';
 import { containsPoint } from '../scene/bounds.js';
 import { prepareData } from '../data/engine.js';
@@ -43,13 +47,11 @@ import { hitTestLegend, layoutChart } from '../layout/layout.js';
 import { pieLegendId } from '../layout/legend.js';
 import type { ChartLayout } from '../layout/types.js';
 import {
-  checkNumber,
-  checkPositive,
-  checkBool,
   normalizeAppearance,
   normalizeInit,
-  normalizeOptions,
-} from '../normalize/normalize.js';
+  normalizeOptionsCore,
+} from '../normalize/normalize-core.js';
+import { checkBool, checkNumber, checkPositive } from '../normalize/validate.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
@@ -219,8 +221,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     this.initCfg = normalizeInit(init);
+    this.syncGlobalUsables();
     this.rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
-    this.canonical = normalizeOptions(this.rawOptions);
+    this.canonical = normalizeOptionsCore(this.rawOptions, (type) => this.resolveNormalizer(type));
     this.validateOptions(this.rawOptions, this.canonical);
     this.dataResult = prepareData(this.canonical);
 
@@ -496,11 +499,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
+  private resolveNormalizer(type: string): SeriesNormalizer {
+    const compiler = this.registry.require<SeriesCompiler>('series', type);
+    if (!compiler.normalizer) invalidOption(`Series compiler '${type}' is missing a normalizer`);
+    return compiler.normalizer;
+  }
+
   private validateOptions(raw: AnyRow, canonical: CanonicalOptions): void {
-    this.syncGlobalUsables();
     const theme = resolveTheme(canonical.theme, canonical.palette, this.registry);
     validateCanonicalTokens(canonical, theme);
-    for (const s of canonical.series) this.registry.require('series', s.type);
     if (canonical.zoom.enabled) this.registry.require('component', 'zoom');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
       this.registry.require('component', 'tooltip');
@@ -910,12 +917,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   private commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
+    this.syncGlobalUsables();
     const candidateCanonical = onlyTheme
       ? {
           ...this.canonical,
-          ...normalizeAppearance(candidateRaw, this.canonical.series[0].type === 'heatmap'),
+          ...normalizeAppearance(
+            candidateRaw,
+            this.registry.get<SeriesCompiler>('series', this.canonical.series[0].type)?.normalizer,
+          ),
         }
-      : normalizeOptions(candidateRaw);
+      : normalizeOptionsCore(candidateRaw, (type) => this.resolveNormalizer(type));
     this.validateOptions(candidateRaw, candidateCanonical);
     if (!onlyTheme) {
       const full = prepareData(candidateCanonical);

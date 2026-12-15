@@ -45,14 +45,22 @@ describe('computeChartAdjustments (#34)', () => {
     );
     expect(adj.dodgeBySeries.get('d1')).toEqual({ peers: ['d1', 'd2'], index: 0, count: 2 });
     expect(adj.dodgeBySeries.get('d2')).toEqual({ peers: ['d1', 'd2'], index: 1, count: 2 });
-    expect(adj.stackRanges.get('s1:0')).toEqual({ start: 0, end: 30 });
-    expect(adj.stackRanges.get('s2:0')).toEqual({ start: 30, end: 50 });
-    expect(adj.stackRanges.get('s1:1')).toEqual({ start: 0, end: -20 });
-    expect(adj.stackRanges.get('s2:1')).toEqual({ start: 0, end: 40 });
+    const rangeOf = (seriesId: string, idx: number) => {
+      const arr = adj.stackRanges.get(seriesId);
+      if (!arr) return undefined;
+      const start = arr[idx * 2];
+      return start === undefined || Number.isNaN(start)
+        ? undefined
+        : { start, end: arr[idx * 2 + 1]! };
+    };
+    expect(rangeOf('s1', 0)).toEqual({ start: 0, end: 30 });
+    expect(rangeOf('s2', 0)).toEqual({ start: 30, end: 50 });
+    expect(rangeOf('s1', 1)).toEqual({ start: 0, end: -20 });
+    expect(rangeOf('s2', 1)).toEqual({ start: 0, end: 40 });
     expect(adj.stackOuterPos.get('net')?.get('Q1')).toBe('s2:0');
     expect(adj.stackOuterNeg.get('net')?.get('Q2')).toBe('s1:1');
-    expect(adj.stackRanges.get('p1:0')).toBeUndefined(); // zero-total percent skipped
-    expect(adj.stackRanges.get('p2:1')).toEqual({ start: 30, end: 100 });
+    expect(rangeOf('p1', 0)).toBeUndefined(); // zero-total percent skipped
+    expect(rangeOf('p2', 1)).toEqual({ start: 30, end: 100 });
     expect(adj.stackAxisExtents.get('y')).toMatchObject({ visMin: -20, visMax: 50 });
     expect(adj.stackAxisExtents.get('y2')).toMatchObject({ hasPercent: true });
 

@@ -1,14 +1,33 @@
-import { OrdinateError } from '../../diagnostics/errors.js';
-import { pieLegendId } from '../../layout/layout.js';
+import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
+import { pieLegendId } from '../../layout/legend.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { isPlainObject } from '../../normalize/option-object.js';
+import { checkNumber, defined, joinPath, words } from '../../normalize/validate.js';
+import { checkBarPieStyle, TAU } from './helpers.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
   round,
-  TAU,
   type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+
+const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
+const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
+
+function parseRadius(
+  value: unknown,
+  path: string,
+): readonly [number | `${number}%`, boolean, number] {
+  if (typeof value === 'number') return [checkNumber(value, path, 0), false, value];
+  const match = typeof value === 'string' ? PERCENT_RE.exec(value) : null;
+  if (match?.[1] !== undefined) {
+    const pct = Number(match[1]);
+    if (pct >= 0 && pct <= 100) return [value as `${number}%`, true, pct];
+  }
+  invalidOption('Expected a non-negative number or percentage (0%-100%)', path);
+}
 
 function resolveRadiusPx(
   spec: number | `${number}%` | undefined,
@@ -23,6 +42,64 @@ function resolveRadiusPx(
 /** Registered Scene IR compiler for `pie` / donut series. */
 export const pieSeriesCompiler: SeriesCompiler = {
   type: 'pie',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words('color style encode innerRadius outerRadius'),
+    encodeKeys: PIE_ENCODE_KEYS,
+    reqChannels: ['name', 'value'],
+    numericMin: 0,
+    numericEncode: { name: '__name', value: '__value' },
+    checkStyle: checkBarPieStyle,
+    validateRow(row, enc, prefix) {
+      checkNumber(row[enc['value']!], prefix + enc['value']!, 0);
+    },
+    parseItems(localData, dataPath) {
+      return {
+        kind: 'pie',
+        items: localData.map((el, i) => {
+          if (!isPlainObject(el) || typeof el['name'] !== 'string') {
+            invalidOption('Expected { name: string, value: number }', `${dataPath}[${i}]`);
+          }
+          return {
+            name: el['name'],
+            value: checkNumber(el['value'], `${dataPath}[${i}].value`, 0),
+          };
+        }),
+      };
+    },
+    parseSeries({ raw, path }) {
+      const r = (k: string) =>
+        raw[k] === undefined ? undefined : parseRadius(raw[k], joinPath(path, k));
+      const inner = r('innerRadius');
+      const outer = r('outerRadius');
+      if (inner && outer && inner[1] === outer[1] && inner[2] >= outer[2]) {
+        invalidOption('innerRadius must be less than outerRadius', joinPath(path, 'innerRadius'));
+      }
+      return {
+        specFields: defined({ innerRadius: inner?.[0], outerRadius: outer?.[0] }),
+      };
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'pie' }>;
+      return {
+        coordinate: {
+          type: 'polar',
+          ...(spec.innerRadius !== undefined && { innerRadius: spec.innerRadius }),
+          ...(spec.outerRadius !== undefined && { outerRadius: spec.outerRadius }),
+        },
+        adjustments: [{ type: 'stack', mode: 'percent' }],
+        marks: [
+          {
+            type: 'arc',
+            encode: {
+              angle: spec.encode.value,
+              group: spec.encode.name,
+              color: spec.encode.color ?? spec.encode.name,
+            },
+          },
+        ],
+      };
+    },
+  },
   compile(ctx: SeriesCompilerContext) {
     const {
       series: s,

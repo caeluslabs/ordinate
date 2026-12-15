@@ -95,24 +95,79 @@ export function interpolateColor(a: string, b: string, t: number): string {
 
 const TOKEN_RE = /[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
 
-/** Flattens every `(x, y)` pair's `y` coordinate in an `M`/`L`/`C`/`Z` path to `baseY`. */
-function flattenPathY(d: string, baseY: number): string | null {
+interface CompiledPathMorph {
+  readonly commands: readonly string[];
+  readonly from: Float64Array;
+  readonly to: Float64Array;
+}
+
+function parsePathTokens(d: string): {
+  commands: string[];
+  values: number[];
+  isY: boolean[];
+  lettersOk: boolean;
+} | null {
   const tokens = d.match(TOKEN_RE);
   if (!tokens) return null;
-  const out: string[] = [];
+  const commands: string[] = [];
+  const values: number[] = [];
+  const isY: boolean[] = [];
+  let pending = '';
   let coordIdx = 0;
-  const baseStr = fmt(baseY);
+  let lettersOk = true;
+
   for (const tok of tokens) {
     if (/^[A-Za-z]$/.test(tok)) {
-      if (!/^[MLCZ]$/i.test(tok)) return null;
+      if (!/^[MLCZ]$/i.test(tok)) lettersOk = false;
       coordIdx = 0;
-      out.push(tok);
+      pending = pending ? `${pending} ${tok}` : values.length ? ` ${tok}` : tok;
     } else {
-      out.push(coordIdx % 2 === 1 ? baseStr : tok);
-      coordIdx++;
+      const num = Number(tok);
+      if (!Number.isFinite(num)) return null;
+      commands.push(pending ? `${pending} ` : values.length ? ' ' : '');
+      values.push(num);
+      isY.push(coordIdx++ % 2 === 1);
+      pending = '';
     }
   }
-  return out.join(' ');
+  commands.push(pending ? (values.length ? ` ${pending}` : pending) : '');
+  return { commands, values, isY, lettersOk };
+}
+
+function compilePathMorph(fromD: string | number, toD: string): CompiledPathMorph | null {
+  const p1 = parsePathTokens(toD);
+  if (!p1) return null;
+  if (typeof fromD === 'number') {
+    if (!p1.lettersOk) return null;
+    const n = p1.values.length;
+    const to = Float64Array.from(p1.values);
+    const from = new Float64Array(n);
+    const flatY = Math.round(fromD * 1000) / 1000;
+    for (let i = 0; i < n; i++) from[i] = p1.isY[i] ? flatY : to[i]!;
+    return { commands: p1.commands, from, to };
+  }
+  const p0 = parsePathTokens(fromD);
+  if (!p0 || p0.values.length !== p1.values.length || p0.commands.length !== p1.commands.length) {
+    return null;
+  }
+  for (let i = 0; i < p0.commands.length; i++) {
+    if (p0.commands[i] !== p1.commands[i]) return null;
+  }
+  return {
+    commands: p1.commands,
+    from: Float64Array.from(p0.values),
+    to: Float64Array.from(p1.values),
+  };
+}
+
+function evalPathMorph(morph: CompiledPathMorph, t: number): string {
+  const { commands, from, to } = morph;
+  let out = commands[0]!;
+  for (let i = 0; i < from.length; i++) {
+    const a = from[i]!;
+    out += Math.round((a + (to[i]! - a) * t) * 1000) / 1000 + commands[i + 1]!;
+  }
+  return out;
 }
 
 /** Morphs two SVG paths when they share the exact same command skeleton, else returns `null`. */
@@ -120,24 +175,8 @@ export function interpolatePathD(d0: string, d1: string, t: number): string | nu
   if (d0 === d1) return d1;
   if (t <= 0) return d0;
   if (t >= 1) return d1;
-  const t0 = d0.match(TOKEN_RE);
-  const t1 = d1.match(TOKEN_RE);
-  if (!t0 || !t1 || t0.length !== t1.length) return null;
-  const out = new Array<string>(t0.length);
-  for (let i = 0; i < t0.length; i++) {
-    const a = t0[i]!;
-    const b = t1[i]!;
-    if (/^[A-Za-z]$/.test(a) || /^[A-Za-z]$/.test(b)) {
-      if (a !== b) return null;
-      out[i] = b;
-    } else {
-      const na = Number(a);
-      const nb = Number(b);
-      if (!Number.isFinite(na) || !Number.isFinite(nb)) return null;
-      out[i] = fmt(lerp(na, nb, t));
-    }
-  }
-  return out.join(' ');
+  const morph = compilePathMorph(d0, d1);
+  return morph ? evalPathMorph(morph, t) : null;
 }
 
 function corner(radii: CornerRadii | undefined, i: number): number {
@@ -216,45 +255,45 @@ function enterNode(
   p: number,
   origin: SeriesOrigin | undefined,
   initialMount: boolean,
+  preMorph?: CompiledPathMorph | null,
 ): SceneNode {
   if (p >= 1) return node;
   switch (node.kind) {
-    case 'rect': {
-      const base = collapsedRect(node, origin);
+    case 'rect':
       return {
         ...node,
-        ...interpolateRect(base, node, p),
+        ...interpolateRect(collapsedRect(node, origin), node, p),
         ...(p === 0 && node.style?.stroke !== undefined && { style: withOpacity(node.style, 0) }),
       };
-    }
-    case 'circle': {
-      const startY = origin && !origin.horiz ? origin.basePx : node.cy;
+    case 'circle':
       return {
         ...node,
-        cy: lerp(startY, node.cy, p),
+        cy: lerp(origin && !origin.horiz ? origin.basePx : node.cy, node.cy, p),
         r: node.r * p,
         style: withOpacity(node.style, p),
       };
-    }
-    case 'arc': {
-      const startAngle = initialMount ? node.startAngle * p : node.startAngle;
-      const endAngle = initialMount ? node.endAngle * p : lerp(node.startAngle, node.endAngle, p);
-      return { ...node, startAngle, endAngle };
-    }
-    case 'path': {
+    case 'arc':
+      return {
+        ...node,
+        startAngle: initialMount ? node.startAngle * p : node.startAngle,
+        endAngle: initialMount ? node.endAngle * p : lerp(node.startAngle, node.endAngle, p),
+      };
+    case 'path':
       if (origin && !origin.horiz) {
-        const flat = flattenPathY(node.d, origin.basePx);
-        const morphed = flat ? interpolatePathD(flat, node.d, p) : null;
-        if (morphed)
-          return { ...node, d: morphed, style: withOpacity(node.style, Math.min(1, p * 1.4)) };
+        const morph = preMorph !== undefined ? preMorph : compilePathMorph(origin.basePx, node.d);
+        if (morph) {
+          return {
+            ...node,
+            d: evalPathMorph(morph, p),
+            style: withOpacity(node.style, Math.min(1, p * 1.4)),
+          };
+        }
       }
-    }
   }
   return { ...node, style: withOpacity(node.style, p) };
 }
 
 function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined): SceneNode {
-  // Exiting marks have no interactive data reference.
   const clean = { ...node, style: withOpacity(node.style, 1 - p) };
   delete clean.ref;
   switch (clean.kind) {
@@ -270,7 +309,12 @@ function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined):
   return clean;
 }
 
-function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
+function updateNode(
+  from: SceneNode,
+  to: SceneNode,
+  p: number,
+  precomputedMorph?: CompiledPathMorph | null,
+): SceneNode {
   if (p >= 1 || from.kind !== to.kind) return to;
   switch (to.kind) {
     case 'rect': {
@@ -316,7 +360,16 @@ function updateNode(from: SceneNode, to: SceneNode, p: number): SceneNode {
     }
     case 'path': {
       const f = from as PathNode;
-      const morphed = interpolatePathD(f.d, to.d, p);
+      let morphed: string | null;
+      if (f.d === to.d || p >= 1) {
+        morphed = to.d;
+      } else if (p <= 0) {
+        morphed = f.d;
+      } else {
+        const morph =
+          precomputedMorph !== undefined ? precomputedMorph : compilePathMorph(f.d, to.d);
+        morphed = morph ? evalPathMorph(morph, p) : null;
+      }
       const style = lerpStyle(f.style, to.style, p, morphed ? 1 : p);
       return {
         ...to,
@@ -349,66 +402,188 @@ function seriesIdFromGroup(id: string | undefined): string | null {
 
 // Duration and rendering must consume duplicate keys in the same order.
 function previousMarks(group: GroupNode | undefined) {
-  const queues = new Map<string, SceneNode[]>();
+  const queues = new Map<string, { items: SceneNode[]; head: number }>();
   for (const child of group?.children ?? []) {
     const key = markKey(child);
     if (!key) continue;
     const queue = queues.get(key);
-    if (queue) queue.push(child);
-    else queues.set(key, [child]);
+    if (queue) queue.items.push(child);
+    else queues.set(key, { items: [child], head: 0 });
   }
-  return (node: SceneNode) => {
+  return (node: SceneNode): SceneNode | undefined => {
     const key = markKey(node);
-    return key ? queues.get(key)?.shift() : undefined;
+    if (!key) return undefined;
+    const queue = queues.get(key);
+    if (!queue || queue.head >= queue.items.length) return undefined;
+    return queue.items[queue.head++];
   };
 }
 
-function reconcileSeriesGroup(
-  from: GroupNode | undefined,
-  to: GroupNode,
-  elapsedMs: number,
-  enter: ResolvedPhase,
-  updateProgress: number,
-  exitProgress: number,
-  stagger: number,
-  origin: SeriesOrigin | undefined,
-  initialMount: boolean,
-): GroupNode {
-  const takePrevious = previousMarks(from);
-  const matchedPrev = new Set<SceneNode>();
-  const children: SceneNode[] = [];
-  let enterIdx = 0;
-
-  for (const child of to.children) {
-    const prev = takePrevious(child);
-    if (prev) {
-      matchedPrev.add(prev);
-      children.push(updateNode(prev, child, updateProgress));
-    } else {
-      const extraDelay = child.ref ? enterIdx++ * stagger : 0;
-      children.push(
-        enterNode(child, phaseProgress(elapsedMs, enter, extraDelay), origin, initialMount),
-      );
-    }
-  }
-
-  if (from && exitProgress < 1) {
-    for (const child of from.children) {
-      if (!matchedPrev.has(child)) children.push(exitNode(child, exitProgress, origin));
-    }
-  }
-
-  return { ...to, children };
+interface PlannedMark {
+  readonly from: SceneNode | undefined;
+  readonly to: SceneNode;
+  readonly delay: number;
+  readonly morph: CompiledPathMorph | null;
 }
+
+type RootSlot =
+  | SceneNode
+  | {
+      readonly to: GroupNode;
+      readonly origin: SeriesOrigin | undefined;
+      readonly marks: readonly PlannedMark[];
+      readonly exiting: readonly SceneNode[];
+    };
 
 function indexSeriesGroups(scene: Scene | null): Map<string, GroupNode> {
   const out = new Map<string, GroupNode>();
-  if (scene) {
-    for (const c of scene.root.children) {
-      if (c.kind === 'group' && seriesIdFromGroup(c.id)) out.set(c.id!, c);
-    }
+  for (const c of scene?.root.children ?? []) {
+    if (c.kind === 'group' && seriesIdFromGroup(c.id)) out.set(c.id!, c);
   }
   return out;
+}
+
+function buildTransitionPlan(
+  from: Scene | null,
+  to: Scene,
+  config: NormalizedAnimation,
+  origins?: ReadonlyMap<string, SeriesOrigin>,
+  prevOrigins?: ReadonlyMap<string, SeriesOrigin>,
+  compileDetails = true,
+): { readonly totalMs: number; eval(elapsedMs: number): Scene } {
+  const enter = resolvePhase(config, 'enter');
+  const update = resolvePhase(config, 'update');
+  const exit = resolvePhase(config, 'exit');
+  const stagger = config.stagger ?? 0;
+  const initialMount = from === null;
+  const prevSeries = indexSeriesGroups(from);
+  let totalMs = from && from.background !== to.background ? update.delay + update.duration : 0;
+
+  const slots: RootSlot[] = [];
+  const seenSeries = new Set<string>();
+  let exitInsert = -1;
+
+  for (const node of to.root.children) {
+    if (node.kind === 'group' && node.id === 'legend' && exitInsert < 0) exitInsert = slots.length;
+    const sid = node.kind === 'group' ? seriesIdFromGroup(node.id) : null;
+    if (sid !== null) {
+      const group = node as GroupNode;
+      seenSeries.add(group.id!);
+      const prev = prevSeries.get(group.id!);
+      const origin = origins?.get(sid);
+      const takePrevious = previousMarks(prev);
+      const matchedPrev = compileDetails && prev ? new Set<SceneNode>() : undefined;
+      const marks: PlannedMark[] = [];
+      let enterIdx = 0;
+      let matchedCount = 0;
+      let enteringMarks = 0;
+
+      for (const child of group.children) {
+        const prevChild = takePrevious(child);
+        if (prevChild) {
+          matchedPrev?.add(prevChild);
+          matchedCount++;
+          if (compileDetails) {
+            const morph =
+              prevChild.kind === 'path' && child.kind === 'path' && prevChild.d !== child.d
+                ? compilePathMorph(prevChild.d, child.d)
+                : null;
+            marks.push({ from: prevChild, to: child, delay: 0, morph });
+          }
+        } else {
+          if (child.ref) enteringMarks++;
+          if (compileDetails) {
+            const delay = child.ref ? enterIdx++ * stagger : 0;
+            const morph =
+              child.kind === 'path' && origin && !origin.horiz
+                ? compilePathMorph(origin.basePx, child.d)
+                : null;
+            marks.push({ from: undefined, to: child, delay, morph });
+          }
+        }
+      }
+
+      const exiting: SceneNode[] = [];
+      if (compileDetails && prev) {
+        for (const c of prev.children) if (!matchedPrev!.has(c)) exiting.push(c);
+      }
+      if (matchedCount < group.children.length) {
+        totalMs = Math.max(
+          totalMs,
+          enter.delay + Math.max(0, enteringMarks - 1) * stagger + enter.duration,
+        );
+      }
+      if (matchedCount > 0) totalMs = Math.max(totalMs, update.delay + update.duration);
+      if (prev && matchedCount < prev.children.length) {
+        totalMs = Math.max(totalMs, exit.delay + exit.duration);
+      }
+      if (compileDetails) slots.push({ to: group, origin, marks, exiting });
+    } else if (compileDetails) {
+      slots.push(node);
+    }
+  }
+
+  const exitGroups: Array<{ group: GroupNode; origin: SeriesOrigin | undefined }> = [];
+  for (const [id, group] of prevSeries) {
+    if (seenSeries.has(id)) continue;
+    totalMs = Math.max(totalMs, exit.delay + exit.duration);
+    if (compileDetails && group.children.length > 0) {
+      const sid = seriesIdFromGroup(id)!;
+      exitGroups.push({ group, origin: prevOrigins?.get(sid) ?? origins?.get(sid) });
+    }
+  }
+  if (exitInsert < 0) exitInsert = slots.length;
+
+  return {
+    totalMs,
+    eval(elapsedMs: number): Scene {
+      const up = phaseProgress(elapsedMs, update);
+      const ep = exit.duration + exit.delay > 0 ? phaseProgress(elapsedMs, exit) : 1;
+      const showExit = ep < 1 && exitGroups.length > 0;
+      const children: SceneNode[] = [];
+      const pushExits = () => {
+        for (const eg of exitGroups) {
+          children.push({
+            kind: 'group',
+            children: eg.group.children.map((ch) => exitNode(ch, ep, eg.origin)),
+            ...(eg.group.clip && { clip: eg.group.clip }),
+          });
+        }
+      };
+      for (let i = 0; i < slots.length; i++) {
+        if (showExit && i === exitInsert) pushExits();
+        const slot = slots[i]!;
+        if ('kind' in slot) {
+          children.push(slot);
+          continue;
+        }
+        const kids = slot.marks.map((m) =>
+          m.from
+            ? updateNode(m.from, m.to, up, m.morph)
+            : enterNode(
+                m.to,
+                phaseProgress(elapsedMs, enter, m.delay),
+                slot.origin,
+                initialMount,
+                m.morph,
+              ),
+        );
+        if (ep < 1) for (const ex of slot.exiting) kids.push(exitNode(ex, ep, slot.origin));
+        children.push({ ...slot.to, children: kids });
+      }
+      if (showExit && exitInsert >= slots.length) pushExits();
+      const background =
+        from?.background !== undefined && to.background !== undefined
+          ? interpolateColor(from.background, to.background, up)
+          : to.background;
+      return {
+        width: to.width,
+        height: to.height,
+        ...(background !== undefined && { background }),
+        root: { kind: 'group', children },
+      };
+    },
+  };
 }
 
 /** Computes total transition duration (ms) across enter, update, exit, and per-series stagger. */
@@ -417,48 +592,7 @@ export function computeTransitionDuration(
   to: Scene,
   config: NormalizedAnimation,
 ): number {
-  const enter = resolvePhase(config, 'enter');
-  const update = resolvePhase(config, 'update');
-  const exit = resolvePhase(config, 'exit');
-  const stagger = config.stagger ?? 0;
-  let maxMs = 0;
-
-  const prevSeries = indexSeriesGroups(from);
-  if (from && from.background !== to.background) {
-    maxMs = Math.max(maxMs, update.delay + update.duration);
-  }
-
-  const seenSeries = new Set<string>();
-  for (const node of to.root.children) {
-    if (node.kind !== 'group' || !seriesIdFromGroup(node.id)) continue;
-    seenSeries.add(node.id!);
-    const prev = prevSeries.get(node.id!);
-    const takePrevious = previousMarks(prev);
-    let enteringMarks = 0;
-    let matchedCount = 0;
-    for (const child of node.children) {
-      if (takePrevious(child)) matchedCount++;
-      else if (child.ref) enteringMarks++;
-    }
-    if (matchedCount < node.children.length) {
-      const stag = Math.max(0, enteringMarks - 1) * stagger;
-      maxMs = Math.max(maxMs, enter.delay + stag + enter.duration);
-    }
-    if (matchedCount > 0) {
-      maxMs = Math.max(maxMs, update.delay + update.duration);
-    }
-    if (prev && matchedCount < prev.children.length) {
-      maxMs = Math.max(maxMs, exit.delay + exit.duration);
-    }
-  }
-
-  for (const id of prevSeries.keys()) {
-    if (!seenSeries.has(id)) {
-      maxMs = Math.max(maxMs, exit.delay + exit.duration);
-    }
-  }
-
-  return maxMs;
+  return buildTransitionPlan(from, to, config, undefined, undefined, false).totalMs;
 }
 
 /**
@@ -473,75 +607,7 @@ export function reconcileScene(
   origins?: ReadonlyMap<string, SeriesOrigin>,
   prevOrigins?: ReadonlyMap<string, SeriesOrigin>,
 ): Scene {
-  const enter = resolvePhase(config, 'enter');
-  const update = resolvePhase(config, 'update');
-  const exit = resolvePhase(config, 'exit');
-  const stagger = config.stagger ?? 0;
-  const initialMount = from === null;
-
-  const prevSeries = indexSeriesGroups(from);
-
-  const up = phaseProgress(elapsedMs, update);
-  const ep = exit.duration + exit.delay > 0 ? phaseProgress(elapsedMs, exit) : 1;
-  const children: SceneNode[] = [];
-  const exitingGroups: SceneNode[] = [];
-
-  for (const [id, group] of prevSeries) {
-    const stillPresent = to.root.children.some((n) => n.kind === 'group' && n.id === id);
-    if (!stillPresent && ep < 1) {
-      const sid = seriesIdFromGroup(id)!;
-      const origin = prevOrigins?.get(sid) ?? origins?.get(sid);
-      const exited = group.children.map((ch) => exitNode(ch, ep, origin));
-      if (exited.length > 0) {
-        exitingGroups.push({
-          kind: 'group',
-          children: exited,
-          ...(group.clip && { clip: group.clip }),
-        });
-      }
-    }
-  }
-
-  let placedExiting = false;
-  for (const node of to.root.children) {
-    if (node.kind === 'group' && node.id === 'legend' && !placedExiting && exitingGroups.length) {
-      children.push(...exitingGroups);
-      placedExiting = true;
-    }
-    if (node.kind === 'group') {
-      const sid = seriesIdFromGroup(node.id);
-      if (sid !== null) {
-        children.push(
-          reconcileSeriesGroup(
-            prevSeries.get(node.id!),
-            node,
-            elapsedMs,
-            enter,
-            up,
-            ep,
-            stagger,
-            origins?.get(sid),
-            initialMount,
-          ),
-        );
-        continue;
-      }
-    }
-    children.push(node);
-  }
-  if (!placedExiting && exitingGroups.length) children.push(...exitingGroups);
-
-  const background =
-    from?.background !== undefined && to.background !== undefined
-      ? interpolateColor(from.background, to.background, up)
-      : to.background;
-
-  return {
-    width: to.width,
-    height: to.height,
-    ...(background !== undefined && { background }),
-    root: { kind: 'group', children },
-  };
+  return buildTransitionPlan(from, to, config, origins, prevOrigins).eval(elapsedMs);
 }
 
 export interface AnimatorOptions {
@@ -589,8 +655,14 @@ export function createAnimator(options: AnimatorOptions): Animator {
       stop();
       currentOrigins = origins;
 
-      const totalMs = immediate ? 0 : computeTransitionDuration(from, target, config);
-      if (totalMs <= 0) {
+      if (immediate) {
+        currentScene = target;
+        options.onFrame(target);
+        return;
+      }
+
+      const plan = buildTransitionPlan(from, target, config, origins, prevOrigins);
+      if (plan.totalMs <= 0) {
         currentScene = target;
         options.onFrame(target);
         return;
@@ -603,13 +675,13 @@ export function createAnimator(options: AnimatorOptions): Animator {
         cancelPending = null;
         if (!active) return;
         const elapsed = Math.max(0, ts - startTime);
-        if (elapsed >= totalMs) {
+        if (elapsed >= plan.totalMs) {
           active = false;
           currentScene = target;
           options.onFrame(target);
           return;
         }
-        currentScene = reconcileScene(from, target, elapsed, config, origins, prevOrigins);
+        currentScene = plan.eval(elapsed);
         options.onFrame(currentScene);
         cancelPending = options.requestFrame(step);
       };

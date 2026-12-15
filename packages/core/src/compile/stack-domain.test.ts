@@ -24,8 +24,10 @@ describe('inferred stack domains (#46)', () => {
     const data = prepareData(opts);
     expect(data.axes.get('y')?.domain).toEqual(domain);
     const [lo, hi] = domain as [number, number];
-    for (const range of data.adjustments!.stackRanges.values()) {
-      for (const value of [range.start, range.end]) {
+    for (const ranges of data.adjustments!.stackRanges.values()) {
+      for (let i = 0; i < ranges.length; i++) {
+        const value = ranges[i]!;
+        if (Number.isNaN(value)) continue;
         expect(value).toBeGreaterThanOrEqual(lo);
         expect(value).toBeLessThanOrEqual(hi);
       }
@@ -69,7 +71,7 @@ describe('inferred stack domains (#46)', () => {
       visMin: 0,
       visMax: 20,
     });
-    expect(visible.adjustments!.stackRanges.has('b:0')).toBe(false);
+    expect(visible.adjustments!.stackRanges.has('b')).toBe(false);
     const noStacks = prepareData(opts, new Set(['a', 'b']));
     expect(noStacks.axes.get('y')?.domain).toEqual([15, 25]);
     const hiddenAxis = prepareData(opts, new Set(['a', 'b', 'plain']));
@@ -93,8 +95,8 @@ describe('inferred stack domains (#46)', () => {
     });
     const data = prepareData(opts);
     expect(data.axes.get('y')?.domain).toEqual(domain);
-    expect(data.adjustments!.stackRanges.get('a:0')).toEqual({ start: 0, end: 10 });
-    expect(data.adjustments!.stackRanges.get('b:1')).toEqual({ start: 20, end: 50 });
+    expect(data.adjustments!.stackRanges.get('a')!.slice(0, 2)).toEqual(new Float64Array([0, 10]));
+    expect(data.adjustments!.stackRanges.get('b')!.slice(2, 4)).toEqual(new Float64Array([20, 50]));
   });
 
   it('does not zero-anchor unstacked lines or stacks with no valid values', () => {
@@ -116,11 +118,15 @@ describe('inferred stack domains (#46)', () => {
     });
     const data = prepareData(opts);
     expect(data.axes.get('y')?.domain).toEqual([0, 100]);
-    expect(data.adjustments!.stackRanges.has('a:0')).toBe(false);
-    expect(data.adjustments!.stackRanges.get('b:1')).toEqual({ start: 25, end: 100 });
+    expect(Number.isNaN(data.adjustments!.stackRanges.get('a')![0]!)).toBe(true);
+    expect(data.adjustments!.stackRanges.get('b')!.slice(2, 4)).toEqual(
+      new Float64Array([25, 100]),
+    );
     const hidden = prepareData(opts, new Set(['b']));
     expect(hidden.axes.get('y')?.domain).toEqual([0, 100]);
-    expect(hidden.adjustments!.stackRanges.get('a:1')).toEqual({ start: 0, end: 100 });
+    expect(hidden.adjustments!.stackRanges.get('a')!.slice(2, 4)).toEqual(
+      new Float64Array([0, 100]),
+    );
   });
 
   it.each(['vertical', 'horizontal'] as const)('contains %s stacked bars', (orientation) => {

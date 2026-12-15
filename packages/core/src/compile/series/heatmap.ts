@@ -1,10 +1,70 @@
+import { invalidOption } from '../../diagnostics/errors.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { isPlainObject } from '../../normalize/option-object.js';
 import type { SceneNode } from '../../scene/types.js';
-import type { DatumAnchor, SeriesCompiler } from '../series-compiler.js';
+import { type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import { cartesianCompose, LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
-const font = { family: 'Inter, system-ui, sans-serif', size: 11 };
+const HEATMAP_PALETTE = ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1e40af'];
+
+interface HeatmapChartState {
+  low: number;
+  high: number;
+  readonly legend: false | 'top' | 'bottom';
+}
 
 export const heatmapSeriesCompiler: SeriesCompiler = {
   type: 'heatmap',
+  normalizer: {
+    extraKeys: [],
+    exclusiveMessage: 'Cannot mix heatmap with other series',
+    numericEncode: { x: '__category', y: '__row', color: '__value' },
+    normalizeAppearance(theme, palette) {
+      if (palette && palette.length < 2) {
+        invalidOption('Heatmap needs at least two colors', 'palette');
+      }
+      return { theme, palette: palette ?? HEATMAP_PALETTE };
+    },
+    initChart({ input, labels, sharedData, legend, tooltip }): HeatmapChartState {
+      if (!labels?.length) invalidOption('Heatmap needs column labels', 'labels');
+      if (sharedData) invalidOption('Put values on each row', 'data');
+      if (input['axes'] !== undefined) invalidOption('Use labels and row names', 'axes');
+      if (tooltip.trigger === 'axis')
+        invalidOption('Heatmap uses item tooltips', 'tooltip.trigger');
+      if (legend.position === 'left' || legend.position === 'right') {
+        invalidOption('Use top or bottom', 'legend.position');
+      }
+      const rawLeg = isPlainObject(input['legend']) ? input['legend'] : {};
+      if (rawLeg['interactive'] === true) {
+        invalidOption('Color scale is static', 'legend.interactive');
+      }
+      return {
+        low: Infinity,
+        high: -Infinity,
+        legend:
+          legend.enabled !== false &&
+          ((rawLeg['position'] as 'top' | 'bottom' | undefined) ?? 'bottom'),
+      };
+    },
+    parseSeries({ explicitId, id, index, chartState }) {
+      const state = chartState as HeatmapChartState;
+      return {
+        name: explicitId ? id : String(index + 1),
+        onNumeric: (value) => {
+          state.low = Math.min(state.low, value);
+          state.high = Math.max(state.high, value);
+        },
+      };
+    },
+    finalizeSeries(_pending, chartState) {
+      const state = chartState as HeatmapChartState;
+      return { heatmap: { min: state.low, max: state.high, legend: state.legend } };
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'heatmap' }>;
+      return cartesianCompose([{ type: 'rect', encode: { ...spec.encode } }]);
+    },
+  },
   compile(ctx) {
     const { series: s, seriesIndex, table, theme, plot, measurer, nodeRef, states } = ctx;
     const nodes: SceneNode[] = [],
@@ -14,7 +74,7 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
     const { min, max, legend } = s.heatmap;
     const colors = theme.palette;
     const missing = theme.tokens['border'] ?? '#e2e8f0';
-    const width = (text: string) => measurer.measure(text, font).width;
+    const width = (text: string) => measurer.measure(text, LABEL_FONT).width;
     const left = Math.min(64, plot.width * 0.21);
     const keyHeight = legend && plot.height > 75 ? 26 : 0;
     const x0 = plot.x + left,
@@ -28,30 +88,11 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
       x: number,
       y: number,
       anchor: 'middle' | 'end' | 'start' = 'middle',
-    ) => {
-      nodes.push({
-        kind: 'text',
-        text,
-        x,
-        y,
-        anchor,
-        baseline: 'middle',
-        fontFamily: font.family,
-        fontSize: font.size,
-        style: { fill: theme.mutedText },
-      });
-    };
+    ) => nodes.push(middleTextNode(text, x, y, theme.mutedText, anchor));
     const centerY = y0 + (seriesIndex + 0.5) * h;
     const name = s.name!;
     if (seriesIndex % Math.ceil(14 / h) === 0 && left > 14) {
-      const chars = Array.from(name);
-      const fit = Math.floor(((left - 8) * chars.length) / width(name));
-      label(
-        fit < chars.length ? chars.slice(0, Math.max(0, fit - 1)).join('') + '…' : name,
-        x0 - 7,
-        centerY,
-        'end',
-      );
+      label(truncateLabel(name, left - 8, LABEL_FONT, measurer), x0 - 7, centerY, 'end');
     }
 
     if (seriesIndex === 0) {

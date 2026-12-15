@@ -1,4 +1,16 @@
 import type { ScatterStyle } from '../../api/ordinate-api.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import {
+  checkGraphicStyle,
+  checkNumber,
+  checkPositive,
+  checkSchema,
+  GRAPHIC_STYLE_SCHEMA,
+  vEnum,
+  words,
+  type ObjectSchema,
+} from '../../normalize/validate.js';
+import { cartesianCompose, CART_ENCODE_KEYS } from './helpers.js';
 import type { CircleNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -7,9 +19,46 @@ import {
   type SeriesCompiler,
 } from '../series-compiler.js';
 
+const SCATTER_ENCODE_KEYS = [...CART_ENCODE_KEYS, 'size'];
+const SCATTER_STYLE_SCHEMA: ObjectSchema = {
+  ...GRAPHIC_STYLE_SCHEMA,
+  radius: checkPositive,
+  shape: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('circle square diamond'), 'shape'),
+};
+
 /** Keep input order for overlapping points, stable keys and datum events. */
 export const scatterSeriesCompiler: SeriesCompiler = {
   type: 'scatter',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words('color style encode axis'),
+    cartesian: true,
+    encodeKeys: SCATTER_ENCODE_KEYS,
+    allowPoints: true,
+    scatterPoints: true,
+    checkStyle: (v, p) => checkSchema(v, SCATTER_STYLE_SCHEMA, 'style property', p),
+    checkStateStyle: checkGraphicStyle,
+    initChart: () => ({ sizeMax: 0 }),
+    validateRow(row, enc, prefix, chartState) {
+      const state = chartState as { sizeMax: number };
+      for (const ch of ['x', 'y'] as const) checkNumber(row[enc[ch]!], prefix + enc[ch]!);
+      if (enc['size']) {
+        state.sizeMax = Math.max(
+          state.sizeMax,
+          checkNumber(row[enc['size']], prefix + enc['size'], 0),
+        );
+      }
+    },
+    finalizeSeries(pending, chartState) {
+      const field = pending.spec.type === 'scatter' ? pending.spec.encode.size : undefined;
+      return field
+        ? { size: { field, max: (chartState as { sizeMax: number }).sizeMax } }
+        : undefined;
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'scatter' }>;
+      return cartesianCompose([{ type: 'point', encode: { ...spec.encode } }]);
+    },
+  },
   compile({
     series: s,
     seriesIndex,

@@ -2,7 +2,7 @@ import type { Color, ThemeOptions, ThemeTokens } from '../api/ordinate-api.js';
 import { parseColor } from './parse-color.js';
 import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
-import { normalizeThemeOptions, parseColorToken } from '../normalize/normalize.js';
+import { normalizeThemeOptions, parseColorToken } from '../normalize/validate.js';
 import type { Registry } from '../registry/registry.js';
 
 export interface ResolvedTheme {

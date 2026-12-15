@@ -1,12 +1,24 @@
-import type { Curve } from '../../model/composition.js';
+import type { Key } from '../../api/ordinate-api.js';
+import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
+import type { Curve, Mark } from '../../model/composition.js';
+import { resolveCurve } from '../../model/curve.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { checkEnum, defined, fail, joinPath, words } from '../../normalize/validate.js';
+import {
+  cartesianCompose,
+  CART_ENCODE_KEYS,
+  checkLineStyle,
+  normalizeArea,
+  profileStyles,
+} from './helpers.js';
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
 import { decimatePoints } from '../decimate.js';
 import { stackSample } from '../stack-sample.js';
 import {
   mapCoord,
-  profileStyles,
   round,
   type DatumAnchor,
+  type SeriesAnchorColumns,
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
@@ -45,7 +57,6 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
   }
 
   if (curve === 'monotone') {
-    // Fritsch-Carlson monotone cubic Hermite interpolation (never overshoots data).
     const dx: number[] = [];
     const slope: number[] = [];
     for (let i = 0; i < n - 1; i++) {
@@ -96,6 +107,57 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
 /** Registered Scene IR compiler for cartesian `line` & `area` series. */
 export const lineSeriesCompiler: SeriesCompiler = {
   type: 'line',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words(
+      'color style encode axis stack stackMode smooth step area decimation',
+    ),
+    cartesian: true,
+    stackable: true,
+    encodeKeys: CART_ENCODE_KEYS,
+    allowPoints: true,
+    checkStyle: checkLineStyle,
+    checkEncode(encode, encodePath) {
+      if (encode['color'] !== undefined) {
+        fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
+      }
+    },
+    parseSeries({ raw, path }) {
+      const optEnum = <T extends string>(k: string, vals: readonly T[]) =>
+        raw[k] === undefined ? undefined : checkEnum(raw[k], vals, k, joinPath(path, k));
+      const decimation = optEnum('decimation', ['auto', 'off']);
+      const step = optEnum('step', ['before', 'middle', 'after']);
+      const smooth = raw['smooth'] as boolean | number | undefined;
+      if (smooth !== undefined && typeof smooth !== 'boolean' && typeof smooth !== 'number') {
+        invalidOption('Expected boolean or number between 0 and 1', joinPath(path, 'smooth'));
+      }
+      try {
+        resolveCurve({ smooth, step });
+      } catch (err) {
+        if (err instanceof OrdinateError) {
+          fail(err.code, err.message, joinPath(path, step !== undefined ? 'step' : 'smooth'));
+        }
+        throw err;
+      }
+      const area = normalizeArea(raw, path);
+      return {
+        area,
+        decimation,
+        specFields: defined({ smooth, step, area: area?.enabled ? true : undefined }),
+      };
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'line' }>;
+      const curve = resolveCurve({ smooth: spec.smooth, step: spec.step });
+      const encode = { ...spec.encode };
+      const line: Mark<Record<string, unknown>> = { type: 'line', encode, curve };
+      return cartesianCompose(
+        spec.area ? [{ type: 'area', encode, curve }, line] : [line],
+        spec.stack
+          ? [{ type: 'stack', groupBy: spec.encode.x, mode: spec.stackMode ?? 'normal' }]
+          : undefined,
+      );
+    },
+  },
   compile(ctx: SeriesCompilerContext) {
     const { series: s, table, states, theme, plot, scales, hidden, nodeRef, adjustments } = ctx;
     if (hidden?.has(s.id) || s.spec.type !== 'line' || !s.axis) return { nodes: [], anchors: [] };
@@ -121,40 +183,49 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const segments: SegPoint[][] = [];
     let current: SegPoint[] = [];
 
-    table.rows.forEach((row, i) => {
-      const rawX = row[lineSpec.encode.x];
-      const rawY = row[lineSpec.encode.y];
+    const len = table.rawData.length;
+    const getX = table.col
+      ? table.col(lineSpec.encode.x)
+      : (i: number) => table.rows[i]?.[lineSpec.encode.x];
+    const getY = table.col
+      ? table.col(lineSpec.encode.y)
+      : (i: number) => table.rows[i]?.[lineSpec.encode.y];
+    const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
+    const flush = () => {
+      if (current.length > 0) {
+        segments.push(current);
+        current = [];
+      }
+    };
+    const seriesRanges =
+      lineSpec.stack && yBuilt.kind === 'linear' ? adjustments.stackRanges.get(s.id) : undefined;
+    for (let i = 0; i < len; i++) {
+      const rawX = getX(i);
+      const rawY = getY(i);
       const px = mapCoord(xBuilt, rawX);
       if (px === undefined || typeof rawY !== 'number' || !Number.isFinite(rawY)) {
-        if (current.length > 0) {
-          segments.push(current);
-          current = [];
-        }
-        return;
+        flush();
+        continue;
       }
       let y0Px = baseYPx;
       let y1Val = rawY;
       if (lineSpec.stack && yBuilt.kind === 'linear') {
-        const range = adjustments.stackRanges.get(`${s.id}:${i}`);
-        if (!range) {
-          if (current.length > 0) {
-            segments.push(current);
-            current = [];
-          }
-          return;
+        const rStart = seriesRanges?.[i * 2];
+        if (rStart === undefined || Number.isNaN(rStart)) {
+          flush();
+          continue;
         }
-        y0Px = yBuilt.scale(range.start);
-        y1Val = range.end;
+        y0Px = yBuilt.scale(rStart);
+        y1Val = seriesRanges![i * 2 + 1]!;
       }
       const py = mapCoord(yBuilt, y1Val);
-      if (py === undefined) return;
+      if (py === undefined) continue;
       current.push({ x: px, y: py, y0: y0Px, dataIndex: i, value: rawY });
-    });
-    if (current.length > 0) segments.push(current);
+    }
+    flush();
 
     const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
     const nodes: SceneNode[] = [];
-    const anchors: DatumAnchor[] = [];
     let totalPoints = 0;
     for (const seg of segments) totalPoints += seg.length;
 
@@ -182,8 +253,22 @@ export const lineSeriesCompiler: SeriesCompiler = {
 
     const avgSpacing = totalPoints > 1 ? plot.width / (totalPoints - 1) : plot.width;
     const suppressMarkers = allowDecimate && (anyDecimated || avgSpacing < 6);
-    const markerlessAnchors = suppressMarkers
-      ? new Map<number, { readonly x: number; readonly y: number }>()
+    const mlCoords = suppressMarkers ? new Float64Array(len * 2).fill(Number.NaN) : undefined;
+    let mlSize = 0;
+    const markerlessAnchors = mlCoords
+      ? {
+          get size() {
+            return mlSize;
+          },
+          has(k: number) {
+            return Number.isInteger(k) && k >= 0 && k < len && !Number.isNaN(mlCoords[k * 2]!);
+          },
+          get(k: number) {
+            if (!Number.isInteger(k) || k < 0 || k >= len) return undefined;
+            const x = mlCoords[k * 2]!;
+            return Number.isNaN(x) ? undefined : { x, y: mlCoords[k * 2 + 1]! };
+          },
+        }
       : undefined;
 
     drawSegments.forEach((drawSeg, segIdx) => {
@@ -211,6 +296,12 @@ export const lineSeriesCompiler: SeriesCompiler = {
       stroke: theme.background,
       strokeWidth: 1.5,
     };
+    const xs = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
+    const ys = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
+    const values = totalPoints > 0 ? new Float64Array(totalPoints) : undefined;
+    const dataIndices = totalPoints > 0 ? new Int32Array(totalPoints) : undefined;
+    const keys = totalPoints > 0 && table.keyed ? new Array<Key>(totalPoints) : undefined;
+    let anchorIdx = 0;
     for (const seg of segments) {
       const ptBaseR = seg.length === 1 ? 4 : 3.5;
       for (const pt of seg) {
@@ -227,24 +318,55 @@ export const lineSeriesCompiler: SeriesCompiler = {
             ref: nodeRef(pt.dataIndex),
           });
         } else {
-          markerlessAnchors!.set(pt.dataIndex, { x: rx, y: ry });
+          const off = pt.dataIndex * 2;
+          if (Number.isNaN(mlCoords![off]!)) mlSize++;
+          mlCoords![off] = rx;
+          mlCoords![off + 1] = ry;
         }
-        anchors.push({
-          seriesId: s.id,
-          dataIndex: pt.dataIndex,
-          key: table.keys[pt.dataIndex]!,
-          x: rx,
-          y: ry,
-          color: strokeColor,
-          kind: 'circle',
-          value: pt.value,
-        });
+        xs![anchorIdx] = rx;
+        ys![anchorIdx] = ry;
+        values![anchorIdx] = pt.value;
+        dataIndices![anchorIdx] = pt.dataIndex;
+        if (keys) keys[anchorIdx] = keyAt(pt.dataIndex);
+        anchorIdx++;
       }
     }
 
+    const anchorCols: SeriesAnchorColumns | undefined =
+      totalPoints > 0
+        ? {
+            seriesId: s.id,
+            color: strokeColor,
+            kindCode: 1,
+            count: totalPoints,
+            xs: xs!,
+            ys: ys!,
+            values: values!,
+            dataIndices: dataIndices!,
+            ...(keys !== undefined && { keys }),
+          }
+        : undefined;
+    let materializedAnchors: DatumAnchor[] | undefined;
+
     return {
       nodes,
-      anchors,
+      get anchors(): readonly DatumAnchor[] {
+        if (!anchorCols) return [];
+        return (materializedAnchors ??= Array.from({ length: anchorCols.count }, (_, i) => {
+          const di = anchorCols.dataIndices[i]!;
+          return {
+            seriesId: anchorCols.seriesId,
+            dataIndex: di,
+            key: anchorCols.keys ? anchorCols.keys[i]! : di,
+            x: anchorCols.xs[i]!,
+            y: anchorCols.ys[i]!,
+            color: anchorCols.color,
+            kind: 'circle' as const,
+            value: anchorCols.values[i]!,
+          };
+        }));
+      },
+      ...(anchorCols !== undefined && { anchorCols }),
       origin,
       meta: {
         seriesId: s.id,

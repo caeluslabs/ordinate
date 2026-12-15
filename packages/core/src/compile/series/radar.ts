@@ -1,16 +1,81 @@
+import { invalidOption } from '../../diagnostics/errors.js';
+import type { Mark } from '../../model/composition.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { checkPositive, checkSchema, defined, vBool, words } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
+import { round, type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
 import {
+  checkLineStyle,
+  LABEL_FONT,
+  middleTextNode,
+  normalizeArea,
   profileStyles,
-  round,
   TAU,
-  type DatumAnchor,
-  type SeriesCompiler,
-} from '../series-compiler.js';
+  truncateLabel,
+} from './helpers.js';
 
-const font = { family: 'Inter, system-ui, sans-serif', size: 11 };
+interface RadarChartState {
+  readonly limit: number | undefined;
+  readonly grid: boolean;
+  max: number;
+}
 
 export const radarSeriesCompiler: SeriesCompiler = {
   type: 'radar',
+  normalizer: {
+    extraKeys: /* @__PURE__ */ words('color style area'),
+    exclusiveMessage: 'Cannot mix radar with other series',
+    numericMin: 0,
+    allowNullNumeric: false,
+    checkStyle: checkLineStyle,
+    initChart({ input, labels, sharedData, tooltip }): RadarChartState {
+      if (!labels || labels.length < 3)
+        invalidOption('Radar needs at least three labels', 'labels');
+      if (input['axes'] !== undefined) invalidOption('Use radar.max and radar.grid', 'axes');
+      if (tooltip.trigger === 'axis') invalidOption('Radar uses item tooltips', 'tooltip.trigger');
+      if (sharedData) invalidOption('Put radar scores on each series', 'data');
+      const opts =
+        input['radar'] !== undefined
+          ? checkSchema(
+              input['radar'],
+              { max: checkPositive, grid: vBool },
+              'radar option',
+              'radar',
+            )
+          : {};
+      return {
+        limit: opts['max'] as number | undefined,
+        grid: (opts['grid'] as boolean | undefined) ?? true,
+        max: 0,
+      };
+    },
+    parseSeries({ raw, path, chartState }) {
+      const state = chartState as RadarChartState;
+      const area = normalizeArea(raw, path);
+      return {
+        area,
+        specFields: defined({ area: area?.enabled ? true : undefined }),
+        numericMax: state.limit,
+        onNumeric: (v) => {
+          state.max = Math.max(v, state.max);
+        },
+      };
+    },
+    finalizeSeries(_pending, chartState) {
+      const state = chartState as RadarChartState;
+      return { radar: { max: state.limit ?? (state.max || 1), grid: state.grid } };
+    },
+    compose(rawSpec) {
+      const spec = rawSpec as Extract<SeriesSpec, { type: 'radar' }>;
+      const encode = { ...spec.encode };
+      const marks: [Mark<Record<string, unknown>>, ...Mark<Record<string, unknown>>[]] = [
+        { type: 'line', encode, curve: 'linear' },
+        { type: 'point', encode },
+      ];
+      if (spec.area) marks.unshift({ type: 'area', encode, curve: 'linear' });
+      return { coordinate: { type: 'radar' }, marks };
+    },
+  },
   compile(ctx) {
     const { series: s, seriesIndex, plot, theme, table, measurer, hidden, nodeRef, states } = ctx;
     const nodes: SceneNode[] = [];
@@ -33,27 +98,7 @@ export const radarSeriesCompiler: SeriesCompiler = {
     const polygon = (points: readonly { x: number; y: number }[]) =>
       'M' + points.map((p) => p.x + ' ' + p.y).join('L') + 'Z';
 
-    // The first series owns the shared grid, even when its profile is hidden.
     if (seriesIndex === 0) {
-      const label = (
-        text: string,
-        x: number,
-        y: number,
-        anchor: 'start' | 'middle' | 'end',
-        size = font.size,
-      ) => {
-        nodes.push({
-          kind: 'text',
-          text,
-          x,
-          y,
-          anchor,
-          baseline: 'middle',
-          fontFamily: font.family,
-          fontSize: size,
-          style: { fill: theme.mutedText },
-        });
-      };
       if (grid) {
         const rings = radius < 85 ? 3 : 5;
         const style = { stroke: theme.tokens['border'] ?? '#e2e8f0', strokeWidth: 1 };
@@ -66,27 +111,30 @@ export const radarSeriesCompiler: SeriesCompiler = {
           nodes.push({ kind: 'path', d: `M${cx} ${cy}L${p.x} ${p.y}`, style });
         }
         for (let i = 1; i <= rings; i++)
-          label(
-            String(Number((max * (i / rings)).toPrecision(3))),
-            cx - 5,
-            cy - (radius * i) / rings + 6,
-            'end',
-            10,
+          nodes.push(
+            middleTextNode(
+              String(Number((max * (i / rings)).toPrecision(3))),
+              cx - 5,
+              cy - (radius * i) / rings + 6,
+              theme.mutedText,
+              'end',
+              10,
+            ),
           );
       }
       for (const [i, { row, dx }] of spokes.entries()) {
         const { x, y } = point(i, radius + 14);
         const center = Math.abs(dx) < 0.1;
         const space = center ? plot.width * 0.5 : plot.width / 2 - Math.abs(x - cx);
-        let text = String(row[encode.x]);
-        const width = measurer.measure(text, font).width;
-        if (width > space) {
-          const chars = Array.from(text);
-          text =
-            chars.slice(0, Math.max(0, Math.floor((chars.length * space) / width) - 1)).join('') +
-            '…';
-        }
-        label(text, x, y, center ? 'middle' : dx < 0 ? 'end' : 'start');
+        nodes.push(
+          middleTextNode(
+            truncateLabel(String(row[encode.x]), space, LABEL_FONT, measurer),
+            x,
+            y,
+            theme.mutedText,
+            center ? 'middle' : dx < 0 ? 'end' : 'start',
+          ),
+        );
       }
     }
     if (hidden?.has(s.id)) return { nodes, anchors };
