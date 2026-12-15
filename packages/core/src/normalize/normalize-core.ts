@@ -691,11 +691,6 @@ export function normalizeOptionsCore(
     };
   });
 
-  for (const [id, cfg] of Object.entries(axes)) {
-    if (cfg.type === 'log') {
-      fail('unsupported', 'Log scale is not yet implemented', `axes.${id}.type`);
-    }
-  }
   if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
     invalidOption("'labels' requires numeric data", 'labels');
   }
@@ -710,6 +705,9 @@ export function normalizeOptionsCore(
           `Annotation '${ann.id}' targets axis '${ann.axis}', which has no bound cartesian series`,
           `annotations[${i}].axis`,
         );
+      }
+      if (axes[ann.axis]?.type === 'log' && ann.value <= 0) {
+        invalidOption('Log axis annotation value must be > 0', `annotations[${i}].value`);
       }
     });
   }

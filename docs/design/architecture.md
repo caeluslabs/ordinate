@@ -8,7 +8,7 @@ Public API (shorthand | canonical)                  src/api                    �
     Canonical model + design tokens                 canonical ✓ · theme ✓
       Scheduler (dirty flags, batching)             scheduler ✓
         Data engine (parse, transforms, identity)   data ✓
-          Encoding & scales                         scales ✓ linear, band, time, ticks · log →
+          Encoding & scales                         scales ✓ linear, log, band, time, ticks
             Layout engine  ← TextMeasurer           text ✓ · layout ✓
               Series geometry                       model ✓ compose, curve · compile ✓ (line, area, bar, pie)
                 Scene IR                            scene ✓ types, toSvg, hitTest
@@ -35,6 +35,5 @@ Everything above the adapter works on plain values and is tested without a brows
 
 See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplemented features and deferred options. Current architecture-level gaps:
 
-- `axes.*.type: 'log'` is not implemented yet and is rejected with `OrdinateError('unsupported')`.
 - `renderer: 'svg'` (live) is not implemented yet and is rejected with `OrdinateError('unsupported')`, not faked.
 - A10 `Chart.use` and `/core`, `/series`, `/components`, `/renderers`, `/all` are implemented; `/server` and `/react` remain planned. Axis, legend, title and annotations remain core behavior; tooltip and ARIA browser overlays belong to their optional registrations (#60). See [component boundaries](../decisions/component-boundaries.md).

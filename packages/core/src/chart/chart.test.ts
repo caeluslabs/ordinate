@@ -1278,7 +1278,7 @@ describe('Chart', () => {
     expect(() =>
       chart.update({ axes: { y: { grid: { style: { stroke: '$bad-grid' } } } } }),
     ).toThrow(OrdinateError);
-    expect(() => chart.update({ axes: { y: { type: 'log' } } })).toThrow(OrdinateError);
+    expect(() => chart.update({ axes: { y: { type: 'log', min: 0 } } })).toThrow(OrdinateError);
     expect(() => chart.update({ locale: 'invalid_locale!!!' })).toThrow(OrdinateError);
 
     // Previous model stays intact and flush() remains healthy.
@@ -2947,5 +2947,80 @@ it('tracks selected scatter records by key through updates and rejects invalid p
   expect(await chart.export('svg')).toContain('r="5.5"');
   await chart.export('png');
   expect(env.blobRequests).toHaveLength(1);
+  chart.dispose();
+});
+
+it('supports logarithmic axes across rendering, tooltips, ARIA, legend rescaling, live updates, and atomic rollback', async () => {
+  const env = createFakeEnv();
+  let lastAria: AriaHostState | null = null;
+  const getAria = () => lastAria;
+  const host: HostEnvironment = {
+    ...env.host,
+    setAria(state) {
+      lastAria = state;
+    },
+  };
+  const chart = new BuiltinChart(
+    '#c',
+    {
+      locale: 'en-US',
+      labels: ['A', 'B', 'C'],
+      axes: { y: { type: 'log' } },
+      series: [
+        { id: 'small', name: 'Small', type: 'line', data: [1, 10, 100] },
+        { id: 'large', name: 'Large', type: 'line', data: [100, 1000, 100000] },
+      ],
+      aria: { keyboard: true, dataTable: true },
+      animation: false,
+    },
+    undefined,
+    { adapter: env.adapter, host },
+  );
+  await chart.flush();
+
+  const smallCircles = () =>
+    (
+      env.lastScene!.root.children.find((n) => n.id === 'series-small') as GroupNode
+    ).children.filter((n): n is CircleNode => n.kind === 'circle');
+
+  const initialYs = smallCircles().map((c) => c.cy);
+  // 1 -> 10 -> 100 occupies 2 of 5 decades (40% of plot height)
+  const initialPlotSpan = initialYs[0]! - initialYs[2]!;
+  expect(initialYs[0]! - initialYs[1]!).toBeCloseTo(initialYs[1]! - initialYs[2]!, 0);
+
+  // Hovering emits formatted tooltip on log scale
+  env.pointer!.onMove(smallCircles()[1]!.cx, smallCircles()[1]!.cy);
+  const lastTip = env.tooltips.at(-1);
+  expect(lastTip?.rows?.map((r) => r.value)).toEqual(['10', '1,000']);
+  expect(getAria()?.dataTable?.rows.length).toBe(6);
+
+  // Hiding 'large' in legend rescales log axis from [1, 100000] to [1, 100]
+  const legendGroup = env.lastScene!.root.children.find(
+    (n): n is GroupNode => n.kind === 'group' && n.id === 'legend',
+  )!;
+  const secondLegendItem = legendGroup.children[1] as GroupNode;
+  const secondSwatch = secondLegendItem.children.find((n): n is RectNode => n.kind === 'rect')!;
+  env.pointer!.onClick(secondSwatch.x + 4, secondSwatch.y + 4);
+  await chart.flush();
+  const rescaledYs = smallCircles().map((c) => c.cy);
+  expect(rescaledYs[0]! - rescaledYs[2]!).toBeGreaterThan(initialPlotSpan * 2);
+
+  // Switching back to linear and then to log works via update()
+  chart.update({ axes: { y: { type: 'linear' } } });
+  await chart.flush();
+  expect(await chart.export('svg')).toContain('<svg');
+
+  // Switching to log fails atomically when data contains <= 0
+  chart.update({
+    series: [
+      { id: 'small', data: [0, 10, 100] },
+      { id: 'large', data: [100, 1000, 100000] },
+    ],
+  });
+  await chart.flush();
+  expect(() => chart.update({ axes: { y: { type: 'log' } } })).toThrow(OrdinateError);
+  expect(chart.getOption().axes?.['y']?.type).toBe('linear');
+  await expect(chart.flush()).resolves.toBeUndefined();
+
   chart.dispose();
 });

@@ -160,3 +160,8 @@ new Chart('#c', { type: 'radar', labels: dimensions, data: [1, 2, 3], axis: { x:
 new Chart('#c', { type: 'radar', labels: dimensions, data: [1, 2, 3], encode: { x: 'a', y: 'b' } });
 // @ts-expect-error shorthand radar needs shared labels for the spokes
 new Chart('#c', { type: 'radar', data: [1, 2, 3] });
+
+new Chart('#c', { type: 'line', data: [1, 10, 100], axes: { y: { type: 'log', min: 1, max: 1000 } } });
+new Chart('#c', { type: 'scatter', data: [[1, 10], [100, 1000]], axes: { x: { type: 'log' }, y: { type: 'log' } } });
+// @ts-expect-error unknown axis type
+new Chart('#c', { type: 'line', data: [1, 10], axes: { y: { type: 'sqrt' } } });

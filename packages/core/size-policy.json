@@ -8,31 +8,31 @@
     "dist/components.js": 22908,
     "dist/renderers.js": 7835,
     "dist/all.js": 75577,
-    "dist/internal.js": 76221
+    "dist/internal.js": 78670
   },
   "consumers": {
     "root": {
-      "baseline": 51491,
-      "ceiling": 53760
+      "baseline": 53526,
+      "ceiling": 54272
     },
     "bar-canvas": {
-      "baseline": 34234,
+      "baseline": 36119,
       "ceiling": 38656
     },
     "line-canvas": {
-      "baseline": 36141,
+      "baseline": 38154,
       "ceiling": 40704
     },
     "bar-canvas-tooltip": {
-      "baseline": 37162,
+      "baseline": 39088,
       "ceiling": 41984
     },
     "bar-canvas-a11y": {
-      "baseline": 36567,
+      "baseline": 38422,
       "ceiling": 41472
     },
     "bar-canvas-components": {
-      "baseline": 34312,
+      "baseline": 36199,
       "ceiling": 38656
     }
   }

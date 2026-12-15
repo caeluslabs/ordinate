@@ -38,6 +38,48 @@ it('keeps the pointer anchored and constrains both directions to the initial bou
 it('rejects categorical and unbound viewports', () => {
   for (const type of ['line', 'pie'])
     expect(() => prepareData(normalizeOptions({ type, data: [1, 2], zoom: true }))).toThrow(
-      /bound time or linear/,
+      /bound time, linear, or log/,
     );
+});
+
+it('zooms and pans logarithmically in log10 space with exact bounds clamping and reset', () => {
+  const options = normalizeOptions({
+    type: 'scatter',
+    data: [
+      [1, 10],
+      [10000, 1000],
+    ],
+    zoom: { axes: ['x', 'y'] },
+    axes: {
+      x: { type: 'log', min: 1, max: 10000 },
+      y: { type: 'log', min: 10, max: 1000 },
+    },
+  });
+  const data = prepareData(options);
+  const layout = layoutChart(options, data, {
+    width: 500,
+    height: 300,
+    measurer: createApproximateMeasurer(),
+  });
+  const { plot } = layout;
+  const zoomed = changeView(options, data, layout, options.axes, {
+    factor: 0.5,
+    x: plot.x + plot.width * 0.5,
+    y: plot.y + plot.height * 0.5,
+  });
+  // Centered zoom by 0.5 in log10([1, 1e4])=[0, 4] -> [1, 3] = [10, 1000]
+  expect(zoomed).toMatchObject({
+    x: { type: 'log', min: expect.closeTo(10, 8), max: expect.closeTo(1000, 8) },
+    y: {
+      type: 'log',
+      min: expect.closeTo(Math.sqrt(1000), 8),
+      max: expect.closeTo(Math.sqrt(100000), 8),
+    },
+  });
+  const pannedLeft = changeView(options, data, layout, zoomed, { factor: 1, dx: 900, dy: -900 });
+  expect(pannedLeft).toMatchObject({
+    x: { min: 1, max: expect.closeTo(100, 8) },
+    y: { min: 10, max: expect.closeTo(100, 8) },
+  });
+  expect(changeView(options, data, layout, pannedLeft, { factor: 10 })).toEqual(options.axes);
 });

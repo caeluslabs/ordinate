@@ -460,4 +460,63 @@ describe('layoutChart', () => {
     });
     expect(hugeTip?.rows?.[0]?.value).toBe('-1E21');
   });
+
+  it('resolves logarithmic domains, ticks, and magnitude-appropriate labels without linear drift', () => {
+    const wideOpts = normalizeOptions({
+      type: 'line',
+      locale: 'en-US',
+      labels: ['A', 'B', 'C', 'D'],
+      data: [1e-6, 0.01, 100, 1e10],
+      axes: { y: { type: 'log' } },
+    });
+    const wideData = prepareData(wideOpts);
+    const wideTicks = resolveAxisTicks(wideData.axes.get('y')!, wideOpts.axes['y'], 5);
+    expect(wideTicks).toEqual({
+      kind: 'log',
+      domain: [1e-6, 1e10],
+      ticks: [1e-5, 1, 1e5, 1e10],
+    });
+    const wideFmt = resolveAxisFormat(wideTicks, undefined, 'en-US');
+    expect(wideFmt).toBeUndefined();
+    const wideLabels = wideTicks.ticks.map((t) => formatValue(t, wideFmt, 'en-US'));
+    expect(wideLabels).toEqual(['1E-5', '1', '100,000', '1E10']);
+
+    const subDecadeOpts = normalizeOptions({
+      type: 'line',
+      locale: 'en-US',
+      labels: ['A', 'B'],
+      data: [0.2, 0.8],
+      axes: { y: { type: 'log' } },
+    });
+    const subTicks = resolveAxisTicks(prepareData(subDecadeOpts).axes.get('y')!, undefined, 5);
+    expect(subTicks).toEqual({
+      kind: 'log',
+      domain: [0.1, 1],
+      ticks: [0.1, 0.2, 0.5, 1],
+    });
+
+    const narrowTicks = resolveAxisTicks(
+      { id: 'y', type: 'log', domain: [10.0001, 10.0003] },
+      { type: 'log', min: 10.0001, max: 10.0003 },
+      5,
+    );
+    const narrowFmt = resolveAxisFormat(narrowTicks, undefined, 'en-US');
+    const narrowLabels = narrowTicks.ticks.map((t) => formatValue(t, narrowFmt, 'en-US'));
+    expect(new Set(narrowLabels).size).toBe(narrowLabels.length);
+
+    for (const hi of [1.000000000001, 1 + Number.EPSILON]) {
+      const ticks = resolveAxisTicks(
+        { id: 'y', type: 'log', domain: [1, hi] },
+        { type: 'log', min: 1, max: hi },
+        5,
+      );
+      const fmt = resolveAxisFormat(ticks, undefined, 'en-US');
+      const labels = ticks.ticks.map((t) => formatValue(t, fmt, 'en-US'));
+      expect(labels.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(labels).size).toBe(labels.length);
+    }
+
+    const layout = layoutChart(wideOpts, wideData, { width: 420, height: 240, measurer });
+    expect(layout.resolvedAxes?.get('y')?.labels).toEqual(wideLabels);
+  });
 });

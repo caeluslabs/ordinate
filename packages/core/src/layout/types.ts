@@ -12,6 +12,11 @@ export type ResolvedAxisTicks =
       readonly kind: 'linear';
       readonly domain: readonly [number, number];
       readonly ticks: readonly number[];
+    }
+  | {
+      readonly kind: 'log';
+      readonly domain: readonly [number, number];
+      readonly ticks: readonly number[];
     };
 
 export interface ResolvedAxisMeta {

@@ -548,4 +548,22 @@ export const examples: readonly Example[] = [
       interaction: { selection: 'single' },
     }),
   },
+  {
+    slug: 'log-scale',
+    title: 'Logarithmic scale',
+    category: 'Line',
+    range: [10, 250000],
+    description:
+      'Requests per minute across five orders of magnitude. Each tick marks a tenfold step.',
+    options: () => ({
+      type: 'line',
+      id: 'requests',
+      name: 'Requests / min',
+      labels: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6'],
+      data: [12, 85, 640, 4800, 36000, 240000],
+      style: { strokeWidth: 2.5 },
+      axes: { y: { type: 'log', title: 'Requests / min' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
 ];

@@ -27,16 +27,23 @@ export function changeView(
     const base = options.axes[id];
     const scale = resolveAxisTicks(data.axes.get(id)!, base, 5);
     if (scale.kind === 'category') continue;
-    const lo = Number(scale.domain[0]),
-      hi = Number(scale.domain[1]);
+    const isLog = scale.kind === 'log';
+    const time = scale.kind === 'time';
+    const toU = isLog ? Math.log10 : (v: number) => v;
+    const fromU = isLog ? (u: number) => 10 ** u : (u: number) => (time ? Math.round(u) : u);
+    const fullMin = Number(scale.domain[0]);
+    const fullMax = Number(scale.domain[1]);
+    const lo = toU(fullMin);
+    const hi = toU(fullMax);
     const extent = hi - lo;
     const position = layout.axes.get(id)!.position;
     const horizontal = position === 'top' || position === 'bottom';
     const pixels = horizontal ? plot.width : plot.height;
     if (!(pixels > 0 && extent > 0 && Number.isFinite(extent))) continue;
-    const start = Number(current[id]?.min ?? lo);
-    const span = Number(current[id]?.max ?? hi) - start;
-    const time = scale.kind === 'time';
+    const curMin = Number(current[id]?.min ?? fullMin);
+    const curMax = Number(current[id]?.max ?? fullMax);
+    const start = toU(curMin);
+    const span = toU(curMax) - start;
     const size = Math.min(extent, Math.max(extent / 1000, time ? 1 : 0, span * gesture.factor));
     const fraction =
       gesture.x === undefined
@@ -49,11 +56,11 @@ export function changeView(
       lo,
       Math.min(hi - size, start + (span - size) * fraction + (span * shift) / pixels),
     );
-    const min = time ? Math.round(left) : left;
-    const max = time ? Math.round(left + size) : left + size;
-    if (max <= min || (min === start && max === Number(current[id]?.max ?? hi))) continue;
+    const min = left === lo ? fullMin : fromU(left);
+    const max = left + size >= hi ? fullMax : fromU(left + size);
+    if (max <= min || (min === curMin && max === curMax)) continue;
     changed = true;
-    if (min === lo && max === hi) {
+    if (min === fullMin && max === fullMax) {
       if (base) axes[id] = base;
       else delete axes[id];
     } else {

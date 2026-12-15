@@ -3,6 +3,7 @@ import { prepareData } from '../data/engine.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
+import { hitTest } from '../scene/hit-test.js';
 import { toSvg } from '../scene/to-svg.js';
 import type {
   ArcNode,
@@ -438,12 +439,129 @@ describe('compileScene', () => {
     expect(soloArcs[0]!.style?.fill).toBe(fullArcs[1]!.style?.fill);
   });
 
-  it('rejects log axis scale with unsupported error rather than falling back to linear', () => {
-    const base = normalizeOptions({ type: 'line', data: [1, 10, 100] });
-    const opts = { ...base, axes: { ...base.axes, y: { type: 'log' as const } } };
-    expect(() =>
-      compileScene(opts, prepareData(opts), { width: 300, height: 200, measurer }),
-    ).toThrow(OrdinateError);
+  it('renders logarithmic line, area, scatter, dual-axis, annotations, bounds clipping, and decimation accurately', () => {
+    const lineOpts = normalizeOptions({
+      type: 'line',
+      id: 'log-line',
+      locale: 'en-US',
+      labels: ['A', 'B', 'C', 'D'],
+      data: [1, 10, 100, 1000],
+      area: true,
+      axes: { y: { type: 'log' } },
+      annotations: [{ id: 'mid', type: 'line', axis: 'y', value: 10, label: 'Target' }],
+    });
+    const lineRes = compileScene(lineOpts, prepareData(lineOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    const ys = lineRes.anchors.map((a) => a.y);
+    const step0 = ys[0]! - ys[1]!;
+    const step1 = ys[1]! - ys[2]!;
+    const step2 = ys[2]! - ys[3]!;
+    expect(step0).toBeCloseTo(step1, 1);
+    expect(step1).toBeCloseTo(step2, 1);
+    expect(ys[0]!).toBeCloseTo(lineRes.layout.plot.y + lineRes.layout.plot.height, 1);
+    expect(ys[3]!).toBeCloseTo(lineRes.layout.plot.y, 1);
+    // Area fill anchors cleanly to plot bottom on log axis
+    const lineGroup = lineRes.scene.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-log-line',
+    )!;
+    const areaPath = lineGroup.children.find((n) => n.kind === 'path' && n.id === 'area-0');
+    expect(areaPath?.kind).toBe('path');
+    if (areaPath?.kind === 'path') {
+      const bottomY = Math.round((lineRes.layout.plot.y + lineRes.layout.plot.height) * 100) / 100;
+      expect(areaPath.d).toContain(` ${bottomY} `);
+    }
+    const svg = toSvg(lineRes.scene);
+    expect(svg).toContain('Target');
+    expect(svg).toContain('1,000');
+
+    // Log-log scatter + bubble (size: 0 skipped) + null gap line
+    const scatterOpts = normalizeOptions({
+      type: 'scatter',
+      id: 'log-scatter',
+      encode: { x: 'x', y: 'y', size: 's' },
+      data: [
+        { x: 1, y: 10, s: 4 },
+        { x: 10, y: 100, s: 0 },
+        { x: 100, y: 1000, s: 16 },
+      ],
+      axes: { x: { type: 'log' }, y: { type: 'log' } },
+    });
+    const scatterRes = compileScene(scatterOpts, prepareData(scatterOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    expect(scatterRes.anchors).toHaveLength(2);
+    expect(scatterRes.anchors[0]!.x).toBeCloseTo(scatterRes.layout.plot.x, 1);
+    expect(scatterRes.anchors[1]!.x).toBeCloseTo(
+      scatterRes.layout.plot.x + scatterRes.layout.plot.width,
+      1,
+    );
+
+    // Dual-axis linear bar + log line
+    const dualOpts = normalizeOptions({
+      labels: ['Q1', 'Q2', 'Q3'],
+      axes: { y2: { type: 'log', position: 'right' } },
+      series: [
+        { id: 'bars', type: 'bar', data: [10, 20, 30] },
+        { id: 'trend', type: 'line', axis: { y: 'y2' }, data: [1, 10, 1000] },
+      ],
+    });
+    const dualRes = compileScene(dualOpts, prepareData(dualOpts), {
+      width: 420,
+      height: 240,
+      measurer,
+    });
+    expect(dualRes.anchors.filter((a) => a.seriesId === 'bars')).toHaveLength(3);
+    expect(dualRes.anchors.filter((a) => a.seriesId === 'trend')).toHaveLength(3);
+
+    // Bounded log axis clips out-of-range points & respects plot hit boundaries
+    const clippedOpts = normalizeOptions({
+      type: 'line',
+      id: 'clipped',
+      data: [1, 10, 100, 1000],
+      axes: { y: { type: 'log', min: 10, max: 100 } },
+    });
+    const clippedRes = compileScene(clippedOpts, prepareData(clippedOpts), {
+      width: 400,
+      height: 240,
+      measurer,
+    });
+    const clippedGroup = clippedRes.scene.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-clipped',
+    )!;
+    expect(clippedGroup.clip).toEqual(clippedRes.layout.plot);
+    expect(
+      hitTest(clippedRes.scene, clippedRes.anchors[0]!.x, clippedRes.anchors[0]!.y),
+    ).toBeNull();
+    expect(
+      hitTest(clippedRes.scene, clippedRes.anchors[1]!.x, clippedRes.anchors[1]!.y)?.ref.dataIndex,
+    ).toBe(1);
+
+    // Dense log line decimates cleanly and retains full anchors
+    const denseOpts = normalizeOptions({
+      type: 'line',
+      id: 'dense',
+      data: Array.from({ length: 2000 }, (_, i) => [i + 1, 1 + (i % 50) * 10] as const),
+      axes: { x: { type: 'log' }, y: { type: 'log' } },
+    });
+    const denseRes = compileScene(denseOpts, prepareData(denseOpts), {
+      width: 320,
+      height: 200,
+      measurer,
+    });
+    expect(denseRes.anchors).toHaveLength(2000);
+    const denseGroup = denseRes.scene.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-dense',
+    )!;
+    const densePath = denseGroup.children.find((n) => n.kind === 'path');
+    expect(densePath?.kind).toBe('path');
+    if (densePath?.kind === 'path') {
+      expect(densePath.d.split(' L ').length).toBeLessThan(800);
+    }
   });
 
   it('rejects mixed-unit pie innerRadius >= outerRadius after resolving pixel radii', () => {
