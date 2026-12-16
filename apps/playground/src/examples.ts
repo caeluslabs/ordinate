@@ -34,7 +34,18 @@ export interface Example {
   readonly slug: string;
   readonly title: string;
   readonly category:
-    'Line' | 'Bar' | 'Pie' | 'Area' | 'Mixed' | 'Scatter' | 'Radar' | 'Heatmap' | 'Histogram';
+    | 'Line'
+    | 'Bar'
+    | 'Pie'
+    | 'Area'
+    | 'Mixed'
+    | 'Scatter'
+    | 'Radar'
+    | 'Heatmap'
+    | 'Histogram'
+    | 'Range'
+    | 'Financial'
+    | 'Distribution';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -584,6 +595,172 @@ export const examples: readonly Example[] = [
       ],
       style: { borderRadius: 2 },
       axes: { x: { title: 'Response time (ms)' }, y: { title: 'Requests' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'range-bar',
+    title: 'Range bar',
+    category: 'Range',
+    range: [10, 56],
+    pointLabels: months,
+    description: 'Monthly temperature spread in °F. Each floating bar spans low to high.',
+    options: () => ({
+      type: 'rangeBar',
+      id: 'spread',
+      name: 'Temp range (°F)',
+      data: [
+        ['Jan', 22, 46],
+        ['Feb', 24, 48],
+        ['Mar', 29, 54],
+        ['Apr', 31, 56],
+        ['May', 27, 51],
+        ['Jun', 23, 47],
+      ],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'Temperature (°F)' } },
+      interaction: { hover: true, selection: 'multiple' },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'range-area',
+    title: 'Range area',
+    category: 'Range',
+    range: [10, 56],
+    pointLabels: months,
+    description: 'Forecast confidence band. Switch curves to compare smooth vs. linear bands.',
+    options: () => ({
+      type: 'rangeArea',
+      id: 'band',
+      name: 'Forecast band',
+      data: [
+        ['Jan', 18, 44],
+        ['Feb', 21, 46],
+        ['Mar', 24, 50],
+        ['Apr', 28, 54],
+        ['May', 26, 52],
+        ['Jun', 22, 48],
+        ['Jul', 25, 51],
+        ['Aug', 20, 46],
+      ],
+      smooth: true,
+      style: { opacity: 0.28 },
+      axes: { y: { title: 'Units' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'candlestick',
+    title: 'Candlestick',
+    category: 'Financial',
+    range: [20, 60],
+    pointLabels: [
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+      'W2 M',
+      'W2 T',
+      'W2 W',
+      'W2 Th',
+      'W2 F',
+    ],
+    description: 'Daily open, high, low, and close prices with green/red directional candles.',
+    options: () => ({
+      type: 'candlestick',
+      id: 'ohlc',
+      name: 'Session',
+      data: [
+        ['Mon', 32, 48, 25, 40],
+        ['Tue', 40, 52, 27, 31],
+        ['Wed', 31, 46, 24, 41],
+        ['Thu', 41, 55, 28, 35],
+        ['Fri', 35, 49, 26, 42],
+        ['Sat', 42, 54, 29, 36],
+      ],
+      style: { borderRadius: 2 },
+      axes: { y: { title: 'Price ($)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'waterfall',
+    title: 'Waterfall',
+    category: 'Financial',
+    range: [-35, 65],
+    pointLabels: [
+      'Start',
+      'Sales',
+      'Services',
+      'Refunds',
+      'OpEx',
+      'Net',
+      'Q2',
+      'Q3',
+      'Q4',
+      'Bonus',
+      'Tax',
+      'Final',
+    ],
+    description: 'Cumulative cashflow bridge tracking gains, costs, and running subtotals.',
+    options: () => ({
+      type: 'waterfall',
+      id: 'bridge',
+      name: 'Cashflow ($k)',
+      data: [
+        { name: 'Start', value: 50 },
+        { name: 'Sales', value: 42 },
+        { name: 'Services', value: 18 },
+        { name: 'Refunds', value: -16 },
+        { name: 'OpEx', value: -28 },
+        { name: 'Net', total: true },
+      ],
+      style: { borderRadius: 4 },
+      axes: { y: { title: 'Amount ($k)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'boxplot',
+    title: 'Boxplot',
+    category: 'Distribution',
+    range: [12, 82],
+    pointLabels: ['API', 'Auth', 'DB', 'Cache', 'Search', 'Queue', 'CDN', 'Worker', 'Billing'],
+    description: 'Service latency distribution showing min, quartiles, median, max, and outliers.',
+    options: () => ({
+      type: 'boxplot',
+      id: 'latency',
+      name: 'Latency (ms)',
+      labels: ['API', 'Auth', 'DB', 'Cache', 'Search'],
+      data: [
+        { min: 14, q1: 38, median: 48, q3: 60, max: 76, outliers: [88] },
+        { min: 18, q1: 40, median: 50, q3: 62, max: 78 },
+        { min: 20, q1: 42, median: 54, q3: 66, max: 82, outliers: [94] },
+        { min: 12, q1: 36, median: 44, q3: 55, max: 70 },
+        { min: 16, q1: 39, median: 49, q3: 61, max: 75 },
+      ],
+      axes: { y: { title: 'Latency (ms)' } },
+      aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'gauge',
+    title: 'Gauge',
+    category: 'Pie',
+    range: [15, 95],
+    description: 'Polar KPI dial tracking current CPU utilization against a 0–100% range.',
+    options: () => ({
+      type: 'gauge',
+      id: 'cpu',
+      name: 'CPU Load',
+      data: [{ name: 'CPU Load', value: 72 }],
+      min: 0,
+      max: 100,
+      style: { pointer: true, borderRadius: 4 },
       aria: { keyboard: true, dataTable: true },
     }),
   },

@@ -16,10 +16,38 @@ await withBrowser(async ({ newPage, url }) => {
         async ({ dpr, baseline }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
-          const { bar, histogram, line, pie } = await import('/series.js');
+          const {
+            bar,
+            boxplot,
+            candlestick,
+            gauge,
+            histogram,
+            line,
+            pie,
+            rangeArea,
+            rangeBar,
+            waterfall,
+          } = await import('/series.js');
           const { canvas, svg } = await import('/renderers.js');
           const { axis, tooltip, a11y, legend } = await import('/components.js');
-          Chart.use([bar, histogram, line, pie, canvas, svg, axis, tooltip, a11y, legend]);
+          Chart.use([
+            bar,
+            boxplot,
+            candlestick,
+            gauge,
+            histogram,
+            line,
+            pie,
+            rangeArea,
+            rangeBar,
+            waterfall,
+            canvas,
+            svg,
+            axis,
+            tooltip,
+            a11y,
+            legend,
+          ]);
           await document.fonts.ready;
           const check = (ok, message) => {
             if (!ok) throw new Error(message);
@@ -139,6 +167,97 @@ await withBrowser(async ({ newPage, url }) => {
                   data: Array.from({ length: 2000 }, (_, i) => [i, 25 + 10 * Math.cos(i / 90)]),
                 },
               ],
+            },
+            rangeBar: {
+              ...common,
+              series: [
+                {
+                  id: 'a',
+                  type: 'rangeBar',
+                  style: { borderRadius: 4 },
+                  data: [
+                    ['A', 15, 55],
+                    ['B', 30, 80],
+                    ['C', 10, 45],
+                  ],
+                },
+                {
+                  id: 'b',
+                  type: 'rangeBar',
+                  style: { borderRadius: 4 },
+                  data: [
+                    ['A', 25, 70],
+                    ['B', 40, 90],
+                    ['C', 20, 65],
+                  ],
+                },
+              ],
+            },
+            rangeArea: {
+              ...common,
+              type: 'rangeArea',
+              color: '#2563eb',
+              style: { opacity: 1 },
+              data: [
+                ['A', 20, 60],
+                ['B', 35, 85],
+                ['C', 25, 70],
+                ['D', null, null],
+                ['E', 15, 55],
+                ['F', 30, 80],
+                ['G', 20, 65],
+              ],
+            },
+            candlestick: {
+              ...common,
+              type: 'candlestick',
+              style: { risingColor: '#2563eb', fallingColor: '#dc2626', borderRadius: 2 },
+              data: [
+                ['A', 20, 58, 15, 50],
+                ['B', 50, 62, 22, 26],
+                ['C', 26, 70, 20, 64],
+                ['D', 45, 55, 35, 45],
+                ['E', 64, 72, 28, 32],
+              ],
+            },
+            waterfall: {
+              ...common,
+              type: 'waterfall',
+              style: {
+                positiveColor: '#2563eb',
+                negativeColor: '#dc2626',
+                totalColor: '#f97316',
+                borderRadius: 3,
+              },
+              data: [
+                { name: 'Start', value: 45 },
+                { name: 'Gain', value: 35 },
+                { name: 'Gap', value: null },
+                { name: 'Loss', value: -40 },
+                { name: 'Net', total: true },
+              ],
+            },
+            boxplot: {
+              ...common,
+              type: 'boxplot',
+              labels: ['A', 'B', 'C', 'D'],
+              color: '#2563eb',
+              style: { medianColor: '#f97316', whiskerWidth: 2, outlierRadius: 4 },
+              data: [
+                { min: 10, q1: 25, median: 45, q3: 70, max: 85, outliers: [95] },
+                { min: 15, q1: 30, median: 50, q3: 75, max: 90 },
+                { min: 12, q1: 22, median: 40, q3: 68, max: 82 },
+                { min: 18, q1: 35, median: 55, q3: 78, max: 92, outliers: [5] },
+              ],
+            },
+            gauge: {
+              ...common,
+              type: 'gauge',
+              color: '#2563eb',
+              innerRadius: '48%',
+              outerRadius: '92%',
+              style: { trackColor: '#f97316', borderRadius: 4, pointer: true, valueText: false },
+              data: [{ name: 'Load', value: 72 }],
             },
           };
           // Strip text only from geometry comparisons, with deterministic approximate layout.

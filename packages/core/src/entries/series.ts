@@ -1,12 +1,18 @@
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
+import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
+import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { gaugeSeriesCompiler } from '../compile/series/gauge.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
+import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
+import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
+import { waterfallSeriesCompiler } from '../compile/series/waterfall.js';
 
 export type { Registration } from '../api/ordinate-api.js';
 
@@ -39,3 +45,41 @@ export const histogram: Registration = /* @__PURE__ */ builtin(
   'histogram',
   histogramSeriesCompiler,
 );
+
+/** Floating range-bar series registration for `Chart.use(rangeBar)`. */
+export const rangeBar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'rangeBar',
+  rangeBarSeriesCompiler,
+);
+
+/** Min/max band range-area series registration for `Chart.use(rangeArea)`. */
+export const rangeArea: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'rangeArea',
+  rangeAreaSeriesCompiler,
+);
+
+/** OHLC candlestick series registration for `Chart.use(candlestick)`. */
+export const candlestick: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'candlestick',
+  candlestickSeriesCompiler,
+);
+
+/** Cumulative waterfall series registration for `Chart.use(waterfall)`. */
+export const waterfall: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'waterfall',
+  waterfallSeriesCompiler,
+);
+
+/** Statistical box-and-whisker series registration for `Chart.use(boxplot)`. */
+export const boxplot: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'boxplot',
+  boxplotSeriesCompiler,
+);
+
+/** Polar KPI dial series registration for `Chart.use(gauge)`. */
+export const gauge: Registration = /* @__PURE__ */ builtin('series', 'gauge', gaugeSeriesCompiler);

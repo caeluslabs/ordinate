@@ -3,7 +3,7 @@ import { pieLegendId } from '../../layout/legend.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import { checkNumber, defined, joinPath, words } from '../../normalize/validate.js';
-import { checkBarPieStyle, TAU } from './helpers.js';
+import { checkBarPieStyle, parseRadius, resolveRadiusPx, TAU } from './helpers.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -14,30 +14,6 @@ import {
 } from '../series-compiler.js';
 
 const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
-const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
-
-function parseRadius(
-  value: unknown,
-  path: string,
-): readonly [number | `${number}%`, boolean, number] {
-  if (typeof value === 'number') return [checkNumber(value, path, 0), false, value];
-  const match = typeof value === 'string' ? PERCENT_RE.exec(value) : null;
-  if (match?.[1] !== undefined) {
-    const pct = Number(match[1]);
-    if (pct >= 0 && pct <= 100) return [value as `${number}%`, true, pct];
-  }
-  invalidOption('Expected a non-negative number or percentage (0%-100%)', path);
-}
-
-function resolveRadiusPx(
-  spec: number | `${number}%` | undefined,
-  maxR: number,
-  fallback: number,
-): number {
-  if (spec === undefined) return fallback;
-  if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
-  return (parseFloat(spec) / 100) * maxR;
-}
 
 /** Registered Scene IR compiler for `pie` / donut series. */
 export const pieSeriesCompiler: SeriesCompiler = {

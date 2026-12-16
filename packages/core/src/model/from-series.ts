@@ -62,6 +62,68 @@ export type SeriesSpec =
       bins?: number | readonly number[];
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'rangeBar';
+      encode: { x: string; y: string; x2?: string; y2?: string; color?: string };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'rangeArea';
+      encode: { x: string; y: string; y2: string };
+      smooth?: boolean | number;
+      step?: StepPosition;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'candlestick';
+      encode: { x: string; y: string; open: string; high: string; low: string; close: string };
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'waterfall';
+      encode: { x: string; y: string; x2?: string; y2?: string; delta: string; total: string };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'boxplot';
+      encode: {
+        x: string;
+        y: string;
+        min: string;
+        q1: string;
+        median: string;
+        q3: string;
+        max: string;
+        low: string;
+        high: string;
+        outliers?: string;
+      };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'gauge';
+      encode: { x: string; y: string };
+      min: number;
+      max: number;
+      startAngle: number;
+      endAngle: number;
+      innerRadius: number | `${number}%`;
+      outerRadius: number | `${number}%`;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

@@ -2,17 +2,23 @@ import type {
   AnimationPhase,
   AxisOptions,
   BarStyle,
+  BoxplotStyle,
+  CandlestickStyle,
   Category,
   Color,
   Easing,
+  GaugeStyle,
   GraphicStyle,
   HistogramBin,
   LineStyle,
   PieStyle,
+  RangePointData,
   ScatterStyle,
   ThemeOptions,
   TooltipContext,
+  WaterfallStyle,
 } from '../api/ordinate-api.js';
+import type { SeriesTraits } from '../compile/series-compiler.js';
 import type { Composition } from '../model/composition.js';
 import type { SeriesSpec } from '../model/from-series.js';
 
@@ -88,6 +94,7 @@ export type NormalizedDataSource =
   | {
       readonly kind: 'records';
       readonly rows: readonly AnyRow[];
+      readonly rawData?: readonly unknown[];
       readonly dataKey?: string;
     }
   | {
@@ -98,7 +105,7 @@ export type NormalizedDataSource =
   | {
       readonly kind: 'points';
       readonly columns?: readonly [Float64Array, Float64Array];
-      readonly points: readonly (readonly [Category, number | null])[];
+      readonly points: readonly (readonly [Category, number | null])[] | RangePointData;
     }
   | {
       readonly kind: 'pie';
@@ -122,11 +129,43 @@ export interface NormalizedSeries {
   readonly size?: { readonly field: string; readonly max: number };
   readonly type: SeriesSpec['type'];
   readonly color?: Color;
-  readonly style?: BarStyle | LineStyle | PieStyle | ScatterStyle;
+  readonly style?:
+    | BarStyle
+    | LineStyle
+    | PieStyle
+    | ScatterStyle
+    | CandlestickStyle
+    | WaterfallStyle
+    | BoxplotStyle
+    | GaugeStyle;
   readonly states?: {
-    readonly hover?: Partial<BarStyle | LineStyle | PieStyle>;
-    readonly selected?: Partial<BarStyle | LineStyle | PieStyle>;
-    readonly dimmed?: Partial<BarStyle | LineStyle | PieStyle>;
+    readonly hover?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
+    >;
+    readonly selected?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
+    >;
+    readonly dimmed?: Partial<
+      | BarStyle
+      | LineStyle
+      | PieStyle
+      | CandlestickStyle
+      | WaterfallStyle
+      | BoxplotStyle
+      | GaugeStyle
+    >;
   };
   readonly axis?: { readonly x: string; readonly y: string };
   readonly area?: { readonly enabled: boolean; readonly style?: GraphicStyle };
@@ -134,6 +173,8 @@ export interface NormalizedSeries {
   readonly source: NormalizedDataSource;
   readonly spec: SeriesSpec;
   readonly composition: Composition<AnyRow>;
+  readonly extraDomainFields?: (spec: SeriesSpec, isValue: boolean) => readonly string[];
+  readonly traits?: SeriesTraits;
 }
 
 export interface CanonicalOptions {

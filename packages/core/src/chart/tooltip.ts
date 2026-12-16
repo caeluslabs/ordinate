@@ -109,7 +109,7 @@ export function indexTooltip(
     options.tooltip.trigger === 'auto'
       ? (cartesian.length > 1 &&
           cartesian.some((s) => s.type !== 'scatter' && s.type !== 'histogram')) ||
-        cartesian.some((s) => s.spec.type === 'line')
+        cartesian.some((s) => s.spec.type === 'line' || s.spec.type === 'rangeArea')
         ? 'axis'
         : 'item'
       : options.tooltip.trigger;
@@ -265,10 +265,16 @@ function finalizeTooltip(
 
   const firstA = materializeAnchor(index.cols, firstAnchorIndex);
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
+  const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
+    `${index.formatValue(a, fmt)}–${index.formatValue(b, fmt)}`;
   const title = firstMeta.isPie
     ? firstMeta.series.name
     : firstMeta.getCatEnd
-      ? `${index.formatValue(firstMeta.getCat(firstA.dataIndex), firstMeta.catFmt)}–${index.formatValue(firstMeta.getCatEnd(firstA.dataIndex), firstMeta.catFmt)}`
+      ? pair(
+          firstMeta.getCat(firstA.dataIndex),
+          firstMeta.getCatEnd(firstA.dataIndex),
+          firstMeta.catFmt,
+        )
       : (() => {
           const rawCat = firstMeta.getCat(firstA.dataIndex);
           return typeof rawCat === 'number' && firstMeta.catFmt === undefined
@@ -286,19 +292,18 @@ function finalizeTooltip(
       const pctText = a.value !== null && total > 0 ? ` (${percentLabel(a.value, total)})` : '';
       return { label: sliceName, color: a.color, value: `${numText}${pctText}` };
     }
-    const valText =
-      a.value === null
-        ? '—'
-        : meta.valFmt === undefined
-          ? a.value
-          : index.formatValue(a.value, meta.valFmt);
-    return {
-      label: meta.label,
-      color: a.color,
-      value:
-        index.formatValue(valText, undefined) +
-        sizeLabel(meta.sizeField, meta.table.rawData[a.dataIndex] as AnyRow, index.formatValue),
-    };
+    const formatCell = meta.series.traits?.formatCell;
+    const val = formatCell
+      ? formatCell(meta.series.spec, meta.table, a.dataIndex, meta.valFmt, index.formatValue)
+      : index.formatValue(
+          a.value === null
+            ? '—'
+            : meta.valFmt === undefined
+              ? a.value
+              : index.formatValue(a.value, meta.valFmt),
+          undefined,
+        ) + sizeLabel(meta.sizeField, meta.table.rawData[a.dataIndex] as AnyRow, index.formatValue);
+    return { label: meta.label, color: a.color, value: val };
   });
 
   return {

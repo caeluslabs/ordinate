@@ -130,7 +130,7 @@ export function indexAria(
     const pie = spec.type === 'pie';
     if (!pie && hidden?.has(s.id)) continue;
     const visible = (i: number) => !pie || !hiddenSlices?.has(pieLegendId(s.id, keyAt(i)));
-    const getVal = valueReader(spec, table);
+    const getVal = valueReader(s, table);
     let total = 0;
     if (pie) {
       for (let i = 0; i < len; i++) {
@@ -150,10 +150,16 @@ export function indexAria(
 
     const texts = (i: number) => {
       const value = getVal(i);
-      const text = value === null ? '—' : formatValue(value, valFmt);
+      const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
+        `${formatValue(a, fmt)}–${formatValue(b, fmt)}`;
+      const text = s.traits?.formatCell
+        ? s.traits.formatCell(spec, table, i, valFmt, formatValue)
+        : value === null
+          ? '—'
+          : formatValue(value, valFmt);
       if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
       const catLabel = getCatEnd
-        ? `${formatValue(getCat(i), catFmt)}–${formatValue(getCatEnd(i), catFmt)}`
+        ? pair(getCat(i), getCatEnd(i), catFmt)
         : formatValue(getCat(i), catFmt);
       const extra = sizeField ? sizeLabel(sizeField, table.rows[i]!, formatValue) : '';
       return [catLabel, text + extra];
@@ -209,6 +215,7 @@ export function indexAria(
               ? 'Range'
               : 'Category'),
         options.axes[firstCart.axis?.[val] ?? '']?.title ??
+          firstCart.traits?.valueHeader ??
           (firstCart.type === 'scatter' ? 'Y' : firstCart.type === 'histogram' ? 'Count' : 'Value'),
       ];
     }

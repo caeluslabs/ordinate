@@ -13,7 +13,7 @@ const vertical = { cat: 'x', val: 'y' } as const;
 const horizontal = { cat: 'y', val: 'x' } as const;
 
 export function channels(spec: SeriesSpec) {
-  return spec.type === 'bar' && spec.orientation === 'horizontal' ? horizontal : vertical;
+  return 'orientation' in spec && spec.orientation === 'horizontal' ? horizontal : vertical;
 }
 
 export function percentLabel(value: number, total: number): string {
@@ -29,7 +29,9 @@ export function sizeLabel(
 }
 
 /** Read a datum without forcing the whole table to materialize on first hover. */
-export function valueReader(spec: SeriesSpec, table: SeriesTable) {
+export function valueReader(series: NormalizedSeries, table: SeriesTable) {
+  if (series.traits?.readValue) return series.traits.readValue(series.spec, table);
+  const { spec } = series;
   const read = table.col(
     spec.type === 'pie'
       ? spec.encode.value
@@ -39,7 +41,11 @@ export function valueReader(spec: SeriesSpec, table: SeriesTable) {
   );
   return (i: number): number | null => {
     const value = read(i);
-    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    return typeof value === 'number' && Number.isFinite(value)
+      ? value
+      : value instanceof Date
+        ? value.getTime()
+        : null;
   };
 }
 

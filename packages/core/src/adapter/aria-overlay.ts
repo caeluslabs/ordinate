@@ -37,7 +37,7 @@ export function createAriaOverlay(
     ensureRelativePosition();
     if (!tableEl) {
       tableEl = append(disclosure ?? el, 'table');
-      tableEl.style.cssText = SR_ONLY_CSS;
+      tableEl.style.cssText = SR_ONLY_CSS + 'table-layout:fixed;';
     }
     tableEl.replaceChildren();
     append(tableEl, 'caption').textContent = data.caption;

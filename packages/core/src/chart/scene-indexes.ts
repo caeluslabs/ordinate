@@ -78,7 +78,7 @@ function collectSceneAnchors(
   const seriesMeta = new Map(
     options.series.map((series, order) => {
       const table = data.tables.get(series.id);
-      const valueAt = table && valueReader(series.spec, table);
+      const valueAt = table && valueReader(series, table);
       return [series.id, { series, order, table, valueAt }];
     }),
   );

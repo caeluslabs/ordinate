@@ -10,6 +10,7 @@ import type { PendingSeries, SeriesNormalizer } from '../compile/series-compiler
 import { invalidOption } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import type { SeriesSpec } from '../model/from-series.js';
+import { BUILTIN_SERIES_TYPES } from '../registry/reserved.js';
 import { isPlainObject } from './option-object.js';
 import type {
   AnyRow,
@@ -51,14 +52,14 @@ import {
   type Validator,
 } from './validate.js';
 
-const SERIES_TYPES = /* @__PURE__ */ words('bar line pie scatter radar heatmap histogram');
+const SERIES_TYPES = BUILTIN_SERIES_TYPES as readonly SeriesSpec['type'][];
 const POSITIONS = /* @__PURE__ */ words('left right top bottom');
 const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
   'linear quadIn quadOut quadInOut cubicIn cubicOut cubicInOut',
 );
 
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
-  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins',
+  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle',
 );
 const SERIES_KEYS = [...words('id name type data dataKey states'), ...SERIES_EXTRA_KEYS];
 const COMMON_KEYS = /* @__PURE__ */ words(
@@ -563,7 +564,18 @@ export function normalizeOptionsCore(
     let specFields = parsed.specFields;
 
     if (norm.parseSource) {
-      const custom = norm.parseSource({ raw, path, sharedData, keysFor, parsed });
+      const custom = norm.parseSource({
+        raw,
+        path,
+        sharedData,
+        sharedKey,
+        recordKey,
+        keysFor,
+        parsed,
+        axes,
+        axis,
+        labels,
+      });
       source = custom.source;
       encode = custom.encode;
       if (custom.specFields) specFields = { ...specFields, ...custom.specFields };
@@ -697,7 +709,10 @@ export function normalizeOptionsCore(
     };
   });
 
-  if (labels !== undefined && !pending.some((s) => s.base.source.kind === 'numeric')) {
+  if (
+    labels !== undefined &&
+    !pending.some((s) => s.base.source.kind === 'numeric' || s.normalizer.traits?.acceptsLabels)
+  ) {
     invalidOption("'labels' requires numeric data", 'labels');
   }
   if (annotations.length > 0) {
@@ -778,6 +793,8 @@ export function normalizeOptionsCore(
       ...patch,
       spec,
       composition: s.normalizer.compose(spec),
+      extraDomainFields: s.normalizer.extraDomainFields,
+      traits: s.normalizer.traits,
     }) as NormalizedSeries;
   }) as unknown as readonly [NormalizedSeries, ...NormalizedSeries[]];
 

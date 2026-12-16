@@ -21,6 +21,7 @@ export const barSeriesCompiler: SeriesCompiler = {
   type: 'bar',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis orientation stack stackMode'),
+    traits: { dodge: true, includeZero: true, linearValue: true },
     cartesian: true,
     stackable: true,
     encodeKeys: CART_ENCODE_KEYS,

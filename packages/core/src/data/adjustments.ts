@@ -47,11 +47,15 @@ export function computeChartAdjustments(
     hidden.size > 0 &&
     options.series.some((s) => s.spec.type !== 'pie' && !hidden.has(s.id));
 
-  // 1. Dodge groups for visible unstacked bar series sharing orientation + axes.
+  // 1. Dodge groups for visible unstacked series with dodge trait sharing type + orientation + axes.
   const dodgeLists = new Map<string, string[]>();
   for (const s of options.series) {
-    if (hidden?.has(s.id) || s.spec.type !== 'bar' || s.spec.stack || !s.axis) continue;
-    const key = `${s.spec.orientation ?? 'vertical'}:${s.axis.x}:${s.axis.y}`;
+    const { spec } = s;
+    if (hidden?.has(s.id) || !s.traits?.dodge || ('stack' in spec && spec.stack) || !s.axis) {
+      continue;
+    }
+    const orient = 'orientation' in spec ? (spec.orientation ?? 'vertical') : 'vertical';
+    const key = `${spec.type}:${orient}:${s.axis.x}:${s.axis.y}`;
     const list = dodgeLists.get(key) ?? [];
     list.push(s.id);
     dodgeLists.set(key, list);

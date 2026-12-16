@@ -1,35 +1,28 @@
 import { OrdinateError } from '../diagnostics/errors.js';
+import { words } from '../normalize/validate.js';
 import type { Registration } from './registry.js';
 
 import { identity, type BuiltinIdentity } from './builtin.js';
 
-// Lightweight reservation metadata: core never imports the built-in implementations.
-const reserved = new Set([
-  'series:bar',
-  'series:line',
-  'series:pie',
-  'series:heatmap',
-  'series:histogram',
-  'series:radar',
-  'series:scatter',
-  'component:animate',
-  'component:zoom',
-  'component:tooltip',
-  'component:a11y',
-  'component:legend',
-  'component:axis',
-  'component:title',
-  'component:annotations',
-  'renderer:canvas',
-  'renderer:svg',
-]);
+export const BUILTIN_SERIES_TYPES: readonly string[] = /* @__PURE__ */ words(
+  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall boxplot gauge',
+);
+
+const BUILTIN_COMPONENTS: readonly string[] = /* @__PURE__ */ words(
+  'animate zoom tooltip a11y legend axis title annotations',
+);
 
 /** Only Chart.use reserves built-in IDs; standalone registries remain independent. */
 export function validateBuiltinRegistration({ kind, id, definition }: Registration): void {
-  const key = `${kind}:${id}`;
-  if (!reserved.has(key)) return;
+  const isReserved =
+    kind === 'series'
+      ? BUILTIN_SERIES_TYPES.includes(id)
+      : kind === 'component'
+        ? BUILTIN_COMPONENTS.includes(id)
+        : kind === 'renderer' && (id === 'canvas' || id === 'svg');
+  if (!isReserved) return;
   const marker = (definition as { [identity]?: BuiltinIdentity } | null | undefined)?.[identity];
-  if (marker?.key !== key || marker.definition !== definition) {
+  if (marker?.key !== `${kind}:${id}` || marker.definition !== definition) {
     throw new OrdinateError('duplicate-id', `A ${kind} named '${id}' is reserved for Ordinate`);
   }
 }

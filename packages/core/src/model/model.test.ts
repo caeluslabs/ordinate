@@ -151,3 +151,154 @@ it('maps histogram observations into binned rect marks with optional thresholds'
     marks: [{ type: 'rect', encode }],
   });
 });
+
+it('maps rangeBar (vertical, horizontal, dodged) and rangeArea (with optional curve)', () => {
+  expect(compose({ type: 'rangeBar', encode: { x: 'm', y: 'lo', y2: 'hi' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode: { x: 'm', y: 'lo', y2: 'hi' } }],
+  });
+  expect(
+    compose({
+      type: 'rangeBar',
+      encode: { x: 'lo', x2: 'hi', y: 'm', color: 'team' },
+      orientation: 'horizontal',
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    adjustments: [{ type: 'dodge' }],
+    marks: [{ type: 'rect', encode: { x: 'lo', x2: 'hi', y: 'm', color: 'team' } }],
+  });
+  expect(compose({ type: 'rangeArea', encode: { x: 'm', y: 'lo', y2: 'hi' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'm', y: 'lo', y2: 'hi' }, curve: 'linear' }],
+  });
+  expect(
+    compose({ type: 'rangeArea', encode: { x: 'm', y: 'lo', y2: 'hi' }, smooth: true }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'm', y: 'lo', y2: 'hi' }, curve: 'monotone' }],
+  });
+});
+
+it('maps candlestick and waterfall (vertical, horizontal, dodged)', () => {
+  expect(
+    compose({
+      type: 'candlestick',
+      encode: { x: 'd', y: 'c', open: 'o', high: 'h', low: 'l', close: 'c' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: 'd', y: 'h' } },
+      { type: 'rect', encode: { x: 'd', y: 'o', y2: 'c' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'candlestick',
+      encode: { x: 'd', y: 'c', open: 'o', high: 'h', low: 'l', close: 'c' },
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    adjustments: [{ type: 'dodge' }],
+    marks: [
+      { type: 'line', encode: { x: 'd', y: 'h' } },
+      { type: 'rect', encode: { x: 'd', y: 'o', y2: 'c' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'waterfall',
+      encode: { x: '__cat', y: '__start', y2: '__end', delta: '__delta', total: '__total' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    transforms: [{ type: 'cumulative', field: '__delta' }],
+    marks: [{ type: 'rect', encode: { x: '__cat', y: '__start', y2: '__end' } }],
+  });
+  expect(
+    compose({
+      type: 'waterfall',
+      encode: { x: '__start', x2: '__end', y: '__cat', delta: '__delta', total: '__total' },
+      orientation: 'horizontal',
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    transforms: [{ type: 'cumulative', field: '__delta' }],
+    adjustments: [{ type: 'dodge' }],
+    marks: [{ type: 'rect', encode: { x: '__start', x2: '__end', y: '__cat' } }],
+  });
+  expect(
+    compose({
+      type: 'boxplot',
+      encode: {
+        x: '__cat',
+        y: '__median',
+        min: '__min',
+        q1: '__q1',
+        median: '__median',
+        q3: '__q3',
+        max: '__max',
+        low: '__low',
+        high: '__high',
+      },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: '__cat', y: '__max' } },
+      { type: 'rect', encode: { x: '__cat', y: '__q1', y2: '__q3' } },
+      { type: 'point', encode: { x: '__cat', y: '__median' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'boxplot',
+      encode: {
+        x: '__median',
+        y: '__cat',
+        min: '__min',
+        q1: '__q1',
+        median: '__median',
+        q3: '__q3',
+        max: '__max',
+        low: '__low',
+        high: '__high',
+      },
+      orientation: 'horizontal',
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    adjustments: [{ type: 'dodge' }],
+    marks: [
+      { type: 'line', encode: { x: '__max', y: '__cat' } },
+      { type: 'rect', encode: { x: '__q1', x2: '__q3', y: '__cat' } },
+      { type: 'point', encode: { x: '__median', y: '__cat' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'gauge',
+      encode: { x: '__name', y: '__value' },
+      min: 0,
+      max: 100,
+      startAngle: -135,
+      endAngle: 135,
+      innerRadius: '72%',
+      outerRadius: '92%',
+    }),
+  ).toEqual({
+    coordinate: {
+      type: 'polar',
+      innerRadius: '72%',
+      outerRadius: '92%',
+      startAngle: (-135 * Math.PI) / 180,
+      endAngle: (135 * Math.PI) / 180,
+    },
+    marks: [{ type: 'arc', encode: { angle: '__value', group: '__name' } }],
+  });
+});
