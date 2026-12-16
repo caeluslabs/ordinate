@@ -269,7 +269,9 @@ assert.ok(
 );
 for (const excluded of [
   'var lineSeriesCompiler',
+  'var boxplotSeriesCompiler',
   'var candlestickSeriesCompiler',
+  'var gaugeSeriesCompiler',
   'var pieSeriesCompiler',
   'var heatmapSeriesCompiler',
   'var histogramSeriesCompiler',

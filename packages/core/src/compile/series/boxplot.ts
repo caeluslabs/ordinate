@@ -183,6 +183,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       const horiz = parsed.specFields?.['orientation'] === 'horizontal';
 
       if (raw['encode'] !== undefined) {
+        if (labels !== undefined) invalidOption("'labels' requires numeric data", 'labels');
         const encoding = checkObj(
           raw['encode'],
           BOXPLOT_ENCODE_KEYS,

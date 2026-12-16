@@ -36,16 +36,9 @@
 | `rangeBar`, `orientation: 'horizontal'`  | rect (`x`, `x2`)  | cartesian, transpose     | as above                                         |
 | `rangeArea`                              | area (`y`, `y2`)  | cartesian                | none                                             |
 | `rangeArea`, `smooth` or `step`          | area with `curve` | cartesian                | none                                             |
-| `rangeBar`                               | rect (`y`, `y2`)  | cartesian                | `dodge` when other `rangeBar` series share axes  |
-| `rangeBar`, `orientation: 'horizontal'`  | rect (`x`, `x2`)  | cartesian, transpose     | as above                                         |
-| `rangeArea`                              | area (`y`, `y2`)  | cartesian                | none                                             |
-| `rangeArea`, `smooth` or `step`          | area with `curve` | cartesian                | none                                             |
 | `candlestick`                            | line (wick), rect | cartesian                | `dodge` when other `candlestick` share axes      |
 | `waterfall`                              | rect (`y`, `y2`)  | cartesian                | `cumulative` transform, `dodge` when shared axes |
 | `waterfall`, `orientation: 'horizontal'` | rect (`x`, `x2`)  | cartesian, transpose     | as above                                         |
-| `boxplot`                                | line, rect, point | cartesian                | `dodge` when other `boxplot` share axes          |
-| `boxplot`, `orientation: 'horizontal'`   | line, rect, point | cartesian, transpose     | as above                                         |
-| `gauge`                                  | arc               | polar (start/end angles) | none                                             |
 | `boxplot`                                | line, rect, point | cartesian                | `dodge` when other `boxplot` share axes          |
 | `boxplot`, `orientation: 'horizontal'`   | line, rect, point | cartesian, transpose     | as above                                         |
 | `gauge`                                  | arc               | polar (start/end angles) | none                                             |

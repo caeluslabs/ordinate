@@ -156,6 +156,15 @@ describe('boxplot validation and normalization', () => {
     expect(() =>
       normalizeOptions({
         type: 'boxplot',
+        labels: ['A'],
+        data: [{ group: 'A', min: 1, q1: 2, med: 3, q3: 4, max: 5 }],
+        encode: { x: 'group', min: 'min', q1: 'q1', median: 'med', q3: 'q3', max: 'max' },
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'invalid-option', path: 'labels' }));
+
+    expect(() =>
+      normalizeOptions({
+        type: 'boxplot',
         data: [[1, 2, 3]],
         stack: 's',
       }),

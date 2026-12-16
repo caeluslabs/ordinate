@@ -7,6 +7,7 @@ import type {
   SeriesOrigin,
 } from '../animate/reconciler.js';
 import type {
+  BoxplotSummary,
   CandlestickDatum,
   ChartOptions,
   ChartPatch,
@@ -15,6 +16,7 @@ import type {
   Datum,
   EventMap,
   FullOptions,
+  GaugeData,
   InitOptions,
   Key,
   NumericData,
@@ -90,7 +92,10 @@ type InferData<Row> = {
     | PieData
     | RangePointData
     | readonly CandlestickDatum[]
-    | readonly WaterfallItem[];
+    | readonly WaterfallItem[]
+    | readonly (readonly number[])[]
+    | readonly BoxplotSummary[]
+    | GaugeData;
 };
 
 /** Typed helper for defining and inferring chart options (identity at runtime). */
