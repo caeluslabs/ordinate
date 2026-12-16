@@ -1,5 +1,13 @@
 # @caelushq/ordinate
 
+## 0.9.0
+
+### Minor Changes
+
+- 0d8083f: Add `boxplot` and `gauge` series compilers (`Chart.use(boxplot)`, `Chart.use(gauge)`) with full tree-shaking via `SeriesNormalizer.parseSource`.
+- 157378a: Add `candlestick` and `waterfall` cartesian series compilers, public v0.4 contract types, modular `/series` exports, and playground examples.
+- a07b8af: Add `rangeBar` and `rangeArea` cartesian series compilers, public v0.4 contract types, modular `/series` exports, and playground examples.
+
 ## 0.8.0
 
 ### Minor Changes
