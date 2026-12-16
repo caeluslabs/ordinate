@@ -180,6 +180,12 @@ describe('gauge compilation and interaction', () => {
     expect(toSvg(out.scene)).toContain('<svg');
   });
 
+  it('maps the midpoint of very large finite bounds to the middle of the arc', () => {
+    const out = render({ type: 'gauge', min: -1e308, max: 1e308, data: [0] });
+    const arcs = flatten(out.scene.root).filter((n): n is ArcNode => n.kind === 'arc');
+    expect(arcs[1]?.endAngle).toBeCloseTo(0);
+  });
+
   it('omits pointer and value text when disabled and clamps below min', () => {
     const out = render({
       type: 'gauge',

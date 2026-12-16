@@ -68,13 +68,18 @@ export function computeBoxplotSummary(
   if (!Array.isArray(rawSamples) || rawSamples.length === 0) {
     invalidOption('Boxplot sample array must be non-empty', path);
   }
-  const sorted = rawSamples.map((v, i) => checkNumber(v, `${path}[${i}]`)).sort((a, b) => a - b);
+  const sorted = Array.from(rawSamples, (v, i) => checkNumber(v, `${path}[${i}]`)).sort(
+    (a, b) => a - b,
+  );
 
   const quantile = (p: number): number => {
     const h = (sorted.length - 1) * p;
     const lo = Math.floor(h);
     const hi = Math.ceil(h);
-    return sorted[lo]! + (h - lo) * (sorted[hi]! - sorted[lo]!);
+    const a = sorted[lo]!;
+    const b = sorted[hi]!;
+    const t = h - lo;
+    return a < 0 && b > 0 ? a * (1 - t) + b * t : a + t * (b - a);
   };
 
   const q1 = quantile(0.25);

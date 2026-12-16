@@ -36,6 +36,13 @@ const GAUGE_STYLE_SCHEMA: ObjectSchema = {
   valueText: vBool,
 };
 
+function gaugeRatio(value: number, min: number, max: number): number {
+  if (value <= min) return 0;
+  if (value >= max) return 1;
+  const span = max - min;
+  return Number.isFinite(span) ? (value - min) / span : (value / 2 - min / 2) / (max / 2 - min / 2);
+}
+
 /** Registered Scene IR compiler for polar `gauge` KPI series. */
 export const gaugeSeriesCompiler: SeriesCompiler = {
   type: 'gauge',
@@ -50,7 +57,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
         if (spec.type !== 'gauge') return '—';
         const v = table.col(spec.encode.y)(index);
         if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-        const ratio = Math.min(1, Math.max(0, (v - spec.min) / (spec.max - spec.min)));
+        const ratio = gaugeRatio(v, spec.min, spec.max);
         const pct = Number((ratio * 100).toFixed(1));
         return `${format(v, fmt)} (${pct}%)`;
       },
@@ -195,8 +202,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     }
 
     const { min, max } = s.spec;
-    const clamped = Math.min(max, Math.max(min, rawValue));
-    const ratio = (clamped - min) / (max - min);
+    const ratio = gaugeRatio(rawValue, min, max);
     const coord = s.composition.coordinate;
     const startRad = coord.startAngle ?? (-135 * Math.PI) / 180;
     const endRad = coord.endAngle ?? (135 * Math.PI) / 180;

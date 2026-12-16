@@ -86,6 +86,12 @@ function createHeadlessChartEnv(width = 480, height = 280) {
 }
 
 describe('waterfall validation and errors', () => {
+  it('rejects an overflowing total at the offending observation', () => {
+    expect(() => normalizeOptions({ type: 'waterfall', data: [1e308, 1e308] })).toThrowError(
+      expect.objectContaining({ code: 'invalid-option', path: 'data[1]' }),
+    );
+  });
+
   it('rejects malformed items, mismatched labels, log value axes, and disallowed options', () => {
     expect(() =>
       normalizeOptions({ type: 'waterfall', data: [{ name: 'A', extra: 1 }] }),

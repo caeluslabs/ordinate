@@ -99,6 +99,14 @@ function flatten(node: SceneNode): SceneNode[] {
 }
 
 describe('computeBoxplotSummary', () => {
+  it('interpolates finite quartiles across extreme signed samples', () => {
+    expect(computeBoxplotSummary([-1e308, 1e308])).toMatchObject({
+      q1: -5e307,
+      median: 0,
+      q3: 5e307,
+    });
+  });
+
   it('computes R-7 quartiles, Tukey 1.5xIQR clamped whiskers, and outliers', () => {
     expect(computeBoxplotSummary([10, 20, 30, 40, 50])).toEqual({
       min: 10,

@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-16 (package version 0.7.5, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
+Verified on 2026-12-17 (package version 0.8.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Current million-point measurements](BENCHMARKS.md#dense-line-columns-and-automated-history)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      93,389 B |      93,427 B |    382,684 B |         94,208 B |              781 B |
+| `dist/index.js`      |      93,389 B |      93,489 B |    382,948 B |         94,208 B |              719 B |
 | `dist/core.js`       |      47,118 B |      48,638 B |    186,479 B |         49,152 B |              514 B |
-| `dist/series.js`     |      33,141 B |      33,163 B |    150,556 B |         34,048 B |              885 B |
+| `dist/series.js`     |      33,141 B |      33,223 B |    150,820 B |         34,048 B |              825 B |
 | `dist/components.js` |      22,908 B |      24,917 B |     91,175 B |         25,088 B |              171 B |
 | `dist/renderers.js`  |       7,835 B |       8,302 B |     27,754 B |          9,216 B |              914 B |
-| `dist/all.js`        |      93,390 B |      93,429 B |    382,696 B |         94,208 B |              779 B |
-| `dist/internal.js`   |      95,498 B |      95,537 B |    391,063 B |         96,256 B |              719 B |
+| `dist/all.js`        |      93,390 B |      93,491 B |    382,960 B |         94,208 B |              717 B |
+| `dist/internal.js`   |      95,498 B |      95,598 B |    391,327 B |         96,256 B |              658 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,8 +38,8 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 66,619 B |   66,656 B |          185,709 B |         67,584 B |              928 B |
-| Bar + Canvas                        | 36,119 B |   36,669 B |           99,461 B |         38,656 B |              730 B |
+| Root                                | 66,619 B |   66,703 B |          185,815 B |         67,584 B |              881 B |
+| Bar + Canvas                        | 36,119 B |   36,668 B |           99,461 B |         38,656 B |              731 B |
 | Line + Canvas                       | 38,154 B |   38,671 B |          104,286 B |         40,704 B |              763 B |
 | Bar + Canvas + tooltip              | 39,088 B |   39,737 B |          107,093 B |         41,984 B |              631 B |
 | Bar + Canvas + a11y                 | 38,422 B |   39,108 B |          105,045 B |         41,472 B |              594 B |
@@ -47,10 +47,12 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 #### Statistical & KPI series (`boxplot` and `gauge`) PR justification for size review
 
+Gauge proportions and boxplot quartiles handle finite samples spanning both extremes of the number range. Waterfall rejects a non-finite cumulative total at the observation that caused it.
+
 Adding `boxplot` and `gauge` adds two tree-shakeable series compilers (`src/compile/series/boxplot.ts` and `src/compile/series/gauge.ts`) reusing `SeriesNormalizer.parseSource`, `SeriesTraits.formatCell`, `extraDomainFields`, and shared polar radius helpers (`parseRadius` / `resolveRadiusPx` extracted from `pie.ts` into `helpers.ts`).
 
-- **Entries:** `dist/series.js` (+5,235 B to 33,163 B), `dist/index.js` (+5,241 B to 93,427 B), `dist/all.js` (+5,241 B to 93,429 B), and `dist/internal.js` (+5,228 B to 95,537 B) grow beyond the 2,304 B single-PR allowance because both new series compilers are bundled into the batteries-included and `/series` entries, so their baselines and ceilings update to 33,141–95,498 B / 34,048–96,256 B with 719–885 B headroom. Deduplicating `BUILTIN_SERIES_TYPES` between `src/registry/reserved.ts` and `src/normalize/normalize-core.ts` keeps `dist/core.js` at 48,638 B (+1,520 B over its unchanged 47,118 B baseline, within `entryGrowthBytes: 2,304` and a bumped 49,152 B ceiling leaving 514 B headroom), while `dist/components.js` (24,917 B, ceiling 25,088 B) and `dist/renderers.js` (8,302 B, ceiling 9,216 B) retain their existing limits.
-- **Consumers:** `root` grows by 4,186 B to 66,656 B because `@caelushq/ordinate` registers all built-in series; its baseline and ceiling update to 66,619 B / 67,584 B (928 B headroom). All five modular consumer fixtures (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) retain their exact previous baselines and ceilings with 594–763 B headroom and zero leaked compiler code.
+- **Entries:** `dist/series.js` (+5,295 B to 33,223 B), `dist/index.js` (+5,303 B to 93,489 B), `dist/all.js` (+5,303 B to 93,491 B), and `dist/internal.js` (+5,289 B to 95,598 B) grow beyond the 2,304 B single-PR allowance because both new series compilers are bundled into the batteries-included and `/series` entries, so their baselines and ceilings update to 33,141–95,498 B / 34,048–96,256 B with 658–825 B headroom. Deduplicating `BUILTIN_SERIES_TYPES` between `src/registry/reserved.ts` and `src/normalize/normalize-core.ts` keeps `dist/core.js` at 48,638 B (+1,520 B over its unchanged 47,118 B baseline, within `entryGrowthBytes: 2,304` and a bumped 49,152 B ceiling leaving 514 B headroom), while `dist/components.js` (24,917 B, ceiling 25,088 B) and `dist/renderers.js` (8,302 B, ceiling 9,216 B) retain their existing limits.
+- **Consumers:** `root` grows by 4,233 B to 66,703 B because `@caelushq/ordinate` registers all built-in series; its baseline and ceiling update to 66,619 B / 67,584 B (881 B headroom). All five modular consumer fixtures (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) retain their exact previous baselines and ceilings with 594–763 B headroom and zero leaked compiler code.
 
 #### Financial series (`candlestick` and `waterfall`) PR justification for size review
 

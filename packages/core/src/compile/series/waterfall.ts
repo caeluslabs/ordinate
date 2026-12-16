@@ -169,7 +169,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         }
         const delta = checkNumber(rawVal, valPath);
         const start = running;
-        running += delta;
+        running = checkNumber(running + delta, valPath);
         rows.push({
           __cat: cat,
           __start: start,
