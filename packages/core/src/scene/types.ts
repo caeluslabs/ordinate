@@ -59,6 +59,8 @@ export interface PathNode extends NodeBase {
   readonly kind: 'path';
   /** SVG path data. */
   readonly d: string;
+  /** Independent axis-aligned M/L segments for direct replay, [x0,y0,x1,y1,...]. */
+  readonly segments?: readonly number[] | undefined;
 }
 export interface ArcNode extends NodeBase {
   readonly kind: 'arc';

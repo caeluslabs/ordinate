@@ -222,6 +222,11 @@ describe('boxplot compilation, dodging, orientation, and interaction', () => {
     expect(rects[0]!.width).toBe(28);
     expect(whiskers).toHaveLength(2);
     expect(medians).toHaveLength(2);
+    for (const path of [...whiskers, ...medians]) {
+      expect(path.segments).toBeUndefined();
+      expect(toSvg(out.scene)).toContain(`d="${path.d}"`);
+      expect(structuredClone(path)).toEqual(path);
+    }
     expect(medians[0]!.style?.stroke).toBe('#111111');
     expect(outliers).toHaveLength(2);
     expect(outliers[0]!.r).toBe(4);
@@ -238,6 +243,28 @@ describe('boxplot compilation, dodging, orientation, and interaction', () => {
     expect(summaryOut.data.axes.get('y')!.domain![0]).toBeLessThanOrEqual(5);
     expect(summaryOut.data.axes.get('y')!.domain![1]).toBeGreaterThanOrEqual(70);
   });
+
+  it.each(['vertical', 'horizontal'])(
+    'preserves full SVG data for dense %s boxes',
+    (orientation) => {
+      const raw = [1, 2, 3, 4, 5];
+      const out = render({
+        type: 'boxplot',
+        orientation,
+        data: Array.from({ length: 600 }, () => raw),
+      });
+      const paths = flatten(out.scene.root).filter(
+        (n): n is PathNode => n.kind === 'path' && !!n.segments,
+      );
+      expect(paths).toHaveLength(1200);
+      const svg = toSvg(out.scene);
+      for (const path of paths.slice(0, 2)) {
+        expect(path.d.match(/-?[\d.]+/g)?.map(Number)).toEqual(path.segments);
+        expect(svg).toContain(`d="${path.d}"`);
+        expect(structuredClone(path)).toEqual(path);
+      }
+    },
+  );
 
   it('supports horizontal orientation, dodging across multiple series, and record encode', () => {
     const out = render({

@@ -1,21 +1,20 @@
+import { linearBaseline, cartesianCompiler } from './helpers.js';
+import { rectMarks } from './rect-marks.js';
 import type { Category, WaterfallStyle } from '../../api/ordinate-api.js';
-import { categoryKey } from '../../data/category.js';
 import { invalidOption } from '../../diagnostics/errors.js';
-import { unknownMessage } from '../../diagnostics/suggest.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import type { AnyRow, NormalizedDataSource } from '../../normalize/types.js';
 import {
-  checkArray,
+  isFiniteNum,
+  checkCategory,
   checkBool,
   checkColor,
-  checkEnum,
   checkGraphicStyle,
   checkNumber,
   checkObj,
   checkSchema,
   defined,
-  fail,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
@@ -23,19 +22,10 @@ import {
   type ObjectSchema,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
-import { resolveColor } from '../../theme/theme.js';
-import {
-  barRadii,
-  mapCoord,
-  resolveStyleColors,
-  round,
-  type BarCornerMask,
-  type DatumAnchor,
-  type SeriesCompiler,
-  type SeriesCompilerContext,
-} from '../series-compiler.js';
+import { styleColor } from './style-color.js';
+import { resolveStyleColors, round, type SeriesCompiler } from '../series-compiler.js';
+import { initGroups, parseBand, finalizeGroup, bandSlot } from './bands.js';
 
-const ORIENTATIONS = ['vertical', 'horizontal'] as const;
 const WATERFALL_ENCODE_KEYS = /* @__PURE__ */ words('x y total');
 const WATERFALL_ITEM_KEYS = /* @__PURE__ */ words('name value total');
 
@@ -47,17 +37,6 @@ const WATERFALL_STYLE_SCHEMA: ObjectSchema = {
   totalColor: checkColor,
   connector: (v, p) => (typeof v === 'boolean' ? v : checkGraphicStyle(v, p)),
 };
-
-function checkCategoryValue(value: unknown, path: string): Category {
-  if (
-    typeof value === 'string' ||
-    (typeof value === 'number' && Number.isFinite(value)) ||
-    (value instanceof Date && Number.isFinite(value.getTime()))
-  ) {
-    return value;
-  }
-  invalidOption('Expected a string, finite number, or valid Date', path);
-}
 
 /** Registered Scene IR compiler for cartesian `waterfall` series. */
 export const waterfallSeriesCompiler: SeriesCompiler = {
@@ -78,7 +57,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         const getTotal = table.col(spec.encode.total);
         return (i) => {
           const v = getTotal(i) ? getEnd(i) : getDelta(i);
-          return typeof v === 'number' && Number.isFinite(v) ? v : null;
+          return isFiniteNum(v) ? v : null;
         };
       },
       formatCell: (spec, table, index, fmt, format) => {
@@ -100,36 +79,15 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
       isValue && spec.type === 'waterfall'
         ? [(spec.orientation === 'horizontal' ? spec.encode.x2 : spec.encode.y2)!]
         : [],
-    initChart: () => new Map<string, number>(),
-    parseSeries({ raw, path, axes, axis, chartState }) {
-      const orientation =
-        raw['orientation'] === undefined
-          ? 'vertical'
-          : checkEnum(
-              raw['orientation'],
-              ORIENTATIONS,
-              'orientation',
-              joinPath(path, 'orientation'),
-            );
-      if (axes[orientation === 'horizontal' ? axis!.x : axis!.y]?.type === 'log') {
-        fail(
-          'unsupported',
-          "Log scale is not supported for 'waterfall' series",
-          joinPath(path, 'axis'),
-        );
-      }
-      const groups = chartState as Map<string, number>;
-      const key = `${orientation}:${axis!.x}:${axis!.y}`;
-      groups.set(key, (groups.get(key) ?? 0) + 1);
-      return { specFields: { orientation } };
-    },
+    initChart: initGroups,
+    parseSeries: (ctx) => parseBand(ctx, 'waterfall'),
+    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
-      const { raw, path, sharedData, sharedKey, recordKey, keysFor, parsed, labels } = ctx;
+      const { raw, path, parsed, labels } = ctx;
       const horiz = parsed.specFields?.['orientation'] === 'horizontal';
       const p = (k: string) => joinPath(path, k);
       const dataPath = p('data');
-      const encodePath = p('encode');
-      const localData = raw['data'];
+
       const makeEncode = () =>
         horiz
           ? { x: '__start', x2: '__end', y: '__cat', delta: '__delta', total: '__total' }
@@ -182,46 +140,16 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
 
       if (raw['encode'] !== undefined) {
         if (labels !== undefined) invalidOption("'labels' requires numeric data", 'labels');
-        const encoding = checkObj(
-          raw['encode'],
-          WATERFALL_ENCODE_KEYS,
-          'encoding channel',
-          encodePath,
-        );
-        const rows =
-          localData === undefined
-            ? sharedData
-            : Array.isArray(localData) && localData.every(isPlainObject)
-              ? localData
-              : invalidOption('Expected an array of records', dataPath);
-        if (!rows) invalidOption('Series requires a data source', dataPath);
-        const keys = keysFor(rows);
-        let dataKey = sharedKey;
-        if (raw['dataKey'] !== undefined) {
-          dataKey = recordKey(raw['dataKey'], p('dataKey'), rows);
-        } else if (localData !== undefined && sharedKey !== undefined) {
-          if (keys.includes(sharedKey)) recordKey(sharedKey, 'dataKey', rows);
-          else dataKey = undefined;
-        }
-        const field = (ch: string) => {
-          const fp = `${encodePath}.${ch}`;
-          const name = encoding[ch];
-          if (typeof name !== 'string' || !name) {
-            invalidOption('Expected a non-empty string', fp);
-          }
-          if (keys.length > 0 && !keys.includes(name)) {
-            fail('unknown-field', unknownMessage('field', name, keys), fp);
-          }
-          return name;
-        };
+        const { rows, dataKey, field, sourcePath, encoding } =
+          ctx.readRecords(WATERFALL_ENCODE_KEYS);
         const xField = field('x');
         const yField = field('y');
         const totalField = encoding['total'] !== undefined ? field('total') : undefined;
-        const sourcePath = localData === undefined ? 'data' : dataPath;
+
         const stepRows: AnyRow[] = [];
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i]!;
-          const cat = checkCategoryValue(row[xField], `${sourcePath}[${i}].${xField}`);
+          const cat = checkCategory(row[xField], `${sourcePath}[${i}].${xField}`);
           const isTotal =
             totalField !== undefined
               ? checkBool(row[totalField], false, `${sourcePath}[${i}].${totalField}`)
@@ -246,18 +174,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         };
       }
 
-      if (raw['dataKey'] !== undefined) {
-        invalidOption("'dataKey' requires 'encode'", p('dataKey'));
-      }
-      if (localData === undefined) {
-        invalidOption(
-          sharedData !== undefined
-            ? "Record data requires 'encode'"
-            : 'Series requires a data source',
-          sharedData !== undefined ? encodePath : dataPath,
-        );
-      }
-      const dataArr = checkArray(localData, dataPath);
+      const dataArr = ctx.readArray();
       if (labels !== undefined && labels.length !== dataArr.length) {
         invalidOption(
           `labels length (${labels.length}) must match data length (${dataArr.length})`,
@@ -298,16 +215,6 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         encode: makeEncode(),
       };
     },
-    finalizeSeries(pending, chartState) {
-      const spec = pending.spec as Extract<SeriesSpec, { type: 'waterfall' }>;
-      if (
-        ((chartState as Map<string, number>).get(
-          `${spec.orientation}:${pending.base.axis!.x}:${pending.base.axis!.y}`,
-        ) ?? 0) > 1
-      ) {
-        return { spec: { ...spec, grouped: true } as SeriesSpec };
-      }
-    },
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'waterfall' }>;
       const horiz = spec.orientation === 'horizontal';
@@ -326,196 +233,96 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
       };
     },
   },
-  compile(ctx: SeriesCompilerContext) {
-    const {
-      series: s,
-      seriesIndex: idx,
-      table,
-      baseColor,
-      states,
-      theme,
-      plot,
-      scales,
-      hidden,
-      nodeRef,
-      adjustments,
-    } = ctx;
-    if (hidden?.has(s.id) || s.spec.type !== 'waterfall' || !s.axis) {
-      return { nodes: [], anchors: [] };
-    }
+  compile: /* @__PURE__ */ cartesianCompiler(
+    'waterfall',
+    (ctx, wfSpec, catBuilt, valBuilt, horiz) => {
+      const { table, series: s, theme, seriesIndex: idx, baseColor } = ctx;
+      if (valBuilt.kind !== 'linear') return;
+      const catField = horiz ? wfSpec.encode.y : wfSpec.encode.x;
+      const startField = horiz ? wfSpec.encode.x : wfSpec.encode.y;
+      const endField = (horiz ? wfSpec.encode.x2 : wfSpec.encode.y2)!;
+      const len = table.rawData.length;
+      const getCat = table.col(catField);
+      const getStart = table.col(startField);
+      const getEnd = table.col(endField);
+      const getDelta = table.col(wfSpec.encode.delta);
+      const getTotal = table.col(wfSpec.encode.total);
 
-    const wfSpec = s.spec;
-    const xBuilt = scales.get(s.axis.x);
-    const yBuilt = scales.get(s.axis.y);
-    if (!xBuilt || !yBuilt) return { nodes: [], anchors: [] };
+      const { thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz);
 
-    const horiz =
-      s.composition.coordinate.type === 'cartesian' && s.composition.coordinate.transpose === true;
-    const catBuilt = horiz ? yBuilt : xBuilt;
-    const valBuilt = horiz ? xBuilt : yBuilt;
-    if (valBuilt.kind !== 'linear') return { nodes: [], anchors: [] };
+      const wfStyle = s.style as WaterfallStyle | undefined;
+      const positiveColor = styleColor(ctx, 'positiveColor', '#16a34a');
+      const negativeColor = styleColor(ctx, 'negativeColor', '#dc2626');
+      const totalColor = styleColor(ctx, 'totalColor', baseColor);
+      const connectorCfg = wfStyle?.connector;
+      const connectorStyle =
+        connectorCfg === false
+          ? undefined
+          : {
+              ...(theme.tokens.border !== undefined && { stroke: theme.tokens.border }),
+              strokeWidth: 1,
+              lineDash: [3, 3] as readonly number[],
+              ...(typeof connectorCfg === 'object' && connectorCfg !== null
+                ? resolveStyleColors(connectorCfg, theme, `series[${idx}].style.connector`)
+                : {}),
+            };
 
-    const catField = horiz ? wfSpec.encode.y : wfSpec.encode.x;
-    const startField = horiz ? wfSpec.encode.x : wfSpec.encode.y;
-    const endField = (horiz ? wfSpec.encode.x2 : wfSpec.encode.y2)!;
-    const dodge = adjustments.dodgeBySeries.get(s.id) ?? { peers: [s.id], index: 0, count: 1 };
-    const slotGap = dodge.count > 1 ? 2 : 0;
+      const basePx = linearBaseline(valBuilt.scale);
+      const marks = rectMarks(ctx, horiz, basePx, { roundCenter: true });
+      const connectorNodes: SceneNode[] = [];
+      let prev: { readonly pEnd: number; readonly pos: number } | undefined;
 
-    const len = table.rawData.length;
-    const getCat = table.col(catField);
-    const getStart = table.col(startField);
-    const getEnd = table.col(endField);
-    const getDelta = table.col(wfSpec.encode.delta);
-    const getTotal = table.col(wfSpec.encode.total);
-    const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
+      for (let i = 0; i < len; i++) {
+        const start = getStart(i);
+        const end = getEnd(i);
+        if (!isFiniteNum(start) || !isFiniteNum(end)) {
+          prev = undefined;
+          continue;
+        }
 
-    const rawBand =
-      catBuilt.kind === 'band'
-        ? catBuilt.scale.bandwidth
-        : Math.max(4, ((horiz ? plot.height : plot.width) / Math.max(1, len)) * 0.65);
-    const barThickness = Math.max(1, (rawBand - slotGap * (dodge.count - 1)) / dodge.count);
+        const rawCat = getCat(i);
+        const pos = position(rawCat);
+        if (pos === undefined) {
+          prev = undefined;
+          continue;
+        }
 
-    const wfStyle = s.style as WaterfallStyle | undefined;
-    const explicitStyle = resolveStyleColors(wfStyle, theme, `series[${idx}].style`);
-    const borderRadius = wfStyle?.borderRadius;
-    const positiveColor =
-      wfStyle?.positiveColor !== undefined
-        ? resolveColor(wfStyle.positiveColor, theme.tokens, `series[${idx}].style.positiveColor`)
-        : '#16a34a';
-    const negativeColor =
-      wfStyle?.negativeColor !== undefined
-        ? resolveColor(wfStyle.negativeColor, theme.tokens, `series[${idx}].style.negativeColor`)
-        : '#dc2626';
-    const totalColor =
-      wfStyle?.totalColor !== undefined
-        ? resolveColor(wfStyle.totalColor, theme.tokens, `series[${idx}].style.totalColor`)
-        : baseColor;
-    const connectorCfg = wfStyle?.connector;
-    const connectorStyle =
-      connectorCfg === false
-        ? undefined
-        : {
-            ...(theme.tokens.border !== undefined && { stroke: theme.tokens.border }),
-            strokeWidth: 1,
-            lineDash: [3, 3] as readonly number[],
-            ...(typeof connectorCfg === 'object' && connectorCfg !== null
-              ? resolveStyleColors(connectorCfg, theme, `series[${idx}].style.connector`)
-              : {}),
-          };
+        const p0 = valBuilt.scale(start);
+        const p1 = valBuilt.scale(end);
+        const isTotal = Boolean(getTotal(i));
+        const delta = getDelta(i);
+        const semanticFill = isTotal
+          ? totalColor
+          : typeof delta === 'number' && delta < 0
+            ? negativeColor
+            : positiveColor;
 
-    const baseVal = Math.min(Math.max(0, valBuilt.scale.domain[0]), valBuilt.scale.domain[1]);
-    const origin = { horiz, basePx: round(valBuilt.scale(baseVal)) };
+        if (connectorStyle && prev) {
+          const fromEdge = round(pos >= prev.pos ? prev.pos + barThickness : prev.pos);
+          const toEdge = round(pos >= prev.pos ? pos : pos + barThickness);
+          const connPos = round(prev.pEnd);
+          connectorNodes.push({
+            kind: 'path',
+            id: `connector-${i}`,
+            d: horiz
+              ? `M ${connPos} ${fromEdge} L ${connPos} ${toEdge}`
+              : `M ${fromEdge} ${connPos} L ${toEdge} ${connPos}`,
+            style: connectorStyle,
+          });
+        }
+        prev = { pEnd: p1, pos };
 
-    const outerBarMasks = new Map<number, BarCornerMask>();
-    const connectorNodes: SceneNode[] = [];
-    const barNodes: SceneNode[] = [];
-    const anchors: DatumAnchor[] = [];
-    let prev: { readonly pEnd: number; readonly pos: number } | undefined;
-
-    for (let i = 0; i < len; i++) {
-      const start = getStart(i);
-      const end = getEnd(i);
-      if (
-        typeof start !== 'number' ||
-        !Number.isFinite(start) ||
-        typeof end !== 'number' ||
-        !Number.isFinite(end)
-      ) {
-        prev = undefined;
-        continue;
+        marks.add(
+          i,
+          pos,
+          barThickness,
+          p0,
+          p1,
+          isTotal ? end : typeof delta === 'number' ? delta : end,
+          semanticFill,
+        );
       }
-
-      const rawCat = getCat(i);
-      const cStart =
-        catBuilt.kind === 'band'
-          ? catBuilt.scale(categoryKey(rawCat))
-          : (() => {
-              const center = mapCoord(catBuilt, rawCat);
-              return center === undefined ? undefined : center - rawBand / 2;
-            })();
-      if (cStart === undefined) {
-        prev = undefined;
-        continue;
-      }
-
-      const pos = cStart + dodge.index * (barThickness + slotGap);
-      const p0 = valBuilt.scale(start);
-      const p1 = valBuilt.scale(end);
-      const isTotal = Boolean(getTotal(i));
-      const delta = getDelta(i);
-      const semanticFill = isTotal
-        ? totalColor
-        : typeof delta === 'number' && delta < 0
-          ? negativeColor
-          : positiveColor;
-
-      const rx = round(horiz ? Math.min(p0, p1) : pos);
-      const ry = round(horiz ? pos : Math.min(p0, p1));
-      const rw = round(horiz ? Math.abs(p1 - p0) : barThickness);
-      const rh = round(horiz ? barThickness : Math.abs(p1 - p0));
-
-      let mask: BarCornerMask | undefined;
-      if (p0 !== p1) {
-        mask = horiz
-          ? p1 > p0
-            ? [0, 1, 1, 0]
-            : [1, 0, 0, 1]
-          : p1 < p0
-            ? [1, 1, 0, 0]
-            : [0, 0, 1, 1];
-        outerBarMasks.set(i, mask);
-      }
-      const radius = barRadii(mask, borderRadius);
-      const style = { fill: semanticFill, ...explicitStyle };
-
-      if (connectorStyle && prev) {
-        const fromEdge = round(pos >= prev.pos ? prev.pos + barThickness : prev.pos);
-        const toEdge = round(pos >= prev.pos ? pos : pos + barThickness);
-        const connPos = round(prev.pEnd);
-        connectorNodes.push({
-          kind: 'path',
-          id: `connector-${i}`,
-          d: horiz
-            ? `M ${connPos} ${fromEdge} L ${connPos} ${toEdge}`
-            : `M ${fromEdge} ${connPos} L ${toEdge} ${connPos}`,
-          style: connectorStyle,
-        });
-      }
-      prev = { pEnd: p1, pos };
-
-      barNodes.push({
-        kind: 'rect',
-        x: rx,
-        y: ry,
-        width: rw,
-        height: rh,
-        ...(radius !== undefined && { radius }),
-        style,
-        ref: nodeRef(i),
-      });
-      anchors.push({
-        seriesId: s.id,
-        dataIndex: i,
-        key: keyAt(i),
-        x: round(rx + rw / 2),
-        y: round(ry + rh / 2),
-        color: style.fill ?? semanticFill,
-        kind: 'rect',
-        value: isTotal ? end : typeof delta === 'number' ? delta : end,
-      });
-    }
-
-    return {
-      nodes: [...connectorNodes, ...barNodes],
-      anchors,
-      origin,
-      meta: {
-        seriesId: s.id,
-        type: 'waterfall',
-        states,
-        ...(borderRadius !== undefined && { borderRadius }),
-        ...(outerBarMasks.size > 0 && { outerBarMasks }),
-      },
-    };
-  },
+      return marks.finish(connectorNodes);
+    },
+  ),
 };

@@ -3,6 +3,7 @@ import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import {
+  isFiniteNum,
   checkArray,
   checkColor,
   checkNumber,
@@ -16,7 +17,7 @@ import {
   type ObjectSchema,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
-import { resolveColor } from '../../theme/theme.js';
+import { styleColor } from './style-color.js';
 import {
   resolveStyleColors,
   round,
@@ -56,7 +57,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
       formatCell: (spec, table, index, fmt, format) => {
         if (spec.type !== 'gauge') return '—';
         const v = table.col(spec.encode.y)(index);
-        if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+        if (!isFiniteNum(v)) return '—';
         const ratio = gaugeRatio(v, spec.min, spec.max);
         const pct = Number((ratio * 100).toFixed(1));
         return `${format(v, fmt)} (${pct}%)`;
@@ -197,7 +198,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     if (maxR <= 0 || table.rawData.length === 0) return { nodes: [], anchors: [] };
 
     const rawValue = table.col(s.spec.encode.y)(0);
-    if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
+    if (!isFiniteNum(rawValue)) {
       return { nodes: [], anchors: [] };
     }
 
@@ -211,10 +212,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     const rawStyle = s.style as GaugeStyle | undefined;
     const explicitStyle = resolveStyleColors(rawStyle, theme, `series[${idx}].style`);
     const cornerRadius = rawStyle?.borderRadius;
-    const trackColor =
-      rawStyle?.trackColor !== undefined
-        ? resolveColor(rawStyle.trackColor, theme.tokens, `series[${idx}].style.trackColor`)
-        : (theme.tokens['border'] ?? '#e2e8f0');
+    const trackColor = styleColor(ctx, 'trackColor', theme.tokens['border'] ?? '#e2e8f0');
     const textColor = theme.tokens['text'] ?? '#0f172a';
     const fill = explicitStyle.fill ?? baseColor;
 

@@ -1,39 +1,18 @@
+import { rectMarks } from './rect-marks.js';
 import type { HistogramBin } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
-import { unknownMessage } from '../../diagnostics/suggest.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
-import {
-  checkArray,
-  checkNumber,
-  checkObj,
-  fail,
-  joinPath,
-  words,
-} from '../../normalize/validate.js';
+import { isFiniteNum, checkNumber, fail, joinPath, words } from '../../normalize/validate.js';
 import { prepareTicks, scaleTick } from '../../scales/ticks.js';
-import type { SceneNode } from '../../scene/types.js';
-import {
-  barRadii,
-  resolveStyleColors,
-  round,
-  type BarCornerMask,
-  type DatumAnchor,
-  type SeriesCompiler,
-  type SeriesCompilerContext,
-} from '../series-compiler.js';
-import { checkBarPieStyle } from './helpers.js';
+import type { SeriesCompiler } from '../series-compiler.js';
+import { linearBaseline, cartesianCompiler, checkBarPieStyle } from './helpers.js';
 
 const MAX_BINS = 10_000;
 const ENCODE_KEYS = /* @__PURE__ */ words('value');
 
 /** Nice bin boundaries covering [min, max]: edges[0] <= min, edges[last] >= max, strictly increasing. */
-function niceEdges(min: number, max: number, targetCount = 5): number[] {
-  if (!Number.isFinite(min) || !Number.isFinite(max)) {
-    throw new RangeError('niceEdges requires finite bounds');
-  }
-  if (min === max) return [min];
-  const [lo, hi] = min < max ? [min, max] : [max, min];
+function niceEdges(lo: number, hi: number, targetCount: number): number[] {
   const prep = prepareTicks(lo, hi, targetCount, true);
   if (!prep || prep.last - prep.first > 1000) return [lo, hi];
   const edges: number[] = [];
@@ -80,10 +59,7 @@ function binValues(values: readonly number[], edges: readonly number[]): readonl
   for (let i = 0; i < values.length; i++) {
     const v = values[i]!;
     if (!Number.isFinite(v) || v < first || v > last) continue;
-    if (v === last) {
-      counts[m - 1]!++;
-      continue;
-    }
+    // Search lower edges only, so the final upper bound stays in the last bin.
     let lo = 0;
     let hi = m - 1;
     while (lo < hi) {
@@ -127,7 +103,7 @@ export function computeHistogramBins(
         throw new RangeError('Histogram bins array requires at least 2 thresholds');
       },
       (v) => {
-        if (typeof v !== 'number' || !Number.isFinite(v)) {
+        if (!isFiniteNum(v)) {
           throw new RangeError('Histogram bin thresholds must be finite numbers');
         }
         return v;
@@ -138,8 +114,10 @@ export function computeHistogramBins(
     );
     return binValues(values, edges);
   }
-  if (values.length === 0) return [];
+  return automaticBins(values, typeof bins === 'number' ? bins : undefined);
+}
 
+function automaticBins(values: readonly number[], bins?: number): readonly HistogramBin[] {
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < values.length; i++) {
@@ -148,7 +126,7 @@ export function computeHistogramBins(
     if (v < min) min = v;
     if (v > max) max = v;
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+  if (min > max) return [];
   if (min === 0) min = 0;
   if (max === 0) max = 0;
   if (min === max) return constantBin(min, values.length);
@@ -174,7 +152,7 @@ export function computeHistogramBins(
     return binValues(values, edges);
   }
 
-  const target = Math.min(50, Math.max(1, Math.ceil(Math.log2(values.length)) + 1));
+  const target = Math.min(50, Math.ceil(Math.log2(values.length)) + 1);
   return binValues(values, niceEdges(min, max, target));
 }
 
@@ -218,63 +196,41 @@ export const histogramSeriesCompiler: SeriesCompiler = {
       const bins = parseBinsOption(raw['bins'], joinPath(path, 'bins'));
       return { specFields: bins !== undefined ? { bins } : {} };
     },
-    parseSource({ raw, path, sharedData, keysFor, parsed }) {
+    parseSource({ raw, path, readArray, readRecords, parsed }) {
       const p = (k: string) => joinPath(path, k);
       if (raw['dataKey'] !== undefined) {
         invalidOption("'dataKey' is not supported on 'histogram' series", p('dataKey'));
       }
-      const dataPath = p('data');
-      const encodePath = p('encode');
-      const localData = raw['data'];
-      const observations: number[] = [];
-      let valueField: string;
-
+      let values: readonly unknown[];
+      let field: string | undefined;
+      let dataPath = p('data');
       if (raw['encode'] !== undefined) {
-        const encoding = checkObj(raw['encode'], ENCODE_KEYS, 'encoding channel', encodePath);
-        const field = encoding['value'];
-        if (typeof field !== 'string' || !field) {
-          invalidOption('Expected a non-empty string', `${encodePath}.value`);
-        }
-        const rows =
-          localData === undefined
-            ? sharedData
-            : Array.isArray(localData) && localData.every(isPlainObject)
-              ? localData
-              : invalidOption('Expected an array of records', dataPath);
-        if (!rows) invalidOption('Series requires a data source', dataPath);
-        const keys = keysFor(rows);
-        if (keys.length > 0 && !keys.includes(field)) {
-          fail('unknown-field', unknownMessage('field', field, keys), `${encodePath}.value`);
-        }
-        const sourcePath = localData === undefined ? 'data' : dataPath;
-        for (let i = 0; i < rows.length; i++) {
-          observations.push(checkNumber(rows[i]![field], `${sourcePath}[${i}].${field}`));
-        }
-        valueField = field;
+        // Binning aggregates observations, so a shared row key does not identify a bin.
+        const records = readRecords(ENCODE_KEYS, false);
+        field = records.field('value');
+        values = records.rows;
+        dataPath = records.sourcePath;
       } else {
-        if (localData === undefined) {
-          invalidOption(
-            sharedData !== undefined
-              ? "Record data requires 'encode'"
-              : 'Series requires a data source',
-            sharedData !== undefined ? encodePath : dataPath,
-          );
-        }
-        const dataArr = checkArray(localData, dataPath);
-        if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
-          invalidOption("Record data requires 'encode'", encodePath);
-        }
-        for (let i = 0; i < dataArr.length; i++) {
-          observations.push(checkNumber(dataArr[i], `${dataPath}[${i}]`));
-        }
-        valueField = '__value';
+        values = readArray();
+        if (isPlainObject(values[0])) invalidOption("Record data requires 'encode'", p('encode'));
       }
-
-      const binsCfg = parsed.specFields?.['bins'] as number | readonly number[] | undefined;
+      const observations = new Array<number>(values.length);
+      for (let i = 0; i < values.length; i++) {
+        const v = field === undefined ? values[i] : (values[i] as Record<string, unknown>)[field];
+        observations[i] = isFiniteNum(v)
+          ? v
+          : checkNumber(v, `${dataPath}[${i}]${field === undefined ? '' : '.' + field}`);
+      }
+      // Explicit edges were validated and snapshotted in parseSeries.
+      const config = parsed.specFields?.['bins'] as number | readonly number[] | undefined;
+      const bins =
+        config === undefined || typeof config === 'number'
+          ? automaticBins(observations, config)
+          : binValues(observations, config);
       return {
-        source: { kind: 'bins', bins: computeHistogramBins(observations, binsCfg) },
+        source: { kind: 'bins', bins },
         encode: { x: '__x0', x2: '__x1', y: '__count' },
-        specFields: { valueField },
+        specFields: { valueField: field ?? '__value' },
       };
     },
     compose(rawSpec) {
@@ -298,55 +254,20 @@ export const histogramSeriesCompiler: SeriesCompiler = {
       };
     },
   },
-  compile(ctx: SeriesCompilerContext) {
-    const {
-      series: s,
-      seriesIndex: idx,
-      table,
-      baseColor,
-      states,
-      theme,
-      scales,
-      hidden,
-      nodeRef,
-    } = ctx;
-    if (hidden?.has(s.id) || s.spec.type !== 'histogram' || !s.axis) {
-      return { nodes: [], anchors: [] };
-    }
-    const xBuilt = scales.get(s.axis.x);
-    const yBuilt = scales.get(s.axis.y);
-    if (!xBuilt || !yBuilt || xBuilt.kind !== 'linear' || yBuilt.kind !== 'linear') {
-      return { nodes: [], anchors: [] };
-    }
-
+  compile: /* @__PURE__ */ cartesianCompiler('histogram', (ctx, spec, xBuilt, yBuilt) => {
+    const { table } = ctx;
+    if (xBuilt.kind !== 'linear' || yBuilt.kind !== 'linear') return;
     const len = table.rawData.length;
-    const getX0 = table.col(s.spec.encode.x);
-    const getX1 = table.col(s.spec.encode.x2);
-    const getCount = table.col(s.spec.encode.y);
-    const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
-    const borderRadius = s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
-    const baseVal = Math.min(Math.max(0, yBuilt.scale.domain[0]), yBuilt.scale.domain[1]);
-    const basePx = yBuilt.scale(baseVal);
-    const origin = { horiz: false, basePx: round(basePx) };
-
-    const outerBarMasks = new Map<number, BarCornerMask>();
-    const nodes: SceneNode[] = [];
-    const anchors: DatumAnchor[] = [];
-    const style = { fill: baseColor, ...explicitStyle };
-    const fillColor = style.fill ?? baseColor;
-
+    const getX0 = table.col(spec.encode.x);
+    const getX1 = table.col(spec.encode.x2);
+    const getCount = table.col(spec.encode.y);
+    const basePx = linearBaseline(yBuilt.scale);
+    const marks = rectMarks(ctx, false, basePx);
     for (let i = 0; i < len; i++) {
       const x0 = getX0(i);
       const x1 = getX1(i);
       const count = getCount(i);
-      if (
-        typeof x0 !== 'number' ||
-        typeof x1 !== 'number' ||
-        typeof count !== 'number' ||
-        !Number.isFinite(x0) ||
-        !Number.isFinite(x1) ||
-        !Number.isFinite(count)
-      ) {
+      if (!isFiniteNum(x0) || !isFiniteNum(x1) || !isFiniteNum(count)) {
         continue;
       }
       const px0 = xBuilt.scale(x0);
@@ -355,51 +276,8 @@ export const histogramSeriesCompiler: SeriesCompiler = {
       const left = Math.min(px0, px1);
       const span = Math.abs(px1 - px0);
       const gap = span > 3 ? 1 : 0;
-      const rx = round(left + gap / 2);
-      const rw = round(Math.max(1, span - gap));
-      const ry = round(Math.min(basePx, p1));
-      const rh = round(Math.abs(p1 - basePx));
-
-      let mask: BarCornerMask | undefined;
-      if (p1 !== basePx) {
-        mask = p1 < basePx ? [1, 1, 0, 0] : [0, 0, 1, 1];
-        outerBarMasks.set(i, mask);
-      }
-      const radius = barRadii(mask, borderRadius);
-
-      nodes.push({
-        kind: 'rect',
-        x: rx,
-        y: ry,
-        width: rw,
-        height: rh,
-        ...(radius !== undefined && { radius }),
-        style,
-        ref: nodeRef(i),
-      });
-      anchors.push({
-        seriesId: s.id,
-        dataIndex: i,
-        key: i,
-        x: rx + rw / 2,
-        y: ry + rh / 2,
-        color: fillColor,
-        kind: 'rect',
-        value: count,
-      });
+      marks.add(i, left + gap / 2, Math.max(1, span - gap), basePx, p1, count);
     }
-
-    return {
-      nodes,
-      anchors,
-      origin,
-      meta: {
-        seriesId: s.id,
-        type: 'histogram',
-        states,
-        ...(borderRadius !== undefined && { borderRadius }),
-        ...(outerBarMasks.size > 0 && { outerBarMasks }),
-      },
-    };
-  },
+    return marks.finish();
+  }),
 };

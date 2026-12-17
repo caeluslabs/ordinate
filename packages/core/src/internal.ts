@@ -5,7 +5,7 @@ export * from './diagnostics/errors.js';
 export * from './diagnostics/suggest.js';
 export * from './registry/registry.js';
 export * from './model/composition.js';
-export * from './model/curve.js';
+export { resolveCurve } from './model/curve.js';
 export * from './model/from-series.js';
 export * from './normalize/types.js';
 export {

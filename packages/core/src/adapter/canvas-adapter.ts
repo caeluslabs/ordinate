@@ -1,4 +1,4 @@
-import { OrdinateError } from '../diagnostics/errors.js';
+import { disposedError, OrdinateError } from '../diagnostics/errors.js';
 import { arcPath, markerPath, normalizeCornerRadii } from '../scene/geometry.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { RectNode, Scene, SceneNode } from '../scene/types.js';
@@ -82,6 +82,29 @@ function paint(
     const stroked = style?.stroke !== undefined;
     set('globalAlpha', alpha);
     if (filled) set('fillStyle', style.fill!);
+    // A solid axis-aligned butt stroke is a filled rectangle. Preserve one
+    // composite operation for translucent strokes with intersecting segments.
+    const line = node.kind === 'path' ? node.segments : undefined;
+    if (
+      line &&
+      stroked &&
+      !filled &&
+      !style.lineDash?.length &&
+      ctx.lineCap === 'butt' &&
+      (line.length === 4 || (alpha === 1 && /^#(?:[a-f0-9]{3}){1,2}$/i.test(style.stroke!)))
+    ) {
+      set('fillStyle', style.stroke!);
+      const w = style.strokeWidth ?? 1;
+      for (let i = 0; i < line.length; i += 4) {
+        const x = line[i]!,
+          y = line[i + 1]!,
+          dx = line[i + 2]! - x,
+          dy = line[i + 3]! - y;
+        if (dx === 0) ctx.fillRect(x - w / 2, y, w, dy);
+        else ctx.fillRect(x, y - w / 2, dx, w);
+      }
+      return;
+    }
     if (stroked) {
       set('strokeStyle', style.stroke!);
       set('lineWidth', style.strokeWidth ?? 1);
@@ -92,7 +115,9 @@ function paint(
       }
     }
 
-    if (
+    if (node.kind === 'rect' && !node.radius && filled && !stroked) {
+      ctx.fillRect(node.x, node.y, node.width, node.height);
+    } else if (
       node.kind === 'rect' ||
       (node.kind === 'circle' && (!node.shape || node.shape === 'circle'))
     ) {
@@ -181,7 +206,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
   );
 
   const live = (): void => {
-    if (disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+    if (disposed) throw disposedError();
   };
 
   const draw = (): void => {

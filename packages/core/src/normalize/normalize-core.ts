@@ -30,6 +30,9 @@ import type {
 } from './types.js';
 import {
   checkArray,
+  checkCategory,
+  isFiniteNum,
+  isValidDate,
   checkColor,
   checkEnum,
   checkGraphicStyle,
@@ -66,9 +69,6 @@ const COMMON_KEYS = /* @__PURE__ */ words(
   'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels radar',
 );
 
-const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isValidDate = (v: unknown): v is Date => v instanceof Date && Number.isFinite(v.getTime());
-
 function checkString(value: unknown, path: string): string {
   if (typeof value !== 'string' || !value) invalidOption('Expected a non-empty string', path);
   return value;
@@ -99,13 +99,6 @@ function checkComponent<T = AnyRow>(
               : `Expected boolean or ${name} object`,
           );
   return { ...defaults, ...obj } as T;
-}
-
-function checkCategory(value: unknown, path: string): Category {
-  if (typeof value === 'string' || isFiniteNum(value) || isValidDate(value)) {
-    return value;
-  }
-  invalidOption('Expected a string, finite number, or valid Date', path);
 }
 
 function checkField(field: string, keys: readonly string[], path: string): void {
@@ -563,54 +556,34 @@ export function normalizeOptionsCore(
     let encode: Record<string, string>;
     let specFields = parsed.specFields;
 
-    if (norm.parseSource) {
-      const custom = norm.parseSource({
-        raw,
-        path,
-        sharedData,
-        sharedKey,
-        recordKey,
-        keysFor,
-        parsed,
-        axes,
-        axis,
-        labels,
-      });
-      source = custom.source;
-      encode = custom.encode;
-      if (custom.specFields) specFields = { ...specFields, ...custom.specFields };
-    } else if (raw['encode'] !== undefined) {
-      const encoding = checkObj(raw['encode'], norm.encodeKeys!, 'encoding channel', encodePath);
+    // Share field, key and source validation across built-in and custom encodings.
+    const readRecords = (allowed: readonly string[], inheritKey = true) => {
+      const encoding = checkObj(raw['encode'], allowed, 'encoding channel', encodePath);
       const rows = localData === undefined ? sharedData : records(localData, dataPath);
       if (!rows) invalidOption('Series requires a data source', dataPath);
       const keys = keysFor(rows);
-      let dataKey = sharedKey;
+      let dataKey = inheritKey ? sharedKey : undefined;
       if (raw['dataKey'] !== undefined) {
         dataKey = recordKey(raw['dataKey'], p('dataKey'), rows);
-      } else if (localData !== undefined && sharedKey !== undefined) {
-        if (keys.includes(sharedKey)) checkRecordIds(rows, sharedKey, 'dataKey');
+      } else if (localData !== undefined && dataKey !== undefined) {
+        if (keys.includes(dataKey)) checkRecordIds(rows, dataKey, 'dataKey');
         else dataKey = undefined;
       }
-      source = defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource;
       const field = (channel: string) => {
         const fp = `${encodePath}.${channel}`;
         const fname = checkString(encoding[channel], fp);
         checkField(fname, keys, fp);
         return fname;
       };
-      const [k1, k2] = norm.reqChannels ?? (['x', 'y'] as const);
-      encode = { [k1]: field(k1), [k2]: field(k2) };
-      for (const ch of ['color', 'size']) {
-        if (encoding[ch] !== undefined) encode[ch] = field(ch);
-      }
-      norm.checkEncode?.(encode, encodePath);
-      if (norm.validateRow) {
-        const sourcePath = localData === undefined ? 'data' : dataPath;
-        rows.forEach((row, i) =>
-          norm.validateRow!(row, encode, `${sourcePath}[${i}].`, chartState),
-        );
-      }
-    } else {
+      return {
+        rows,
+        encoding,
+        dataKey,
+        field,
+        sourcePath: localData === undefined ? 'data' : dataPath,
+      };
+    };
+    const readArray = () => {
       if (raw['dataKey'] !== undefined) {
         invalidOption("'dataKey' requires 'encode'", p('dataKey'));
       }
@@ -622,7 +595,42 @@ export function normalizeOptionsCore(
           sharedData !== undefined ? encodePath : dataPath,
         );
       }
-      const dataArr = checkArray(localData, dataPath);
+      return checkArray(localData, dataPath);
+    };
+    if (norm.parseSource) {
+      const custom = norm.parseSource({
+        raw,
+        path,
+        sharedData,
+        sharedKey,
+        readRecords,
+        readArray,
+        recordKey,
+        keysFor,
+        parsed,
+        axes,
+        axis,
+        labels,
+      });
+      source = custom.source;
+      encode = custom.encode;
+      if (custom.specFields) specFields = { ...specFields, ...custom.specFields };
+    } else if (raw['encode'] !== undefined) {
+      const { rows, encoding, dataKey, field, sourcePath } = readRecords(norm.encodeKeys!);
+      source = defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource;
+      const [k1, k2] = norm.reqChannels ?? (['x', 'y'] as const);
+      encode = { [k1]: field(k1), [k2]: field(k2) };
+      for (const ch of ['color', 'size']) {
+        if (encoding[ch] !== undefined) encode[ch] = field(ch);
+      }
+      norm.checkEncode?.(encode, encodePath);
+      if (norm.validateRow) {
+        rows.forEach((row, i) =>
+          norm.validateRow!(row, encode, `${sourcePath}[${i}].`, chartState),
+        );
+      }
+    } else {
+      const dataArr = readArray();
       const first = dataArr[0];
 
       if (isPlainObject(first)) {

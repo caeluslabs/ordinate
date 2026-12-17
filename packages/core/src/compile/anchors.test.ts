@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { indexAria } from '../chart/a11y.js';
-import { indexAnchorRefs } from '../chart/mark-utils.js';
+import { indexAnchorRefs } from '../chart/mark-fields.js';
 import { indexTooltip, resolveTooltip } from '../chart/tooltip.js';
 import { prepareData } from '../data/engine.js';
 import { normalizeOptions } from '../normalize/normalize.js';

@@ -2,16 +2,23 @@ import type { Datum, Format, TooltipContext } from '../api/ordinate-api.js';
 import { materializeAnchor } from '../compile/anchors.js';
 import type { AnchorColumns } from '../compile/series-compiler.js';
 import { categoryKey } from '../data/category.js';
-import type { DataEngineResult, SeriesTable } from '../data/types.js';
-import { createValueFormatter } from '../layout/layout.js';
+import type { DataEngineResult } from '../data/types.js';
+import { createValueFormatter } from '../layout/format.js';
 import type { ChartLayout, Rect } from '../layout/types.js';
-import type { AnyRow, CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
+import type { AnyRow, CanonicalOptions } from '../normalize/types.js';
 import { containsPoint } from '../scene/bounds.js';
 import type { HitResult } from '../scene/hit-test.js';
 import { findNearestPointHit, POINT_HIT_RADIUS, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
-import { channels, indexAnchorRefs, percentLabel, seriesLabel, sizeLabel } from './mark-utils.js';
+import { channels } from './mark-utils.js';
+import {
+  indexAnchorRefs,
+  percentLabel,
+  markFields,
+  categoryText,
+  valueText,
+} from './mark-fields.js';
 
 export interface TooltipRow {
   readonly label: string;
@@ -46,18 +53,9 @@ export interface TooltipState {
   readonly theme: TooltipTheme;
 }
 
-interface TooltipSeriesMeta {
-  readonly series: NormalizedSeries;
+interface TooltipSeriesMeta extends ReturnType<typeof markFields> {
   readonly order: number;
-  readonly table: SeriesTable;
   readonly len: number;
-  readonly isPie: boolean;
-  readonly getCat: (index: number) => unknown;
-  readonly getCatEnd?: (index: number) => unknown;
-  readonly label: string;
-  readonly catFmt: Format | undefined;
-  readonly valFmt: Format | undefined;
-  readonly sizeField: string | undefined;
 }
 
 export interface TooltipGeometry {
@@ -120,21 +118,10 @@ export function indexTooltip(
     const series = options.series[order]!;
     const table = data.tables.get(series.id);
     if (!table) continue;
-    const isPie = series.spec.type === 'pie';
-    const ch = channels(series.spec);
-    const catField = isPie ? series.spec.encode.name : series.spec.encode[ch.cat];
     seriesMetaById.set(series.id, {
-      series,
+      ...markFields(series, table, resolvedFormats),
       order,
-      table,
       len: table.rawData.length,
-      isPie,
-      getCat: table.col(catField),
-      ...(series.spec.type === 'histogram' && { getCatEnd: table.col(series.spec.encode.x2) }),
-      label: seriesLabel(series),
-      catFmt: resolvedFormats?.get(series.axis?.[ch.cat] ?? ''),
-      valFmt: resolvedFormats?.get(series.axis?.[ch.val] ?? ''),
-      sizeField: series.size?.field,
     });
   }
 
@@ -178,28 +165,18 @@ export function indexTooltip(
   const numSlots = slotCoords.length;
   if (numSlots > 0) {
     for (const [sId, ex] of slotExtra) slotCoords[sId] = slotCoords[sId]! / (1 + ex.length);
-    let sorted = true;
-    for (let s = 1; s < numSlots; s++) {
-      if (slotCoords[s]! < slotCoords[s - 1]!) {
-        sorted = false;
-        break;
-      }
-    }
+    const sorted = slotCoords.every((v, i) => !i || v >= slotCoords[i - 1]!);
     if (sorted) {
       slots = Float64Array.from(slotCoords);
       slotFirst = Int32Array.from(slotFirstArr);
     } else {
-      const perm = Array.from({ length: numSlots }, (_, s) => s);
-      perm.sort((a, b) => slotCoords[a]! - slotCoords[b]! || a - b);
-      slots = new Float64Array(numSlots);
-      slotOrders = new Int32Array(numSlots);
-      slotFirst = new Int32Array(numSlots);
-      for (let i = 0; i < numSlots; i++) {
-        const orig = perm[i]!;
-        slots[i] = slotCoords[orig]!;
-        slotOrders[i] = orig;
-        slotFirst[i] = slotFirstArr[orig]!;
-      }
+      // Stable sorting keeps painter order on ties. Keep the permutation for
+      // equal-distance lookup and indexing additional anchors in each slot.
+      slotOrders = Int32Array.from({ length: numSlots }, (_, i) => i).sort(
+        (a, b) => slotCoords[a]! - slotCoords[b]!,
+      );
+      slots = Float64Array.from(slotOrders, (i) => slotCoords[i]!);
+      slotFirst = Int32Array.from(slotOrders, (i) => slotFirstArr[i]!);
     }
   }
 
@@ -265,23 +242,9 @@ function finalizeTooltip(
 
   const firstA = materializeAnchor(index.cols, firstAnchorIndex);
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
-  const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
-    `${index.formatValue(a, fmt)}–${index.formatValue(b, fmt)}`;
   const title = firstMeta.isPie
     ? firstMeta.series.name
-    : firstMeta.getCatEnd
-      ? pair(
-          firstMeta.getCat(firstA.dataIndex),
-          firstMeta.getCatEnd(firstA.dataIndex),
-          firstMeta.catFmt,
-        )
-      : (() => {
-          const rawCat = firstMeta.getCat(firstA.dataIndex);
-          return typeof rawCat === 'number' && firstMeta.catFmt === undefined
-            ? rawCat
-            : index.formatValue(rawCat, firstMeta.catFmt);
-        })();
-
+    : categoryText(firstMeta, firstA.dataIndex, index.formatValue);
   const rows: TooltipRow[] = anchorIndices.map((ai) => {
     const a = materializeAnchor(index.cols, ai);
     const meta = index.seriesMetaById.get(a.seriesId)!;
@@ -292,23 +255,16 @@ function finalizeTooltip(
       const pctText = a.value !== null && total > 0 ? ` (${percentLabel(a.value, total)})` : '';
       return { label: sliceName, color: a.color, value: `${numText}${pctText}` };
     }
-    const formatCell = meta.series.traits?.formatCell;
-    const val = formatCell
-      ? formatCell(meta.series.spec, meta.table, a.dataIndex, meta.valFmt, index.formatValue)
-      : index.formatValue(
-          a.value === null
-            ? '—'
-            : meta.valFmt === undefined
-              ? a.value
-              : index.formatValue(a.value, meta.valFmt),
-          undefined,
-        ) + sizeLabel(meta.sizeField, meta.table.rawData[a.dataIndex] as AnyRow, index.formatValue);
-    return { label: meta.label, color: a.color, value: val };
+    return {
+      label: meta.label,
+      color: a.color,
+      value: valueText(meta, a.dataIndex, a.value, index.formatValue, true),
+    };
   });
 
   return {
     ...base,
-    ...(title !== undefined && { title: index.formatValue(title, undefined) }),
+    ...(title !== undefined && { title }),
     rows,
   };
 }

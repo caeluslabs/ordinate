@@ -2,7 +2,7 @@ import type { Color, ThemeOptions, ThemeTokens } from '../api/ordinate-api.js';
 import { parseColor } from './parse-color.js';
 import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
-import { normalizeThemeOptions, parseColorToken } from '../normalize/validate.js';
+import { isFiniteNum, normalizeThemeOptions, parseColorToken } from '../normalize/validate.js';
 import type { Registry } from '../registry/registry.js';
 
 export interface ResolvedTheme {
@@ -59,7 +59,7 @@ const BUILTIN_THEMES: Record<string, ResolvedTheme> = {
 /** Helper from the public contract: formats a typed `$token` or `$token/0..100` reference. */
 export function token(name: keyof ThemeTokens, opacity?: number): Color {
   if (opacity === undefined) return `$${name}`;
-  if (typeof opacity !== 'number' || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+  if (!isFiniteNum(opacity) || opacity < 0 || opacity > 1) {
     invalidOption(`token() opacity must be between 0 and 1, got ${opacity}`);
   }
   const pct = Number((opacity * 100).toPrecision(6));

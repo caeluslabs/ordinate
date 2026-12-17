@@ -56,6 +56,25 @@ describe('text measurers', () => {
     expect(ctx.textBaseline).toBe('alphabetic');
   });
 
+  it('measures all dense labels with one context setup and retains cached labels', () => {
+    let calls = 0;
+    const ctx = {
+      measureText: (text: string) => ({ width: text.length * 7 }),
+    } as unknown as CanvasRenderingContext2D;
+    const measurer = withCache(
+      createCanvasMeasurer(() => {
+        calls++;
+        return ctx;
+      }),
+      1,
+    );
+    measurer.measure('cached', font);
+    const labels = Array.from({ length: 3000 }, (_, i) => (i === 2073 ? 'widest' : 'i'));
+    expect(measurer.measureMax!(labels, font)).toEqual({ width: 42, height: 12 });
+    measurer.measure('cached', font);
+    expect(calls).toBe(2);
+  });
+
   it('exposes finite ascent and descent when provided by measureText', () => {
     const ctx = {
       font: '',

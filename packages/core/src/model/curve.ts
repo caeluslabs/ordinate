@@ -1,5 +1,5 @@
 import type { StepPosition } from '../api/ordinate-api.js';
-import { OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption } from '../diagnostics/errors.js';
 import type { Curve } from './composition.js';
 
 const STEP_CURVES: Record<StepPosition, Curve> = {
@@ -18,14 +18,19 @@ export function resolveCurve(options: {
   smooth?: boolean | number | undefined;
   step?: StepPosition | undefined;
 }): Curve {
+  return resolveCurveAt(options);
+}
+
+/** Retain the original option path when validating an input series. */
+export function resolveCurveAt(options: Parameters<typeof resolveCurve>[0], path?: string): Curve {
   const { smooth, step } = options;
   if (step !== undefined && smooth !== undefined && smooth !== false) {
-    throw new OrdinateError('invalid-option', "'smooth' and 'step' cannot be combined");
+    invalidOption("'smooth' and 'step' cannot be combined", path);
   }
   if (step !== undefined) return STEP_CURVES[step];
   if (typeof smooth === 'number') {
     if (!Number.isFinite(smooth) || smooth < 0 || smooth > 1) {
-      throw new OrdinateError('invalid-option', `'smooth' must be between 0 and 1, got ${smooth}`);
+      invalidOption(`'smooth' must be between 0 and 1, got ${smooth}`, path);
     }
     return smooth === 0 ? 'linear' : { type: 'bezier', smoothing: smooth };
   }

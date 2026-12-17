@@ -1,3 +1,4 @@
+import { isFiniteNum } from '../normalize/validate.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import type {
@@ -138,6 +139,10 @@ export interface SeriesAnchorColumns {
   readonly ys: Float64Array;
   readonly values: Float64Array;
   readonly dataIndices: Int32Array;
+  /** Single uninterrupted series in source order. */
+  readonly identity?: boolean;
+  /** Projected x coordinates are monotone across the entire series. */
+  readonly ordered?: boolean;
   readonly keys?: readonly Key[];
 }
 
@@ -149,6 +154,10 @@ export interface AnchorColumns {
   readonly ys: Float64Array;
   readonly values: Float64Array;
   readonly dataIndices: Int32Array;
+  /** Single uninterrupted series in source order. */
+  readonly identity?: boolean;
+  /** Projected x coordinates are monotone across the entire series. */
+  readonly ordered?: boolean;
   readonly seriesIndices?: Uint32Array;
   readonly kinds?: Uint8Array;
   readonly seriesIds: readonly string[];
@@ -250,6 +259,17 @@ export interface SeriesNormalizer {
     readonly path: string;
     readonly sharedData?: readonly AnyRow[] | undefined;
     readonly sharedKey?: string | undefined;
+    readonly readArray: () => readonly unknown[];
+    readonly readRecords: (
+      allowed: readonly string[],
+      inheritKey?: boolean,
+    ) => {
+      rows: readonly AnyRow[];
+      encoding: AnyRow;
+      dataKey: string | undefined;
+      field: (channel: string) => string;
+      sourcePath: string;
+    };
     readonly recordKey: (value: unknown, path: string, rows?: readonly AnyRow[]) => string;
     readonly keysFor: (rows: readonly AnyRow[]) => readonly string[];
     readonly parsed: SeriesParseResult;
@@ -306,10 +326,6 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
       raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(String(raw));
     return Number.isFinite(ms) ? built.scale(ms) : undefined;
   }
-  if (built.kind === 'log') {
-    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0
-      ? built.scale(raw)
-      : undefined;
-  }
-  return typeof raw === 'number' && Number.isFinite(raw) ? built.scale(raw) : undefined;
+  if (!isFiniteNum(raw) || (built.kind === 'log' && raw <= 0)) return undefined;
+  return built.scale(raw);
 }

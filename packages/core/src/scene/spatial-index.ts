@@ -25,7 +25,8 @@ const MAX_GRID_DIM = 128;
 const MAX_CELLS_PER_ITEM = 64;
 const EMPTY_U32 = new Uint32Array(0);
 
-function clampCell(c: number, max: number): number {
+function cellAt(value: number, min: number, size: number, max: number): number {
+  const c = Math.floor((value - min) / size);
   return c < 0 ? 0 : c >= max ? max - 1 : c;
 }
 
@@ -133,8 +134,8 @@ export function createGridIndex(
 
   for (let i = 0; i < count; i++) {
     if (points) {
-      const col = clampCell(Math.floor((points.xs[i]! - minX) / cellW), cols);
-      const row = clampCell(Math.floor((points.ys[i]! - minY) / cellH), rows);
+      const col = cellAt(points.xs[i]!, minX, cellW, cols);
+      const row = cellAt(points.ys[i]!, minY, cellH, rows);
       const cell = row * cols + col;
       cells[i] = cell;
       offsets[cell]!++;
@@ -149,10 +150,10 @@ export function createGridIndex(
     const by0 = boxes[off + 1]!;
     const bx1 = boxes[off + 2]!;
     const by1 = boxes[off + 3]!;
-    const c0 = clampCell(Math.floor((bx0 - minX) / cellW), cols);
-    const c1 = clampCell(Math.floor((bx1 - minX) / cellW), cols);
-    const r0 = clampCell(Math.floor((by0 - minY) / cellH), rows);
-    const r1 = clampCell(Math.floor((by1 - minY) / cellH), rows);
+    const c0 = cellAt(bx0, minX, cellW, cols);
+    const c1 = cellAt(bx1, minX, cellW, cols);
+    const r0 = cellAt(by0, minY, cellH, rows);
+    const r1 = cellAt(by1, minY, cellH, rows);
 
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > MAX_CELLS_PER_ITEM) {
       cells[off] = 255;
@@ -220,10 +221,10 @@ export function visitGridBox(
   if (qMaxX < grid.minX || qMinX > grid.maxX || qMaxY < grid.minY || qMinY > grid.maxY) return;
   const { overflow, offsets, items } = grid;
   for (let i = 0; i < overflow.length; i++) visitor(overflow[i]!);
-  const c0 = clampCell(Math.floor((qMinX - grid.minX) / grid.cellW), grid.cols);
-  const c1 = clampCell(Math.floor((qMaxX - grid.minX) / grid.cellW), grid.cols);
-  const r0 = clampCell(Math.floor((qMinY - grid.minY) / grid.cellH), grid.rows);
-  const r1 = clampCell(Math.floor((qMaxY - grid.minY) / grid.cellH), grid.rows);
+  const c0 = cellAt(qMinX, grid.minX, grid.cellW, grid.cols);
+  const c1 = cellAt(qMaxX, grid.minX, grid.cellW, grid.cols);
+  const r0 = cellAt(qMinY, grid.minY, grid.cellH, grid.rows);
+  const r1 = cellAt(qMaxY, grid.minY, grid.cellH, grid.rows);
   for (let r = r0; r <= r1; r++) {
     const rowBase = r * grid.cols;
     const start = offsets[rowBase + c0]!;

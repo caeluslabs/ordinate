@@ -22,6 +22,23 @@ describe('buildAriaModel & toAriaHostState', () => {
     }
   });
 
+  it('shares one ordered table snapshot with the host on large markerless lines', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      data: Array.from({ length: 1001 }, (_, i) => [i, i + 1]),
+      aria: { dataTable: true },
+      locale: 'en-US',
+    });
+    const data = prepareData(opts);
+    const { scene, anchors } = compileScene(opts, data, { width: 320, height: 200, measurer });
+    const model = buildAriaModel(scene, opts, data, undefined, anchors);
+    const table = model.dataTable!;
+    expect(table.rowCount).toBe(1001);
+    expect(table.rows[1000]).toEqual(['1,000', '1,001']);
+    expect(table.rows).toBe(table.rows);
+    expect(model.items[1000]!.dataIndex).toBe(1000);
+  });
+
   it('announces bubble size and excludes zero-area marks from keyboard navigation', () => {
     const opts = normalizeOptions({
       type: 'scatter',

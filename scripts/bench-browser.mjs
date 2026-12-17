@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { cpus, release, totalmem } from 'node:os';
 import { withBrowser } from './browser-harness.mjs';
 
+// Opt-in so historical CI runs keep the same fixture lifetime and task boundaries.
+const isolateFixture = process.argv.includes('--isolate-fixture');
 const stress = process.argv.includes('--stress');
 const quick = process.argv.includes('--quick');
 assert.ok(!(stress && quick), 'Choose --quick or --stress, not both');
@@ -27,8 +29,9 @@ await withBrowser(async ({ browser, newPage, url }) => {
       };
       const heapBefore = await heap();
       const runs = [];
+      const fixture = { n: points, isolate: isolateFixture };
       for (let i = -warmup; i < samples; i++) {
-        const run = await page.evaluate(async (n) => {
+        const run = await page.evaluate(async ({ n, isolate }) => {
           const check = (ok, message) => {
             if (!ok) throw new Error(message);
           };
@@ -40,8 +43,8 @@ await withBrowser(async ({ browser, newPage, url }) => {
               i,
               i === 0 ? 20 : i === n - 1 ? 80 : 50 + Math.sin(i * 0.07) * 10 + offset,
             ]);
-          const data = makeData(0);
-          const replacement = makeData(5);
+          let data = makeData(0);
+          let replacement = makeData(5);
           let chart;
           let revision = 0;
           const enters = [];
@@ -54,9 +57,11 @@ await withBrowser(async ({ browser, newPage, url }) => {
                 longTasks.push(...list.getEntries().map((entry) => entry.duration));
               })
             : null;
-          observer?.observe({ type: 'longtask' });
           const nextFrame = () =>
             new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          // End the task that created both input arrays before observing chart work.
+          if (isolate) await nextFrame();
+          observer?.observe({ type: 'longtask' });
           const canvas = () => host.querySelector('canvas');
           let previous;
           const stages = {};
@@ -128,7 +133,11 @@ await withBrowser(async ({ browser, newPage, url }) => {
             const last = coords.slice(-2);
             const dispatch = (type, point) => {
               const box = host.getBoundingClientRect();
-              const init = { bubbles: true, clientX: box.x + point[0], clientY: box.y + point[1] };
+              const init = {
+                bubbles: true,
+                clientX: box.x + point[0],
+                clientY: box.y + point[1],
+              };
               host.dispatchEvent(
                 type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init),
               );
@@ -162,11 +171,18 @@ await withBrowser(async ({ browser, newPage, url }) => {
             await measure('theme', () => chart.update({ theme: 'dark' }));
             await nextFrame();
             longTasks.push(...(observer?.takeRecords() ?? []).map((entry) => entry.duration));
+            // Listeners on the mounted chart share this scope with the benchmark
+            // callbacks. Drop both local inputs and the final readback after validation.
+            if (isolate) {
+              data = null;
+              replacement = null;
+              previous = null;
+            }
             return { stages, longTasks: supported ? longTasks : null };
           } finally {
             observer?.disconnect();
           }
-        }, points);
+        }, fixture);
         if (i >= 0) runs.push(run);
         // Keep the last sample alive for an independent, post-GC heap measurement.
         if (i < samples - 1) {
@@ -224,6 +240,7 @@ await withBrowser(async ({ browser, newPage, url }) => {
   console.log(
     JSON.stringify(
       {
+        ...(isolateFixture && { isolatedFixture: true }),
         timestamp: new Date().toISOString(),
         node: process.version,
         platform: process.platform + '/' + process.arch,

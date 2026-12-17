@@ -1,6 +1,6 @@
 import type { AxisOptions } from '../api/ordinate-api.js';
 import type { DataEngineResult } from '../data/types.js';
-import { resolveAxisTicks } from '../layout/layout.js';
+import type { resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout } from '../layout/types.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 
@@ -14,6 +14,7 @@ export interface ViewGesture {
 
 // Keep the original nice bounds as the pan limits, including explicit axis overrides.
 export function changeView(
+  ticks: typeof resolveAxisTicks,
   options: CanonicalOptions,
   data: DataEngineResult,
   layout: ChartLayout,
@@ -25,7 +26,7 @@ export function changeView(
   let changed = false;
   for (const id of options.zoom.axes ?? []) {
     const base = options.axes[id];
-    const scale = resolveAxisTicks(data.axes.get(id)!, base, 5);
+    const scale = ticks(data.axes.get(id)!, base, 5);
     if (scale.kind === 'category') continue;
     const isLog = scale.kind === 'log';
     const time = scale.kind === 'time';

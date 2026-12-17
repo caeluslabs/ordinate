@@ -22,3 +22,5 @@ export class OrdinateError extends Error {
 export function invalidOption(message: string, path?: string, cause?: unknown): never {
   throw new OrdinateError('invalid-option', message, { ...(path && { path }), cause });
 }
+
+export const disposedError = () => new OrdinateError('disposed', 'The chart has been disposed');

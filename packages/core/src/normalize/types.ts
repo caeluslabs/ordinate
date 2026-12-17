@@ -94,6 +94,7 @@ export type NormalizedDataSource =
   | {
       readonly kind: 'records';
       readonly rows: readonly AnyRow[];
+      /** For derived rows owned by the normalizer, retain the separate original event data. */
       readonly rawData?: readonly unknown[];
       readonly dataKey?: string;
     }

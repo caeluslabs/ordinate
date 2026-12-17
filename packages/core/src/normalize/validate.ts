@@ -1,4 +1,4 @@
-import type { Color, GraphicStyle, ThemeOptions } from '../api/ordinate-api.js';
+import type { Category, Color, GraphicStyle, ThemeOptions } from '../api/ordinate-api.js';
 import { invalidOption, OrdinateError, type ErrorCode } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { isPlainObject } from './option-object.js';
@@ -37,7 +37,7 @@ export function checkEnum<T extends string>(
 }
 
 export function checkNumber(value: unknown, path: string, min?: number, max?: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
+  if (!isFiniteNum(value)) {
     invalidOption('Expected a finite number', path);
   }
   if (min !== undefined && value < min) {
@@ -201,4 +201,16 @@ const THEME_SCHEMA: ObjectSchema = {
 export function normalizeThemeOptions(rawTheme: unknown): ThemeOptions {
   checkSchema(rawTheme, THEME_SCHEMA, 'theme option', 'theme', 'Expected a theme name or object');
   return rawTheme as ThemeOptions;
+}
+
+export const isFiniteNum = (v: unknown): v is number => Number.isFinite(v);
+
+export const isValidDate = (v: unknown): v is Date =>
+  v instanceof Date && Number.isFinite(v.getTime());
+
+export function checkCategory(value: unknown, path: string): Category {
+  if (typeof value === 'string' || isFiniteNum(value) || isValidDate(value)) {
+    return value;
+  }
+  invalidOption('Expected a string, finite number, or valid Date', path);
 }

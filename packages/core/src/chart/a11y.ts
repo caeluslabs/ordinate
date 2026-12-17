@@ -1,16 +1,17 @@
 import type { Format, Key } from '../api/ordinate-api.js';
 import type { AnchorColumns } from '../compile/series-compiler.js';
 import type { DataEngineResult } from '../data/types.js';
-import { createValueFormatter, pieLegendId, resolveAxisFormatMap } from '../layout/layout.js';
+import { createValueFormatter } from '../layout/format.js';
+import { pieLegendId } from '../layout/legend.js';
 import type { CanonicalOptions } from '../normalize/types.js';
+import { channels, valueReader } from './mark-utils.js';
 import {
-  channels,
-  valueReader,
   percentLabel,
-  seriesLabel,
-  sizeLabel,
+  markFields,
+  categoryText,
+  valueText,
   indexAnchorRefs,
-} from './mark-utils.js';
+} from './mark-fields.js';
 
 export interface AriaDataItem {
   readonly seriesId: string;
@@ -21,24 +22,10 @@ export interface AriaDataItem {
   readonly announcement: string;
 }
 
-class IndexedAriaItem implements AriaDataItem {
-  constructor(
-    readonly seriesId: string,
-    readonly dataIndex: number,
-    readonly key: Key,
-    readonly x: number,
-    readonly y: number,
-    private readonly content: string | ((index: number) => string),
-  ) {}
-
-  get announcement(): string {
-    return typeof this.content === 'string' ? this.content : this.content(this.dataIndex);
-  }
-}
-
 export interface AriaDataTable {
   readonly caption: string;
   readonly headers: readonly string[];
+  readonly rowCount?: number;
   readonly rows: readonly (readonly string[])[];
 }
 
@@ -63,6 +50,7 @@ export interface AriaIndex {
   readonly dataTable?: AriaDataTable;
 }
 
+export const TABLE_DISCLOSURE_LIMIT = 1000;
 const PREVIEW_LIMIT = 8;
 
 function chartKindLabel(options: CanonicalOptions): string {
@@ -70,6 +58,23 @@ function chartKindLabel(options: CanonicalOptions): string {
   return t && options.series.every((s) => s.type === t)
     ? `${t[0]!.toUpperCase()}${t.slice(1)} chart`
     : 'Combo chart';
+}
+
+/** Wrap arrow navigation and leave unrelated keys to the host. */
+export function nextFocus(key: string, current: number | null, count: number) {
+  if (!count) return;
+  switch (key) {
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return ((current ?? -1) + 1) % count;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return ((current ?? 0) + count - 1) % count;
+  }
 }
 
 export function indexAria(
@@ -100,18 +105,17 @@ export function indexAria(
     : kind;
 
   const byRef = refsBySeries ?? indexAnchorRefs(cols, data);
-  const resolvedFormats = axisFormats ?? resolveAxisFormatMap(options, data);
+
   const formatValue = createValueFormatter(options.locale);
   const multiSeries = options.series.length > 1;
-  const needTable = options.aria.dataTable;
-  const tableRows: string[][] = [];
 
-  const order = new Uint32Array(cols.count);
+  const order = cols.identity ? cols.dataIndices : new Uint32Array(cols.count);
   let itemCount = 0;
   const handlers = new Map<
     string,
     {
       readonly keyAt: (i: number) => Key;
+      readonly cells: (i: number) => string[];
       readonly announce: (i: number) => string;
     }
   >();
@@ -123,11 +127,10 @@ export function indexAria(
     if (!table) continue;
     const len = table.rawData.length;
     const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
-    const sLabel = seriesLabel(s);
+    const fields = markFields(s, table, axisFormats);
+    const { isPie: pie, label: sLabel, getCat } = fields;
     const prefix = multiSeries && sLabel ? `${sLabel}, ` : '';
 
-    const { spec } = s;
-    const pie = spec.type === 'pie';
     if (!pie && hidden?.has(s.id)) continue;
     const visible = (i: number) => !pie || !hiddenSlices?.has(pieLegendId(s.id, keyAt(i)));
     const getVal = valueReader(s, table);
@@ -139,45 +142,31 @@ export function indexAria(
       if (total <= 0) continue;
     }
 
-    const { cat, val } = channels(spec);
-    const catField = pie ? spec.encode.name : spec.encode[cat];
-    const getCat = table.col(catField);
-    const getCatEnd = spec.type === 'histogram' ? table.col(spec.encode.x2) : undefined;
-    const sizeField = s.size?.field;
-    const catFmt = resolvedFormats.get(s.axis?.[cat] ?? '');
-    const valFmt = resolvedFormats.get(s.axis?.[val] ?? '');
     const before = itemCount;
-
     const texts = (i: number) => {
       const value = getVal(i);
-      const pair = (a: unknown, b: unknown, fmt: Format | undefined) =>
-        `${formatValue(a, fmt)}–${formatValue(b, fmt)}`;
-      const text = s.traits?.formatCell
-        ? s.traits.formatCell(spec, table, i, valFmt, formatValue)
-        : value === null
-          ? '—'
-          : formatValue(value, valFmt);
-      if (pie) return [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)];
-      const catLabel = getCatEnd
-        ? pair(getCat(i), getCatEnd(i), catFmt)
-        : formatValue(getCat(i), catFmt);
-      const extra = sizeField ? sizeLabel(sizeField, table.rows[i]!, formatValue) : '';
-      return [catLabel, text + extra];
+      const text = valueText(fields, i, value, formatValue);
+      return pie
+        ? [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)]
+        : [categoryText(fields, i, formatValue), text];
     };
     const announce = (i: number, cells = texts(i)) =>
       `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
 
     const refs = byRef.get(s.id);
     if (!refs) continue;
-    handlers.set(s.id, { keyAt, announce });
-    for (let i = 0; i < len; i++) {
-      const ai = refs[i]!;
-      if (ai < 0 || !visible(i) || (pie && !getVal(i))) continue;
-      if (needTable) {
-        const cells = texts(i);
-        tableRows.push(multiSeries ? [sLabel || s.id, ...cells] : cells);
+    handlers.set(s.id, {
+      keyAt,
+      announce,
+      cells: multiSeries ? (i) => [sLabel || s.id, ...texts(i)] : texts,
+    });
+    if (cols.identity) itemCount = cols.count;
+    else {
+      for (let i = 0; i < len; i++) {
+        const ai = refs[i]!;
+        if (ai < 0 || !visible(i) || (pie && !getVal(i))) continue;
+        order[itemCount++] = ai;
       }
-      order[itemCount++] = ai;
     }
     if (itemCount > before) visibleSeriesCount++;
   }
@@ -188,7 +177,16 @@ export function indexAria(
     const sid = cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
     const h = handlers.get(sid)!;
     const di = cols.dataIndices[ai]!;
-    return new IndexedAriaItem(sid, di, h.keyAt(di), cols.xs[ai]!, cols.ys[ai]!, h.announce);
+    return {
+      seriesId: sid,
+      dataIndex: di,
+      key: h.keyAt(di),
+      x: cols.xs[ai]!,
+      y: cols.ys[ai]!,
+      get announcement() {
+        return h.announce(di);
+      },
+    };
   };
 
   let description = options.aria.description ?? `${kind} with no visible data.`;
@@ -220,7 +218,26 @@ export function indexAria(
       ];
     }
     if (multiSeries) headers.unshift('Series');
-    dataTable = { caption: label, headers, rows: tableRows };
+    // Disclosures need only the count until opened. Keep a stable row snapshot
+    // for repeat reads and for hosts that do not implement a disclosure.
+    let rows: string[][] | undefined;
+    dataTable = {
+      caption: label,
+      headers,
+      ...(itemCount > TABLE_DISCLOSURE_LIMIT && { rowCount: itemCount }),
+      get rows() {
+        if (!rows) {
+          const result = [];
+          for (let i = 0; i < itemCount; i++) {
+            const ai = order[i]!;
+            const sid = cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
+            result.push(handlers.get(sid)!.cells(cols.dataIndices[ai]!));
+          }
+          rows = result;
+        }
+        return rows;
+      },
+    };
   }
 
   return {

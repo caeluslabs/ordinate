@@ -101,6 +101,14 @@ export function createBrowserHost(
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
+  function listen<K extends keyof HTMLElementEventMap>(
+    type: K,
+    handler: (event: HTMLElementEventMap[K]) => void,
+  ) {
+    el.addEventListener(type, handler);
+    return () => el.removeEventListener(type, handler);
+  }
+
   return {
     element: el,
     get devicePixelRatio() {
@@ -175,32 +183,21 @@ export function createBrowserHost(
         .bindZoom(el, localPoint, ...args);
     },
     bindPointer(handlers) {
-      const handleClick = (e: MouseEvent) => {
-        const [x, y] = localPoint(e);
-        handlers.onClick(x, y, e);
-      };
-      const handleMove = (e: PointerEvent) => {
-        const [x, y] = localPoint(e);
-        handlers.onMove(x, y, e);
-      };
-      const handleLeave = (e: PointerEvent) => handlers.onLeave(e);
-      el.addEventListener('click', handleClick);
-      el.addEventListener('pointermove', handleMove);
-      el.addEventListener('pointerleave', handleLeave);
+      const click = listen('click', (e) => handlers.onClick(...localPoint(e), e));
+      const move = listen('pointermove', (e) => handlers.onMove(...localPoint(e), e));
+      const leave = listen('pointerleave', (e) => handlers.onLeave(e));
       return () => {
-        el.removeEventListener('click', handleClick);
-        el.removeEventListener('pointermove', handleMove);
-        el.removeEventListener('pointerleave', handleLeave);
+        click();
+        move();
+        leave();
       };
     },
     bindKeyboard(handlers) {
-      const handleKey = (e: KeyboardEvent) => handlers.onKey(e.key, e);
-      const handleBlur = (e: FocusEvent) => handlers.onBlur(e);
-      el.addEventListener('keydown', handleKey);
-      el.addEventListener('blur', handleBlur);
+      const key = listen('keydown', (e) => handlers.onKey(e.key, e));
+      const blur = listen('blur', (e) => handlers.onBlur(e));
       return () => {
-        el.removeEventListener('keydown', handleKey);
-        el.removeEventListener('blur', handleBlur);
+        key();
+        blur();
       };
     },
     setAria(state) {

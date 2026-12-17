@@ -12,6 +12,7 @@ function recorder() {
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string | symbol, unknown>, {
     get: (_target, name) => {
+      if (name === 'lineCap') return 'butt';
       if (name === 'measureText') return (text: string) => ({ width: text.length * 6 });
       return (...args: unknown[]) =>
         void calls.push(`${String(name)}(${args.map(format).join(',')})`);
@@ -46,6 +47,42 @@ const scene = (children: Scene['root']['children'], extra: Partial<Scene> = {}):
 });
 
 describe('drawScene', () => {
+  it('replays independent segments without constructing a Path2D or reading SVG data', () => {
+    const { ctx, calls } = recorder();
+    drawScene(
+      ctx,
+      scene([
+        {
+          kind: 'path',
+          segments: [10, 20, 30, 20, 20, 20, 20, 45],
+          get d(): string {
+            throw new Error('unexpected SVG conversion');
+          },
+          style: { stroke: '#abc', strokeWidth: 2 },
+        },
+      ]),
+    );
+    inOrder(calls, ['fillStyle=#abc', 'fillRect(10,19,20,2)', 'fillRect(19,20,2,25)']);
+  });
+
+  it('composites crossing translucent segments in a single stroke', () => {
+    const { ctx, calls } = recorder();
+    const d = 'M 10 20 L 30 20 M 20 20 L 20 45';
+    drawScene(
+      ctx,
+      scene([
+        {
+          kind: 'path',
+          segments: [10, 20, 30, 20, 20, 20, 20, 45],
+          d,
+          style: { stroke: '#abc', opacity: 0.5 },
+        },
+      ]),
+      { createPath },
+    );
+    inOrder(calls, ['globalAlpha=0.5', 'strokeStyle=#abc', `stroke(path(${d}))`]);
+  });
+
   it('clears, paints the background, then draws a rounded rect with its style', () => {
     const { ctx, calls } = recorder();
     drawScene(

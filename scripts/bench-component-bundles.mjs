@@ -1,26 +1,37 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 
 const coreDir = new URL('../packages/core/', import.meta.url);
 const requireFromCore = createRequire(new URL('package.json', coreDir));
 const esbuild = createRequire(requireFromCore.resolve('tsup/package.json'))('esbuild');
-const modular = (components = []) =>
+const seriesNames = Object.keys(await import('../packages/core/dist/series.js'));
+const modular = (components = [], series = ['bar']) =>
   [
     "import { Chart } from '@caelushq/ordinate/core';",
-    "import { bar } from '@caelushq/ordinate/series';",
+    series.length ? `import { ${series.join(', ')} } from '@caelushq/ordinate/series';` : '',
     "import { canvas } from '@caelushq/ordinate/renderers';",
     components.length
       ? `import { ${components.join(', ')} } from '@caelushq/ordinate/components';`
       : '',
-    `Chart.use([${['bar', 'canvas', ...components].join(', ')}]);`,
+    `Chart.use([${[...series, 'canvas', ...components].join(', ')}]);`,
     'export { Chart };',
   ].join(' ');
 const fixtures = {
   root: "import { Chart } from '@caelushq/ordinate'; export { Chart };",
   minimal: modular(),
+  // Diagnostic source builds attribute minified bytes to individual modules.
+  // Only the package-import fixtures reflect shipped chunks.
+  sourceCore: "export { Chart } from './src/entries/core.ts';",
+  sourceRoot: "export { Chart } from './src/index.ts';",
+  // Controls measure shared code. Neither registers a drawable series.
+  coreOnly: "export { Chart } from '@caelushq/ordinate/core';",
+  canvasOnly: modular([], []),
+  ...Object.fromEntries(seriesNames.map((name) => [`series-${name}`, modular([], [name])])),
+  allSeriesCanvas: modular([], seriesNames),
+  allSeriesInteractive: modular(['tooltip', 'a11y', 'axis'], seriesNames),
   ...Object.fromEntries(
-    ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y'].map((name) => [
+    ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom', 'animate'].map((name) => [
       name,
       modular([name]),
     ]),
@@ -54,6 +65,7 @@ for (const [name, contents] of Object.entries(fixtures)) {
   );
   results[name] = {
     gzip: gzipSync(code, { level: 9 }).length,
+    brotli: brotliCompressSync(code).length,
     raw: code.length,
     tooltipCss: raw.outputFiles[0].text.includes('box-shadow:0 8px 20px'),
     ariaCss: raw.outputFiles[0].text.includes('clip:rect(0,0,0,0)'),

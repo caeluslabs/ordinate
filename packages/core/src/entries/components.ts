@@ -5,7 +5,7 @@ import { builtin } from '../registry/builtin.js';
 import { createAriaOverlay } from '../adapter/aria-overlay.js';
 import { createTooltipOverlay } from '../adapter/tooltip-overlay.js';
 import type { Registration } from '../api/ordinate-api.js';
-import { indexAria, toAriaHostState } from '../chart/a11y.js';
+import { indexAria, nextFocus, toAriaHostState } from '../chart/a11y.js';
 import { indexTooltip, resolveTooltip } from '../chart/tooltip.js';
 
 export type { Registration } from '../api/ordinate-api.js';
@@ -30,6 +30,7 @@ export const tooltip: Registration = /* @__PURE__ */ builtin('component', 'toolt
 /** Accessible ARIA & keyboard navigation component registration for `Chart.use(a11y)`. */
 export const a11y: Registration = /* @__PURE__ */ builtin('component', 'a11y', {
   indexAria,
+  nextFocus,
   toAriaHostState,
   createOverlay: createAriaOverlay,
 });
