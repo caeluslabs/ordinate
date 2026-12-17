@@ -1,0 +1,112 @@
+import { categoryKey } from '../../data/category.js';
+import { invalidOption } from '../../diagnostics/errors.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import { checkEnum, fail, joinPath } from '../../normalize/validate.js';
+import {
+  mapCoord,
+  type BuiltAxisScale,
+  type SeriesCompilerContext,
+  type SeriesNormalizer,
+  type SeriesNormalizeContext,
+} from '../series-compiler.js';
+
+type BandSeries = 'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick';
+
+/** A chart state is scoped to a single series family. Stacks occupy their own slots. */
+export const initGroups = () => new Map<string, number>();
+export function parseBand(
+  { raw, path, axes, axis, stack, chartState }: SeriesNormalizeContext,
+  type: BandSeries,
+) {
+  const orientation =
+    raw['orientation'] === undefined
+      ? 'vertical'
+      : checkEnum(
+          raw['orientation'],
+          ['vertical', 'horizontal'],
+          'orientation',
+          joinPath(path, 'orientation'),
+        );
+  const valueAxis = orientation === 'horizontal' ? axis!.x : axis!.y;
+  const scale = axes[valueAxis]?.type;
+  if (type === 'boxplot' || type === 'candlestick') {
+    if (scale === 'category' || scale === 'time')
+      invalidOption(
+        `${type === 'boxplot' ? 'Boxplot' : 'Candlestick'} values require linear or log axes`,
+        `axes.${valueAxis}.type`,
+      );
+  } else if (scale === 'log')
+    fail('unsupported', `Log scale is not supported for '${type}' series`, joinPath(path, 'axis'));
+  if (stack === undefined) {
+    const groups = chartState as Map<string, number>;
+    const key = `${orientation}:${axis!.x}:${axis!.y}`;
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  if (type === 'candlestick') return {};
+  return {
+    specFields: { orientation },
+    ...(type === 'bar' &&
+      orientation === 'horizontal' && { numericEncode: { x: '__value', y: '__category' } }),
+  };
+}
+export const finalizeGroup: NonNullable<SeriesNormalizer['finalizeSeries']> = (
+  { spec, base },
+  chartState,
+) => {
+  if ('stack' in spec && spec.stack !== undefined) return;
+  const orientation = 'orientation' in spec ? spec.orientation : 'vertical';
+  const key = `${orientation}:${base.axis!.x}:${base.axis!.y}`;
+  if (((chartState as Map<string, number>).get(key) ?? 0) > 1)
+    return { spec: { ...spec, grouped: true } as SeriesSpec };
+};
+
+/** Use the narrowest positive separation on continuous axes, ignoring duplicate centers. */
+export function spacedBand(
+  axis: BuiltAxisScale,
+  read: (i: number) => unknown,
+  len: number,
+  span: number,
+  candle = false,
+) {
+  if (axis.kind === 'band') return axis.scale.bandwidth;
+  const coords: number[] = [];
+  for (let i = 0; i < len; i++) {
+    const c = mapCoord(axis, read(i));
+    if (c !== undefined) coords.push(c);
+  }
+  coords.sort((a, b) => a - b);
+  let gap = Infinity;
+  for (let i = 1; i < coords.length; i++) {
+    const d = coords[i]! - coords[i - 1]!;
+    if (d > 0 && d < gap) gap = d;
+  }
+  return Number.isFinite(gap)
+    ? Math.max(candle ? 2 : 4, Math.min(gap * 0.7, candle ? 36 : 48))
+    : Math.max(candle ? 4 : 8, Math.min(candle ? 24 : 36, span * (candle ? 0.2 : 0.25)));
+}
+
+export function bandSlot(
+  { series, adjustments, table, plot }: SeriesCompilerContext,
+  axis: BuiltAxisScale,
+  horiz: boolean,
+  width = axis.kind === 'band'
+    ? axis.scale.bandwidth
+    : Math.max(4, ((horiz ? plot.height : plot.width) / Math.max(1, table.rawData.length)) * 0.65),
+) {
+  const dodge =
+    'stack' in series.spec && series.spec.stack
+      ? undefined
+      : adjustments.dodgeBySeries.get(series.id);
+  const count = dodge?.count ?? 1;
+  const gap = count > 1 ? 2 : 0;
+  const thickness = Math.max(1, (width - gap * (count - 1)) / count);
+  const offset = (dodge?.index ?? 0) * (thickness + gap);
+  return {
+    thickness,
+    position(raw: unknown, key?: string) {
+      const coord =
+        axis.kind === 'band' ? axis.scale(key ?? categoryKey(raw)) : mapCoord(axis, raw);
+      if (coord !== undefined) return (axis.kind === 'band' ? coord : coord - width / 2) + offset;
+    },
+  };
+}

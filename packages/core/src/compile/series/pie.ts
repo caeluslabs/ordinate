@@ -2,7 +2,7 @@ import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
 import { pieLegendId } from '../../layout/legend.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
-import { checkNumber, defined, joinPath, words } from '../../normalize/validate.js';
+import { isFiniteNum, checkNumber, defined, joinPath, words } from '../../normalize/validate.js';
 import { checkBarPieStyle, parseRadius, resolveRadiusPx, TAU } from './helpers.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -110,7 +110,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       legendColors.push([sliceId, sc]);
       if (hidden?.has(sliceId)) return;
       const v = r[valField];
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      if (isFiniteNum(v) && v > 0) {
         total += v;
         visibleSlices++;
       }
@@ -144,7 +144,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       const [sliceId, color] = legendColors[i]!;
       if (hidden?.has(sliceId)) return;
       const v = row[valField];
-      if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
+      if (!isFiniteNum(v) || v <= 0) return;
       const sweep = (v / total) * TAU;
       const mid = angle + sweep / 2;
       const fill = explicitStyle.fill ?? color;

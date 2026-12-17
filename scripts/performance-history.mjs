@@ -15,7 +15,13 @@ export function historyReport(history, node, browser, sha) {
   };
   for (const [name, stage] of Object.entries(canvas.stages))
     metrics[name + ' commit (ms)'] = stage.commitMs.p50;
-  const environment = [node.platform, node.cpu, node.node, browser.browser].join(' / ');
+  const environment = [
+    node.platform,
+    node.cpu,
+    node.node,
+    browser.browser,
+    ...(browser.isolatedFixture ? ['isolated fixture'] : []),
+  ].join(' / ');
   const prior = history.filter((r) => r.sha !== sha);
   const comparable = prior.filter((r) => r.environment === environment).slice(-5);
   const summary = [

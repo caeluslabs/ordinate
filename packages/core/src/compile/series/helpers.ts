@@ -16,7 +16,15 @@ import {
 } from '../../normalize/validate.js';
 import type { SceneStyle, TextNode } from '../../scene/types.js';
 import type { TextMeasurer } from '../../text/measurer.js';
-import { resolveStyleColors, type SeriesCompilerContext } from '../series-compiler.js';
+import type { LinearScale } from '../../scales/linear.js';
+import type { SeriesSpec } from '../../model/from-series.js';
+import {
+  resolveStyleColors,
+  type BuiltAxisScale,
+  type SeriesCompiler,
+  type SeriesCompilerResult,
+  type SeriesCompilerContext,
+} from '../series-compiler.js';
 
 export const TAU = Math.PI * 2;
 export const CART_ENCODE_KEYS = /* @__PURE__ */ words('x y color');
@@ -43,6 +51,12 @@ export function resolveRadiusPx(
   if (spec === undefined) return fallback;
   if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
   return (parseFloat(spec) / 100) * maxR;
+}
+
+// Clip the baseline to the nearest domain endpoint when zero is off screen.
+export function linearBaseline(scale: LinearScale) {
+  const [min, max] = scale.domain;
+  return scale(Math.min(Math.max(0, min), max));
 }
 
 export const cartesianCompose = (
@@ -132,5 +146,38 @@ export function profileStyles({
     strokeColor,
     baseLineStyle: { stroke: strokeColor, strokeWidth: 2, ...line } as SceneStyle,
     baseAreaStyle: { fill: strokeColor, opacity: 0.15, ...area } as SceneStyle,
+  };
+}
+
+/** Resolve physical axes once and present category/value axes in composition order. */
+export function cartesianCompiler<T extends SeriesSpec['type']>(
+  type: T,
+  draw: (
+    ctx: SeriesCompilerContext,
+    spec: Extract<SeriesSpec, { type: T }>,
+    first: BuiltAxisScale,
+    second: BuiltAxisScale,
+    horiz: boolean,
+  ) => SeriesCompilerResult | undefined,
+): SeriesCompiler['compile'] {
+  return (ctx) => {
+    const { series: s, scales, hidden } = ctx;
+    if (s.axis && s.spec.type === type && !hidden?.has(s.id)) {
+      const x = scales.get(s.axis.x),
+        y = scales.get(s.axis.y);
+      if (x && y) {
+        const coord = s.composition.coordinate;
+        const horiz = coord.type === 'cartesian' && coord.transpose === true;
+        const result = draw(
+          ctx,
+          s.spec as Extract<SeriesSpec, { type: T }>,
+          horiz ? y : x,
+          horiz ? x : y,
+          horiz,
+        );
+        if (result) return result;
+      }
+    }
+    return { nodes: [], anchors: [] };
   };
 }

@@ -14,6 +14,10 @@ test('compares matching stress runs, replaces reruns and bounds history', () => 
   const run = { results: [result], cpu: 'one', browser: '123', node: '22', platform: 'linux' };
   const first = historyReport([], run, run, 'a');
   assert.match(first.summary, /20.000 \| —/);
+  const isolated = historyReport(first.history, run, { ...run, isolatedFixture: true }, 'c');
+  assert.match(isolated.summary, /20.000 \| —/);
+  const repeat = historyReport(isolated.history, run, { ...run, isolatedFixture: true }, 'd');
+  assert.match(repeat.summary, /20.000 \| 20.000 \| 0.0%/);
   const next = historyReport(first.history, { ...run, cpu: 'two' }, run, 'b');
   assert.match(next.summary, /20.000 \| —/);
   result.compileScene.p50 = 30;

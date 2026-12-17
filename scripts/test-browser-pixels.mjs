@@ -250,6 +250,16 @@ await withBrowser(async ({ newPage, url }) => {
                 { min: 18, q1: 35, median: 55, q3: 78, max: 92, outliers: [5] },
               ],
             },
+            denseBoxes: {
+              ...common,
+              type: 'boxplot',
+              color: '#2563eb',
+              style: { medianColor: '#f97316', whiskerWidth: 2 },
+              data: Array.from({ length: 800 }, (_, i) => {
+                const y = 40 + 12 * Math.sin(i / 65);
+                return [y - 30, y - 15, y, y + 15, y + 30];
+              }),
+            },
             gauge: {
               ...common,
               type: 'gauge',

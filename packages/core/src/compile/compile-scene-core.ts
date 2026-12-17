@@ -20,7 +20,6 @@ import { createLinearScale } from '../scales/linear.js';
 import { createLogScale } from '../scales/log.js';
 import { createTimeScale } from '../scales/time.js';
 import type {
-  CircleNode,
   CornerRadii,
   GroupNode,
   NodeRef,
@@ -649,48 +648,32 @@ export function applyInteractionStates(
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
 
     let groupChanged = false;
-    const point = (child: CircleNode): CircleNode => {
-      const i = child.ref!.dataIndex;
-      const hovered = seriesHovered && hoveredRef!.dataIndex === i;
-      const selected = selectedSet?.has(markStateKey(seriesId, i)) === true;
-      const base = child.style ?? {};
-      const style = applyMarkStateStyle(
-        base,
-        states,
-        meta.textColor,
-        hasSelection,
-        hovered,
-        selected,
-        sMeta.type === 'line' || sMeta.type === 'radar' ? 'marker' : 'mark',
-      );
-      const r = child.r + (selected ? 1.5 : hovered && states.hover ? 1 : 0);
-      if (style === base && r === child.r) return child;
-      groupChanged = true;
-      return { ...child, r, style };
-    };
-    const nextChildren = topNode.children.map((child): SceneNode => {
-      if (child.kind === 'circle' && child.ref) return point(child);
-      if (sMeta.type === 'line' || sMeta.type === 'radar' || sMeta.type === 'rangeArea') {
-        if (
-          child.kind === 'path' &&
-          (child.id?.startsWith('line-') ||
-            (sMeta.type === 'rangeArea' && child.id?.startsWith('area-')))
-        ) {
-          const baseStyle = child.style ?? {};
-          const nextStyle = applyMarkStateStyle(
+    const profile = sMeta.type === 'line' || sMeta.type === 'radar';
+    const range = sMeta.type === 'rangeArea';
+    const styleFor = (
+      base: SceneStyle,
+      hovered: boolean,
+      selected: boolean,
+      kind?: 'marker' | 'stroke',
+    ) => applyMarkStateStyle(base, states, meta.textColor, hasSelection, hovered, selected, kind);
+    const mark = (child: SceneNode): SceneNode => {
+      // Strokes and band areas respond to the series. Markers, bars and slices
+      // respond to individual data even when the series itself is selected.
+      const baseStyle = child.style ?? {};
+      if ((profile || range) && child.kind === 'path') {
+        const area = child.id?.startsWith('area-');
+        if (child.id?.startsWith('line-') || (range && area)) {
+          const style = styleFor(
             baseStyle,
-            states,
-            meta.textColor,
-            hasSelection,
             seriesHovered,
             seriesSelected,
-            sMeta.type === 'rangeArea' ? 'mark' : 'stroke',
+            range ? undefined : 'stroke',
           );
-          if (nextStyle === baseStyle) return child;
+          if (style === baseStyle) return child;
           groupChanged = true;
-          return { ...child, style: nextStyle };
+          return { ...child, style };
         }
-        if (child.kind === 'path' && child.id?.startsWith('area-')) {
+        if (area) {
           if (seriesHovered || seriesSelected) return child;
           const baseOp = sMeta.baseAreaOpacity ?? child.style?.opacity ?? 0.15;
           const nextOp =
@@ -703,22 +686,22 @@ export function applyInteractionStates(
           groupChanged = true;
           return { ...child, style: { ...child.style, opacity: nextOp } };
         }
-        return child;
       }
-
-      if (!child.ref || (child.kind !== 'rect' && child.kind !== 'arc')) return child;
+      if (
+        !child.ref ||
+        (child.kind !== 'circle' &&
+          (profile || range || (child.kind !== 'rect' && child.kind !== 'arc')))
+      )
+        return child;
       const isHovered = seriesHovered && hoveredRef!.dataIndex === child.ref.dataIndex;
       const isSelected = selectedSet?.has(markStateKey(seriesId, child.ref.dataIndex)) === true;
-      const baseStyle = child.style ?? {};
-      const nextStyle = applyMarkStateStyle(
-        baseStyle,
-        states,
-        meta.textColor,
-        hasSelection,
-        isHovered,
-        isSelected,
-      );
-
+      const nextStyle = styleFor(baseStyle, isHovered, isSelected, profile ? 'marker' : undefined);
+      if (child.kind === 'circle') {
+        const r = child.r + (isSelected ? 1.5 : isHovered && states.hover ? 1 : 0);
+        if (nextStyle === baseStyle && r === child.r) return child;
+        groupChanged = true;
+        return { ...child, r, style: nextStyle };
+      }
       const activeRadius =
         !isHovered && !isSelected
           ? states.dimmedRadius
@@ -747,9 +730,8 @@ export function applyInteractionStates(
       if (nextStyle === baseStyle && cornerRadius === child.cornerRadius) return child;
       groupChanged = true;
       return { ...child, ...(cornerRadius !== undefined && { cornerRadius }), style: nextStyle };
-    });
-
-    let outChildren = nextChildren;
+    };
+    const nextChildren = topNode.children.map(mark);
     // Synthesized points have target coordinates, not interpolated geometry. Restore them only
     // on the settled frame; selection itself remains intact throughout the transition.
     if (
@@ -761,12 +743,12 @@ export function applyInteractionStates(
       const active = new Set(
         seriesHovered ? [hoveredRef!.dataIndex, ...selectedIndices] : selectedIndices,
       );
-      const extras: SceneNode[] = [];
       for (const di of active) {
         const anchor = sMeta.markerlessAnchors.get(di);
-        if (anchor)
-          extras.push(
-            point({
+        if (anchor) {
+          groupChanged = true;
+          nextChildren.push(
+            mark({
               kind: 'circle',
               id: `active-marker-${di}`,
               cx: anchor.x,
@@ -780,16 +762,13 @@ export function applyInteractionStates(
               ref: { seriesId, dataIndex: di },
             }),
           );
-      }
-      if (extras.length) {
-        outChildren = [...nextChildren, ...extras];
-        groupChanged = true;
+        }
       }
     }
 
     if (!groupChanged) return topNode;
     rootChanged = true;
-    return { ...(topNode as GroupNode), children: outChildren };
+    return { ...(topNode as GroupNode), children: nextChildren };
   });
 
   if (!rootChanged) return baseScene;

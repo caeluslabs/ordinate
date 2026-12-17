@@ -11,6 +11,7 @@ export const POINT_HIT_RADIUS = 10;
 /** Core-owned full-resolution point-anchor index shared by Chart hit testing and tooltip consumers. */
 export interface PointGeometry {
   readonly count: number;
+  readonly ordered?: boolean;
   readonly xs: Float64Array;
   readonly ys: Float64Array;
   readonly dataIndices: Int32Array;
@@ -30,16 +31,8 @@ export function indexPoints(cols: AnchorColumns, scene?: Scene): PointGeometry {
       clips.set(g.id.slice(7), g.clip);
   }
   const hasClips = clips.size > 0;
-  if (!hasClips && cols.allCircle) {
-    return {
-      count: cols.count,
-      xs: cols.xs,
-      ys: cols.ys,
-      dataIndices: cols.dataIndices,
-      ...(cols.seriesIndices && { seriesIndices: cols.seriesIndices }),
-      seriesIds: cols.seriesIds,
-    };
-  }
+  // Unclipped point series are already a complete, immutable point index.
+  if (!hasClips && cols.allCircle) return cols;
   const seriesClips = hasClips ? cols.seriesIds.map((id) => clips.get(id)) : undefined;
   const { kinds, seriesIndices: colSeriesIndices } = cols;
   const hasCircle = kinds !== undefined || (cols.kindCode ?? (cols.allCircle ? 1 : 0)) === 1;
@@ -91,7 +84,7 @@ export function findNearestPointHit(
   if (count === 0 || !Number.isFinite(radius) || radius < 0) return null;
 
   let grid = pointGridCache.get(index);
-  if (grid === undefined) {
+  if (!index.ordered && grid === undefined) {
     grid = createGridIndex(count, index);
     pointGridCache.set(index, grid);
   }
@@ -111,7 +104,20 @@ export function findNearestPointHit(
     }
   };
 
-  if (grid) visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, check);
+  if (index.ordered) {
+    // Search outward from the insertion point, tightening the inclusive bound
+    // as better candidates arrive. Equal x coordinates retain painter-order ties.
+    const ascending = xs[0]! <= xs[count - 1]!;
+    let lo = 0,
+      hi = count;
+    while (lo < hi) {
+      const mid = lo + ((hi - lo) >>> 1);
+      if (ascending ? xs[mid]! < x : xs[mid]! > x) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < count && Math.abs(xs[i]! - x) <= bestDist; i++) check(i);
+    for (let i = lo - 1; i >= 0 && Math.abs(xs[i]! - x) <= bestDist; i--) check(i);
+  } else if (grid) visitGridBox(grid, x - radius, y - radius, x + radius, y + radius, check);
   else for (let i = 0; i < count; i++) check(i);
 
   return bestIdx < 0

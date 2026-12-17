@@ -151,13 +151,16 @@ try {
           assert.equal(await host.locator('th[scope="col"]').count(), 2);
           const opened = await cdp.send('Accessibility.getFullAXTree');
           assert.ok(opened.nodes.some((node) => node.role?.value === 'table' && !node.ignored));
-          await page.evaluate(async () => {
+          const retained = await page.evaluate(async () => {
+            const before = document.querySelector('#host tbody tr');
             document.querySelector('#host').style.width = '600px';
             window.chart.resize();
             await window.chart.flush();
             window.chart.update({ locale: 'en-US' });
             await window.chart.flush();
+            return before === document.querySelector('#host tbody tr');
           });
+          assert.ok(retained, 'same-shape updates should preserve native table rows');
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
           assert.equal(await last.last().textContent(), '2,234.5');
           await page.keyboard.press('Space');

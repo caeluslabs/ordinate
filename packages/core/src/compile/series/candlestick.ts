@@ -1,41 +1,28 @@
-import type { CandlestickStyle, Category } from '../../api/ordinate-api.js';
-import { categoryKey } from '../../data/category.js';
+import { summaryRecords, summaryCell, summaryValue } from './summary-fields.js';
+import { rectMarks } from './rect-marks.js';
+import type { CandlestickStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
-import { unknownMessage } from '../../diagnostics/suggest.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
-import type { AnyRow, NormalizedDataSource } from '../../normalize/types.js';
+import type { AnyRow } from '../../normalize/types.js';
 import {
-  checkArray,
+  checkCategory,
   checkColor,
   checkNumber,
-  checkObj,
   checkPositive,
   checkSchema,
-  defined,
-  fail,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
   words,
   type ObjectSchema,
 } from '../../normalize/validate.js';
-import type { SceneNode } from '../../scene/types.js';
-import { resolveColor } from '../../theme/theme.js';
-import {
-  barRadii,
-  mapCoord,
-  resolveStyleColors,
-  round,
-  type BarCornerMask,
-  type DatumAnchor,
-  type SeriesCompiler,
-  type SeriesCompilerContext,
-} from '../series-compiler.js';
-import { cartesianCompose } from './helpers.js';
+import { styleColor } from './style-color.js';
+import { mapCoord, round, type SeriesCompiler } from '../series-compiler.js';
+import { cartesianCompiler, cartesianCompose } from './helpers.js';
+import { initGroups, parseBand, finalizeGroup, bandSlot, spacedBand } from './bands.js';
 
 const CANDLESTICK_ENCODE_KEYS = /* @__PURE__ */ words('x open high low close');
-const ALL_CORNERS: BarCornerMask = [1, 1, 1, 1];
 
 const CANDLESTICK_STYLE_SCHEMA: ObjectSchema = {
   ...GRAPHIC_STYLE_SCHEMA,
@@ -45,31 +32,29 @@ const CANDLESTICK_STYLE_SCHEMA: ObjectSchema = {
   borderRadius: vNum0,
 };
 
-function checkCategoryValue(value: unknown, path: string): Category {
-  if (
-    typeof value === 'string' ||
-    (typeof value === 'number' && Number.isFinite(value)) ||
-    (value instanceof Date && Number.isFinite(value.getTime()))
-  ) {
-    return value;
-  }
-  invalidOption('Expected a string, finite number, or valid Date', path);
+function validateCandle(
+  row: AnyRow,
+  fields: Record<Exclude<(typeof CANDLESTICK_ENCODE_KEYS)[number], 'x'>, string>,
+  path: string,
+) {
+  validateOhlc(
+    summaryValue(row, fields.open, path),
+    summaryValue(row, fields.high, path),
+    summaryValue(row, fields.low, path),
+    summaryValue(row, fields.close, path),
+    `${path}.${fields.high}`,
+    `${path}.${fields.low}`,
+  );
 }
 
 function validateOhlc(
-  rawOpen: unknown,
-  rawHigh: unknown,
-  rawLow: unknown,
-  rawClose: unknown,
-  openPath: string,
+  open: number,
+  high: number,
+  low: number,
+  close: number,
   highPath: string,
   lowPath: string,
-  closePath: string,
-): void {
-  const open = checkNumber(rawOpen, openPath);
-  const high = checkNumber(rawHigh, highPath);
-  const low = checkNumber(rawLow, lowPath);
-  const close = checkNumber(rawClose, closePath);
+) {
   if (low > Math.min(open, close)) {
     invalidOption('Candlestick low must be <= min(open, close)', lowPath);
   }
@@ -87,106 +72,29 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
       dodge: true,
       clipBounded: true,
       valueHeader: 'OHLC',
-      formatCell: (spec, table, index, fmt, format) => {
-        if (spec.type !== 'candlestick') return '—';
-        const e = spec.encode;
-        return `O ${format(table.col(e.open)(index), fmt)} / H ${format(table.col(e.high)(index), fmt)} / L ${format(table.col(e.low)(index), fmt)} / C ${format(table.col(e.close)(index), fmt)}`;
-      },
+      formatCell: /* @__PURE__ */ summaryCell('candlestick', CANDLESTICK_ENCODE_KEYS, 'O H L C'),
     },
     cartesian: true,
     checkStyle: (value, path) =>
       checkSchema(value, CANDLESTICK_STYLE_SCHEMA, 'style property', path) as CandlestickStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'candlestick' ? [spec.encode.low, spec.encode.high] : [],
-    initChart: () => new Map<string, number>(),
-    parseSeries({ axes, axis, chartState }) {
-      const yType = axes[axis!.y]?.type;
-      if (yType === 'category' || yType === 'time') {
-        invalidOption('Candlestick values require linear or log axes', `axes.${axis!.y}.type`);
-      }
-      const groups = chartState as Map<string, number>;
-      const key = `${axis!.x}:${axis!.y}`;
-      groups.set(key, (groups.get(key) ?? 0) + 1);
-      return {};
-    },
+    initChart: initGroups,
+    parseSeries: (ctx) => parseBand(ctx, 'candlestick'),
+    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
-      const { raw, path, sharedData, sharedKey, recordKey, keysFor } = ctx;
+      const { raw, path } = ctx;
       const p = (k: string) => joinPath(path, k);
       const dataPath = p('data');
       const encodePath = p('encode');
-      const localData = raw['data'];
 
       if (raw['encode'] !== undefined) {
-        const encoding = checkObj(
-          raw['encode'],
-          CANDLESTICK_ENCODE_KEYS,
-          'encoding channel',
-          encodePath,
-        );
-        const rows =
-          localData === undefined
-            ? sharedData
-            : Array.isArray(localData) && localData.every(isPlainObject)
-              ? localData
-              : invalidOption('Expected an array of records', dataPath);
-        if (!rows) invalidOption('Series requires a data source', dataPath);
-        const keys = keysFor(rows);
-        let dataKey = sharedKey;
-        if (raw['dataKey'] !== undefined) {
-          dataKey = recordKey(raw['dataKey'], p('dataKey'), rows);
-        } else if (localData !== undefined && sharedKey !== undefined) {
-          if (keys.includes(sharedKey)) recordKey(sharedKey, 'dataKey', rows);
-          else dataKey = undefined;
-        }
+        const { source, fields } = summaryRecords(ctx, CANDLESTICK_ENCODE_KEYS, validateCandle);
 
-        const field = (ch: string) => {
-          const fp = `${encodePath}.${ch}`;
-          const name = encoding[ch];
-          if (typeof name !== 'string' || !name) {
-            invalidOption('Expected a non-empty string', fp);
-          }
-          if (keys.length > 0 && !keys.includes(name)) {
-            fail('unknown-field', unknownMessage('field', name, keys), fp);
-          }
-          return name;
-        };
-        const x = field('x');
-        const open = field('open');
-        const high = field('high');
-        const low = field('low');
-        const close = field('close');
-        const sourcePath = localData === undefined ? 'data' : dataPath;
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i]!;
-          validateOhlc(
-            row[open],
-            row[high],
-            row[low],
-            row[close],
-            `${sourcePath}[${i}].${open}`,
-            `${sourcePath}[${i}].${high}`,
-            `${sourcePath}[${i}].${low}`,
-            `${sourcePath}[${i}].${close}`,
-          );
-        }
-        return {
-          source: defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource,
-          encode: { x, y: close, open, high, low, close },
-        };
+        return { source, encode: { ...fields, y: fields.close } };
       }
 
-      if (raw['dataKey'] !== undefined) {
-        invalidOption("'dataKey' requires 'encode'", p('dataKey'));
-      }
-      if (localData === undefined) {
-        invalidOption(
-          sharedData !== undefined
-            ? "Record data requires 'encode'"
-            : 'Series requires a data source',
-          sharedData !== undefined ? encodePath : dataPath,
-        );
-      }
-      const dataArr = checkArray(localData, dataPath);
+      const dataArr = ctx.readArray();
       if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
         invalidOption("Record data requires 'encode'", encodePath);
       }
@@ -196,24 +104,14 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
         if (!Array.isArray(el) || el.length !== 5) {
           invalidOption('Expected [x, open, high, low, close] tuple', `${dataPath}[${i}]`);
         }
-        const x = checkCategoryValue(el[0], `${dataPath}[${i}][0]`);
-        validateOhlc(
-          el[1],
-          el[2],
-          el[3],
-          el[4],
-          `${dataPath}[${i}][1]`,
-          `${dataPath}[${i}][2]`,
-          `${dataPath}[${i}][3]`,
-          `${dataPath}[${i}][4]`,
-        );
-        rows.push({
-          __x: x,
-          __open: el[1],
-          __high: el[2],
-          __low: el[3],
-          __close: el[4],
-        });
+        const at = `${dataPath}[${i}]`;
+        const __x = checkCategory(el[0], `${at}[0]`);
+        const __open = checkNumber(el[1], `${at}[1]`);
+        const __high = checkNumber(el[2], `${at}[2]`);
+        const __low = checkNumber(el[3], `${at}[3]`);
+        const __close = checkNumber(el[4], `${at}[4]`);
+        validateOhlc(__open, __high, __low, __close, `${at}[2]`, `${at}[3]`);
+        rows.push({ __x, __open, __high, __low, __close });
       }
       return {
         source: { kind: 'records', rows, rawData: dataArr },
@@ -226,16 +124,6 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
           close: '__close',
         },
       };
-    },
-    finalizeSeries(pending, chartState) {
-      const spec = pending.spec as Extract<SeriesSpec, { type: 'candlestick' }>;
-      if (
-        ((chartState as Map<string, number>).get(
-          `${pending.base.axis!.x}:${pending.base.axis!.y}`,
-        ) ?? 0) > 1
-      ) {
-        return { spec: { ...spec, grouped: true } as SeriesSpec };
-      }
     },
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'candlestick' }>;
@@ -251,79 +139,33 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
       );
     },
   },
-  compile(ctx: SeriesCompilerContext) {
-    const {
-      series: s,
-      seriesIndex: idx,
-      table,
-      states,
-      theme,
-      plot,
-      scales,
-      hidden,
-      nodeRef,
-      adjustments,
-    } = ctx;
-    if (hidden?.has(s.id) || s.spec.type !== 'candlestick' || !s.axis) {
-      return { nodes: [], anchors: [] };
-    }
-
-    const csSpec = s.spec;
-    const xBuilt = scales.get(s.axis.x);
-    const yBuilt = scales.get(s.axis.y);
-    if (!xBuilt || !yBuilt || (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log')) {
-      return { nodes: [], anchors: [] };
-    }
-
+  compile: /* @__PURE__ */ cartesianCompiler('candlestick', (ctx, csSpec, xBuilt, yBuilt) => {
+    const { table, series: s, plot } = ctx;
+    if (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log') return;
     const len = table.rawData.length;
     const getX = table.col(csSpec.encode.x);
     const getOpen = table.col(csSpec.encode.open);
     const getHigh = table.col(csSpec.encode.high);
     const getLow = table.col(csSpec.encode.low);
     const getClose = table.col(csSpec.encode.close);
-    const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
 
-    let rawBand: number;
-    if (xBuilt.kind === 'band') {
-      rawBand = xBuilt.scale.bandwidth;
-    } else {
-      const xs: number[] = [];
-      for (let i = 0; i < len; i++) {
-        const cx = mapCoord(xBuilt, getX(i));
-        if (cx !== undefined) xs.push(cx);
-      }
-      xs.sort((a, b) => a - b);
-      let minGap = Infinity;
-      for (let i = 1; i < xs.length; i++) {
-        const gap = xs[i]! - xs[i - 1]!;
-        if (gap > 0 && gap < minGap) minGap = gap;
-      }
-      rawBand = Number.isFinite(minGap)
-        ? Math.max(2, Math.min(minGap * 0.7, 36))
-        : Math.max(4, Math.min(24, plot.width * 0.2));
-    }
-
-    const dodge = adjustments.dodgeBySeries.get(s.id) ?? { peers: [s.id], index: 0, count: 1 };
-    const slotGap = dodge.count > 1 ? 2 : 0;
-    const bodyWidth = Math.max(1, (rawBand - slotGap * (dodge.count - 1)) / dodge.count);
+    const { thickness: bodyWidth, position } = bandSlot(
+      ctx,
+      xBuilt,
+      false,
+      spacedBand(xBuilt, getX, len, plot.width, true),
+    );
 
     const rawStyle = s.style as CandlestickStyle | undefined;
-    const explicitStyle = resolveStyleColors(rawStyle, theme, `series[${idx}].style`);
-    const risingColor =
-      rawStyle?.risingColor !== undefined
-        ? resolveColor(rawStyle.risingColor, theme.tokens, `series[${idx}].style.risingColor`)
-        : '#16a34a';
-    const fallingColor =
-      rawStyle?.fallingColor !== undefined
-        ? resolveColor(rawStyle.fallingColor, theme.tokens, `series[${idx}].style.fallingColor`)
-        : '#dc2626';
+    const marks = rectMarks(ctx, false, plot.y + plot.height, {
+      corners: 'both',
+      minSpan: 1,
+      roundCenter: true,
+    });
+    const { explicitStyle, nodes } = marks;
+    const risingColor = styleColor(ctx, 'risingColor', '#16a34a');
+    const fallingColor = styleColor(ctx, 'fallingColor', '#dc2626');
     const wickWidth = rawStyle?.wickWidth ?? 1.5;
-    const borderRadius = rawStyle?.borderRadius;
-
-    const outerBarMasks = new Map<number, BarCornerMask>();
-    const nodes: SceneNode[] = [];
-    const anchors: DatumAnchor[] = [];
-
     for (let i = 0; i < len; i++) {
       const rawX = getX(i);
       const open = getOpen(i) as number;
@@ -343,16 +185,9 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
         continue;
       }
 
-      const cStart =
-        xBuilt.kind === 'band'
-          ? xBuilt.scale(categoryKey(rawX))
-          : (() => {
-              const center = mapCoord(xBuilt, rawX);
-              return center === undefined ? undefined : center - rawBand / 2;
-            })();
-      if (cStart === undefined) continue;
+      const rx = position(rawX);
+      if (rx === undefined) continue;
 
-      const rx = cStart + dodge.index * (bodyWidth + slotGap);
       const cx = round(rx + bodyWidth / 2);
       const candleColor = close >= open ? risingColor : fallingColor;
 
@@ -367,50 +202,8 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
         },
       });
 
-      const top = Math.min(yOpen, yClose);
-      const rawH = Math.abs(yClose - yOpen);
-      const bh = Math.max(1, rawH);
-      const by = rawH < 1 ? round(top - (1 - rawH) / 2) : round(top);
-      const rxR = round(rx);
-      const rwR = round(bodyWidth);
-      const bhR = round(bh);
-      outerBarMasks.set(i, ALL_CORNERS);
-      const radius = barRadii(ALL_CORNERS, borderRadius);
-      const bodyStyle = { fill: candleColor, ...explicitStyle };
-
-      nodes.push({
-        kind: 'rect',
-        x: rxR,
-        y: by,
-        width: rwR,
-        height: bhR,
-        ...(radius !== undefined && { radius }),
-        style: bodyStyle,
-        ref: nodeRef(i),
-      });
-      anchors.push({
-        seriesId: s.id,
-        dataIndex: i,
-        key: keyAt(i),
-        x: cx,
-        y: round(by + bhR / 2),
-        color: bodyStyle.fill ?? candleColor,
-        kind: 'rect',
-        value: close,
-      });
+      marks.add(i, rx, bodyWidth, yOpen, yClose, close, candleColor).x = cx;
     }
-
-    return {
-      nodes,
-      anchors,
-      origin: { horiz: false, basePx: round(plot.y + plot.height) },
-      meta: {
-        seriesId: s.id,
-        type: 'candlestick',
-        states,
-        ...(borderRadius !== undefined && { borderRadius }),
-        ...(outerBarMasks.size > 0 && { outerBarMasks }),
-      },
-    };
-  },
+    return marks.finish();
+  }),
 };

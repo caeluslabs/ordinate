@@ -1,4 +1,4 @@
-import { OrdinateError } from '../diagnostics/errors.js';
+import { disposedError } from '../diagnostics/errors.js';
 
 export const Dirty = {
   NONE: 0,
@@ -22,13 +22,9 @@ export interface Scheduler {
 }
 
 const defaultSchedule: ScheduleFn = (run) => {
-  let cancelled = false;
-  queueMicrotask(() => {
-    if (!cancelled) run();
-  });
-  return () => {
-    cancelled = true;
-  };
+  // The commit guard also handles disposal before this microtask runs.
+  queueMicrotask(run);
+  return () => {};
 };
 
 interface Waiter {
@@ -90,7 +86,7 @@ export function createScheduler(
       return committedRevision;
     },
     invalidate(flags: number): number {
-      if (disposed) throw new OrdinateError('disposed', 'The chart has been disposed');
+      if (disposed) throw disposedError();
       dirty |= flags;
       revision++;
       if (!cancelPending) {
@@ -100,7 +96,7 @@ export function createScheduler(
     },
     flush(): Promise<void> {
       if (disposed) {
-        return Promise.reject(new OrdinateError('disposed', 'The chart has been disposed'));
+        return Promise.reject(disposedError());
       }
       if (dirty === Dirty.NONE && committedRevision >= revision) {
         return Promise.resolve();
@@ -116,8 +112,7 @@ export function createScheduler(
       cancelPending?.();
       cancelPending = null;
       dirty = Dirty.NONE;
-      const err = new OrdinateError('disposed', 'The chart has been disposed');
-      while (waiters.length > 0) waiters.pop()!.reject(err);
+      settleUpTo(revision, disposedError());
     },
   };
 }

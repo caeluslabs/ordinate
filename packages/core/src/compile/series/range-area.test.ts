@@ -146,6 +146,29 @@ describe('rangeArea validation and errors', () => {
 });
 
 describe('rangeArea rendering, curves, gaps, axes, and Chart lifecycle', () => {
+  it('uses source indices for a keyed band bounded by gaps', () => {
+    const { anchors, interactionMeta } = render({
+      id: 'band',
+      type: 'rangeArea',
+      dataKey: 'k',
+      data: [null, 1, 2, null].map((lo, i) => ({
+        k: 'k' + i,
+        x: i,
+        lo,
+        hi: lo === null ? null : lo + 1,
+      })),
+      encode: { x: 'x', low: 'lo', high: 'hi' },
+    });
+    const index = interactionMeta.series.get('band')!.markerlessAnchors!;
+    expect(index.size).toBe(2);
+    expect(index.has(0)).toBe(false);
+    expect(index.has(3)).toBe(false);
+    for (const [i, anchor] of anchors.entries()) {
+      expect(anchor.key).toBe('k' + (i + 1));
+      expect(index.get(i + 1)).toEqual({ x: anchor.x, y: anchor.y });
+    }
+  });
+
   it('renders closed band paths split on null gaps, isolated point markers, and curve variants', () => {
     const pos = render({
       type: 'rangeArea',

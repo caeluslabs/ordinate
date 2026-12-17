@@ -7,6 +7,18 @@ import {
 } from './hit-test.js';
 import type { ArcNode, CircleNode, GroupNode, RectNode, Scene, SceneNode } from './types.js';
 
+// The interaction pass only changes styles, marker sizes and corner radii.
+// Standalone /internal callers can also replace geometry and datum references.
+export function linkInteractionScene(target: Scene, source: Scene) {
+  linkScenes(target, source, (a, b) =>
+    a.kind === 'circle'
+      ? a.r === (b as CircleNode).r
+      : a.kind === 'rect'
+        ? a.radius === (b as RectNode).radius
+        : a.cornerRadius === (b as ArcNode).cornerRadius,
+  );
+}
+
 function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
   if (
     a.kind !== b.kind ||
@@ -42,12 +54,20 @@ function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
   );
 }
 
+export function linkHitTestScene(target: Scene, source: Scene): void {
+  linkScenes(target, source, sameGeomAndRef);
+}
+
 /**
  * Links an interaction scene to its immutable neutral source grid. Unchanged subtrees are skipped;
  * changed groups are traversed in paint order. Overlay entries sort after their preceding base
  * position, with subOrder distinguishing insertions at the same position.
  */
-export function linkHitTestScene(target: Scene, source: Scene): void {
+function linkScenes(
+  target: Scene,
+  source: Scene,
+  unchanged: (a: HitLeaf, b: HitLeaf) => boolean,
+): void {
   if (target === source || hitIndexCache.has(target)) return;
   const srcIdx = ensureHitIndex(source);
   if (!srcIdx || !srcIdx.groupCounts) {
@@ -104,7 +124,7 @@ export function linkHitTestScene(target: Scene, source: Scene): void {
       } else if (isHitLeaf(s) && isHitLeaf(d)) {
         const idx = cursor;
         advance(1);
-        if (!sameGeomAndRef(s, d)) {
+        if (!unchanged(s, d)) {
           superseded.add(idx);
           overlay.push({ node: d, basePos: idx, subOrder: 0 });
         }

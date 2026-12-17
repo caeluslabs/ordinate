@@ -88,6 +88,33 @@ describe('easing, reduced motion, color & path interpolation', () => {
     expect(interpolateColor('hsl(0 0% 0%)', 'hsl(0 0% 100%)', 0.8)).toBe('hsl(0 0% 100%)');
   });
 
+  it('never paints final boxplot segments over intermediate path geometry', () => {
+    const sample = (y: number): Scene => ({
+      width: 100,
+      height: 100,
+      root: {
+        kind: 'group',
+        children: [
+          {
+            kind: 'group',
+            id: 'series-s',
+            children: [
+              { kind: 'path', id: 'median-0', d: `M 0 ${y} L 20 ${y}`, segments: [0, y, 20, y] },
+            ],
+          },
+        ],
+      },
+    });
+    const to = sample(20);
+    const origins = new Map([['s', { horiz: false, basePx: 100 }]]);
+    for (const from of [null, sample(100)]) {
+      const frame = reconcileScene(from, to, 200, baseAnim(), origins);
+      const child = (frame.root.children[0] as GroupNode).children[0] as PathNode;
+      expect(child.d).toEqual('M 0 60 L 20 60');
+      expect(child.segments).toBeUndefined();
+    }
+  });
+
   it('morphs matching SVG path command skeletons and returns null when commands differ', () => {
     expect(interpolatePathD('M 0 100 L 50 60', 'M 0 20 L 50 0', 0.5)).toBe('M 0 60 L 50 30');
     expect(interpolatePathD('M 0 100 C 10 80 20 60 30 40', 'M 0 100 L 30 40', 0.5)).toBeNull();

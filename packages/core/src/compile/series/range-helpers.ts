@@ -1,24 +1,13 @@
-import type { Category, RangePointData } from '../../api/ordinate-api.js';
+import type { RangePointData } from '../../api/ordinate-api.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import type { SeriesNormalizer, SeriesTraits } from '../series-compiler.js';
 import { invalidOption } from '../../diagnostics/errors.js';
-import { unknownMessage } from '../../diagnostics/suggest.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import type { NormalizedDataSource } from '../../normalize/types.js';
-import { checkArray, checkObj, defined, fail, joinPath, words } from '../../normalize/validate.js';
+import { checkCategory, isFiniteNum, defined, joinPath, words } from '../../normalize/validate.js';
 
 const RANGE_BAR_ENCODE_KEYS = /* @__PURE__ */ words('x low high color');
 const RANGE_AREA_ENCODE_KEYS = /* @__PURE__ */ words('x low high');
-
-const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isValidDate = (v: unknown): v is Date => v instanceof Date && Number.isFinite(v.getTime());
-
-function checkCategoryValue(value: unknown, path: string): Category {
-  if (typeof value === 'string' || isFiniteNum(value) || isValidDate(value)) {
-    return value;
-  }
-  invalidOption('Expected a string, finite number, or valid Date', path);
-}
 
 function parseEndpoint(
   value: unknown,
@@ -73,19 +62,13 @@ const rangeFields = (spec: SeriesSpec): readonly [string, string] => {
   return [e[v]!, e[`${v}2`]!];
 };
 
-const toNum = (v: unknown) =>
-  typeof v === 'number' && Number.isFinite(v) ? v : v instanceof Date ? v.getTime() : null;
+const toNum = (v: unknown) => (isFiniteNum(v) ? v : v instanceof Date ? v.getTime() : null);
 
 export const readRangeValue: NonNullable<SeriesTraits['readValue']> = (spec, table) => {
   const [f0, f1] = rangeFields(spec);
   const a = table.col(f0);
   const b = table.col(f1);
-  return (i) => {
-    const lo = toNum(a(i));
-    if (lo === null) return null;
-    const hi = toNum(b(i));
-    return hi !== null ? (lo + hi) / 2 : null;
-  };
+  return (i) => rangeMidpoint(a(i), b(i));
 };
 
 export const formatRangeCell: NonNullable<SeriesTraits['formatCell']> = (
@@ -102,18 +85,8 @@ export const formatRangeCell: NonNullable<SeriesTraits['formatCell']> = (
 };
 
 export function rangeMidpoint(rawLo: unknown, rawHi: unknown): number | null {
-  const a =
-    rawLo instanceof Date
-      ? rawLo.getTime()
-      : typeof rawLo === 'number' && Number.isFinite(rawLo)
-        ? rawLo
-        : null;
-  const b =
-    rawHi instanceof Date
-      ? rawHi.getTime()
-      : typeof rawHi === 'number' && Number.isFinite(rawHi)
-        ? rawHi
-        : null;
+  const a = toNum(rawLo);
+  const b = toNum(rawHi);
   return a !== null && b !== null ? (a + b) / 2 : null;
 }
 
@@ -121,11 +94,11 @@ export function parseRangeSource(
   ctx: Parameters<NonNullable<SeriesNormalizer['parseSource']>>[0],
   opts: { readonly allowColor: boolean; readonly horizontal: boolean },
 ): ReturnType<NonNullable<SeriesNormalizer['parseSource']>> {
-  const { raw, path, sharedData, sharedKey, recordKey, keysFor, axes, axis } = ctx;
+  const { raw, path, axes, axis } = ctx;
   const p = (k: string) => joinPath(path, k);
   const dataPath = p('data');
   const encodePath = p('encode');
-  const localData = raw['data'];
+
   const valAxisId = opts.horizontal ? axis!.x : axis!.y;
   const valAxisType = axes[valAxisId]?.type;
   if (valAxisType === 'category') {
@@ -140,46 +113,15 @@ export function parseRangeSource(
       : { x, y: low, y2: high, ...(color !== undefined && { color }) };
 
   if (raw['encode'] !== undefined) {
-    const encoding = checkObj(
-      raw['encode'],
+    const { rows, dataKey, field, sourcePath, encoding } = ctx.readRecords(
       opts.allowColor ? RANGE_BAR_ENCODE_KEYS : RANGE_AREA_ENCODE_KEYS,
-      'encoding channel',
-      encodePath,
     );
-    const rows =
-      localData === undefined
-        ? sharedData
-        : Array.isArray(localData) && localData.every(isPlainObject)
-          ? localData
-          : invalidOption('Expected an array of records', dataPath);
-    if (!rows) invalidOption('Series requires a data source', dataPath);
-    const keys = keysFor(rows);
-    let dataKey = sharedKey;
-    if (raw['dataKey'] !== undefined) {
-      dataKey = recordKey(raw['dataKey'], p('dataKey'), rows);
-    } else if (localData !== undefined && sharedKey !== undefined) {
-      if (keys.includes(sharedKey)) recordKey(sharedKey, 'dataKey', rows);
-      else dataKey = undefined;
-    }
-
-    const field = (ch: string) => {
-      const fp = `${encodePath}.${ch}`;
-      const name = encoding[ch];
-      if (typeof name !== 'string' || !name) {
-        invalidOption('Expected a non-empty string', fp);
-      }
-      if (keys.length > 0 && !keys.includes(name)) {
-        fail('unknown-field', unknownMessage('field', name, keys), fp);
-      }
-      return name;
-    };
     const xField = field('x');
     const loField = field('low');
     const hiField = field('high');
     const colorField =
       opts.allowColor && encoding['color'] !== undefined ? field('color') : undefined;
 
-    const sourcePath = localData === undefined ? 'data' : dataPath;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!;
       validateRangePair(
@@ -198,16 +140,7 @@ export function parseRangeSource(
     };
   }
 
-  if (raw['dataKey'] !== undefined) {
-    invalidOption("'dataKey' requires 'encode'", p('dataKey'));
-  }
-  if (localData === undefined) {
-    invalidOption(
-      sharedData !== undefined ? "Record data requires 'encode'" : 'Series requires a data source',
-      sharedData !== undefined ? encodePath : dataPath,
-    );
-  }
-  const dataArr = checkArray(localData, dataPath);
+  const dataArr = ctx.readArray();
   if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
     invalidOption("Record data requires 'encode'", encodePath);
   }
@@ -216,7 +149,7 @@ export function parseRangeSource(
     if (!Array.isArray(el) || el.length !== 3) {
       invalidOption('Expected [x, low, high] tuple', `${dataPath}[${i}]`);
     }
-    checkCategoryValue(el[0], `${dataPath}[${i}][0]`);
+    checkCategory(el[0], `${dataPath}[${i}][0]`);
     validateRangePair(el[1], el[2], `${dataPath}[${i}][1]`, `${dataPath}[${i}][2]`, false, false);
   }
 

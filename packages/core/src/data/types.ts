@@ -13,6 +13,8 @@ export interface SeriesTable {
   readonly keyed?: boolean;
   /** Original datum per row for events and tooltip contexts. */
   readonly rawData: readonly unknown[];
+  /** Present for dense numeric snapshots. A missing field falls back to col. */
+  readonly numericColumn?: (field: string) => Float64Array | undefined;
   /** Columnar reader to avoid lazy row materialization. */
   readonly col: (field: string) => (index: number) => unknown;
 }

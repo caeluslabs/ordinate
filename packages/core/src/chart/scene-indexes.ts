@@ -127,7 +127,22 @@ export interface PointHitIndex extends PointGeometry {
 }
 
 export function createPointHitIndex(anchors: readonly DatumAnchor[], scene?: Scene): PointHitIndex {
-  const index = indexPoints(getAnchorCols(anchors), scene);
+  const columns = getAnchorCols(anchors);
+  const index = indexPoints(columns, scene);
+  // Keep private value and style columns out of the /internal index.
+  if (index === columns) {
+    const { count, xs, ys, dataIndices, seriesIds, seriesIndices, ordered } = columns;
+    return {
+      count,
+      xs,
+      ys,
+      dataIndices,
+      seriesIds,
+      ...(seriesIndices && { seriesIndices }),
+      ...(ordered && { ordered }),
+      points: anchors,
+    };
+  }
   const { kept } = index;
   return {
     ...index,
@@ -194,6 +209,13 @@ export function buildAriaModel(
   const cols = getAnchorCols(
     anchors ?? (options.aria.enabled ? collectSceneAnchors(scene, options, data) : []),
   );
-  const model = indexAria(options, data, hidden, cols, hiddenSlices, axisFormats);
+  const model = indexAria(
+    options,
+    data,
+    hidden,
+    cols,
+    hiddenSlices,
+    axisFormats ?? resolveAxisFormatMap(options, data),
+  );
   return { ...model, items: makeLazyArrayView(model.count, (i) => model.itemAt(i)!) };
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { prepareData } from '../data/engine.js';
-import { layoutChart } from '../layout/layout.js';
+import { layoutChart, resolveAxisTicks } from '../layout/layout.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { changeView } from './viewport.js';
 
@@ -22,7 +22,7 @@ it('keeps the pointer anchored and constrains both directions to the initial bou
     measurer: createApproximateMeasurer(),
   });
   const { plot } = layout;
-  const zoomed = changeView(options, data, layout, options.axes, {
+  const zoomed = changeView(resolveAxisTicks, options, data, layout, options.axes, {
     factor: 0.5,
     x: plot.x + plot.width * 0.25,
     y: plot.y + plot.height * 0.25,
@@ -31,9 +31,15 @@ it('keeps the pointer anchored and constrains both directions to the initial bou
     x: { min: expect.closeTo(12.5, 10), max: expect.closeTo(62.5, 10) },
     y: { min: expect.closeTo(37.5, 10), max: expect.closeTo(87.5, 10) },
   });
-  const moved = changeView(options, data, layout, zoomed, { factor: 1, dx: 900, dy: 900 });
+  const moved = changeView(resolveAxisTicks, options, data, layout, zoomed, {
+    factor: 1,
+    dx: 900,
+    dy: 900,
+  });
   expect(moved).toMatchObject({ x: { min: 0, max: 50 }, y: { min: 50, max: 100 } });
-  expect(changeView(options, data, layout, moved, { factor: 10 })).toEqual(options.axes);
+  expect(changeView(resolveAxisTicks, options, data, layout, moved, { factor: 10 })).toEqual(
+    options.axes,
+  );
 });
 it('rejects categorical and unbound viewports', () => {
   for (const type of ['line', 'pie'])
@@ -62,7 +68,7 @@ it('zooms and pans logarithmically in log10 space with exact bounds clamping and
     measurer: createApproximateMeasurer(),
   });
   const { plot } = layout;
-  const zoomed = changeView(options, data, layout, options.axes, {
+  const zoomed = changeView(resolveAxisTicks, options, data, layout, options.axes, {
     factor: 0.5,
     x: plot.x + plot.width * 0.5,
     y: plot.y + plot.height * 0.5,
@@ -76,10 +82,16 @@ it('zooms and pans logarithmically in log10 space with exact bounds clamping and
       max: expect.closeTo(Math.sqrt(100000), 8),
     },
   });
-  const pannedLeft = changeView(options, data, layout, zoomed, { factor: 1, dx: 900, dy: -900 });
+  const pannedLeft = changeView(resolveAxisTicks, options, data, layout, zoomed, {
+    factor: 1,
+    dx: 900,
+    dy: -900,
+  });
   expect(pannedLeft).toMatchObject({
     x: { min: 1, max: expect.closeTo(100, 8) },
     y: { min: 10, max: expect.closeTo(100, 8) },
   });
-  expect(changeView(options, data, layout, pannedLeft, { factor: 10 })).toEqual(options.axes);
+  expect(changeView(resolveAxisTicks, options, data, layout, pannedLeft, { factor: 10 })).toEqual(
+    options.axes,
+  );
 });

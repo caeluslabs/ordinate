@@ -1,3 +1,4 @@
+import { isFiniteNum } from '../normalize/validate.js';
 import type { AxisType, Key } from '../api/ordinate-api.js';
 import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -38,7 +39,7 @@ function toTimestamp(value: unknown, allowIsoString: boolean, path: string): num
     if (Number.isFinite(ms)) return ms;
     invalidOption('Invalid Date value', path);
   }
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (isFiniteNum(value)) return value;
   if (allowIsoString && typeof value === 'string') {
     const ms = parseIsoDate(value);
     if (Number.isFinite(ms)) return ms;
@@ -54,6 +55,7 @@ function snapshotRecords(
 ): {
   buildRows: () => readonly DataRow[];
   col: SeriesTable['col'];
+  numericColumn?: NonNullable<SeriesTable['numericColumn']>;
 } {
   const count = rows.length;
   const first = 0 in rows ? { ...rows[0] } : undefined;
@@ -89,10 +91,12 @@ function snapshotRecords(
     }
     if (field !== 2) return finish(unpack(i), row);
   }
+  const numericColumn = (field: string) => (field === a ? left : field === b ? right : undefined);
   return {
+    numericColumn,
     buildRows: () => unpack(count),
     col: (field) => {
-      const column = field === a ? left : field === b ? right : undefined;
+      const column = numericColumn(field);
       return (i) => column?.[i];
     },
   };
@@ -113,6 +117,7 @@ function snapshotRecords(
 export function materializeSeries(series: NormalizedSeries): SeriesTable {
   const { source } = series;
   let buildRows: () => readonly DataRow[];
+  let numericColumn: SeriesTable['numericColumn'];
   let col: SeriesTable['col'];
   let rawData: readonly unknown[];
   let dataKey: string | undefined;
@@ -121,12 +126,19 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     case 'records': {
       rawData = source.rawData ?? source.rows;
       dataKey = source.dataKey;
+      // Derived rows (summaries, OHLC, running totals) are already private snapshots.
+      if (source.rawData && source.rawData !== source.rows) {
+        buildRows = () => source.rows;
+        col = (field) => (i) => source.rows[i]?.[field];
+        break;
+      }
       const records = snapshotRecords(
         source.rows,
         series.spec.type === 'line' && dataKey === undefined,
       );
       buildRows = records.buildRows;
       col = records.col;
+      numericColumn = records.numericColumn;
       break;
     }
     case 'numeric': {
@@ -156,6 +168,9 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     case 'points': {
       const { points, columns } = source;
       rawData = points;
+      if (columns)
+        numericColumn = (field) =>
+          field === '__x' ? columns[0] : field === '__y' ? columns[1] : undefined;
       col = (field) => {
         const axis = ['__x', '__y', '__y2'].indexOf(field);
         if (axis < 0) return () => undefined;
@@ -203,6 +218,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
   let cachedKeys: readonly Key[] | undefined;
   return {
     col,
+    ...(numericColumn && { numericColumn }),
     seriesId: series.id,
     get rows(): readonly DataRow[] {
       return (cachedRows ??= buildRows());
@@ -255,7 +271,7 @@ function numericExtent(
   for (let i = 0; i < count; i++) {
     const val = getVal(i);
     if (val === null || val === undefined) continue;
-    if (typeof val !== 'number' || !Number.isFinite(val)) {
+    if (!isFiniteNum(val)) {
       invalidOption(
         `Axis '${axisId}' (${type}) requires finite numeric values, got '${String(val)}'`,
         `axes.${axisId}`,
@@ -474,7 +490,7 @@ export function prepareData(
       key: 'min' | 'max',
     ): number | undefined => {
       if (bound === undefined) return undefined;
-      if (typeof bound !== 'number' || !Number.isFinite(bound)) {
+      if (!isFiniteNum(bound)) {
         invalidOption(
           `Axis '${axisId}' (${type}) requires numeric ${key}`,
           `axes.${axisId}.${key}`,

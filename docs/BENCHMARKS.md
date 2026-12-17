@@ -2,6 +2,67 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 17 optimization results
+
+The comparison uses the [audit of 3dd0c68](performance-audit-2026-12-17.md) and the same local Apple M4 with 16 GiB, macOS arm64, Node 22.23.5, Chromium 160.0.8195.19 and esbuild 0.28.2. All new measurements are local. The 61 B components margin came from Linux CI. On this Mac it started at 171 B.
+
+| Metric                                             |   Before |    After |      Goal |
+| -------------------------------------------------- | -------: | -------: | --------: |
+| Components entry headroom, local                   |    171 B |  6,201 B |    >512 B |
+| 1M record line compile, pooled p95                 | 56.92 ms | 33.63 ms |    <50 ms |
+| 1M resize through flush                            |  25.7 ms |  13.6 ms |    <16 ms |
+| 1M replacement through flush                       |  33.6 ms |  22.1 ms |    <25 ms |
+| 1M cold point lookup, including index construction |  8.53 ms | 0.002 ms |     <4 ms |
+| Full default consumer, minified gzip               | 66,703 B | 63,171 B | <60,000 B |
+| 10k box plots through flush                        |  66.8 ms |  34.7 ms |    <40 ms |
+| 100k rows, open table replacement                  | 280.3 ms |  62.1 ms |   <100 ms |
+
+Run the commands below sequentially after `pnpm build`. Repeat the timing commands in three fresh processes each. For compilation use the nearest-rank p95 of all 150 timed samples after five warmups per process. For other timings use the median of the three process medians or the three individual table timings. The earlier table figure was a single probe. The browser stress run uses the original fixture and animation is off. Timings through `flush()` exclude the subsequent pixel readback and screen presentation.
+
+```sh
+node scripts/bench.mjs --stress --json
+node scripts/bench-series.mjs --line-only
+node scripts/bench-optional.mjs --tables-only
+node scripts/bench-series.mjs --browser
+node scripts/bench-browser.mjs --stress
+node scripts/bench-component-bundles.mjs
+pnpm size
+pnpm check:dist
+```
+
+| Run | Line p95 | Resize | Replacement | Cold point | Box plot | Table open | Table collapsed |
+| --- | -------: | -----: | ----------: | ---------: | -------: | ---------: | --------------: |
+| 1   |   33.012 |   13.5 |        22.1 |      0.002 |     34.7 |       61.1 |             7.1 |
+| 2   |   40.032 |   13.6 |        22.1 |      0.002 |     35.3 |       62.8 |             7.2 |
+| 3   |   33.836 |   13.9 |        22.2 |      0.002 |     34.6 |       62.1 |             7.1 |
+
+All run values are milliseconds. One run reached 16.7 ms at p95 on resize. These timings depend on the machine and workload.
+
+- Dense lines reuse the validated y column, saving one 8,000,000-byte allocation per million two-field records. Complete lines reuse source indices for keyboard order and reverse lookup. Projection buffers remain private to each compile so a prior scene stays usable during transitions. Pooled median compilation took 16.41 ms.
+- Cold lookup uses an ordered, decimated line with a successful hit. The low-level timer reports milliseconds rounded to three decimals. The median first browser hover took 0.4 ms. Clipped, unordered, mixed and vertical cases retain the general index.
+- The box plot fixture has 10,000 groups of five samples. Dense axes still measure every label. Canvas can replay solid axis-aligned segments directly and falls back to path rendering for translucent intersections. SVG and animation retain full path data. On the new 800-box fixture, 0.61% of pixels at DPR 1 and 0.56% at DPR 2 exceeded the per-channel tolerance between Canvas and SVG. Both passed the existing 3% limit.
+- Closed disclosures defer row formatting. An open disclosure reuses native rows when the caption, headers and dimensions agree. Opening still builds the complete table, and replacement still formats all cells.
+
+### Full bundle follow-up
+
+The default consumer still includes all 13 chart types, animation, zoom, tooltips, accessibility, Canvas and SVG. These figures use the unchanged esbuild and level 9 gzip fixtures. The [size tables](STATUS.md#bundle-size-pnpm-size) show every enforced entry and consumer.
+
+| Default consumer               | Minified raw |     Gzip |
+| ------------------------------ | -----------: | -------: |
+| Audit at `3dd0c68`             |    185,815 B | 66,703 B |
+| Initial performance pass       |    176,727 B | 65,526 B |
+| Shared geometry and formatting |    166,446 B | 63,171 B |
+
+The follow-up saved **2,355 B gzip** and 10,281 B minified raw. The remaining gap to 60,000 B is **3,171 B**. Six compilers share rectangle construction and interaction metadata. Line and range area share curve construction, marker generation and full-resolution point indexing. Tooltip and accessibility share field readers and formatting.
+
+The all-series Canvas fixture measures 52,939 B gzip. Adding tooltip, accessibility and axis registration brings it to 58,042 B. These modular fixtures help attribute costs. The 60,000 B goal applies to the default consumer.
+
+The table above the commands uses three fresh runs after the follow-up. The initial pass measured 40.47 ms for line compilation at p95 and 19.4 ms for median replacement. Replacement rose to 22.1 ms in this sample, still below the 25 ms target. Median preparation for 100,000 records was 2.016 ms across the three runs.
+
+## December 17 performance and bundle audit
+
+The [audit of all 13 series](performance-audit-2026-12-17.md) compares main with 0.8.0, profiles million-point compilation and reports Linux bundle headroom. The original browser workload retains fixture references. Use `node scripts/bench-browser.mjs --stress --isolate-fixture` to exclude setup from long-task observation and release the old input and final readback before heap sampling. History comparisons distinguish the two modes. Use `node scripts/bench-retention.mjs` for input lifetime across repeated updates.
+
 ## Dense line columns and automated history
 
 Measured December 15, 2026 on the same Apple M4, macOS arm64, Node v22.23.5 and Chromium 160.0.8195.19 as the [previous run](#record-preparation-and-million-point-stress-tests). Run `pnpm build`, `pnpm bench --stress --json` and `pnpm bench:browser --stress`. Both workloads use one warmup and five measured samples at 1M, so p95 is the maximum. Targets apply to local medians.

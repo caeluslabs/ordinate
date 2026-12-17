@@ -101,24 +101,19 @@ interface CompiledPathMorph {
   readonly to: Float64Array;
 }
 
-function parsePathTokens(d: string): {
-  commands: string[];
-  values: number[];
-  isY: boolean[];
-  lettersOk: boolean;
-} | null {
+// Numeric baselines need only the destination tokens. Capture the flattened
+// ordinates during parsing, without an extra flag array or a second scan.
+function parsePathTokens(d: string, base?: number) {
   const tokens = d.match(TOKEN_RE);
   if (!tokens) return null;
   const commands: string[] = [];
   const values: number[] = [];
-  const isY: boolean[] = [];
+  const flat = base === undefined ? undefined : ([] as number[]);
   let pending = '';
   let coordIdx = 0;
-  let lettersOk = true;
-
   for (const tok of tokens) {
     if (/^[A-Za-z]$/.test(tok)) {
-      if (!/^[MLCZ]$/i.test(tok)) lettersOk = false;
+      if (flat && !/^[MLCZ]$/i.test(tok)) return null;
       coordIdx = 0;
       pending = pending ? `${pending} ${tok}` : values.length ? ` ${tok}` : tok;
     } else {
@@ -126,38 +121,34 @@ function parsePathTokens(d: string): {
       if (!Number.isFinite(num)) return null;
       commands.push(pending ? `${pending} ` : values.length ? ' ' : '');
       values.push(num);
-      isY.push(coordIdx++ % 2 === 1);
+      flat?.push(coordIdx++ % 2 ? base! : num);
       pending = '';
     }
   }
   commands.push(pending ? (values.length ? ` ${pending}` : pending) : '');
-  return { commands, values, isY, lettersOk };
+  return { commands, values, flat };
 }
 
 function compilePathMorph(fromD: string | number, toD: string): CompiledPathMorph | null {
-  const p1 = parsePathTokens(toD);
-  if (!p1) return null;
-  if (typeof fromD === 'number') {
-    if (!p1.lettersOk) return null;
-    const n = p1.values.length;
-    const to = Float64Array.from(p1.values);
-    const from = new Float64Array(n);
-    const flatY = Math.round(fromD * 1000) / 1000;
-    for (let i = 0; i < n; i++) from[i] = p1.isY[i] ? flatY : to[i]!;
-    return { commands: p1.commands, from, to };
+  const dest = parsePathTokens(
+    toD,
+    typeof fromD === 'number' ? Math.round(fromD * 1000) / 1000 : undefined,
+  );
+  if (!dest) return null;
+  const { commands, values } = dest;
+  let source = dest.flat;
+  if (typeof fromD === 'string') {
+    const prev = parsePathTokens(fromD);
+    // Each coordinate has a preceding command slot, plus one trailing slot.
+    if (
+      !prev ||
+      prev.values.length !== values.length ||
+      commands.some((c, i) => c !== prev.commands[i])
+    )
+      return null;
+    source = prev.values;
   }
-  const p0 = parsePathTokens(fromD);
-  if (!p0 || p0.values.length !== p1.values.length || p0.commands.length !== p1.commands.length) {
-    return null;
-  }
-  for (let i = 0; i < p0.commands.length; i++) {
-    if (p0.commands[i] !== p1.commands[i]) return null;
-  }
-  return {
-    commands: p1.commands,
-    from: Float64Array.from(p0.values),
-    to: Float64Array.from(p1.values),
-  };
+  return { commands, from: Float64Array.from(source!), to: Float64Array.from(values) };
 }
 
 function evalPathMorph(morph: CompiledPathMorph, t: number): string {
@@ -255,7 +246,7 @@ function enterNode(
   p: number,
   origin: SeriesOrigin | undefined,
   initialMount: boolean,
-  preMorph?: CompiledPathMorph | null,
+  morph: CompiledPathMorph | null,
 ): SceneNode {
   if (p >= 1) return node;
   switch (node.kind) {
@@ -279,16 +270,13 @@ function enterNode(
         endAngle: initialMount ? node.endAngle * p : lerp(node.startAngle, node.endAngle, p),
       };
     case 'path':
-      if (origin && !origin.horiz) {
-        const morph = preMorph !== undefined ? preMorph : compilePathMorph(origin.basePx, node.d);
-        if (morph) {
-          return {
-            ...node,
-            d: evalPathMorph(morph, p),
-            style: withOpacity(node.style, Math.min(1, p * 1.4)),
-          };
-        }
-      }
+      if (morph)
+        return {
+          ...node,
+          d: evalPathMorph(morph, p),
+          segments: undefined,
+          style: withOpacity(node.style, Math.min(1, p * 1.4)),
+        };
   }
   return { ...node, style: withOpacity(node.style, p) };
 }
@@ -313,7 +301,7 @@ function updateNode(
   from: SceneNode,
   to: SceneNode,
   p: number,
-  precomputedMorph?: CompiledPathMorph | null,
+  morph: CompiledPathMorph | null,
 ): SceneNode {
   if (p >= 1 || from.kind !== to.kind) return to;
   switch (to.kind) {
@@ -360,20 +348,12 @@ function updateNode(
     }
     case 'path': {
       const f = from as PathNode;
-      let morphed: string | null;
-      if (f.d === to.d || p >= 1) {
-        morphed = to.d;
-      } else if (p <= 0) {
-        morphed = f.d;
-      } else {
-        const morph =
-          precomputedMorph !== undefined ? precomputedMorph : compilePathMorph(f.d, to.d);
-        morphed = morph ? evalPathMorph(morph, p) : null;
-      }
+      const morphed = f.d === to.d ? to.d : p <= 0 ? f.d : morph ? evalPathMorph(morph, p) : null;
       const style = lerpStyle(f.style, to.style, p, morphed ? 1 : p);
       return {
         ...to,
         d: morphed ?? to.d,
+        segments: undefined,
         ...(style !== undefined && { style }),
       };
     }
@@ -402,21 +382,18 @@ function seriesIdFromGroup(id: string | undefined): string | null {
 
 // Duration and rendering must consume duplicate keys in the same order.
 function previousMarks(group: GroupNode | undefined) {
-  const queues = new Map<string, { items: SceneNode[]; head: number }>();
-  for (const child of group?.children ?? []) {
+  // Reverse the input so pop() consumes duplicate keys in painter order.
+  const queues = new Map<string, SceneNode[]>();
+  const children = group?.children ?? [];
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i]!;
     const key = markKey(child);
     if (!key) continue;
     const queue = queues.get(key);
-    if (queue) queue.items.push(child);
-    else queues.set(key, { items: [child], head: 0 });
+    if (queue) queue.push(child);
+    else queues.set(key, [child]);
   }
-  return (node: SceneNode): SceneNode | undefined => {
-    const key = markKey(node);
-    if (!key) return undefined;
-    const queue = queues.get(key);
-    if (!queue || queue.head >= queue.items.length) return undefined;
-    return queue.items[queue.head++];
-  };
+  return (node: SceneNode) => queues.get(markKey(node) ?? '')?.pop();
 }
 
 interface PlannedMark {
@@ -468,13 +445,13 @@ function buildTransitionPlan(
     const sid = node.kind === 'group' ? seriesIdFromGroup(node.id) : null;
     if (sid !== null) {
       const group = node as GroupNode;
-      seenSeries.add(group.id!);
       const prev = prevSeries.get(group.id!);
+      seenSeries.add(group.id!);
       const origin = origins?.get(sid);
       const takePrevious = previousMarks(prev);
       const matchedPrev = compileDetails && prev ? new Set<SceneNode>() : undefined;
       const marks: PlannedMark[] = [];
-      let enterIdx = 0;
+
       let matchedCount = 0;
       let enteringMarks = 0;
 
@@ -491,9 +468,8 @@ function buildTransitionPlan(
             marks.push({ from: prevChild, to: child, delay: 0, morph });
           }
         } else {
-          if (child.ref) enteringMarks++;
+          const delay = child.ref ? enteringMarks++ * stagger : 0;
           if (compileDetails) {
-            const delay = child.ref ? enterIdx++ * stagger : 0;
             const morph =
               child.kind === 'path' && origin && !origin.horiz
                 ? compilePathMorph(origin.basePx, child.d)
@@ -538,7 +514,7 @@ function buildTransitionPlan(
     totalMs,
     eval(elapsedMs: number): Scene {
       const up = phaseProgress(elapsedMs, update);
-      const ep = exit.duration + exit.delay > 0 ? phaseProgress(elapsedMs, exit) : 1;
+      const ep = phaseProgress(elapsedMs, exit);
       const showExit = ep < 1 && exitGroups.length > 0;
       const children: SceneNode[] = [];
       const pushExits = () => {

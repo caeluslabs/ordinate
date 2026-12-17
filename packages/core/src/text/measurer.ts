@@ -19,6 +19,8 @@ export interface TextSize {
  * and server callers inject their own (or use the approximate one).
  */
 export interface TextMeasurer {
+  /** Batch measurement avoids per-label cache churn on dense axes. */
+  measureMax?(labels: readonly string[], font: TextFont): TextSize;
   measure(text: string, font: TextFont): TextSize;
 }
 
@@ -44,6 +46,7 @@ export function createApproximateMeasurer(averageCharWidth = 0.56, lineHeight = 
 export function withCache(inner: TextMeasurer, maxEntries = 2000): CachedMeasurer {
   const cache = new Map<string, TextSize>();
   return {
+    ...(inner.measureMax && { measureMax: inner.measureMax.bind(inner) }),
     measure(text, font) {
       const key = `${fontToCss(font)}|${text}`;
       const hit = cache.get(key);
@@ -63,6 +66,14 @@ export function withCache(inner: TextMeasurer, maxEntries = 2000): CachedMeasure
 /** Measures with a 2D context from an offscreen canvas. The context is created lazily. */
 export function createCanvasMeasurer(getContext: () => CanvasRenderingContext2D): TextMeasurer {
   return {
+    measureMax(labels, font) {
+      const ctx = getContext();
+      ctx.font = fontToCss(font);
+      ctx.textBaseline = 'alphabetic';
+      let width = 0;
+      for (const text of labels) width = Math.max(width, ctx.measureText(text).width);
+      return { width, height: labels.length ? font.size * 1.2 : 0 };
+    },
     measure(text, font) {
       const ctx = getContext();
       ctx.font = fontToCss(font);
@@ -73,8 +84,8 @@ export function createCanvasMeasurer(getContext: () => CanvasRenderingContext2D)
       return {
         width: metrics.width,
         height: font.size * 1.2,
-        ...(typeof ascent === 'number' && Number.isFinite(ascent) && { ascent }),
-        ...(typeof descent === 'number' && Number.isFinite(descent) && { descent }),
+        ...(Number.isFinite(ascent) && { ascent }),
+        ...(Number.isFinite(descent) && { descent }),
       };
     },
   };

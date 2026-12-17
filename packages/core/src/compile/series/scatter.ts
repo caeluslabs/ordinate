@@ -10,7 +10,7 @@ import {
   words,
   type ObjectSchema,
 } from '../../normalize/validate.js';
-import { cartesianCompose, CART_ENCODE_KEYS } from './helpers.js';
+import { cartesianCompiler, cartesianCompose, CART_ENCODE_KEYS } from './helpers.js';
 import type { CircleNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -59,30 +59,16 @@ export const scatterSeriesCompiler: SeriesCompiler = {
       return cartesianCompose([{ type: 'point', encode: { ...spec.encode } }]);
     },
   },
-  compile({
-    series: s,
-    seriesIndex,
-    table,
-    baseColor,
-    states,
-    theme,
-    scales,
-    hidden,
-    nodeRef,
-    encodeColor,
-  }) {
+  compile: /* @__PURE__ */ cartesianCompiler('scatter', (ctx, spec, xAxis, yAxis) => {
+    const { series: s, seriesIndex, table, baseColor, states, theme, nodeRef, encodeColor } = ctx;
+    if (
+      (xAxis.kind !== 'linear' && xAxis.kind !== 'log') ||
+      (yAxis.kind !== 'linear' && yAxis.kind !== 'log')
+    )
+      return;
     const nodes: CircleNode[] = [];
     const anchors: DatumAnchor[] = [];
-    if (!s.axis || s.spec.type !== 'scatter' || hidden?.has(s.id)) return { nodes, anchors };
-    const xAxis = scales.get(s.axis.x);
-    const yAxis = scales.get(s.axis.y);
-    if (
-      (xAxis?.kind !== 'linear' && xAxis?.kind !== 'log') ||
-      (yAxis?.kind !== 'linear' && yAxis?.kind !== 'log')
-    ) {
-      return { nodes, anchors };
-    }
-    const { encode } = s.spec;
+    const { encode } = spec;
     const { size } = s;
     const { radius = size ? 20 : 4, shape = 'circle' } = (s.style ?? {}) as ScatterStyle;
     const style = {
@@ -121,5 +107,5 @@ export const scatterSeriesCompiler: SeriesCompiler = {
       });
     });
     return { nodes, anchors, meta: { seriesId: s.id, type: s.type, states } };
-  },
+  }),
 };

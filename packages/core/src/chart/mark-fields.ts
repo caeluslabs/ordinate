@@ -1,0 +1,80 @@
+import type { Format } from '../api/ordinate-api.js';
+import type { AnchorColumns } from '../compile/series-compiler.js';
+import type { DataEngineResult, DataRow, SeriesTable } from '../data/types.js';
+import { channels } from './mark-utils.js';
+import type { NormalizedSeries } from '../normalize/types.js';
+
+export function percentLabel(value: number, total: number): string {
+  return `${Number(((value / total) * 100).toFixed(1))}%`;
+}
+
+/** Axis bindings and cell readers shared by tooltips and accessible tables. */
+export function markFields(
+  series: NormalizedSeries,
+  table: SeriesTable,
+  formats?: ReadonlyMap<string, Format | undefined>,
+) {
+  const { spec, axis } = series;
+  const isPie = spec.type === 'pie';
+  const { cat, val } = channels(spec);
+  return {
+    series,
+    table,
+    isPie,
+    label: series.name ?? (series.explicitId ? series.id : ''),
+    getCat: table.col(isPie ? spec.encode.name : spec.encode[cat]),
+    ...(spec.type === 'histogram' && { getCatEnd: table.col(spec.encode.x2) }),
+    catFmt: formats?.get(axis?.[cat] ?? ''),
+    valFmt: formats?.get(axis?.[val] ?? ''),
+    sizeField: series.size?.field,
+  };
+}
+type Fields = ReturnType<typeof markFields>;
+type FormatValue = (value: unknown, fmt: Format | undefined) => string;
+
+export function categoryText(
+  { getCat, getCatEnd, catFmt }: Fields,
+  i: number,
+  format: FormatValue,
+) {
+  const text = format(getCat(i), catFmt);
+  return getCatEnd ? `${text}–${format(getCatEnd(i), catFmt)}` : text;
+}
+
+export function valueText(
+  { series, table, valFmt, sizeField }: Fields,
+  i: number,
+  value: number | null,
+  format: FormatValue,
+  raw = false,
+) {
+  const custom = series.traits?.formatCell;
+  if (custom) return custom(series.spec, table, i, valFmt, format);
+  const text = value === null ? '—' : format(value, valFmt);
+  if (!sizeField) return text;
+  const row = raw ? (table.rawData[i] as DataRow) : table.rows[i]!;
+  return `${text} · ${sizeField} ${format(row[sizeField], undefined)}`;
+}
+
+export function indexAnchorRefs(cols: AnchorColumns, data: DataEngineResult) {
+  const byRef = new Map<string, Int32Array>();
+  if (cols.identity) return byRef.set(cols.seriesIds[0]!, cols.dataIndices);
+  const refs = cols.seriesIds.map((id) => {
+    const table = data.tables.get(id);
+    if (!table) return;
+    const arr = new Int32Array(table.rawData.length).fill(-1);
+    byRef.set(id, arr);
+    return arr;
+  });
+  const { count, dataIndices, seriesIndices } = cols;
+  if (seriesIndices) {
+    for (let i = 0; i < count; i++) {
+      const ref = refs[seriesIndices[i]!];
+      if (ref) ref[dataIndices[i]!] = i;
+    }
+  } else {
+    const ref = refs[0];
+    if (ref) for (let i = 0; i < count; i++) ref[dataIndices[i]!] = i;
+  }
+  return byRef;
+}

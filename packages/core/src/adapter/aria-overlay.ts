@@ -1,4 +1,4 @@
-import type { AriaDataTable, AriaHostState } from '../chart/a11y.js';
+import { TABLE_DISCLOSURE_LIMIT, type AriaDataTable, type AriaHostState } from '../chart/a11y.js';
 import type { BrowserOverlay } from './dom-host.js';
 import { appendElement as append } from './append-element.js';
 
@@ -23,9 +23,13 @@ export function createAriaOverlay(
   let currentTable: AriaDataTable | undefined;
   let disclosure: HTMLDetailsElement | undefined;
   const doc = el.ownerDocument;
+  let rendered: AriaDataTable | undefined;
+  let cells: Text[] = [];
   const removeTable = (): void => {
     tableEl?.remove();
     tableEl = null;
+    rendered = undefined;
+    cells = [];
   };
 
   const renderTable = (): void => {
@@ -39,6 +43,33 @@ export function createAriaOverlay(
       tableEl = append(disclosure ?? el, 'table');
       tableEl.style.cssText = SR_ONLY_CSS + 'table-layout:fixed;';
     }
+    if (rendered === data) return;
+    const rows = data.rows;
+    // Retain the native table and accessibility tree when only cell values change.
+    const old = rendered?.rows;
+    if (
+      disclosure &&
+      old &&
+      rendered &&
+      rendered.caption === data.caption &&
+      rendered.headers.length === data.headers.length &&
+      rendered.headers.every((h, i) => h === data.headers[i]) &&
+      old.length === rows.length &&
+      rows.every((r, i) => r.length === old[i]!.length)
+    ) {
+      let k = 0;
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i]!;
+        for (let j = 0; j < row.length; j++, k++) {
+          if (row[j] !== old[i]![j]) cells[k]!.data = row[j]!;
+        }
+      }
+      rendered = data;
+      return;
+    }
+    rendered = data;
+    cells = [];
     tableEl.replaceChildren();
     append(tableEl, 'caption').textContent = data.caption;
     const headRow = append(append(tableEl, 'thead'), 'tr');
@@ -48,9 +79,13 @@ export function createAriaOverlay(
       th.textContent = header;
     }
     const tbody = append(tableEl, 'tbody');
-    for (const cells of data.rows) {
+    for (const row of rows) {
       const tr = append(tbody, 'tr');
-      for (const cell of cells) append(tr, 'td').textContent = cell;
+      for (const cell of row) {
+        const td = append(tr, 'td');
+        if (disclosure) cells.push(td.appendChild(doc.createTextNode(cell)));
+        else td.textContent = cell;
+      }
     }
   };
 
@@ -58,7 +93,8 @@ export function createAriaOverlay(
   const syncTable = (data: AriaDataTable | undefined): void => {
     if (data === currentTable) return;
     currentTable = data;
-    if (data && data.rows.length > 1000) {
+    const count = data?.rowCount ?? data?.rows.length ?? 0;
+    if (data && count > TABLE_DISCLOSURE_LIMIT) {
       if (!disclosure) {
         removeTable();
         ensureRelativePosition();
@@ -71,7 +107,7 @@ export function createAriaOverlay(
         const stop = (event: Event) => event.stopPropagation();
         disclosure.onclick = disclosure.onkeydown = disclosure.onpointermove = stop;
       }
-      disclosure.firstElementChild!.textContent = `Data table (${data.rows.length} rows)`;
+      disclosure.firstElementChild!.textContent = `Data table (${count} rows)`;
     } else if (disclosure) {
       if (disclosure.contains(doc.activeElement)) el.focus();
       disclosure.ontoggle = null;

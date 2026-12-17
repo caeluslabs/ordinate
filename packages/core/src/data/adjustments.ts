@@ -1,3 +1,4 @@
+import { isFiniteNum } from '../normalize/validate.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import type { AxisType } from '../api/ordinate-api.js';
@@ -172,7 +173,7 @@ export function computeChartAdjustments(
     for (let i = 0; i < len; i++) {
       const val = getVal(i);
       if (val === null || val === undefined) continue;
-      if (typeof val !== 'number' || !Number.isFinite(val)) {
+      if (!isFiniteNum(val)) {
         axisError(
           valAxisId,
           `Axis '${valAxisId}' (${axisType}) requires finite numeric values, got '${String(val)}'`,
@@ -255,7 +256,7 @@ export function computeChartAdjustments(
     const getVal = table.col(valF);
     for (let i = 0; i < len; i++) {
       const v = getVal(i);
-      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      if (!isFiniteNum(v)) continue;
       const rawCat = getCat(i);
       const g = typeof rawCat === 'number' ? rawCat : categoryKey(rawCat);
       if (mode === 'percent') {
