@@ -491,6 +491,21 @@ describe('createAnimator', () => {
       { key: 'dup', x: 10, h: 20 },
       { key: 'dup', x: 60, h: 80 },
     ]);
+    const orderedDup = keyedScene([
+      { key: 'dup', x: 10, h: 30 },
+      { key: 'dup', x: 60, h: 40 },
+    ]);
+    const orderedFrame = reconcileScene(
+      dupFrom,
+      orderedDup,
+      100,
+      baseAnim({ duration: 200 }),
+      origins,
+      origins,
+    );
+    const orderedRects = (orderedFrame.root.children[0] as GroupNode).children as RectNode[];
+    expect(orderedRects.map((rect) => rect.height)).toEqual([25, 60]);
+
     const dupTo = keyedScene([{ key: 'dup', x: 10, h: 20 }]);
     const durations = baseAnim({ update: { duration: 100 }, exit: { duration: 300 } });
     expect(computeTransitionDuration(dupFrom, dupFrom, durations)).toBe(100);

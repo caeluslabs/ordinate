@@ -1,13 +1,12 @@
-import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
+import { invalidOption } from '../../diagnostics/errors.js';
 import { pieLegendId } from '../../layout/legend.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
-import { isFiniteNum, checkNumber, defined, joinPath, words } from '../../normalize/validate.js';
-import { checkBarPieStyle, parseRadius, resolveRadiusPx, TAU } from './helpers.js';
+import { isFiniteNum, checkNumber, words } from '../../normalize/validate.js';
+import { checkBarPieStyle, polarRadii, polarGeometry, TAU } from './helpers.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
-  round,
   type DatumAnchor,
   type SeriesCompiler,
   type SeriesCompilerContext,
@@ -43,16 +42,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       };
     },
     parseSeries({ raw, path }) {
-      const r = (k: string) =>
-        raw[k] === undefined ? undefined : parseRadius(raw[k], joinPath(path, k));
-      const inner = r('innerRadius');
-      const outer = r('outerRadius');
-      if (inner && outer && inner[1] === outer[1] && inner[2] >= outer[2]) {
-        invalidOption('innerRadius must be less than outerRadius', joinPath(path, 'innerRadius'));
-      }
-      return {
-        specFields: defined({ innerRadius: inner?.[0], outerRadius: outer?.[0] }),
-      };
+      return { specFields: polarRadii(raw, path) };
     },
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'pie' }>;
@@ -84,7 +74,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       baseColor,
       states,
       theme,
-      plot,
+
       hidden,
       nodeRef,
       encodeColor,
@@ -117,28 +107,13 @@ export const pieSeriesCompiler: SeriesCompiler = {
     });
     if (total <= 0) return { nodes: [], anchors: [], legendColors };
 
-    const cx = plot.x + plot.width / 2;
-    const cy = plot.y + plot.height / 2;
-    const maxR = Math.max(0, Math.min(plot.width, plot.height) / 2 - 4);
-    const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR);
-    const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, 0);
-    if (maxR > 0 && innerR >= outerR) {
-      throw new OrdinateError(
-        'invalid-option',
-        'Resolved pie innerRadius must be less than outerRadius',
-        { path: `series[${idx}].innerRadius` },
-      );
-    }
+    const { geometry, midR } = polarGeometry(ctx, s.composition.coordinate);
+    const { cx: rCx, cy: rCy } = geometry;
     const cornerRadius = s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
     const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
 
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
-    const rCx = round(cx);
-    const rCy = round(cy);
-    const rInner = round(innerR);
-    const rOuter = round(outerR);
-    const midR = (rInner + rOuter) / 2;
     let angle = 0;
     table.rows.forEach((row, i) => {
       const [sliceId, color] = legendColors[i]!;
@@ -150,10 +125,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       const fill = explicitStyle.fill ?? color;
       nodes.push({
         kind: 'arc',
-        cx: rCx,
-        cy: rCy,
-        innerRadius: rInner,
-        outerRadius: rOuter,
+        ...geometry,
         ...(cornerRadius && { cornerRadius }),
         startAngle: angle,
         endAngle: angle + sweep,

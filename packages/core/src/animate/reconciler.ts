@@ -360,6 +360,20 @@ function seriesIdFromGroup(id: string | undefined): string | null {
   return id?.startsWith('series-') ? id.slice(7) : null;
 }
 
+// In-place updates keep paint order. Compare identities directly so dense
+// transitions need no string keys, map or duplicate chains in this case.
+function sameMark(node: SceneNode, other: SceneNode): boolean {
+  if (node.kind !== other.kind) return false;
+  const a = node.ref,
+    b = other.ref;
+  if (!a || !b) return !a && !b && !!node.id && node.id === other.id;
+  return (
+    a.seriesId === b.seriesId &&
+    a.key === b.key &&
+    (a.key !== undefined || a.dataIndex === b.dataIndex)
+  );
+}
+
 // Duration and rendering must consume duplicate keys in the same order.
 function previousMarks(group: GroupNode) {
   // Link duplicate keys by index. One typed array replaces a queue per
@@ -439,12 +453,17 @@ function buildTransitionPlan(
       const prev = prevSeries.get(group.id!);
       seenSeries.add(group.id!);
       const origin = origins?.get(sid);
-      const previous = prev && previousMarks(prev);
+      const ordered =
+        prev &&
+        prev.children.length === group.children.length &&
+        group.children.every((child, i) => sameMark(child, prev.children[i]!));
+      const previous = prev && !ordered ? previousMarks(prev) : undefined;
       const marks: PlannedMark[] = [];
       let matchedCount = 0;
       let enteringMarks = 0;
-      for (const child of group.children) {
-        const prior = previous?.take(child);
+      for (let i = 0; i < group.children.length; i++) {
+        const child = group.children[i]!;
+        const prior = ordered ? prev.children[i] : previous?.take(child);
         if (prior) matchedCount++;
         const delay = !prior && child.ref ? enteringMarks++ * stagger : 0;
         if (!compileDetails) continue;

@@ -97,17 +97,14 @@ export function indexAria(
     };
   }
 
+  const { series, aria, axes, title, subtitle } = options;
   const kind = chartKindLabel(options);
-  const label = options.title
-    ? options.subtitle
-      ? `${options.title.text} — ${options.subtitle.text}`
-      : options.title.text
-    : kind;
+  const label = title ? (subtitle ? `${title.text} — ${subtitle.text}` : title.text) : kind;
 
   const byRef = refsBySeries ?? indexAnchorRefs(cols, data);
 
   const formatValue = createValueFormatter(options.locale);
-  const multiSeries = options.series.length > 1;
+  const multiSeries = series.length > 1;
 
   const order = cols.identity ? cols.dataIndices : new Uint32Array(cols.count);
   let itemCount = 0;
@@ -122,11 +119,12 @@ export function indexAria(
 
   let visibleSeriesCount = 0;
 
-  for (const s of options.series) {
+  for (const s of series) {
     const table = data.tables.get(s.id);
-    if (!table) continue;
+    const refs = byRef.get(s.id);
+    if (!table || !refs) continue;
     const len = table.rawData.length;
-    const keyAt = table.keyed ? (i: number) => table.keys[i]! : (i: number) => i;
+    const keyAt = (i: number) => (table.keyed ? table.keys[i]! : i);
     const fields = markFields(s, table, axisFormats);
     const { isPie: pie, label: sLabel, getCat } = fields;
     const prefix = multiSeries && sLabel ? `${sLabel}, ` : '';
@@ -153,8 +151,6 @@ export function indexAria(
     const announce = (i: number, cells = texts(i)) =>
       `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
 
-    const refs = byRef.get(s.id);
-    if (!refs) continue;
     handlers.set(s.id, {
       keyAt,
       announce,
@@ -171,10 +167,11 @@ export function indexAria(
     if (itemCount > before) visibleSeriesCount++;
   }
 
+  const seriesAt = (ai: number) => cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
   const itemAt = (idx: number) => {
     if (idx < 0 || idx >= itemCount) return;
     const ai = order[idx]!;
-    const sid = cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
+    const sid = seriesAt(ai);
     const h = handlers.get(sid)!;
     const di = cols.dataIndices[ai]!;
     return {
@@ -189,8 +186,8 @@ export function indexAria(
     };
   };
 
-  let description = options.aria.description ?? `${kind} with no visible data.`;
-  if (options.aria.description === undefined && itemCount > 0) {
+  let description = aria.description ?? `${kind} with no visible data.`;
+  if (aria.description === undefined && itemCount > 0) {
     const previewParts: string[] = [];
     for (let i = 0; i < Math.min(PREVIEW_LIMIT, itemCount); i++)
       previewParts.push(itemAt(i)!.announcement);
@@ -200,21 +197,21 @@ export function indexAria(
   }
 
   let dataTable: AriaDataTable | undefined;
-  if (options.aria.dataTable) {
-    const firstCart = options.series.find((s) => s.spec.type !== 'pie');
+  if (aria.dataTable) {
+    const firstCart = series.find((s) => s.spec.type !== 'pie');
     let headers = ['Category', 'Value', 'Share'];
     if (firstCart) {
       const { cat, val } = channels(firstCart.spec);
+      const { type, axis, traits } = firstCart;
+      const [category, value] =
+        type === 'scatter'
+          ? ['X', 'Y']
+          : type === 'histogram'
+            ? ['Range', 'Count']
+            : ['Category', 'Value'];
       headers = [
-        options.axes[firstCart.axis?.[cat] ?? '']?.title ??
-          (firstCart.type === 'scatter'
-            ? 'X'
-            : firstCart.type === 'histogram'
-              ? 'Range'
-              : 'Category'),
-        options.axes[firstCart.axis?.[val] ?? '']?.title ??
-          firstCart.traits?.valueHeader ??
-          (firstCart.type === 'scatter' ? 'Y' : firstCart.type === 'histogram' ? 'Count' : 'Value'),
+        axes[axis?.[cat] ?? '']?.title ?? category,
+        axes[axis?.[val] ?? '']?.title ?? traits?.valueHeader ?? value,
       ];
     }
     if (multiSeries) headers.unshift('Series');
@@ -230,7 +227,7 @@ export function indexAria(
           const result = [];
           for (let i = 0; i < itemCount; i++) {
             const ai = order[i]!;
-            const sid = cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
+            const sid = seriesAt(ai);
             result.push(handlers.get(sid)!.cells(cols.dataIndices[ai]!));
           }
           rows = result;
@@ -242,7 +239,7 @@ export function indexAria(
 
   return {
     enabled: true,
-    keyboard: options.aria.keyboard,
+    keyboard: aria.keyboard,
     label,
     description,
     count: itemCount,

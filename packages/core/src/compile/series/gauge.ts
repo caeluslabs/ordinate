@@ -1,5 +1,5 @@
 import type { GaugeStyle } from '../../api/ordinate-api.js';
-import { invalidOption, OrdinateError } from '../../diagnostics/errors.js';
+import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import {
@@ -26,7 +26,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, parseRadius, resolveRadiusPx } from './helpers.js';
+import { middleTextNode, polarRadii, polarGeometry } from './helpers.js';
 
 const GAUGE_ITEM_KEYS = /* @__PURE__ */ words('name value');
 
@@ -74,14 +74,13 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     },
     parseSeries({ raw, path }) {
       const p = (k: string) => joinPath(path, k);
-      const min = raw['min'] === undefined ? 0 : checkNumber(raw['min'], p('min'));
-      const max = raw['max'] === undefined ? 100 : checkNumber(raw['max'], p('max'));
+      const number = (key: string, fallback: number) =>
+        raw[key] === undefined ? fallback : checkNumber(raw[key], p(key));
+      const min = number('min', 0),
+        max = number('max', 100);
       if (min >= max) invalidOption('Gauge min must be less than max', p('min'));
-
-      const startAngle =
-        raw['startAngle'] === undefined ? -135 : checkNumber(raw['startAngle'], p('startAngle'));
-      const endAngle =
-        raw['endAngle'] === undefined ? 135 : checkNumber(raw['endAngle'], p('endAngle'));
+      const startAngle = number('startAngle', -135),
+        endAngle = number('endAngle', 135);
       if (startAngle >= endAngle) {
         invalidOption('Gauge startAngle must be less than endAngle', p('startAngle'));
       }
@@ -89,22 +88,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
         invalidOption('Gauge angle span must be <= 360 degrees', p('endAngle'));
       }
 
-      const inner = parseRadius(raw['innerRadius'] ?? '72%', p('innerRadius'));
-      const outer = parseRadius(raw['outerRadius'] ?? '92%', p('outerRadius'));
-      if (inner[1] === outer[1] && inner[2] >= outer[2]) {
-        invalidOption('innerRadius must be less than outerRadius', p('innerRadius'));
-      }
-
-      return {
-        specFields: {
-          min,
-          max,
-          startAngle,
-          endAngle,
-          innerRadius: inner[0],
-          outerRadius: outer[0],
-        },
-      };
+      return { specFields: { min, max, startAngle, endAngle, ...polarRadii(raw, path, true) } };
     },
     parseSource({ raw, path }) {
       const p = (k: string) => joinPath(path, k);
@@ -174,25 +158,14 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
       return { nodes: [], anchors: [] };
     }
 
-    const gauges = stackContext.series.filter((item) => item.type === 'gauge');
-    const gaugeCount = Math.max(1, gauges.length);
-    const gaugeIdx = Math.max(
-      0,
-      gauges.findIndex((item) => item.id === s.id),
+    // Gauge charts are exclusive. Hidden gauges retain their slot.
+    const { geometry, midR, maxR } = polarGeometry(
+      ctx,
+      s.composition.coordinate,
+      plot.width / stackContext.series.length,
+      idx,
     );
-    const slotWidth = plot.width / gaugeCount;
-    const cx = plot.x + slotWidth * (gaugeIdx + 0.5);
-    const cy = plot.y + plot.height / 2;
-    const maxR = Math.max(0, Math.min(slotWidth, plot.height) / 2 - 4);
-    const outerR = resolveRadiusPx(s.composition.coordinate.outerRadius, maxR, maxR * 0.92);
-    const innerR = resolveRadiusPx(s.composition.coordinate.innerRadius, maxR, maxR * 0.72);
-    if (maxR > 0 && innerR >= outerR) {
-      throw new OrdinateError(
-        'invalid-option',
-        'Resolved gauge innerRadius must be less than outerRadius',
-        { path: `series[${idx}].innerRadius` },
-      );
-    }
+    const { cx: rCx, cy: rCy, innerRadius: rInner, outerRadius: rOuter } = geometry;
     if (maxR <= 0 || table.rawData.length === 0) return { nodes: [], anchors: [] };
 
     const rawValue = table.col(s.spec.encode.y)(0);
@@ -214,20 +187,11 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     const textColor = theme.tokens['text'] ?? '#0f172a';
     const fill = explicitStyle.fill ?? baseColor;
 
-    const rCx = round(cx);
-    const rCy = round(cy);
-    const rInner = round(innerR);
-    const rOuter = round(outerR);
-    const midR = (rInner + rOuter) / 2;
-
     const nodes: SceneNode[] = [
       {
         kind: 'arc',
         id: 'track',
-        cx: rCx,
-        cy: rCy,
-        innerRadius: rInner,
-        outerRadius: rOuter,
+        ...geometry,
         ...(cornerRadius && { cornerRadius }),
         startAngle: startRad,
         endAngle: endRad,
@@ -235,10 +199,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
       },
       {
         kind: 'arc',
-        cx: rCx,
-        cy: rCy,
-        innerRadius: rInner,
-        outerRadius: rOuter,
+        ...geometry,
         ...(cornerRadius && valueAngle > startRad && { cornerRadius }),
         startAngle: startRad,
         endAngle: valueAngle,
@@ -281,17 +242,16 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
       const formatted = Number.isInteger(rawValue) ? String(rawValue) : String(round(rawValue));
       const fontSize = Math.max(12, Math.min(36, Math.round(rInner * 0.42)));
       nodes.push({
-        kind: 'text',
+        ...middleTextNode(
+          formatted,
+          rCx,
+          showPointer ? round(rCy + rInner * 0.42) : rCy,
+          textColor,
+          'middle',
+          fontSize,
+        ),
         id: 'value-text',
-        text: formatted,
-        x: rCx,
-        y: showPointer ? round(rCy + rInner * 0.42) : rCy,
-        anchor: 'middle',
-        baseline: 'middle',
-        fontFamily: LABEL_FONT.family,
-        fontSize,
         fontWeight: 600,
-        style: { fill: textColor },
       });
     }
 

@@ -39,6 +39,8 @@ import {
 } from '../compile/compile-scene-core.js';
 import {
   resolveStyleColors,
+  gridStyleFor,
+  resolveStates,
   type SeriesCompiler,
   type SeriesCompilerResult,
   type SeriesNormalizer,
@@ -128,19 +130,14 @@ const EXPORT_FORMATS = ['svg', 'png', 'jpeg', 'webp'];
 /** Eagerly resolves all option color tokens so constructor/update/replace fail synchronously & atomically. */
 function validateCanonicalTokens(options: CanonicalOptions, theme: ResolvedTheme): void {
   for (const [id, cfg] of Object.entries(options.axes)) {
-    if (typeof cfg.grid === 'object' && cfg.grid.style) {
-      resolveStyleColors(cfg.grid.style, theme, `axes.${id}.grid.style`);
-    }
+    gridStyleFor(cfg, id, theme);
   }
   options.series.forEach((s, i) => {
     const p = `series[${i}]`;
     if (s.color !== undefined) resolveColor(s.color, theme.tokens, `${p}.color`);
     if (s.style) resolveStyleColors(s.style, theme, `${p}.style`);
     if (s.area?.style) resolveStyleColors(s.area.style, theme, `${p}.area.style`);
-    for (const key of ['hover', 'selected', 'dimmed'] as const) {
-      const style = s.states?.[key];
-      if (style) resolveStyleColors(style, theme, `${p}.states.${key}`);
-    }
+    if (s.states) resolveStates(s, i, theme);
   });
 }
 

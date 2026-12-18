@@ -69,4 +69,41 @@ describe('computeChartAdjustments (#34)', () => {
     expect(dataWithHidden.axes.get('y')?.domain).toEqual([-20, 30]);
     expect(dataWithHidden.adjustments?.stackOuterPos.get('net')?.get('Q1')).toBe('s1:0');
   });
+
+  it('keeps full signed extents when the first or all stack members are hidden', () => {
+    const opts = normalizeOptions({
+      series: [
+        { type: 'bar', id: 'a', stack: 'net', data: [12, -7, null] },
+        { type: 'bar', id: 'b', stack: 'net', data: [3, -4, null] },
+      ],
+    });
+    const result = prepareData(opts, new Set(['a']));
+    const adj = result.adjustments!;
+    expect(adj.stackAxisExtents.get('y')).toMatchObject({
+      fullMin: -11,
+      fullMax: 15,
+      visMin: -4,
+      visMax: 3,
+    });
+    expect([...adj.stackRanges.get('b')!]).toEqual([0, 3, 0, -4, NaN, NaN]);
+    expect(adj.stackRanges.has('a')).toBe(false);
+    const none = prepareData(opts, new Set(['a', 'b']));
+    expect(none.axes.get('y')?.domain).toEqual([-11, 15]);
+    expect(none.adjustments?.stackRanges.size).toBe(0);
+  });
+
+  it('normalizes percentage ranges over visible values, preserving gaps', () => {
+    const opts = normalizeOptions({
+      series: [2, 3, 6].map((n, i) => ({
+        id: String(i),
+        type: 'bar',
+        stack: 'share',
+        stackMode: 'percent',
+        data: [n, 0, null],
+      })),
+    });
+    const { stackRanges, stackOuterPos } = prepareData(opts, new Set(['1'])).adjustments!;
+    expect([...stackRanges.get('2')!]).toEqual([25, 100, NaN, NaN, NaN, NaN]);
+    expect(stackOuterPos.get('share')?.get('0')).toBe('2:0');
+  });
 });

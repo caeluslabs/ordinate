@@ -55,11 +55,9 @@ export const rangeBarSeriesCompiler: SeriesCompiler = {
       const catField = horiz ? rbSpec.encode.y : rbSpec.encode.x;
       const loField = horiz ? rbSpec.encode.x : rbSpec.encode.y;
       const hiField = (horiz ? rbSpec.encode.x2 : rbSpec.encode.y2)!;
-      const len = table.rawData.length;
-      const getCat = table.col(catField);
       const getLo = table.col(loField);
       const getHi = table.col(hiField);
-      const { thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz);
+      const { len, thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz, catField);
       const marks = rectMarks(ctx, horiz, horiz ? plot.x : plot.y + plot.height, {
         corners: 'both',
       });
@@ -69,8 +67,7 @@ export const rangeBarSeriesCompiler: SeriesCompiler = {
         const p0 = mapCoord(valBuilt, rawLo);
         const p1 = mapCoord(valBuilt, rawHi);
         if (p0 === undefined || p1 === undefined) continue;
-        const rawCat = getCat(i);
-        const pos = position(rawCat);
+        const pos = position(i);
         if (pos === undefined) continue;
 
         marks.add(i, pos, barThickness, p0, p1, rangeMidpoint(rawLo, rawHi));

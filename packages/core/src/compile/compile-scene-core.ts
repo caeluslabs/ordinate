@@ -11,6 +11,7 @@ import {
   resolveAxisFormat,
   resolveAxisTicks,
 } from '../layout/layout.js';
+import { horizontalAxis } from '../layout/position.js';
 import { legendScope } from '../layout/legend.js';
 import type { ChartLayout, Padding } from '../layout/types.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -19,21 +20,14 @@ import { createBandScale } from '../scales/band.js';
 import { createLinearScale } from '../scales/linear.js';
 import { createLogScale } from '../scales/log.js';
 import { createTimeScale } from '../scales/time.js';
-import type {
-  CornerRadii,
-  GroupNode,
-  NodeRef,
-  Scene,
-  SceneNode,
-  SceneStyle,
-  TextNode,
-} from '../scene/types.js';
+import type { GroupNode, NodeRef, Scene, SceneNode, SceneStyle, TextNode } from '../scene/types.js';
 import type { TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 import {
   barRadii,
   mapCoord,
-  resolveStyleColors,
+  gridStyleFor,
+  resolveStates,
   round,
   type BuiltAxisScale,
   type CompiledInteractionMeta,
@@ -75,31 +69,6 @@ function rectangleOverflowsPlot(node: SceneNode, plot: ChartLayout['plot']): boo
     (!containsPoint(plot, node.x, node.y, 0.01) ||
       !containsPoint(plot, node.x + node.width, node.y + node.height, 0.01))
   );
-}
-
-function textNode(
-  x: number,
-  y: number,
-  text: string,
-  anchor: NonNullable<TextNode['anchor']>,
-  fontSize: number,
-  fill: string,
-  fontWeight?: number,
-  rotation = 0,
-): TextNode {
-  return {
-    kind: 'text',
-    x: round(x),
-    y,
-    text,
-    anchor,
-    baseline: 'alphabetic',
-    fontSize,
-    ...(fontWeight !== undefined && { fontWeight }),
-    fontFamily: FONT,
-    ...(rotation !== 0 && { rotation }),
-    style: { fill },
-  };
 }
 
 /** Stable key identifying a single compiled data mark for transient interaction states. */
@@ -159,16 +128,12 @@ export function compileSceneCore(
   const lines = new Map<string, SeriesCompilerResult>();
   const theme = resolveTheme(options.theme, options.palette, config.registry);
   const tickCount = config.targetTicks ?? 5;
-  const layout =
-    config.layout ??
-    layoutChart(options, data, {
-      width: config.width,
-      height: config.height,
-      measurer: config.measurer,
-      targetTicks: tickCount,
-      ...(config.padding !== undefined && { padding: config.padding }),
-    });
+  const layout = config.layout ?? layoutChart(options, data, config);
   const { plot } = layout;
+  const { x: left, y: top } = plot;
+  const right = left + plot.width,
+    bottom = top + plot.height;
+  const { mutedText } = theme;
   const textColor = theme.tokens['text'] ?? '#334155';
   const borderColor = theme.tokens['border'] ?? '#e2e8f0';
 
@@ -176,24 +141,46 @@ export function compileSceneCore(
   const origins = new Map<string, SeriesOrigin>();
   const seriesMeta = new Map<string, SeriesInteractionMeta>();
   const anchorChunks: AnchorChunk[] = [];
-  const baselineOffsets = new Map<string, number>();
-  const baselineOffset = (size: number, weight?: number | string): number => {
+  const offsets = new Map<string, number>();
+  const baselineOffset = (size: number, weight?: number) => {
     const key = `${weight ?? 400}:${size}`;
-    let offset = baselineOffsets.get(key);
+    let offset = offsets.get(key);
     if (offset === undefined) {
-      const metrics = config.measurer.measure('H', {
+      const { ascent } = config.measurer.measure('H', {
         family: FONT,
         size,
-        ...(weight !== undefined && { weight }),
+        ...(weight && { weight }),
       });
-      offset =
-        metrics.ascent !== undefined && metrics.ascent > 0 ? metrics.ascent / 2 : size * 0.35;
-      baselineOffsets.set(key, offset);
+      offset = ascent && ascent > 0 ? ascent / 2 : size * 0.35;
+      offsets.set(key, offset);
     }
     return offset;
   };
-  const centeredBaselineY = (centerY: number, size: number, weight?: number | string): number =>
-    round(centerY + baselineOffset(size, weight));
+  function textNode(
+    x: number,
+    y: number,
+    text: string,
+    anchor: NonNullable<TextNode['anchor']>,
+    fontSize: number,
+    fill: string,
+    fontWeight?: number,
+    rotation = 0,
+  ): TextNode {
+    const offset = baselineOffset(fontSize, fontWeight);
+    return {
+      kind: 'text',
+      x: round(rotation ? x - offset * Math.sin(rotation) : x),
+      y: round(y + (rotation ? offset * Math.cos(rotation) : offset)),
+      text,
+      anchor,
+      baseline: 'alphabetic',
+      fontSize,
+      ...(fontWeight !== undefined && { fontWeight }),
+      fontFamily: FONT,
+      ...(rotation !== 0 && { rotation }),
+      style: { fill },
+    };
+  }
 
   // 1. Title & Subtitle
   for (const item of [layout.title, layout.subtitle]) {
@@ -204,58 +191,47 @@ export function compileSceneCore(
     nodes.push(
       textNode(
         item.x,
-        centeredBaselineY(item.y, size, weight),
+        item.y,
         item.text,
         ALIGN_TO_ANCHOR[item.align],
         size,
-        isTitle ? textColor : theme.mutedText,
+        isTitle ? textColor : mutedText,
         weight,
       ),
     );
   }
 
   // 2. Build scales for all inferred cartesian axes
-  const reuseLayoutAxes = layout.targetTicks === tickCount && layout.resolvedAxes !== undefined;
+  const cached = layout.targetTicks === tickCount ? layout.resolvedAxes : undefined;
   const scales = new Map<string, BuiltAxisScale>();
   const buildAxisScale = (id: string, inferred: InferredAxis): BuiltAxisScale => {
     const axisLayout = layout.axes.get(id);
-    const pos = axisLayout?.position ?? (id.startsWith('x') ? 'bottom' : 'left');
-    const isHoriz = pos === 'top' || pos === 'bottom';
-    const range: readonly [number, number] = isHoriz
-      ? [plot.x, plot.x + plot.width]
-      : [plot.y + plot.height, plot.y];
+    const isHoriz = axisLayout ? horizontalAxis(axisLayout.position) : id.startsWith('x');
+    const range: readonly [number, number] = isHoriz ? [left, right] : [bottom, top];
 
     const cfg = options.axes[id];
-    const pre = reuseLayoutAxes ? layout.resolvedAxes?.get(id) : undefined;
+    const pre = cached?.get(id);
     const resolved = pre?.ticks ?? resolveAxisTicks(inferred, cfg, tickCount);
     const format = pre ? pre.format : resolveAxisFormat(resolved, cfg?.format, options.locale);
     if (resolved.kind === 'category') {
-      const bandRange: readonly [number, number] = isHoriz
-        ? [plot.x, plot.x + plot.width]
-        : [plot.y, plot.y + plot.height];
+      const bandRange: readonly [number, number] = isHoriz ? range : [top, bottom];
       const scale = createBandScale(resolved.ticks, bandRange, {
         paddingInner: 0.28,
         paddingOuter: 0.14,
       });
       return { kind: 'band', scale, ticks: scale.domain, format };
     }
-    if (resolved.kind === 'time') {
-      const scale = createTimeScale(resolved.domain, range);
-      return { kind: 'time', scale, ticks: resolved.ticks, format };
-    }
-    if (resolved.kind === 'log') {
-      const scale = createLogScale(resolved.domain, range);
-      return { kind: 'log', scale, ticks: resolved.ticks, format };
-    }
-    const scale = createLinearScale(resolved.domain, range);
-    return { kind: 'linear', scale, ticks: resolved.ticks, format };
+    const { kind, ticks, domain } = resolved;
+    if (kind === 'time') return { kind, ticks, format, scale: createTimeScale(domain, range) };
+    if (kind === 'log') return { kind, ticks, format, scale: createLogScale(domain, range) };
+    return { kind, ticks, format, scale: createLinearScale(domain, range) };
   };
 
   for (const [id, inferred] of data.axes) {
     scales.set(id, buildAxisScale(id, inferred));
   }
   const axisFormats: ReadonlyMap<string, Format | undefined> =
-    reuseLayoutAxes && layout.axisFormats
+    cached && layout.axisFormats
       ? layout.axisFormats
       : new Map([...scales].map(([id, s]) => [id, s.format]));
 
@@ -270,13 +246,13 @@ export function compileSceneCore(
       if (!axisLayout) continue;
       const cfg = options.axes[id];
       const pos = axisLayout.position;
-      const isHoriz = pos === 'top' || pos === 'bottom';
-      const showGrid = cfg?.grid === undefined ? id === 'y' : cfg.grid !== false;
-      const customGridStyle =
-        typeof cfg?.grid === 'object' && cfg.grid.style
-          ? resolveStyleColors(cfg.grid.style, theme, `axes.${id}.grid.style`)
-          : {};
-      const gridStyle: SceneStyle = { stroke: borderColor, strokeWidth: 1, ...customGridStyle };
+      const isHoriz = horizontalAxis(pos);
+      const showGrid = cfg?.grid ?? id === 'y';
+      const gridStyle: SceneStyle = {
+        stroke: borderColor,
+        strokeWidth: 1,
+        ...gridStyleFor(cfg, id, theme),
+      };
 
       // Use the measured maximum extent and actual band step, not the category count
       // alone. Keep the first label; later labels follow a uniform, nonoverlapping stride.
@@ -287,7 +263,7 @@ export function compileSceneCore(
                 built.scale.step,
             )
           : 1;
-      const cachedLabels = reuseLayoutAxes ? layout.resolvedAxes?.get(id)?.labels : undefined;
+      const cachedLabels = cached?.get(id)?.labels;
       let tickIndex = 0;
       let nextLabel = 0;
       for (let i = 0; i < built.ticks.length; i++) {
@@ -310,47 +286,26 @@ export function compileSceneCore(
         }
         axisNodes.push(
           textNode(
-            isHoriz ? coord : pos === 'left' ? plot.x - 8 : plot.x + plot.width + 8,
-            centeredBaselineY(
-              isHoriz ? (pos === 'bottom' ? plot.y + plot.height + 12 : plot.y - 12) : coord,
-              11,
-            ),
+            isHoriz ? coord : pos === 'left' ? left - 8 : right + 8,
+            isHoriz ? (pos === 'bottom' ? bottom + 12 : top - 12) : coord,
             label,
             isHoriz ? 'middle' : pos === 'left' ? 'end' : 'start',
             11,
-            theme.mutedText,
+            mutedText,
           ),
         );
       }
 
-      const edge = isHoriz
-        ? pos === 'bottom'
-          ? plot.y + plot.height
-          : plot.y
-        : pos === 'left'
-          ? plot.x
-          : plot.x + plot.width;
+      const edge = { top, bottom, left, right }[pos];
       const lineD = crossPlot(plot, !isHoriz, edge);
       axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
 
-      if (cfg?.title && axisLayout.titlePos) {
-        const rotation = axisLayout.titlePos.rotated
-          ? pos === 'left'
-            ? -Math.PI / 2
-            : Math.PI / 2
-          : 0;
-        const offset = baselineOffset(12, 500);
+      const title = axisLayout.titlePos;
+      if (cfg?.title && title) {
+        const rotation = title.rotated ? (pos === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0;
+
         axisNodes.push(
-          textNode(
-            axisLayout.titlePos.x - offset * Math.sin(rotation),
-            round(axisLayout.titlePos.y + offset * Math.cos(rotation)),
-            cfg.title,
-            'middle',
-            12,
-            theme.mutedText,
-            500,
-            rotation,
-          ),
+          textNode(title.x, title.y, cfg.title, 'middle', 12, mutedText, 500, rotation),
         );
       }
     }
@@ -365,12 +320,10 @@ export function compileSceneCore(
       if (!built || !axisLayout) continue;
       const coord = mapCoord(built, ann.value);
       if (coord === undefined) continue;
-      const isHoriz = axisLayout.position === 'top' || axisLayout.position === 'bottom';
+      const isHoriz = horizontalAxis(axisLayout.position);
       if (
         options.zoom.axes?.includes(ann.axis) &&
-        (isHoriz
-          ? coord < plot.x || coord > plot.x + plot.width
-          : coord < plot.y || coord > plot.y + plot.height)
+        (isHoriz ? coord < left || coord > right : coord < top || coord > bottom)
       )
         continue;
       const d = crossPlot(plot, isHoriz, coord);
@@ -378,17 +331,17 @@ export function compileSceneCore(
         kind: 'path',
         id: `annotation-${ann.id}`,
         d,
-        style: { stroke: theme.mutedText, strokeWidth: 1.5, lineDash: [4, 4] },
+        style: { stroke: mutedText, strokeWidth: 1.5, lineDash: [4, 4] },
       });
       if (ann.label) {
         nodes.push(
           textNode(
-            isHoriz ? coord + 4 : plot.x + plot.width - 4,
-            centeredBaselineY(isHoriz ? plot.y + 10 : coord - 8, 11),
+            isHoriz ? coord + 4 : right - 4,
+            isHoriz ? top + 10 : coord - 8,
             ann.label,
             isHoriz ? 'start' : 'end',
             11,
-            theme.mutedText,
+            mutedText,
           ),
         );
       }
@@ -420,44 +373,32 @@ export function compileSceneCore(
 
     const colorByLegendId = new Map<string, string>();
     const seriesColorByLabelOrIndex = new Map<string | number, string>();
-    const resolveStates = (s: NormalizedSeries, idx: number): ResolvedSeriesStates => {
-      const out: { -readonly [K in keyof ResolvedSeriesStates]: ResolvedSeriesStates[K] } = {};
-      for (const key of ['hover', 'selected', 'dimmed'] as const) {
-        const style = s.states?.[key];
-        if (!style) continue;
-        out[key] = resolveStyleColors(style, theme, `series[${idx}].states.${key}`);
-        if ('borderRadius' in style && style.borderRadius !== undefined) {
-          out[`${key}Radius`] = style.borderRadius;
-        }
-      }
-      return out;
-    };
-
     const registry = config.registry ?? createRegistry();
 
     const stackContext = { series: options.series, tables: data.tables, samples: new Map() };
     options.series.forEach((s: NormalizedSeries, seriesIdx: number) => {
+      const { id, spec, type } = s;
       const baseColor = s.color
         ? resolveColor(s.color, theme.tokens, `series[${seriesIdx}].color`)
         : paletteColor(seriesIdx);
       if (!sliceLegend) {
-        colorByLegendId.set(s.id, baseColor);
-        seriesColorByLabelOrIndex.set(s.name ?? s.id, baseColor);
+        colorByLegendId.set(id, baseColor);
+        seriesColorByLabelOrIndex.set(s.name ?? id, baseColor);
         seriesColorByLabelOrIndex.set(seriesIdx, baseColor);
       }
-      const table = data.tables.get(s.id);
+      const table = data.tables.get(id);
       if (!table || table.rawData.length === 0) return;
-      const states = resolveStates(s, seriesIdx);
+      const states = resolveStates(s, seriesIdx, theme);
       const nodeRef = (i: number): NodeRef =>
         table.keyed
-          ? { seriesId: s.id, dataIndex: i, key: table.keys[i]! }
-          : { seriesId: s.id, dataIndex: i };
+          ? { seriesId: id, dataIndex: i, key: table.keys[i]! }
+          : { seriesId: id, dataIndex: i };
 
-      const compiler = registry.require<SeriesCompiler>('series', s.type);
-      const isPie = s.spec.type === 'pie';
+      const compiler = registry.require<SeriesCompiler>('series', type);
+      const isPie = spec.type === 'pie';
       const hiddenItems = isPie ? hiddenSlices : hidden;
       const result = compiler.compile({
-        previous: config.previousLines?.get(s.id),
+        previous: config.previousLines?.get(id),
         series: s,
         seriesIndex: seriesIdx,
         table,
@@ -476,9 +417,9 @@ export function compileSceneCore(
         ...(config.fullResolution !== undefined && { fullResolution: config.fullResolution }),
       });
 
-      if (s.type === 'line') lines.set(s.id, result);
-      if (result.origin) origins.set(s.id, result.origin);
-      if (result.meta) seriesMeta.set(s.id, result.meta);
+      if (type === 'line') lines.set(id, result);
+      if (result.origin) origins.set(id, result.origin);
+      if (result.meta) seriesMeta.set(id, result.meta);
       const chunk = result.anchors;
       if ('count' in chunk ? chunk.count : chunk.length) anchorChunks.push(chunk);
       if (result.legendColors && isPie === sliceLegend) {
@@ -492,14 +433,14 @@ export function compileSceneCore(
           );
         const overflows =
           bounded &&
-          ((s.spec.type === 'line' &&
-            (typeof s.spec.smooth === 'number' || (s.area?.enabled && s.spec.stack))) ||
+          ((spec.type === 'line' &&
+            (typeof spec.smooth === 'number' || (s.area?.enabled && spec.stack))) ||
             s.traits?.clipBounded ||
             anchorChunkOverflows(chunk, plot) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({
           kind: 'group',
-          id: `series-${s.id}`,
+          id: `series-${id}`,
           children: result.nodes,
           ...(overflows && { clip: plot }),
         });
@@ -511,7 +452,7 @@ export function compileSceneCore(
       const hiddenItems = sliceLegend ? hiddenSlices : hidden;
       const legendNodes = layout.legend.items.map((item, i): GroupNode => {
         const itemId = item.id ?? item.label;
-        const isHidden = hiddenItems?.has(itemId) === true;
+        const isHidden = hiddenItems?.has(itemId);
         const swatchColor =
           colorByLegendId.get(itemId) ??
           seriesColorByLabelOrIndex.get(item.label) ??
@@ -522,13 +463,13 @@ export function compileSceneCore(
           {
             kind: 'rect',
             x: round(item.x),
-            y: round(item.y + (item.height - 10) / 2),
+            y: round(cy - 5),
             width: 10,
             height: 10,
             radius: 3,
             style: { fill: swatchColor },
           },
-          textNode(item.x + 16, centeredBaselineY(cy, 12), item.label, 'start', 12, textColor),
+          textNode(item.x + 16, cy, item.label, 'start', 12, textColor),
         ];
         if (isHidden) {
           itemNodes.push({
@@ -570,11 +511,10 @@ function applyMarkStateStyle(
 ): SceneStyle {
   // A line marker takes its fill from the stroke of its parent line.
   const marker = kind === 'marker';
-  const merge = (style: SceneStyle, state: SceneStyle) =>
-    marker ? mergePointStyle(style, state) : { ...style, ...state };
+  const merge = (style: SceneStyle, state: SceneStyle, width = true) =>
+    marker ? mergePointStyle(style, state, width) : { ...style, ...state };
   if (!isHovered && !isSelected) {
-    if (states.dimmed)
-      return marker ? mergePointStyle(base, states.dimmed, false) : { ...base, ...states.dimmed };
+    if (states.dimmed) return merge(base, states.dimmed, false);
     if (hasSelection) {
       return {
         ...base,
@@ -624,7 +564,7 @@ export function applyInteractionStates(
 ): Scene {
   const hoveredRef = interaction?.hovered ?? null;
   const selectedSet = interaction?.selected;
-  const hasSelection = (selectedSet?.size ?? 0) > 0;
+  const hasSelection = !!selectedSet?.size;
   if (hoveredRef === null && !hasSelection) return baseScene;
 
   let rootChanged = false;
@@ -636,16 +576,18 @@ export function applyInteractionStates(
 
     const { states } = sMeta;
     const seriesHovered = hoveredRef?.seriesId === seriesId;
+    if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
     const prefix = `${seriesId}:`;
-    const selectedIndices: number[] = [];
+    const active = new Set<number>();
     if (selectedSet) {
       for (const k of selectedSet) {
-        if (k.startsWith(prefix)) selectedIndices.push(Number(k.slice(prefix.length)));
+        if (k.startsWith(prefix)) {
+          const i = Number(k.slice(prefix.length));
+          if (markStateKey(seriesId, i) === k) active.add(i);
+        }
       }
     }
-    const seriesSelected = selectedIndices.length > 0;
-
-    if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
+    const seriesSelected = active.size > 0;
 
     let groupChanged = false;
     const profile = sMeta.type === 'line' || sMeta.type === 'radar';
@@ -670,20 +612,15 @@ export function applyInteractionStates(
             range ? undefined : 'stroke',
           );
           if (style === baseStyle) return child;
-          groupChanged = true;
           return { ...child, style };
         }
         if (area) {
           if (seriesHovered || seriesSelected) return child;
           const baseOp = sMeta.baseAreaOpacity ?? child.style?.opacity ?? 0.15;
-          const nextOp =
-            states.dimmed?.opacity !== undefined
-              ? round(baseOp * states.dimmed.opacity)
-              : hasSelection
-                ? round(baseOp * DEFAULT_DIMMED_OPACITY)
-                : undefined;
+          const factor =
+            states.dimmed?.opacity ?? (hasSelection ? DEFAULT_DIMMED_OPACITY : undefined);
+          const nextOp = factor === undefined ? undefined : round(baseOp * factor);
           if (nextOp === undefined || nextOp === child.style?.opacity) return child;
-          groupChanged = true;
           return { ...child, style: { ...child.style, opacity: nextOp } };
         }
       }
@@ -693,13 +630,12 @@ export function applyInteractionStates(
           (profile || range || (child.kind !== 'rect' && child.kind !== 'arc')))
       )
         return child;
-      const isHovered = seriesHovered && hoveredRef!.dataIndex === child.ref.dataIndex;
-      const isSelected = selectedSet?.has(markStateKey(seriesId, child.ref.dataIndex)) === true;
+      const isHovered = seriesHovered && hoveredRef.dataIndex === child.ref.dataIndex;
+      const isSelected = active.has(child.ref.dataIndex);
       const nextStyle = styleFor(baseStyle, isHovered, isSelected, profile ? 'marker' : undefined);
       if (child.kind === 'circle') {
         const r = child.r + (isSelected ? 1.5 : isHovered && states.hover ? 1 : 0);
         if (nextStyle === baseStyle && r === child.r) return child;
-        groupChanged = true;
         return { ...child, r, style: nextStyle };
       }
       const activeRadius =
@@ -716,22 +652,24 @@ export function applyInteractionStates(
         const radiusChanged =
           mask !== undefined && activeRadius !== undefined && activeRadius !== sMeta.borderRadius;
         if (nextStyle === baseStyle && !radiusChanged) return child;
-        const nextRadius = radiusChanged ? barRadii(mask, activeRadius) : child.radius;
-        groupChanged = true;
-        if (nextRadius === undefined) {
-          const rest = { ...child, style: nextStyle };
-          delete (rest as { radius?: CornerRadii }).radius;
-          return rest;
+        const rect = { ...child, style: nextStyle };
+        if (radiusChanged) {
+          const radius = barRadii(mask, activeRadius);
+          if (radius) rect.radius = radius;
+          else delete rect.radius;
         }
-        return { ...child, radius: nextRadius, style: nextStyle };
+        return rect;
       }
 
       const cornerRadius = activeRadius ?? child.cornerRadius;
       if (nextStyle === baseStyle && cornerRadius === child.cornerRadius) return child;
-      groupChanged = true;
       return { ...child, ...(cornerRadius !== undefined && { cornerRadius }), style: nextStyle };
     };
-    const nextChildren = topNode.children.map(mark);
+    const nextChildren = topNode.children.map((child) => {
+      const next = mark(child);
+      if (next !== child) groupChanged = true;
+      return next;
+    });
     // Synthesized points have target coordinates, not interpolated geometry. Restore them only
     // on the settled frame; selection itself remains intact throughout the transition.
     if (
@@ -740,10 +678,9 @@ export function applyInteractionStates(
       sMeta.markerlessAnchors &&
       (seriesHovered || seriesSelected)
     ) {
-      const active = new Set(
-        seriesHovered ? [hoveredRef!.dataIndex, ...selectedIndices] : selectedIndices,
-      );
-      for (const di of active) {
+      // Hover takes precedence in synthetic marker paint order.
+      const indices = seriesHovered ? new Set([hoveredRef.dataIndex, ...active]) : active;
+      for (const di of indices) {
         const anchor = sMeta.markerlessAnchors.get(di);
         if (anchor) {
           groupChanged = true;

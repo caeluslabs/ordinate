@@ -238,14 +238,12 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
       const catField = horiz ? wfSpec.encode.y : wfSpec.encode.x;
       const startField = horiz ? wfSpec.encode.x : wfSpec.encode.y;
       const endField = (horiz ? wfSpec.encode.x2 : wfSpec.encode.y2)!;
-      const len = table.rawData.length;
-      const getCat = table.col(catField);
       const getStart = table.col(startField);
       const getEnd = table.col(endField);
       const getDelta = table.col(wfSpec.encode.delta);
       const getTotal = table.col(wfSpec.encode.total);
 
-      const { thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz);
+      const { len, thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz, catField);
 
       const wfStyle = s.style as WaterfallStyle | undefined;
       const positiveColor = styleColor(ctx, 'positiveColor', '#16a34a');
@@ -277,8 +275,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
           continue;
         }
 
-        const rawCat = getCat(i);
-        const pos = position(rawCat);
+        const pos = position(i);
         if (pos === undefined) {
           prev = undefined;
           continue;

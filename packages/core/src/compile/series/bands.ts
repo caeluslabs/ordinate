@@ -68,7 +68,6 @@ export function spacedBand(
   span: number,
   candle = false,
 ) {
-  if (axis.kind === 'band') return axis.scale.bandwidth;
   const coords: number[] = [];
   for (let i = 0; i < len; i++) {
     const c = mapCoord(axis, read(i));
@@ -89,10 +88,18 @@ export function bandSlot(
   { series, adjustments, table, plot }: SeriesCompilerContext,
   axis: BuiltAxisScale,
   horiz: boolean,
-  width = axis.kind === 'band'
-    ? axis.scale.bandwidth
-    : Math.max(4, ((horiz ? plot.height : plot.width) / Math.max(1, table.rawData.length)) * 0.65),
+  categoryField: string,
+  spacing?: typeof spacedBand,
 ) {
+  const len = table.rawData.length;
+  const read = table.col(categoryField);
+  const span = horiz ? plot.height : plot.width;
+  const width =
+    axis.kind === 'band'
+      ? axis.scale.bandwidth
+      : spacing
+        ? spacing(axis, read, len, span, series.type === 'candlestick')
+        : Math.max(4, (span / Math.max(1, len)) * 0.65);
   const dodge =
     'stack' in series.spec && series.spec.stack
       ? undefined
@@ -102,10 +109,14 @@ export function bandSlot(
   const thickness = Math.max(1, (width - gap * (count - 1)) / count);
   const offset = (dodge?.index ?? 0) * (thickness + gap);
   return {
+    len,
     thickness,
-    position(raw: unknown, key?: string) {
+    read,
+    position(index: number, key?: string) {
       const coord =
-        axis.kind === 'band' ? axis.scale(key ?? categoryKey(raw)) : mapCoord(axis, raw);
+        axis.kind === 'band'
+          ? axis.scale(key ?? categoryKey(read(index)))
+          : mapCoord(axis, read(index));
       if (coord !== undefined) return (axis.kind === 'band' ? coord : coord - width / 2) + offset;
     },
   };

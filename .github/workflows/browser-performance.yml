@@ -48,12 +48,14 @@ jobs:
               gh run download "$previous" --name performance-history --dir previous
             fi
           fi
+          node scripts/bench-component-bundles.mjs > bundles.json
           node scripts/performance-history.mjs >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
           name: performance-history
           path: |
+            bundles.json
             history.json
             headless.json
           retention-days: 90

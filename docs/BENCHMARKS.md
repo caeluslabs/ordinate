@@ -2,6 +2,23 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 18 geometry and animation results
+
+The local Apple M4 comparison uses the same Node and esbuild versions as the replacement measurements below and the build merged in [#145](https://github.com/caeluslabs/ordinate/pull/145).
+
+| Metric                                     |    Before |     After |
+| ------------------------------------------ | --------: | --------: |
+| Full consumer, gzip                        |  63,062 B |  62,614 B |
+| Full consumer, minified                    | 165,378 B | 161,929 B |
+| Bar + Canvas + accessibility, gzip         |  39,413 B |  38,951 B |
+| Accessibility headroom                     |     289 B |     751 B |
+| Scene compiler and layout, minified source |  15,298 B |  12,952 B |
+| Ordered animation midpoint, p50            |  11.28 ms |   3.14 ms |
+
+The source modules shrank 15.3% (8,392 B for `compile-scene-core.ts` and 4,526 B for `layout.ts` and 34 B for `position.ts`). Some work is now shared with formatting and validation, so the package fixtures measure the net effect. The components entry grew from 18,917 to 19,147 B gzip. The full consumer remains 2,614 B above 60,000 B. Cumulative consumer sizes are 52,218 B for all series with Canvas, 57,347 B with tooltip, accessibility and axis, 60,294 B with animation and 61,633 B with zoom. No budget or fixture changed.
+
+Run `node --expose-gc scripts/bench-reconcile.mjs` after building. The ordered benchmark includes planning and rendering the middle frame of 20,000 keyed rectangles. The comparison above uses the median of three run medians with alternating builds, five warmups, 21 measurements and GC outside the timed region. The December 18 earlier 9.32 ms result used a separate run. A complete reversal still requires indexed matching and measured 13.79 ms at p50 in a standalone run. Browser painting is excluded.
+
 ## December 18 replacement and bundle results
 
 Three fresh runs of `node scripts/bench-browser.mjs --stress` on the December 17 machine and browser measured one million numeric tuples with explicit linear bounds. Replacement through flush took **15.7 ms** (median of run medians), down from 22.1 ms. Each run includes the synchronous portion in the flush time. The next frame opportunity still took 31.5 ms at p50.
@@ -112,6 +129,8 @@ After forced GC the mounted page used **85.99 MiB JS heap** and **57.18 MiB back
 ### Reading the performance history
 
 The Browser performance workflow runs both stress workloads on pushes to main. Each summary compares the current measurements with the median of up to five previous builds matching platform, CPU, Node and Chromium. A dash indicates missing comparable history. Increases indicate slower or larger results. Timing comparisons remain informational. Workload correctness assertions still fail the job.
+
+Each main push also runs `node scripts/bench-component-bundles.mjs`. The summary reports gzip bytes and signed byte changes against the median of up to five matching builds for all package fixtures, including each series and component. Bundle history matches platform, Node and esbuild independently of CPU and browser. Source diagnostics are excluded. The `bundles.json` report contains the full measurements and retained inputs. Rerunning a commit replaces its entry. Existing history without bundle data remains usable for runtime comparisons.
 
 Download the `performance-history` artifact for the rolling `history.json` (up to 100 distinct commits) and the current raw headless report. The separate `browser-performance` artifact holds the browser report. The first run seeds history, as does a run after previous artifacts expire. Manual dispatches remain separate so experimental runs cannot change the reference series.
 
