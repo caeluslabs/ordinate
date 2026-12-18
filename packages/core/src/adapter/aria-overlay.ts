@@ -25,11 +25,13 @@ export function createAriaOverlay(
   const doc = el.ownerDocument;
   let rendered: AriaDataTable | undefined;
   let cells: Text[] = [];
+  let texts: string[] = [];
   const removeTable = (): void => {
     tableEl?.remove();
     tableEl = null;
     rendered = undefined;
     cells = [];
+    texts = [];
   };
 
   const renderTable = (): void => {
@@ -44,25 +46,28 @@ export function createAriaOverlay(
       tableEl.style.cssText = SR_ONLY_CSS + 'table-layout:fixed;';
     }
     if (rendered === data) return;
-    const rows = data.rows;
-    // Retain the native table and accessibility tree when only cell values change.
-    const old = rendered?.rows;
+    const count = data.rowCount ?? data.rows.length;
+    const rows = data.rowAt ? undefined : data.rows;
+    const rowAt = data.rowAt ?? ((i: number) => rows![i]!);
+    // Pie rows can have an extra column in a mixed table.
     if (
       disclosure &&
-      old &&
       rendered &&
+      rendered.rowCount === count &&
+      ((data.rowAt && rendered.rowAt) ||
+        (rows &&
+          !rendered.rowAt &&
+          rows.every((row, i) => row.length === rendered!.rows[i]!.length))) &&
       rendered.caption === data.caption &&
       rendered.headers.length === data.headers.length &&
-      rendered.headers.every((h, i) => h === data.headers[i]) &&
-      old.length === rows.length &&
-      rows.every((r, i) => r.length === old[i]!.length)
+      rendered.headers.every((h, i) => h === data.headers[i])
     ) {
       let k = 0;
-
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i]!;
-        for (let j = 0; j < row.length; j++, k++) {
-          if (row[j] !== old[i]![j]) cells[k]!.data = row[j]!;
+      for (let i = 0; i < count; i++) {
+        const row = rowAt(i);
+        for (const text of row) {
+          if (texts[k] !== text) cells[k]!.data = texts[k] = text;
+          k++;
         }
       }
       rendered = data;
@@ -70,6 +75,7 @@ export function createAriaOverlay(
     }
     rendered = data;
     cells = [];
+    texts = [];
     tableEl.replaceChildren();
     append(tableEl, 'caption').textContent = data.caption;
     const headRow = append(append(tableEl, 'thead'), 'tr');
@@ -78,15 +84,37 @@ export function createAriaOverlay(
       th.setAttribute('scope', 'col');
       th.textContent = header;
     }
-    const tbody = append(tableEl, 'tbody');
-    for (const row of rows) {
-      const tr = append(tbody, 'tr');
-      for (const cell of row) {
-        const td = append(tr, 'td');
-        if (disclosure) cells.push(td.appendChild(doc.createTextNode(cell)));
-        else td.textContent = cell;
-      }
+    const tbody = doc.createElement('tbody');
+    let k = 0;
+    if (disclosure) {
+      cells.length = texts.length = count * data.headers.length;
     }
+    // Clone the native row structure off-document. Only text nodes receive data.
+    let template: HTMLTableRowElement | undefined;
+    for (let i = 0; i < count; i++) {
+      const row = rowAt(i);
+      if (!disclosure) {
+        const tr = append(tbody, 'tr');
+        for (const text of row) append(tr, 'td').textContent = text;
+        continue;
+      }
+      if (!template || template.childElementCount !== row.length) {
+        template = doc.createElement('tr');
+        for (let j = 0; j < row.length; j++)
+          append(template, 'td').appendChild(doc.createTextNode(''));
+      }
+      const tr = template.cloneNode(true);
+      let td = tr.firstChild;
+      for (const text of row) {
+        const node = td!.firstChild as Text;
+        node.data = texts[k] = text;
+        cells[k++] = node;
+        td = td!.nextSibling;
+      }
+      tbody.appendChild(tr);
+    }
+    tableEl.appendChild(tbody);
+    cells.length = texts.length = k;
   };
 
   // Native disclosure preserves complete table semantics on demand, without eager DOM allocation.

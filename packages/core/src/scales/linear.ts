@@ -1,3 +1,4 @@
+import { withBounds } from './bounds.js';
 export interface LinearScale {
   /** Data value to pixel. */
   (value: number): number;
@@ -26,7 +27,5 @@ export function createLinearScale(
     const t = rangeSpan === 0 ? 0 : clamp((pixel - r0) / rangeSpan);
     return d0 + t * span;
   };
-  Object.defineProperty(scale, 'domain', { value: domain });
-  Object.defineProperty(scale, 'range', { value: range });
-  return scale;
+  return withBounds(scale, domain, range);
 }

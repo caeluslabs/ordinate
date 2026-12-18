@@ -12,48 +12,42 @@ export interface ResolvedTheme {
   readonly mutedText: string;
 }
 
-const DEFAULT_PALETTE = [
-  '#5AA5FF',
-  '#F06565',
-  '#FFB454',
-  '#F5D76E',
-  '#65C98A',
-  '#45C4C4',
-  '#A78BFA',
-  '#F08AB5',
-  '#7895B2',
-  '#A3A3A3',
-] as const;
-
-const LIGHT_THEME: ResolvedTheme = {
-  tokens: {
-    'accent-1': DEFAULT_PALETTE[0],
-    'accent-2': DEFAULT_PALETTE[1],
-    background: '#ffffff',
-    text: '#334155',
-    border: '#e2e8f0',
-  },
-  palette: DEFAULT_PALETTE,
-  background: '#ffffff',
-  mutedText: '#64748b',
-};
-
-const DARK_THEME: ResolvedTheme = {
-  tokens: {
-    'accent-1': '#818cf8',
-    'accent-2': '#2dd4bf',
-    background: '#1e293b',
-    text: '#e2e8f0',
-    border: '#334155',
-  },
-  palette: ['#818cf8', '#2dd4bf', '#fbbf24', '#f472b6', '#60a5fa', '#a78bfa'],
-  background: '#1e293b',
-  mutedText: '#94a3b8',
-};
+function builtinTheme(
+  background: string,
+  text: string,
+  border: string,
+  mutedText: string,
+  palette: readonly [string, string, ...string[]],
+): ResolvedTheme {
+  return {
+    tokens: { 'accent-1': palette[0], 'accent-2': palette[1], background, text, border },
+    palette,
+    background,
+    mutedText,
+  };
+}
 
 const BUILTIN_THEMES: Record<string, ResolvedTheme> = {
-  light: LIGHT_THEME,
-  dark: DARK_THEME,
+  light: /* @__PURE__ */ builtinTheme('#ffffff', '#334155', '#e2e8f0', '#64748b', [
+    '#5AA5FF',
+    '#F06565',
+    '#FFB454',
+    '#F5D76E',
+    '#65C98A',
+    '#45C4C4',
+    '#A78BFA',
+    '#F08AB5',
+    '#7895B2',
+    '#A3A3A3',
+  ]),
+  dark: /* @__PURE__ */ builtinTheme('#1e293b', '#e2e8f0', '#334155', '#94a3b8', [
+    '#818cf8',
+    '#2dd4bf',
+    '#fbbf24',
+    '#f472b6',
+    '#60a5fa',
+    '#a78bfa',
+  ]),
 };
 
 /** Helper from the public contract: formats a typed `$token` or `$token/0..100` reference. */
@@ -127,7 +121,7 @@ export function resolveTheme(
   paletteOverride?: readonly Color[],
   registry?: Pick<Registry, 'get' | 'list'>,
 ): ResolvedTheme {
-  let base = LIGHT_THEME;
+  let base = BUILTIN_THEMES['light']!;
   let overrides: ThemeOptions | undefined;
   if (typeof theme === 'string') {
     if (Object.hasOwn(BUILTIN_THEMES, theme)) {

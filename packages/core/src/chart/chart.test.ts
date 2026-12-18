@@ -189,6 +189,30 @@ describe('Chart', () => {
     }
   });
 
+  it('allows disposal from a pointer subscriber during a hover update', async () => {
+    const env = createFakeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'bar',
+        id: 'sales',
+        labels: ['Jan'],
+        data: [10],
+        tooltip: true,
+        animation: false,
+      },
+      undefined,
+      env,
+    );
+    await chart.flush();
+    const group = env.lastScene!.root.children.find((n) => n.id === 'series-sales') as GroupNode;
+    const rect = group.children[0] as RectNode;
+    chart.on('pointerenter', () => chart.dispose());
+    env.pointer!.onMove(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    expect(env.disposed).toBe(true);
+    expect(env.tooltips.at(-1)).toBeNull();
+  });
+
   it('invalidates hit and tooltip geometry when an appearance update discovers a host resize', async () => {
     const env = createFakeEnv();
     const chart = new BuiltinChart(
@@ -689,8 +713,11 @@ describe('Chart', () => {
     expect(onResize).toHaveBeenCalledWith({ width: 600, height: 360 });
     expect(env.lastScene?.width).toBe(600);
 
-    // Dispose rejects further calls
+    // Even a reentrant dispose handler runs exactly once.
+    const dispose = vi.fn(() => chart.dispose());
+    chart.on('dispose', dispose);
     chart.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
     chart.dispose(); // idempotent
     expect(env.disposed).toBe(true);
     expect(env.hostDisposed).toBe(true);

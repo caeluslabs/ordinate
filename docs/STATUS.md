@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      92,242 B |      90,683 B |    348,065 B |         94,208 B |            3,525 B |
-| `dist/core.js`       |      47,118 B |      47,503 B |    178,683 B |         49,152 B |            1,649 B |
-| `dist/series.js`     |      31,703 B |      31,371 B |    123,978 B |         34,048 B |            2,636 B |
-| `dist/components.js` |      18,975 B |      19,147 B |     67,182 B |         25,088 B |            2,132 B |
+| `dist/index.js`      |      91,043 B |      91,008 B |    349,125 B |         94,208 B |            2,339 B |
+| `dist/core.js`       |      47,118 B |      47,555 B |    178,676 B |         49,152 B |            1,597 B |
+| `dist/series.js`     |      31,523 B |      31,333 B |    123,882 B |         34,048 B |            2,494 B |
+| `dist/components.js` |      18,975 B |      19,407 B |     68,249 B |         25,088 B |            1,872 B |
 | `dist/renderers.js`  |       7,835 B |       8,641 B |     28,759 B |          9,216 B |              575 B |
-| `dist/all.js`        |      92,245 B |      90,685 B |    348,077 B |         94,208 B |            3,523 B |
-| `dist/internal.js`   |      94,551 B |      92,967 B |    356,883 B |         96,256 B |            3,289 B |
+| `dist/all.js`        |      91,045 B |      91,009 B |    349,137 B |         94,208 B |            2,340 B |
+| `dist/internal.js`   |      93,328 B |      93,281 B |    357,943 B |         96,256 B |            2,351 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,22 +38,30 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 63,406 B |   62,614 B |          161,929 B |         67,584 B |            2,072 B |
-| Bar + Canvas                        | 36,119 B |   36,173 B |           91,455 B |         38,656 B |            1,226 B |
-| Line + Canvas                       | 38,154 B |   37,943 B |           95,959 B |         40,704 B |            1,491 B |
-| Bar + Canvas + tooltip              | 39,088 B |   39,155 B |           98,842 B |         41,984 B |            1,213 B |
-| Bar + Canvas + a11y                 | 38,422 B |   38,951 B |           97,698 B |         41,472 B |              751 B |
-| Bar + Canvas + four core components | 36,199 B |   36,239 B |           91,691 B |         38,656 B |            1,240 B |
+| Root                                | 62,846 B |   62,847 B |          162,407 B |         67,584 B |            1,279 B |
+| Bar + Canvas                        | 36,119 B |   36,165 B |           91,442 B |         38,656 B |            1,234 B |
+| Line + Canvas                       | 38,069 B |   37,959 B |           95,946 B |         40,704 B |            1,390 B |
+| Bar + Canvas + tooltip              | 39,088 B |   39,168 B |           98,829 B |         41,984 B |            1,200 B |
+| Bar + Canvas + a11y                 | 38,422 B |   39,173 B |           98,205 B |         41,472 B |              529 B |
+| Bar + Canvas + four core components | 36,199 B |   36,241 B |           91,678 B |         38,656 B |            1,238 B |
+
+#### PR justification for the December 18 Linux baseline ratchet
+
+[Linux CI on `83b2860`](https://github.com/caeluslabs/ordinate/actions/runs/50273665107) confirmed six reductions. To protect those savings, lower the gzip baselines for `index.js` from 92,242 to 91,043 B (−1,199), `series.js` from 31,703 to 31,523 B (−180), `all.js` from 92,245 to 91,045 B (−1,200), and `internal.js` from 94,551 to 93,328 B (−1,223). Root drops from 63,406 to 62,846 B (−560) and Line + Canvas from 38,154 to 38,069 B (−85). The other seven measurements exceeded their previous baselines, so those stricter references remain. Fixtures, ceilings and growth allowances are unchanged. These references predate the local changes above.
 
 #### Standalone browser build
 
-`pnpm build:standalone` builds the package and uses the playground’s existing Vite toolchain to bundle the root into one independent ES module. CI checks the precompressed asset against a strict 60,000 B limit, compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 and uploads the module, gzip file and license. Locally the module is 163,121 B and its `gzip -9 -n` copy is 59,826 B. This separate build leaves the npm exports, original esbuild checks, size policies and budgets intact.
+`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies a byte-for-byte round trip and enforces **less than 59,000 B**. The local module is 163,668 B and its gzip copy is **58,245 B**, leaving 1,755 B below 60,000 B. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, gzip file and license. The npm consumer check still uses esbuild and Node gzip level 9.
+
+#### December 18 lifecycle and performance follow-up
+
+Reordered animations use typed key lookups within series and mark kinds. Expanded large tables clone native rows off-document and keep a flat text cache for updates. Mixed-width tables and user formatters retain a stable row snapshot. Disposing a chart releases its inputs, prepared columns, browser host and animation state even while the caller holds the controller. The [measurements and audit scope](BENCHMARKS.md#reordered-animation-tables-and-disposal) include the remaining full consumer shortfall. On the same local toolchain the root grew by 233 B gzip, from 62,614 to 62,847 B. The accessibility consumer retains 529 B of effective headroom.
 
 [Linux CI on #147](https://github.com/caeluslabs/ordinate/actions/runs/50272568931) measured 62,846 B for the standard esbuild root fixture and 39,085 B for Bar + Canvas + accessibility, with 617 B of effective headroom. The [first history report](https://github.com/caeluslabs/ordinate/actions/runs/50272890811) recorded 30 consumer fixtures.
 
 #### December 18 geometry and animation follow-up
 
-The current local build saves 448 B gzip at the root and 462 B for Bar + Canvas + accessibility relative to [#145](https://github.com/caeluslabs/ordinate/pull/145). The accessibility fixture has 751 B of effective headroom. Components grew by 230 B gzip to avoid building a key index for ordered animations. Shared band and polar calculations, a single pass for ordinary stacks, and simpler layout reduce overall size. The 60,000 B target remains open. [Measurements](BENCHMARKS.md#december-18-geometry-and-animation-results)
+The earlier geometry build saved 448 B gzip at the root and 462 B for Bar + Canvas + accessibility relative to [#145](https://github.com/caeluslabs/ordinate/pull/145). That accessibility fixture had 751 B of effective headroom. Components grew by 230 B gzip to avoid building a key index for ordered animations. Shared band and polar calculations, a single pass for ordinary stacks, and simpler layout reduce overall size. The 60,000 B target remains open. [Measurements](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 #### December 18 baseline justification and results
 
@@ -125,7 +133,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 ## Implemented
 
 - Numeric line tuples use validated coordinate columns. Line compilation samples projected columns before building paths, and theme or palette patches reuse built-in line geometry. Layout and data changes invalidate the cache. Full-resolution exports bypass it.
-- The Browser performance workflow tracks main branch history for the 1M headless and Canvas workloads and gzip sizes for 30 package consumer fixtures. [Reading the reports](BENCHMARKS.md#reading-the-performance-history)
+- The Browser performance workflow warns on PR regressions and tracks main branch history for the 1M headless and Canvas workloads and gzip sizes for 30 package consumer fixtures. [Reading the reports](BENCHMARKS.md#reading-the-performance-history)
 
 - Unkeyed lines with two numeric record fields keep compact columns and reconstruct rows on demand. A change in field order, missing data or additional string fields switches to row snapshots without replaying getters. Pointer events read the value column directly. Sparse positional selections resolve by index while explicit keys still follow reordered records.
 
@@ -228,7 +236,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Reduce the standard esbuild consumer below 60,000 B gzip. The local build is 62,614 B. Preserve all 13 series, accessibility, animation and export functionality.
+1. Reduce the standard esbuild consumer below 60,000 B gzip. The local build is 62,847 B and needs a further 2,848 B reduction. Preserve all 13 series, accessibility, animation and export functionality.
 2. Further capabilities (not committed release dates): other A5 types, live SVG renderer, line color encoding, streaming, and SSR/React.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

@@ -29,7 +29,7 @@ export type FrameRequestFn = (cb: (timestamp: number) => void) => () => void;
 
 const clamp01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
+const roundPath = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Evaluates any of the 7 v0.4 contract easing curves on `t` clamped to `[0, 1]`. */
 export function evaluateEasing(name: Easing, t: number): number {
@@ -90,15 +90,15 @@ export function interpolateColor(a: string, b: string, t: number): string {
   const channel = (i: 0 | 1 | 2) => Math.round(lerp(Number(pa[i]), Number(pb[i]), t));
   const rgb = `${channel(0)}, ${channel(1)}, ${channel(2)}`;
   const alpha = lerp(pa[3], pb[3], t);
-  return alpha >= 0.9995 ? `rgb(${rgb})` : `rgba(${rgb}, ${fmt(clamp01(alpha))})`;
+  return alpha >= 0.9995 ? `rgb(${rgb})` : `rgba(${rgb}, ${roundPath(clamp01(alpha))})`;
 }
 
 const TOKEN_RE = /[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
 
 interface CompiledPathMorph {
   readonly commands: readonly string[];
-  readonly from: Float64Array;
-  readonly to: Float64Array;
+  readonly from: readonly number[];
+  readonly to: readonly number[];
 }
 
 // Numeric baselines need only the destination tokens. Capture the flattened
@@ -130,10 +130,7 @@ function parsePathTokens(d: string, base?: number) {
 }
 
 function compilePathMorph(fromD: string | number, toD: string): CompiledPathMorph | null {
-  const dest = parsePathTokens(
-    toD,
-    typeof fromD === 'number' ? Math.round(fromD * 1000) / 1000 : undefined,
-  );
+  const dest = parsePathTokens(toD, typeof fromD === 'number' ? roundPath(fromD) : undefined);
   if (!dest) return null;
   const { commands, values } = dest;
   let source = dest.flat;
@@ -148,7 +145,7 @@ function compilePathMorph(fromD: string | number, toD: string): CompiledPathMorp
       return null;
     source = prev.values;
   }
-  return { commands, from: Float64Array.from(source!), to: Float64Array.from(values) };
+  return { commands, from: source!, to: values };
 }
 
 function evalPathMorph(morph: CompiledPathMorph, t: number): string {
@@ -156,7 +153,7 @@ function evalPathMorph(morph: CompiledPathMorph, t: number): string {
   let out = commands[0]!;
   for (let i = 0; i < from.length; i++) {
     const a = from[i]!;
-    out += Math.round((a + (to[i]! - a) * t) * 1000) / 1000 + commands[i + 1]!;
+    out += roundPath(lerp(a, to[i]!, t)) + commands[i + 1]!;
   }
   return out;
 }
@@ -345,17 +342,6 @@ function updateNode(
   return node;
 }
 
-function markKey(node: SceneNode): string | null {
-  if (node.ref) {
-    if (node.ref.key !== undefined) {
-      return `k:${node.ref.seriesId}:${typeof node.ref.key}:${String(node.ref.key)}:${node.kind}`;
-    }
-    return `r:${node.ref.seriesId}:${node.ref.dataIndex}:${node.kind}`;
-  }
-  if (node.id) return `i:${node.id}:${node.kind}`;
-  return null;
-}
-
 function seriesIdFromGroup(id: string | undefined): string | null {
   return id?.startsWith('series-') ? id.slice(7) : null;
 }
@@ -379,18 +365,35 @@ function previousMarks(group: GroupNode) {
   // Link duplicate keys by index. One typed array replaces a queue per
   // key and the set of matched nodes, preserving source order for exits.
   const { children } = group;
-  const heads = new Map<string, number>();
+  // Keep raw keys (including 0 and '') distinct from indices and node IDs.
+  const buckets = new Map<string, Map<string | number, number>>();
+  function headsFor({ kind, ref }: SceneNode) {
+    const id = kind + (ref ? (ref.key === undefined ? ':r' : ':k') + ref.seriesId : '');
+    let heads = buckets.get(id);
+    if (!heads) {
+      heads = new Map();
+      buckets.set(id, heads);
+    }
+    return heads;
+  }
+  function keyOf({ ref, id }: SceneNode) {
+    return ref ? (ref.key ?? ref.dataIndex) : id || undefined;
+  }
   const next = new Int32Array(children.length);
   const matched = -2;
   for (let i = children.length - 1; i >= 0; i--) {
-    const key = markKey(children[i]!);
-    if (!key) continue;
+    const node = children[i]!;
+    const key = keyOf(node);
+    if (key === undefined) continue;
+    const heads = headsFor(node);
     next[i] = heads.get(key) ?? -1;
     heads.set(key, i);
   }
   return {
     take(node: SceneNode) {
-      const key = markKey(node) ?? '';
+      const key = keyOf(node);
+      if (key === undefined) return;
+      const heads = headsFor(node);
       const i = heads.get(key) ?? -1;
       if (i < 0) return;
       heads.set(key, next[i]!);

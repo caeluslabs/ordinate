@@ -2,6 +2,27 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Reordered animation, tables and disposal
+
+Local measurements on Apple M4, macOS arm64, Node 22.23.5 and Chromium 160.0.8195.19. Rebuild the core package first.
+
+| Workload                              | Earlier result | Local result |
+| ------------------------------------- | -------------: | -----------: |
+| 20,000 keyed rectangles reversed, p50 |       13.79 ms |      4.60 ms |
+| Open 100,000 accessible rows          |       115.4 ms |     108.6 ms |
+| Replace data while expanded           |        63.9 ms |      60.7 ms |
+| Expanded JS heap after GC             |       21.57 MB |     17.49 MB |
+| Standard npm root, esbuild gzip       |       62,614 B |     62,847 B |
+| Standalone gzip asset                 |       59,826 B |     58,245 B |
+
+`node --expose-gc scripts/bench-reconcile.mjs` measured a reversed p95 of 5.04 ms and an ordered median of 1.99 ms. It checks midpoint positions and heights after planning and rendering in Node. The earlier reversed timing is from the geometry pass below. Browser paint time is excluded.
+
+The table results use medians of three fresh `node scripts/bench-optional.mjs --tables-only` runs per build. Opening covers disclosure activation through native table construction, excluding the initial chart flush. The table still contains all 100,000 rows. JS heap fell by 19%, while the complete DOM still requires about 500,000 nodes. These heap figures exclude native DOM memory. Mixed pie and cartesian rows and custom formatters use cached rows. Closing removes the table and its native references.
+
+`node scripts/bench-retention.mjs` uses Chromium forced GC and weak references. It checks an initial million-tuple input and five replacements, then holds the disposed controller while checking that all six inputs have been collected. In the local run backing storage fell from 36.35 MB mounted to 0.35 MB after disposal, and listener count returned from eight to zero. Six additional cycles exercise pending work, open disclosures, repeated disposal and detached hosts. Two controllers stay reachable while all six detached hosts and the other four controllers must be collectible. These checks cover the tested lifecycle in Chromium. They cannot rule out leaks in other integrations or browsers.
+
+The default npm bundle grew by 233 B gzip on the same machine. It needs 2,848 B more savings to meet the strict target. The standalone module uses a separate precompression step. Its reduction does not affect the npm consumer measurements.
+
 ## December 18 geometry and animation results
 
 The local Apple M4 comparison uses the same Node and esbuild versions as the replacement measurements below and the build merged in [#145](https://github.com/caeluslabs/ordinate/pull/145).
@@ -17,7 +38,7 @@ The local Apple M4 comparison uses the same Node and esbuild versions as the rep
 
 The source modules shrank 15.3% (8,392 B for `compile-scene-core.ts` and 4,526 B for `layout.ts` and 34 B for `position.ts`). Some work is now shared with formatting and validation, so the package fixtures measure the net effect. The components entry grew from 18,917 to 19,147 B gzip. The full consumer remains 2,614 B above 60,000 B. Cumulative consumer sizes are 52,218 B for all series with Canvas, 57,347 B with tooltip, accessibility and axis, 60,294 B with animation and 61,633 B with zoom. No budget or fixture changed.
 
-Run `node --expose-gc scripts/bench-reconcile.mjs` after building. The ordered benchmark includes planning and rendering the middle frame of 20,000 keyed rectangles. The comparison above uses the median of three run medians with alternating builds, five warmups, 21 measurements and GC outside the timed region. The December 18 earlier 9.32 ms result used a separate run. A complete reversal still requires indexed matching and measured 13.79 ms at p50 in a standalone run. Browser painting is excluded.
+Run `node --expose-gc scripts/bench-reconcile.mjs` after building. The ordered benchmark includes planning and rendering the middle frame of 20,000 keyed rectangles. The comparison above uses the median of three run medians with alternating builds, five warmups, 21 measurements and GC outside the timed region. The December 18 earlier 9.32 ms result used a separate run. Before the typed-key optimization, a complete reversal measured 13.79 ms at p50 in a standalone run. Browser painting is excluded.
 
 ## December 18 replacement and bundle results
 
@@ -128,11 +149,13 @@ After forced GC the mounted page used **85.99 MiB JS heap** and **57.18 MiB back
 
 ### Reading the performance history
 
-The Browser performance workflow runs both stress workloads on pushes to main. Each summary compares the current measurements with the median of up to five previous builds matching platform, CPU, Node and Chromium. A dash indicates missing comparable history. Increases indicate slower or larger results. Timing comparisons remain informational. Workload correctness assertions still fail the job.
+The Browser performance workflow runs both stress workloads, reordered animation and lifecycle checks on pull requests targeting main and on pushes to main. Each summary compares the current measurements with the median of up to five previous builds matching platform, CPU, Node and Chromium. A dash indicates missing comparable history. Increases indicate slower or larger results. Timing comparisons remain informational. Workload correctness assertions still fail the job.
 
-Each main push also runs `node scripts/bench-component-bundles.mjs`. The summary reports gzip bytes and signed byte changes against the median of up to five matching builds for all package fixtures, including each series and component. Bundle history matches platform, Node and esbuild independently of CPU and browser. Source diagnostics are excluded. The `bundles.json` report contains the full measurements and retained inputs. Rerunning a commit replaces its entry. Existing history without bundle data remains usable for runtime comparisons.
+The Actions job summary and warning annotations flag timings when growth exceeds both 20% and 1 ms, and memory when growth exceeds both 10% and 2 MiB. These alerts need at least three comparable main runs for the metric. A gzip increase over 256 B needs one or more comparable builds. Warnings do not fail the PR. The separate distribution checks continue to enforce bundle budgets. Only pushes to main publish updated history.
 
-Download the `performance-history` artifact for the rolling `history.json` (up to 100 distinct commits) and the current raw headless report. The separate `browser-performance` artifact holds the browser report. The first run seeds history, as does a run after previous artifacts expire. Manual dispatches remain separate so experimental runs cannot change the reference series.
+Each comparison also runs `node scripts/bench-component-bundles.mjs`. The summary reports gzip bytes and signed byte changes against the median of up to five matching builds for all package fixtures, including each series and component. Bundle history matches platform, Node and esbuild independently of CPU and browser. Source diagnostics are excluded. The `bundles.json` report contains the full measurements and retained inputs. Rerunning a commit replaces its entry. Existing history without bundle data remains usable for runtime comparisons.
+
+Download the `performance-history` artifact for the rolling `history.json` (up to 100 distinct commits) and the raw headless, reconciliation, retention and bundle reports. The separate `browser-performance` artifact holds the browser report. The first run seeds history, as does a run after previous artifacts expire. Manual dispatches remain separate so experimental runs cannot change the reference series.
 
 ## Record preparation and million-point stress tests
 
