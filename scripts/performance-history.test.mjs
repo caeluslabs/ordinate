@@ -27,3 +27,35 @@ test('compares matching stress runs, replaces reruns and bounds history', () => 
   assert.equal(historyReport(Array(105).fill(first.history[0]), run, run, 'c').history.length, 100);
   assert.throws(() => historyReport([], { results: [] }, run, 'a'));
 });
+
+test('tracks consumer gzip by toolchain independently of browser and CPU', () => {
+  const run = {
+    platform: 'linux',
+    results: [
+      {
+        points: 1000000,
+        prepareData: { p50: 1 },
+        compileScene: { p50: 2 },
+        stages: { initial: { syncMs: { p50: 3 }, commitMs: { p50: 4 } } },
+        heapBytes: { loaded: 1 },
+        backingBytes: { loaded: 2 },
+      },
+    ],
+  };
+  const report = (history, sha, gzip, esbuild = '1') =>
+    historyReport(history, run, { ...run, browser: sha }, sha, {
+      node: '22',
+      esbuild,
+      results: { root: { gzip }, sourceRoot: { gzip: 999 }, 'series-bar': { gzip: 123 } },
+    });
+  const old = historyReport([], run, run, 'old');
+  const first = report(old.history, 'a', 100);
+  assert.match(first.summary, /root \| 100 \| —/);
+  assert.doesNotMatch(first.summary, /sourceRoot/);
+  const second = report(first.history, 'b', 110);
+  assert.match(second.summary, /root \| 110 \| 100 \| \+10/);
+  assert.match(report(second.history, 'c', 101).summary, /root \| 101 \| 105 \| -4/);
+  assert.match(report(second.history, 'b', 99).summary, /root \| 99 \| 100 \| -1/);
+  assert.match(report(second.history, 'c', 90, '2').summary, /series-bar \| 123 \| —/);
+  assert.throws(() => report([], 'a', 0));
+});
