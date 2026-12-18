@@ -508,5 +508,21 @@ describe('createAnimator', () => {
     expect(dupMid).toHaveLength(2); // 1 matched update + 1 exiting duplicate
     expect(dupMid[0]?.height).toBe(20);
     expect(dupMid[1]?.ref).toBeUndefined();
+
+    // A shared node can occupy two paint slots. Only the first slot matches.
+    const group = dupTo.root.children[0] as GroupNode;
+    const repeated = {
+      ...dupTo,
+      root: {
+        ...dupTo.root,
+        children: [{ ...group, children: [...group.children, ...group.children] }],
+      },
+    };
+    expect(computeTransitionDuration(repeated, dupTo, durations)).toBe(300);
+    const sharedMid = reconcileScene(repeated, dupTo, 150, durations, origins, origins);
+    const children = (sharedMid.root.children[0] as GroupNode).children;
+    expect(children).toHaveLength(2);
+    expect(children[0]?.ref).toBeDefined();
+    expect(children[1]?.ref).toBeUndefined();
   });
 });

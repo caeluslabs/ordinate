@@ -2,6 +2,32 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 18 replacement and bundle results
+
+Three fresh runs of `node scripts/bench-browser.mjs --stress` on the December 17 machine and browser measured one million numeric tuples with explicit linear bounds. Replacement through flush took **15.7 ms** (median of run medians), down from 22.1 ms. Each run includes the synchronous portion in the flush time. The next frame opportunity still took 31.5 ms at p50.
+
+| Run | Synchronous p50 | Through flush p50 | Through flush p95 |
+| --- | --------------: | ----------------: | ----------------: |
+| 1   |          5.8 ms |           16.3 ms |           18.4 ms |
+| 2   |          5.2 ms |           15.5 ms |           18.5 ms |
+| 3   |          5.6 ms |           15.7 ms |           18.7 ms |
+
+Normalization already validates both numeric columns. Skipping their redundant extent scans removes two million coordinate reads when both bounds on each axis are fixed. Partial domains, record fields and log axes still need scans. These results apply to the fixed-domain workload.
+
+Run `pnpm build` followed by `node scripts/bench-component-bundles.mjs` to reproduce the cumulative consumer measurements. The previous 63,171 B root exceeded 60,000 B by 3,171 B. At 58,042 B the interactive Canvas configuration had 1,958 B left. Animation, zoom and the remaining root features together added 5,129 B. The updated fixtures separate those steps. Gzip increments depend on registration order and shared code.
+
+| Current consumer                                    |     Gzip | Increment |
+| --------------------------------------------------- | -------: | --------: |
+| All 13 series and Canvas                            | 52,828 B |         — |
+| Add tooltip, accessibility and axis                 | 57,942 B |   5,114 B |
+| Add animation                                       | 60,729 B |   2,787 B |
+| Add zoom                                            | 62,076 B |   1,347 B |
+| Full root including SVG and remaining registrations | 63,062 B |     986 B |
+
+The last three increments account for the remaining **3,062 B** above target after using the interactive fixture’s 2,058 B of available space. The source build identifies chart lifecycle (13,990 minified bytes), normalization (12,574), scene compilation (9,284), the data engine (7,365) and reconciliation (7,290) as the largest modules. These raw byte counts cannot be added to estimate gzip savings.
+
+Compared with December 17, the root lost 1,068 minified bytes and 109 B gzip. Core fell from 48,450 to 48,441 B gzip. The components entry lost 676 raw bytes but grew 30 B gzip. The minified bar consumer with animation fell from 39,518 to 39,502 B gzip. The reconciler links duplicate indices in one typed array per previous group and avoids allocating a queue per key. A local Node spot check of a midpoint frame for 20,000 keyed rectangles (five warmups, 21 timed calls per build, alternating order, GC before timing) measured 10.81 ms before and 9.32 ms after at p50. This includes transition planning and excludes browser painting.
+
 ## December 17 optimization results
 
 The comparison uses the [audit of 3dd0c68](performance-audit-2026-12-17.md) and the same local Apple M4 with 16 GiB, macOS arm64, Node 22.23.5, Chromium 160.0.8195.19 and esbuild 0.28.2. All new measurements are local. The 61 B components margin came from Linux CI. On this Mac it started at 171 B.

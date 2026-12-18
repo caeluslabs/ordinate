@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { inferScaleType, materializeSeries, prepareData } from './engine.js';
@@ -221,6 +221,41 @@ describe('materializeSeries', () => {
 });
 
 describe('prepareData', () => {
+  it('skips fixed linear tuple extents while still inferring partial bounds', () => {
+    const opts = normalizeOptions({
+      type: 'line',
+      data: [
+        [1, 2],
+        [3, 7],
+      ],
+      axes: { x: { type: 'linear', min: 0, max: 5 }, y: { type: 'linear', min: 1 } },
+    });
+    const series = opts.series[0];
+    const table = materializeSeries(series);
+    const col = vi.spyOn(table, 'col');
+    const { axes } = prepareData(opts, undefined, new Map([[series.id, table]]));
+    expect(axes.get('x')?.domain).toEqual([0, 5]);
+    expect(axes.get('y')?.domain).toEqual([1, 7]);
+    expect(col).not.toHaveBeenCalledWith('__x');
+    expect(col).toHaveBeenCalledWith('__y');
+  });
+
+  it('still validates fixed bounds, logarithmic tuples and nonnumeric records', () => {
+    const fixed = { min: 1, max: 10 };
+    for (const options of [
+      { data: [[1, 2]], axes: { y: { min: 5, max: 2 } } },
+      { data: [[1, 0]], axes: { y: { type: 'log', ...fixed } } },
+      {
+        data: [{ x: 1, y: 'bad' }],
+        encode: { x: 'x', y: 'y' },
+        axes: { y: { type: 'linear', ...fixed } },
+      },
+    ])
+      expect(() => prepareData(normalizeOptions({ type: 'line', ...options }))).toThrow(
+        OrdinateError,
+      );
+  });
+
   it.each(['category', 'time'])('rejects a %s value axis on a horizontal bar', (type) => {
     const opts = normalizeOptions({
       series: [{ type: 'bar', orientation: 'horizontal', data: [1, 2], axis: { x: 'amount' } }],

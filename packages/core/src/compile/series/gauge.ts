@@ -6,6 +6,7 @@ import {
   isFiniteNum,
   checkArray,
   checkColor,
+  checkString,
   checkNumber,
   checkSchema,
   checkUnknownKeys,
@@ -124,10 +125,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
       } else if (isPlainObject(first)) {
         checkUnknownKeys(first, GAUGE_ITEM_KEYS, 'gauge item', `${dataPath}[0]`);
         if (first['name'] !== undefined) {
-          if (typeof first['name'] !== 'string' || !first['name']) {
-            invalidOption('Expected a non-empty string', `${dataPath}[0].name`);
-          }
-          itemName = first['name'];
+          itemName = checkString(first['name'], `${dataPath}[0].name`);
         }
         value = checkNumber(first['value'], `${dataPath}[0].value`);
       } else {

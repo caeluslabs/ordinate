@@ -9,6 +9,7 @@ import {
   isFiniteNum,
   checkArray,
   checkColor,
+  checkLabelCount,
   checkNumber,
   checkPositive,
   checkSchema,
@@ -194,12 +195,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       }
 
       const dataArr = ctx.readArray();
-      if (labels !== undefined && labels.length !== dataArr.length) {
-        invalidOption(
-          `labels length (${labels.length}) must match data length (${dataArr.length})`,
-          'labels',
-        );
-      }
+      checkLabelCount(labels, dataArr.length);
 
       const summaries: BoxplotSummary[] = [];
       if (dataArr.length > 0) {

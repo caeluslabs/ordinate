@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-17 (package version 0.8.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-17-optimization-results)
+Verified on 2026-12-18 (package version 0.9.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-replacement-and-bundle-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,13 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      93,389 B |      91,877 B |    357,023 B |         94,208 B |            2,331 B |
-| `dist/core.js`       |      47,118 B |      48,450 B |    185,252 B |         49,152 B |              702 B |
-| `dist/series.js`     |      33,141 B |      31,557 B |    125,187 B |         34,048 B |            2,491 B |
-| `dist/components.js` |      22,908 B |      18,887 B |     67,207 B |         25,088 B |            6,201 B |
+| `dist/index.js`      |      92,242 B |      91,729 B |    355,053 B |         94,208 B |            2,479 B |
+| `dist/core.js`       |      47,118 B |      48,441 B |    184,486 B |         49,152 B |              711 B |
+| `dist/series.js`     |      31,703 B |      31,503 B |    125,026 B |         34,048 B |            2,504 B |
+| `dist/components.js` |      18,975 B |      18,917 B |     66,531 B |         25,088 B |            2,362 B |
 | `dist/renderers.js`  |       7,835 B |       8,641 B |     28,759 B |          9,216 B |              575 B |
-| `dist/all.js`        |      93,390 B |      91,879 B |    357,035 B |         94,208 B |            2,329 B |
-| `dist/internal.js`   |      95,498 B |      94,171 B |    365,841 B |         96,256 B |            2,085 B |
+| `dist/all.js`        |      92,245 B |      91,731 B |    355,065 B |         94,208 B |            2,477 B |
+| `dist/internal.js`   |      94,551 B |      94,023 B |    363,871 B |         96,256 B |            2,233 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -38,16 +38,22 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 66,619 B |   63,171 B |          166,446 B |         67,584 B |            4,413 B |
-| Bar + Canvas                        | 36,119 B |   36,686 B |           94,762 B |         38,656 B |              713 B |
-| Line + Canvas                       | 38,154 B |   38,514 B |           99,341 B |         40,704 B |              920 B |
-| Bar + Canvas + tooltip              | 39,088 B |   39,674 B |          102,152 B |         41,984 B |              694 B |
-| Bar + Canvas + a11y                 | 38,422 B |   39,434 B |          101,096 B |         41,472 B |              268 B |
-| Bar + Canvas + four core components | 36,199 B |   36,749 B |           94,998 B |         38,656 B |              730 B |
+| Root                                | 63,406 B |   63,062 B |          165,378 B |         67,584 B |            1,624 B |
+| Bar + Canvas                        | 36,119 B |   36,642 B |           94,344 B |         38,656 B |              757 B |
+| Line + Canvas                       | 38,154 B |   38,475 B |           98,923 B |         40,704 B |              959 B |
+| Bar + Canvas + tooltip              | 39,088 B |   39,639 B |          101,734 B |         41,984 B |              729 B |
+| Bar + Canvas + a11y                 | 38,422 B |   39,413 B |          100,678 B |         41,472 B |              289 B |
+| Bar + Canvas + four core components | 36,199 B |   36,724 B |           94,580 B |         38,656 B |              755 B |
+
+#### December 18 baseline justification and results
+
+[Linux CI on c94259d](https://github.com/caeluslabs/ordinate/actions/runs/50107371519) verified the preceding optimization pass. To guard those savings, this change lowers five gzip entry baselines and one consumer baseline to the measured Linux sizes. Index drops from 93,389 to 92,242 B (−1,147), series from 33,141 to 31,703 B (−1,438), components from 22,908 to 18,975 B (−3,933), all from 93,390 to 92,245 B (−1,145), internal from 95,498 to 94,551 B (−947) and the root consumer from 66,619 to 63,406 B (−3,213). All other baselines were already stricter. Absolute ceilings, growth allowances and enforced fixtures stay unchanged.
+
+The local follow-up shares label and string validation, unifies chart sizing and interaction invalidation, and matches animated marks by paint slot, including duplicate keys. Fixed linear axes skip extent scans for validated numeric tuple columns. Median replacement through flush fell from 22.1 to 15.7 ms at one million points. [Measurements and bundle breakdown](BENCHMARKS.md#december-18-replacement-and-bundle-results)
 
 #### December 17 optimization results
 
-The full browser consumer fell from 66,703 B to 65,526 B in the initial optimization pass. Sharing rectangle geometry across six series, path construction across line and range area, and cell formatting across tooltip and accessibility brought it down another 2,355 B to **63,171 B gzip**. All 13 series and default components remain registered. The follow-up also reduced each modular consumer in the table. The components entry has 6,201 B of local headroom. The public entries, consumer fixtures, budgets and baselines are unchanged. Linux CI has yet to confirm these local results.
+The full browser consumer fell from 66,703 B to 65,526 B in the initial optimization pass. Sharing rectangle geometry across six series, path construction across line and range area, and cell formatting across tooltip and accessibility brought it down another 2,355 B to **63,171 B gzip**. All 13 series and default components remain registered. The follow-up also reduced each modular consumer in the table. The components entry had 6,201 B of local headroom before the December 18 baseline adjustment.
 
 Dense numeric lines reuse prepared values and source ordering. Monotone decimated lines use binary search for hit testing. Clipped, backtracking and mixed geometry retain the general index. Dense box plots defer path serialization and batch text measurement. Collapsed accessibility tables defer formatting and open tables preserve their DOM rows across compatible updates. See [benchmark results and limitations](BENCHMARKS.md#december-17-optimization-results).
 
@@ -212,7 +218,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Reduce the full default consumer below 60,000 B gzip. The current local build is 63,171 B, leaving 3,171 B to reach 60,000 B. Verify the remaining margins on Linux, particularly `core.js` and Bar + Canvas + accessibility, before considering any baseline changes.
+1. Reduce the full default consumer below 60,000 B gzip. The local build is 63,062 B. Recheck this revision on Linux, especially the core and accessibility margins.
 2. Further capabilities (not committed release dates): other A5 types, live SVG renderer, line color encoding, streaming, and SSR/React.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

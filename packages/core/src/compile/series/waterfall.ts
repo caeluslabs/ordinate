@@ -10,6 +10,8 @@ import {
   checkCategory,
   checkBool,
   checkColor,
+  checkString,
+  checkLabelCount,
   checkGraphicStyle,
   checkNumber,
   checkObj,
@@ -175,12 +177,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
       }
 
       const dataArr = ctx.readArray();
-      if (labels !== undefined && labels.length !== dataArr.length) {
-        invalidOption(
-          `labels length (${labels.length}) must match data length (${dataArr.length})`,
-          'labels',
-        );
-      }
+      checkLabelCount(labels, dataArr.length);
 
       const stepRows: AnyRow[] = [];
       if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
@@ -191,10 +188,10 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
             'waterfall item',
             `${dataPath}[${i}]`,
           );
-          const name = el['name'];
-          if (name !== undefined && (typeof name !== 'string' || !name)) {
-            invalidOption('Expected a non-empty string', `${dataPath}[${i}].name`);
-          }
+          const name =
+            el['name'] === undefined
+              ? undefined
+              : checkString(el['name'], `${dataPath}[${i}].name`);
           const isTotal = checkBool(el['total'], false, `${dataPath}[${i}].total`);
           const cat = name ?? (labels ? labels[i]! : String(i));
           pushStep(stepRows, cat, el['value'], isTotal, `${dataPath}[${i}].value`);

@@ -202,8 +202,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #stopZoom?: (() => void) | undefined;
   #viewAxes?: CanonicalOptions['axes'] | undefined;
   #stopKeyboard: (() => void) | null = null;
-  #width: number;
-  #height: number;
+  #size: { width: number; height: number };
   #dpr: number;
   #hovered: { seriesId: string; dataIndex: number } | null = null;
   #focusedIndex: number | null = null;
@@ -253,15 +252,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#host = services.host ?? createBrowserHost(container, this.#registry);
     this.#adapter = services.adapter ?? adapterFactory!();
 
-    const size = this.#resolveSize();
-    this.#width = size.width;
-    this.#height = size.height;
+    this.#size = this.#resolveSize();
     this.#dpr = this.#resolveDpr();
 
     this.#adapter.mount(this.#host.element, {
       renderer: this.#initCfg.renderer,
-      width: Math.max(1, this.#width),
-      height: Math.max(1, this.#height),
+      width: Math.max(1, this.#size.width),
+      height: Math.max(1, this.#size.height),
       devicePixelRatio: this.#dpr,
     });
 
@@ -270,11 +267,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       onError: (error) => this.#emit('error', { error }),
     });
 
-    this.#syncResizeObserver();
-    this.#syncKeyboard();
+    this.#syncBindings();
     this.#syncZoom();
     if (this.#initCfg.devicePixelRatio === undefined && this.#host.observeDpr) {
-      this.#teardowns.push(this.#host.observeDpr(() => this.#handleDprChange()));
+      this.#teardowns.push(this.#host.observeDpr(() => this.#syncSize('dpr')));
     }
     if (this.#host.onFontsReady) {
       this.#teardowns.push(this.#host.onFontsReady(() => this.#handleFontsLoaded()));
@@ -300,16 +296,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#host.devicePixelRatio > 0 ? this.#host.devicePixelRatio : 1;
   }
 
-  #resizeAdapter(): void {
-    this.#adapter.resize(Math.max(1, this.#width), Math.max(1, this.#height), this.#dpr);
-  }
-
-  #handleDprChange(): void {
-    if (this.#disposed) return;
-    const nextDpr = this.#resolveDpr();
-    if (nextDpr === this.#dpr) return;
-    this.#dpr = nextDpr;
-    this.#resizeAdapter();
+  get #autoSize() {
+    return this.#initCfg.width === 'auto' || this.#initCfg.height === 'auto';
   }
 
   #resolveSize(): { width: number; height: number } {
@@ -322,31 +310,43 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return { width: Math.max(0, width), height: Math.max(0, height) };
   }
 
-  #syncResizeObserver(): void {
-    const want =
-      this.#canonical.responsive.enabled &&
-      (this.#initCfg.width === 'auto' || this.#initCfg.height === 'auto');
+  #syncBindings(): void {
+    const want = this.#canonical.responsive.enabled && this.#autoSize;
     if (want && !this.#stopResize) {
       this.#stopResize = this.#host.observeResize(() => {
-        if (!this.#disposed && this.#syncAutoSize()) this.#invalidateResize();
+        if (this.#syncSize()) this.#invalidateResize();
       });
     } else if (!want && this.#stopResize) {
       this.#stopResize();
       this.#stopResize = null;
     }
+    const keyboard = this.#canonical.aria.enabled && this.#canonical.aria.keyboard;
+    if (keyboard && !this.#stopKeyboard && this.#host.bindKeyboard) {
+      this.#stopKeyboard = this.#host.bindKeyboard({
+        onKey: (key, event) => this.#handleKeyDown(key, event),
+        onBlur: (event) => this.#handleBlur(event),
+      });
+    } else if (!keyboard && this.#stopKeyboard) {
+      this.#stopKeyboard();
+      this.#stopKeyboard = null;
+    }
   }
 
-  #syncAutoSize(): boolean {
-    const nextDpr = this.#resolveDpr();
-    const autoSize = this.#initCfg.width === 'auto' || this.#initCfg.height === 'auto';
-    const next = autoSize ? this.#resolveSize() : { width: this.#width, height: this.#height };
-    const sizeChanged = next.width !== this.#width || next.height !== this.#height;
-    if (!sizeChanged && nextDpr === this.#dpr) return false;
-    this.#width = next.width;
-    this.#height = next.height;
-    this.#dpr = nextDpr;
-    this.#resizeAdapter();
-    return sizeChanged;
+  // DPR changes affect backing pixels only. An explicit resize always
+  // remeasures and resizes the adapter, including fixed-size hosts.
+  #syncSize(mode: 'auto' | 'manual' | 'dpr' = 'auto'): boolean {
+    if (this.#disposed) return false;
+    const dpr = this.#resolveDpr();
+    const next =
+      mode === 'manual' || (mode === 'auto' && this.#autoSize) ? this.#resolveSize() : this.#size;
+    const { width, height } = next;
+    const changed = width !== this.#size.width || height !== this.#size.height;
+    if (mode === 'manual' || changed || dpr !== this.#dpr) {
+      this.#size = next;
+      this.#dpr = dpr;
+      this.#adapter.resize(Math.max(1, width), Math.max(1, height), dpr);
+    }
+    return changed;
   }
 
   #syncZoom() {
@@ -391,19 +391,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#viewAxes ? { ...this.#canonical, axes: this.#viewAxes } : this.#canonical;
   }
 
-  #syncKeyboard(): void {
-    const want = this.#canonical.aria.enabled && this.#canonical.aria.keyboard;
-    if (want && !this.#stopKeyboard && this.#host.bindKeyboard) {
-      this.#stopKeyboard = this.#host.bindKeyboard({
-        onKey: (key, event) => this.#handleKeyDown(key, event),
-        onBlur: (event) => this.#handleBlur(event),
-      });
-    } else if (!want && this.#stopKeyboard) {
-      this.#stopKeyboard();
-      this.#stopKeyboard = null;
-    }
-  }
-
   #handleFontsLoaded(): void {
     if (this.#disposed) return;
     const m = this.#adapter.measurer as { clear?: () => void };
@@ -431,35 +418,29 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (!table) continue;
       // Positional keys already identify the row. Avoid allocating and scanning
       // a million keys for a single click or a data replacement.
+      const add = (key: string | number, index: number) => {
+        if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) return;
+        marks.set(selectionToken(s.id, key), markStateKey(s.id, index));
+      };
       if (!table.keyed && this.#selectedKeys.size < table.rawData.length) {
         const indices: number[] = [];
         for (const { seriesId, key } of this.#selectedKeys.values()) {
           if (
-            seriesId !== s.id ||
-            typeof key !== 'number' ||
-            !Number.isInteger(key) ||
-            key < 0 ||
-            key >= table.rawData.length ||
-            !(key in table.rawData)
+            seriesId === s.id &&
+            typeof key === 'number' &&
+            Number.isInteger(key) &&
+            key >= 0 &&
+            key < table.rawData.length &&
+            key in table.rawData
           )
-            continue;
-          if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) continue;
-          indices.push(key);
+            indices.push(key);
         }
         // Markerless lines synthesize selected markers in this paint order.
-        if (indices.length > 1) indices.sort((a, b) => a - b);
-        for (const i of indices) {
-          marks.set(selectionToken(s.id, i), markStateKey(s.id, i));
-        }
-        continue;
-      }
-      const keys = table.keys;
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i]!;
-        const token = selectionToken(s.id, key);
-        if (!this.#selectedKeys.has(token)) continue;
-        if (s.spec.type === 'pie' && hidden.slices.has(pieLegendId(s.id, key))) continue;
-        marks.set(token, markStateKey(s.id, i));
+        for (const i of indices.sort((a, b) => a - b)) add(i, i);
+      } else {
+        table.keys.forEach((key, i) => {
+          if (this.#selectedKeys.has(selectionToken(s.id, key))) add(key, i);
+        });
       }
     }
     return marks;
@@ -569,6 +550,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #lineCache: ReadonlyMap<string, SeriesCompilerResult> | undefined;
 
+  #invalidateInteraction() {
+    this.#scheduler.invalidate(Dirty.INTERACTION | Dirty.RENDER);
+  }
+
   #invalidateGeometry(): void {
     this.#lineCache = undefined;
     this.#baseScene = null;
@@ -580,7 +565,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#invalidateGeometry();
     this.#skipNextAnimation = true;
     this.#hideTooltip();
-    this.#emit('resize', { width: this.#width, height: this.#height });
+    this.#emit('resize', { ...this.#size });
     this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
   }
 
@@ -588,8 +573,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#syncGlobalUsables();
     const { series, slices } = this.#hiddenLegend;
     return compileSceneCore(this.#displayedOptions, this.#dataResult, {
-      width: this.#width,
-      height: this.#height,
+      ...this.#size,
       measurer: this.#adapter.measurer,
       ...(reuseLayout && this.#layout && { layout: this.#layout }),
       previousLines: fullResolution || this.#customRegistry ? undefined : this.#lineCache,
@@ -600,7 +584,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #commit(flags: number, revision: number): void {
-    this.#handleDprChange();
+    this.#syncSize('dpr');
     if (flags & Dirty.DATA) {
       this.#dataResult = prepareData(
         this.#canonical,
@@ -799,7 +783,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#selectedKeys.clear();
         this.#selectionDirty = true;
         this.#syncAriaHost();
-        this.#scheduler.invalidate(Dirty.INTERACTION | Dirty.RENDER);
+        this.#invalidateInteraction();
       }
       return;
     }
@@ -810,7 +794,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (this.#toggleSelection(hit.ref.seriesId, hit.ref.dataIndex)) {
       this.#selectionDirty = true;
       if (!keyboard) this.#syncAriaHost();
-      this.#scheduler.invalidate(Dirty.INTERACTION | Dirty.RENDER);
+      this.#invalidateInteraction();
     }
     const payload = this.#buildDataEvent(hit, event);
     if (payload) this.#emit('click', payload);
@@ -823,12 +807,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     event?: Event,
   ): void {
     const prev = this.#hovered;
-    const same =
-      next !== null &&
-      prev !== null &&
-      next.seriesId === prev.seriesId &&
-      next.dataIndex === prev.dataIndex;
-    if (same || (next === null && prev === null)) return;
+    if (next?.seriesId === prev?.seriesId && next?.dataIndex === prev?.dataIndex) return;
     if (prev) {
       const leave = this.#buildDataEvent({ ref: prev, x, y }, event);
       if (leave) this.#emit('pointerleave', leave);
@@ -839,7 +818,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (enter) this.#emit('pointerenter', enter);
     }
     if (this.#hasHoverVisualState()) {
-      this.#scheduler.invalidate(Dirty.INTERACTION | Dirty.RENDER);
+      this.#invalidateInteraction();
     }
   }
 
@@ -862,12 +841,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
     if (!this.#canonical.interaction.hover) return;
     const hit = this.#hitTestWithAnchors(x, y, true);
-    this.#setHovered(
-      hit ? { seriesId: hit.ref.seriesId, dataIndex: hit.ref.dataIndex } : null,
-      x,
-      y,
-      event,
-    );
+    this.#setHovered(hit?.ref ?? null, x, y, event);
     this.#showTooltip(x, y, hit);
   }
 
@@ -941,7 +915,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (selectionChanged) {
       this.#selectedKeys.clear();
       this.#selectionDirty = true;
-      this.#scheduler.invalidate(Dirty.INTERACTION | Dirty.RENDER);
+      this.#invalidateInteraction();
     }
     if (hadFocus || selectionChanged) this.#syncAriaHost();
   }
@@ -996,11 +970,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     // Commit only after validation + data preparation succeed.
     this.#rawOptions = candidateRaw;
     this.#canonical = candidateCanonical;
-    this.#syncResizeObserver();
-    this.#syncKeyboard();
+    this.#syncBindings();
     if (!onlyTheme) this.#syncZoom();
-    if (this.#syncAutoSize() || replacing) {
-      this.#invalidateGeometry();
+    if (this.#syncSize() || replacing) {
+      if (onlyTheme) this.#invalidateGeometry();
       this.#layout = null;
     }
     this.#hovered = null;
@@ -1091,11 +1064,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   /** Remeasures host container and schedules layout & render. */
   resize(): this {
     this.#assertAlive();
-    const next = this.#resolveSize();
-    this.#width = next.width;
-    this.#height = next.height;
-    this.#dpr = this.#resolveDpr();
-    this.#resizeAdapter();
+    this.#syncSize('manual');
     this.#invalidateResize();
     return this;
   }
