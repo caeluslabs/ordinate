@@ -1,5 +1,5 @@
 import { buildAriaModel } from './scene-indexes.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
 import { pieLegendId } from '../layout/layout.js';
@@ -34,9 +34,41 @@ describe('buildAriaModel & toAriaHostState', () => {
     const model = buildAriaModel(scene, opts, data, undefined, anchors);
     const table = model.dataTable!;
     expect(table.rowCount).toBe(1001);
+    expect(table.rowAt?.(0)).toEqual(['0', '1']);
+    expect(table.rowAt?.(1000)).toEqual(['1,000', '1,001']);
     expect(table.rows[1000]).toEqual(['1,000', '1,001']);
     expect(table.rows).toBe(table.rows);
     expect(model.items[1000]!.dataIndex).toBe(1000);
+  });
+
+  it('keeps a single snapshot of formatted rows for repeated disclosures', () => {
+    const format = vi.fn(String);
+    const opts = normalizeOptions({
+      type: 'line',
+      data: Array.from({ length: 1001 }, (_, i) => [i, i + 1]),
+      aria: { dataTable: true },
+      axes: { y: { format } },
+    });
+    const data = prepareData(opts);
+    const { scene, anchors, axisFormats } = compileScene(opts, data, {
+      width: 320,
+      height: 200,
+      measurer,
+    });
+    const table = buildAriaModel(
+      scene,
+      opts,
+      data,
+      undefined,
+      anchors,
+      undefined,
+      axisFormats,
+    ).dataTable!;
+    expect(table.rowAt).toBeUndefined();
+    format.mockClear();
+    expect(table.rows[1000]?.[1]).toBe('1001');
+    expect(table.rows[0]?.[1]).toBe('1');
+    expect(format).toHaveBeenCalledTimes(1001);
   });
 
   it('announces bubble size and excludes zero-area marks from keyboard navigation', () => {

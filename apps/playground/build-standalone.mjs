@@ -1,7 +1,8 @@
 // Reuse the playground's pinned Vite toolchain without adding a core dependency.
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { Buffer } from 'node:buffer';
+import { gzipAsync } from '@gfx/zopfli';
 import { stdout } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -34,10 +35,10 @@ assert.deepEqual([...chunk.exports].sort(), ['Chart', 'OrdinateError', 'defineOp
 
 const dir = new URL('dist/standalone/', root);
 // Omit timestamps and filenames from the precompressed HTTP asset.
-const gzip = execFileSync('gzip', ['-9', '-n', '-c'], { input: chunk.code });
+const gzip = await gzipAsync(Buffer.from(chunk.code), { numiterations: 15 });
 assert.equal(gunzipSync(gzip).toString(), chunk.code);
 stdout.write(`Full standalone ESM: ${gzip.length} B gzip\n`);
-assert.ok(gzip.length < 60000, 'Standalone gzip must stay below 60,000 bytes');
+assert.ok(gzip.length < 59000, 'Standalone gzip must stay below 59,000 bytes');
 await mkdir(dir, { recursive: true });
 await writeFile(new URL('ordinate.min.js', dir), chunk.code);
 await writeFile(new URL('ordinate.min.js.gz', dir), gzip);

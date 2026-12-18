@@ -1,3 +1,4 @@
+import { withBounds } from './bounds.js';
 import { createLinearScale } from './linear.js';
 import { niceStep } from './ticks.js';
 
@@ -51,21 +52,23 @@ function calendarInterval(step: number, years = false): TimeInterval {
 }
 
 const INTERVALS: readonly TimeInterval[] = [
-  fixedInterval(SECOND),
-  fixedInterval(5 * SECOND),
-  fixedInterval(15 * SECOND),
-  fixedInterval(30 * SECOND),
-  fixedInterval(MINUTE),
-  fixedInterval(5 * MINUTE),
-  fixedInterval(15 * MINUTE),
-  fixedInterval(30 * MINUTE),
-  fixedInterval(HOUR),
-  fixedInterval(3 * HOUR),
-  fixedInterval(6 * HOUR),
-  fixedInterval(12 * HOUR),
-  fixedInterval(DAY),
-  fixedInterval(2 * DAY),
-  fixedInterval(7 * DAY),
+  ...[
+    SECOND,
+    5 * SECOND,
+    15 * SECOND,
+    30 * SECOND,
+    MINUTE,
+    5 * MINUTE,
+    15 * MINUTE,
+    30 * MINUTE,
+    HOUR,
+    3 * HOUR,
+    6 * HOUR,
+    12 * HOUR,
+    DAY,
+    2 * DAY,
+    7 * DAY,
+  ].map(fixedInterval),
   calendarInterval(1),
   calendarInterval(3),
   calendarInterval(6),
@@ -101,6 +104,12 @@ export interface TimeTickOptions {
   utc?: boolean;
 }
 
+function timeBounds(start: Date, end: Date) {
+  const a = toMs(start),
+    b = toMs(end);
+  return a < b ? ([a, b] as const) : ([b, a] as const);
+}
+
 /** Calendar-aligned ticks inside `[start, end]`. */
 export function timeTicks(
   start: Date,
@@ -108,10 +117,8 @@ export function timeTicks(
   targetCount = 5,
   options: TimeTickOptions = {},
 ): Date[] {
-  const t0 = toMs(start);
-  const t1 = toMs(end);
-  if (t0 === t1) return [new Date(t0)];
-  const [lo, hi] = t0 < t1 ? [t0, t1] : [t1, t0];
+  const [lo, hi] = timeBounds(start, end);
+  if (lo === hi) return [new Date(lo)];
   const utc = options.utc ?? true;
   const interval = chooseInterval(hi - lo, targetCount);
   const ticks: Date[] = [];
@@ -128,10 +135,8 @@ export function niceTimeDomain(
   targetCount = 5,
   options: TimeTickOptions = {},
 ): [Date, Date] {
-  const t0 = toMs(start);
-  const t1 = toMs(end);
-  if (t0 === t1) return [new Date(t0), new Date(t0 + DAY)];
-  const [lo, hi] = t0 < t1 ? [t0, t1] : [t1, t0];
+  const [lo, hi] = timeBounds(start, end);
+  if (lo === hi) return [new Date(lo), new Date(lo + DAY)];
   const utc = options.utc ?? true;
   const interval = chooseInterval(hi - lo, targetCount);
   return [new Date(interval.floor(lo, utc)), new Date(interval.ceil(hi, utc))];
@@ -159,9 +164,5 @@ export function createTimeScale(
   scale.ticks = (targetCount = 5, tickOptions?: TimeTickOptions): Date[] =>
     timeTicks(domain[0], domain[1], targetCount, tickOptions);
 
-  Object.defineProperties(scale, {
-    domain: { value: domain },
-    range: { value: range },
-  });
-  return scale;
+  return withBounds(scale, domain, range);
 }

@@ -373,6 +373,37 @@ describe('createAnimator', () => {
     expect(frames.at(-1)).toBe(s2);
   });
 
+  it('separates raw keys, indices, series and IDs during a reorder', () => {
+    const scene = (reverse: boolean): Scene => {
+      const rect = { kind: 'rect', y: 0, height: 10, width: 10 } as const;
+      const marks: RectNode[] = [
+        { ...rect, x: 10, ref: { seriesId: 's', dataIndex: 0 } },
+        { ...rect, x: 20, ref: { seriesId: 's', dataIndex: 1, key: 0 } },
+        { ...rect, x: 30, ref: { seriesId: 's', dataIndex: 2, key: '' } },
+        { ...rect, x: 40, ref: { seriesId: 's', dataIndex: 3, key: '0' } },
+        { ...rect, x: 50, ref: { seriesId: 't', dataIndex: 4, key: 0 } },
+        { ...rect, x: 60, id: '0' },
+      ];
+      return {
+        width: 100,
+        height: 100,
+        root: {
+          kind: 'group',
+          children: [
+            {
+              kind: 'group',
+              id: 'series-s',
+              children: reverse ? marks.reverse().map((node) => ({ ...node, x: 0 })) : marks,
+            },
+          ],
+        },
+      };
+    };
+    const mid = reconcileScene(scene(false), scene(true), 200, baseAnim());
+    const marks = (mid.root.children[0] as GroupNode).children as RectNode[];
+    expect(marks.map((m) => m.x)).toEqual([30, 25, 20, 15, 10, 5]);
+  });
+
   it('reconciles keyed marks across reordering, insertion, removal, value updates, and type-distinct keys (#28)', () => {
     const origins = new Map<string, SeriesOrigin>([['s', { horiz: false, basePx: 100 }]]);
     const keyedScene = (

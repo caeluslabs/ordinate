@@ -1,3 +1,4 @@
+import { withBounds } from './bounds.js';
 import { createLinearScale } from './linear.js';
 import { niceStep, niceTicks } from './ticks.js';
 
@@ -64,12 +65,7 @@ export function createLogScale(
     return e === linear.domain[0] ? d0 : e === linear.domain[1] ? d1 : pow(e);
   };
 
-  Object.defineProperties(scale, {
-    domain: { value: domain },
-    range: { value: range },
-    base: { value: base },
-  });
-  return scale;
+  return Object.defineProperty(withBounds(scale, domain, range), 'base', { value: base });
 }
 
 /** Domain widened to whole powers of `base` so positive data fits cleanly inside the axis. */
@@ -96,26 +92,20 @@ export function logTicks(min: number, max: number, targetCount = 5, base = 10): 
   const safeExp = Number.isSafeInteger(first) && Number.isSafeInteger(last);
   const numPows = safeExp ? Math.max(0, last - first + 1) : 0;
 
-  if (safeExp && numPows > Math.ceil(count * 1.5)) {
-    const step = Math.max(1, Math.round(niceStep(last - first, count)));
-    const ticks: number[] = [];
-    for (let e = Math.ceil(first / step) * step; e <= last; e += step) {
-      const v = pow(e);
-      if (v >= lo && v <= hi && Number.isFinite(v)) ticks.push(v);
-    }
-    return ticks.length > 0 ? ticks : [pow(first), pow(last)];
-  }
-
-  const powers = (): number[] => {
+  const threshold = Math.min(3, count);
+  const powers = (step?: number): number[] => {
     const out: number[] = [];
-    for (let e = first; e <= last; e++) {
+    for (let e = step ? Math.ceil(first / step) * step : first; e <= last; e += step ?? 1) {
       const v = pow(e);
-      if (v > 0 && Number.isFinite(v)) out.push(v);
+      if (step ? v >= lo && v <= hi : v > 0 && Number.isFinite(v)) out.push(v);
     }
     return out;
   };
-
-  if (safeExp && numPows >= Math.min(3, count)) return powers();
+  if (numPows > Math.ceil(count * 1.5)) {
+    const ticks = powers(Math.max(1, Math.round(niceStep(last - first, count))));
+    return ticks.length ? ticks : [pow(first), pow(last)];
+  }
+  if (numPows >= threshold) return powers();
 
   const sub: number[] = [];
   if (base === 10) {
@@ -124,13 +114,13 @@ export function logTicks(min: number, max: number, targetCount = 5, base = 10): 
     for (let e = eLo; e <= eHi; e++) {
       for (const m of [1, 2, 5]) {
         const v = Number(`${m}e${e}`);
-        if (v > 0 && Number.isFinite(v) && v >= lo && v <= hi) sub.push(v);
+        if (v >= lo && v <= hi) sub.push(v);
       }
     }
-    if (sub.length >= Math.min(3, count)) return sub;
+    if (sub.length >= threshold) return sub;
   }
 
-  const lin = niceTicks(lo, hi, count).filter((t) => t > 0 && t >= lo && t <= hi);
+  const lin = niceTicks(lo, hi, count).filter((t) => t >= lo && t <= hi);
   if (lin.length >= 2) return lin;
   if (sub.length > 0) return sub;
   if (numPows > 0) return powers();

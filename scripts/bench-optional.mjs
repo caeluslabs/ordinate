@@ -56,7 +56,7 @@ try {
           return { heapBytes: heap.usedSize, domNodes: dom.nodes, ...host };
         };
         const before = await snapshot();
-        const initialMs = await page.evaluate(
+        const { initialMs, openMs } = await page.evaluate(
           async ({ points, mode }) => {
             const make = (offset) =>
               Array.from({ length: points }, (_, i) => [i, Math.sin(i * 0.03) * 30 + offset]);
@@ -75,6 +75,7 @@ try {
               aria: keyboard ? { keyboard: true, dataTable: table } : false,
             });
             await window.chart.flush();
+            const ready = performance.now();
             if (mode === 'table-open') {
               const details = document.querySelector('#host details');
               if (details) {
@@ -84,7 +85,11 @@ try {
                 });
               }
             }
-            return performance.now() - start;
+            const end = performance.now();
+            return {
+              initialMs: end - start,
+              openMs: mode === 'table-open' ? end - ready : undefined,
+            };
           },
           { points, mode },
         );
@@ -166,6 +171,11 @@ try {
           await page.keyboard.press('Space');
           await page.waitForFunction(() => !document.querySelector('#host table'));
           assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(countRows);
+          assert.deepEqual(await last.allTextContents(), ['1,000', '2,234.5']);
+          await page.keyboard.press('Space');
+          await page.waitForFunction(() => !document.querySelector('#host table'));
           await page.evaluate(async () => {
             window.chart.update({
               data: [
@@ -191,6 +201,7 @@ try {
           points,
           mode,
           initialMs,
+          openMs,
           replaceMs,
           disposeMs,
           before,

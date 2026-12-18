@@ -26,6 +26,8 @@ export interface AriaDataTable {
   readonly caption: string;
   readonly headers: readonly string[];
   readonly rowCount?: number;
+  /** Stream large snapshots to a native table without retaining a second copy. */
+  readonly rowAt?: (index: number) => readonly string[];
   readonly rows: readonly (readonly string[])[];
 }
 
@@ -218,21 +220,21 @@ export function indexAria(
     // Disclosures need only the count until opened. Keep a stable row snapshot
     // for repeat reads and for hosts that do not implement a disclosure.
     let rows: string[][] | undefined;
+    const rowAt = (i: number) => {
+      const ai = order[i]!;
+      return handlers.get(seriesAt(ai))!.cells(cols.dataIndices[ai]!);
+    };
+    // Cache mixed-width rows and callback results. Reopening a disclosure
+    // must not rerun a user formatter on the same snapshot.
+    const stream =
+      (!firstCart || series.every((s) => s.spec.type !== 'pie')) &&
+      ![...(axisFormats?.values() ?? [])].some((format) => typeof format === 'function');
     dataTable = {
       caption: label,
       headers,
-      ...(itemCount > TABLE_DISCLOSURE_LIMIT && { rowCount: itemCount }),
+      ...(itemCount > TABLE_DISCLOSURE_LIMIT && { rowCount: itemCount, ...(stream && { rowAt }) }),
       get rows() {
-        if (!rows) {
-          const result = [];
-          for (let i = 0; i < itemCount; i++) {
-            const ai = order[i]!;
-            const sid = seriesAt(ai);
-            result.push(handlers.get(sid)!.cells(cols.dataIndices[ai]!));
-          }
-          rows = result;
-        }
-        return rows;
+        return (rows ??= Array.from({ length: itemCount }, (_, i) => rowAt(i)));
       },
     };
   }

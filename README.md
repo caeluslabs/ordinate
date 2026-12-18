@@ -235,7 +235,7 @@ pnpm build && pnpm size && pnpm check:dist
 pnpm exec playwright install --with-deps --only-shell chromium
 pnpm test:e2e        # after pnpm build; Playwright Chromium smoke tests
 pnpm test:visual     # built-artifact Canvas/SVG pixel tests
-pnpm build:standalone  # single browser module and precompressed copy, requires gzip
+pnpm build:standalone  # single browser module and precompressed gzip copy
 pnpm bench --json    # headless correctness and CPU-side measurements
 pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser

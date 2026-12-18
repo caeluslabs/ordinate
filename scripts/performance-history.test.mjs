@@ -59,3 +59,53 @@ test('tracks consumer gzip by toolchain independently of browser and CPU', () =>
   assert.match(report(second.history, 'c', 90, '2').summary, /series-bar \| 123 \| —/);
   assert.throws(() => report([], 'a', 0));
 });
+
+test('warns only on meaningful regressions against comparable main builds', () => {
+  const run = {
+    platform: 'linux',
+    cpu: 'cpu',
+    browser: '123',
+    node: '22',
+    results: [
+      {
+        points: 1000000,
+        prepareData: { p50: 1 },
+        compileScene: { p50: 10 },
+        stages: { initial: { syncMs: { p50: 10 }, commitMs: { p50: 40 } } },
+        heapBytes: { loaded: 30 * 1048576 },
+        backingBytes: { loaded: 1048576 },
+      },
+    ],
+  };
+  const compare = (history, sha, ms = 5, cpu = 'cpu', gzip = 1000) =>
+    historyReport(
+      history,
+      { ...run, cpu },
+      run,
+      sha,
+      { node: '22', esbuild: '1', results: { root: { gzip } } },
+      { marks: 20000, gc: true, reversed: { p50: ms } },
+    );
+  const a = compare([], 'a');
+  const b = compare(a.history, 'b');
+  expectNone(compare(b.history, 'c', 20));
+  const c = compare(b.history, 'c');
+  const line = run.results[0];
+  line.compileScene.p50 = 12;
+  line.prepareData.p50 = 1.99;
+  line.heapBytes.loaded = 33 * 1048576;
+  line.backingBytes.loaded = 3 * 1048576;
+  expectNone(compare(c.history, 'pr', 6, 'cpu', 1256));
+  line.compileScene.p50 = 12.1;
+  line.heapBytes.loaded = 34 * 1048576;
+  const pr = compare(c.history, 'pr', 7, 'cpu', 1257);
+  assert.equal(pr.warnings.length, 4);
+  for (const name of ['Compile line', 'Mounted JS heap', '20k reordered marks', 'root grew'])
+    assert.ok(pr.warnings.some((w) => w.includes(name)));
+  expectNone(compare(c.history, 'pr', 7, 'different'));
+  expectNone(compare(c.history, 'c', 7));
+  assert.match(pr.summary, /Performance warnings/);
+  function expectNone(report) {
+    assert.deepEqual(report.warnings, []);
+  }
+});

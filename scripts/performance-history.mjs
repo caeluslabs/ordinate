@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
@@ -8,7 +8,8 @@ function median(values) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
-export function historyReport(history, node, browser, sha, bundles) {
+export function historyReport(history, node, browser, sha, bundles, reconcile) {
+  const warnings = [];
   const line = node.results.find((r) => r.points === 1_000_000);
   const canvas = browser.results.find((r) => r.points === 1_000_000);
   assert.ok(line && canvas, 'Both stress reports must include one million points');
@@ -19,6 +20,10 @@ export function historyReport(history, node, browser, sha, bundles) {
     'Mounted JS heap (MiB)': canvas.heapBytes.loaded / 1048576,
     'Mounted backing storage (MiB)': canvas.backingBytes.loaded / 1048576,
   };
+  if (reconcile) {
+    assert.ok(reconcile.gc && reconcile.marks === 20000, 'Incompatible reconciliation fixture');
+    metrics['20k reordered marks (ms)'] = reconcile.reversed.p50;
+  }
   for (const [name, stage] of Object.entries(canvas.stages))
     metrics[name + ' commit (ms)'] = stage.commitMs.p50;
   const environment = [
@@ -31,7 +36,7 @@ export function historyReport(history, node, browser, sha, bundles) {
   const prior = history.filter((r) => r.sha !== sha);
   const comparable = prior.filter((r) => r.environment === environment).slice(-5);
   const summary = [
-    '## Million-point performance',
+    '## Performance against main',
     environment,
     '',
     'Medians compared with up to five previous main builds on matching hardware and runtime versions. Positive change means slower or larger. Timings are informational.',
@@ -43,6 +48,11 @@ export function historyReport(history, node, browser, sha, bundles) {
     assert.ok(Number.isFinite(value) && value >= 0, key);
     const values = comparable.map((r) => r.metrics[key]).filter(Number.isFinite);
     const baseline = median(values);
+    const memory = key.endsWith('(MiB)');
+    const growth = value - baseline;
+    if (values.length >= 3 && growth > Math.max(memory ? 2 : 1, baseline * (memory ? 0.1 : 0.2))) {
+      warnings.push(`${key} increased from ${baseline.toFixed(2)} to ${value.toFixed(2)}`);
+    }
     const delta = baseline > 0 ? ((value / baseline - 1) * 100).toFixed(1) + '%' : '—';
     summary.push(
       `| ${key} | ${value.toFixed(3)} | ${values.length ? baseline.toFixed(3) : '—'} | ${delta} |`,
@@ -74,13 +84,17 @@ export function historyReport(history, node, browser, sha, bundles) {
       gzip[name] = bytes;
       const baseline = median(previous.map((r) => r.bundles.gzip[name]).filter(Number.isFinite));
       const delta = bytes - baseline;
+      if (delta > 256) warnings.push(`${name} grew by ${delta} B gzip`);
       summary.push(
         `| ${name} | ${bytes} | ${baseline || '—'} | ${baseline ? (delta > 0 ? '+' : '') + delta : '—'} |`,
       );
     }
     entry.bundles = { toolchain, gzip };
   }
+  if (warnings.length)
+    summary.push('', '## Performance warnings', ...warnings.map((w) => '- ' + w));
   return {
+    warnings,
     history: [...prior, entry].slice(-100),
     summary: summary.join('\n'),
   };
@@ -95,7 +109,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     read('browser-performance.json'),
     process.env.GITHUB_SHA,
     read('bundles.json'),
+    read('reconcile.json'),
   );
   writeFileSync('history.json', JSON.stringify(report.history, null, 2) + '\n');
-  console.log(report.summary);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, report.summary + '\n');
+  else console.log(report.summary);
+  for (const warning of report.warnings) {
+    const escaped = warning.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.log('::warning title=Performance regression::' + escaped);
+  }
 }
