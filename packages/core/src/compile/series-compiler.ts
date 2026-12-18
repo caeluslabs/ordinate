@@ -329,3 +329,27 @@ export function mapCoord(built: BuiltAxisScale, raw: unknown): number | undefine
   if (!isFiniteNum(raw) || (built.kind === 'log' && raw <= 0)) return undefined;
   return built.scale(raw);
 }
+
+// Validation and scene construction resolve exactly the same state and grid tokens.
+export function gridStyleFor(axis: AxisOptions | undefined, id: string, theme: ResolvedTheme) {
+  const grid = axis?.grid;
+  if (typeof grid === 'object' && grid.style)
+    return resolveStyleColors(grid.style, theme, `axes.${id}.grid.style`);
+}
+
+export function resolveStates(
+  s: NormalizedSeries,
+  idx: number,
+  theme: ResolvedTheme,
+): ResolvedSeriesStates {
+  const out: { -readonly [K in keyof ResolvedSeriesStates]: ResolvedSeriesStates[K] } = {};
+  for (const key of ['hover', 'selected', 'dimmed'] as const) {
+    const style = s.states?.[key];
+    if (!style) continue;
+    out[key] = resolveStyleColors(style, theme, `series[${idx}].states.${key}`);
+    if ('borderRadius' in style && style.borderRadius !== undefined) {
+      out[`${key}Radius`] = style.borderRadius;
+    }
+  }
+  return out;
+}

@@ -287,9 +287,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
     (ctx, bpSpec, catBuilt, valBuilt, horiz) => {
       const { table, series: s, theme, plot, baseColor } = ctx;
       if (valBuilt.kind !== 'linear' && valBuilt.kind !== 'log') return;
-      const len = table.rawData.length;
       const catField = horiz ? bpSpec.encode.y : bpSpec.encode.x;
-      const getCat = table.col(catField);
       const getMin = table.col(bpSpec.encode.min);
       const getQ1 = table.col(bpSpec.encode.q1);
       const getMed = table.col(bpSpec.encode.median);
@@ -297,12 +295,11 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       const getMax = table.col(bpSpec.encode.max);
       const getOutliers = bpSpec.encode.outliers ? table.col(bpSpec.encode.outliers) : undefined;
 
-      const { thickness: slotWidth, position } = bandSlot(
-        ctx,
-        catBuilt,
-        horiz,
-        spacedBand(catBuilt, getCat, len, horiz ? plot.height : plot.width),
-      );
+      const {
+        len,
+        thickness: slotWidth,
+        position,
+      } = bandSlot(ctx, catBuilt, horiz, catField, spacedBand);
 
       const rawStyle = s.style as BoxplotStyle | undefined;
       const marks = rectMarks(ctx, horiz, horiz ? plot.x : plot.y + plot.height, {
@@ -341,7 +338,6 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
         ...(explicitStyle.opacity !== undefined && { opacity: explicitStyle.opacity }),
       };
       for (let i = 0; i < len; i++) {
-        const rawCat = getCat(i);
         const medV = getMed(i);
         if (!isFiniteNum(medV)) continue;
         const pMin = mapCoord(valBuilt, getMin(i));
@@ -359,7 +355,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
           continue;
         }
 
-        const slotStart = position(rawCat);
+        const slotStart = position(i);
         if (slotStart === undefined) continue;
 
         const boxStart = slotStart + (slotWidth - boxThickness) / 2;

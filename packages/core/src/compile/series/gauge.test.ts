@@ -143,6 +143,18 @@ describe('gauge validation and errors', () => {
 });
 
 describe('gauge compilation and interaction', () => {
+  it('keeps gauge slots fixed when the preceding gauge is hidden', () => {
+    const options = {
+      legend: false,
+      series: ['a', 'b'].map((id) => ({ id, type: 'gauge', data: [50] })),
+    };
+    const both = render(options);
+    const one = render(options, new Set(['a']));
+    expect(one.anchors).toHaveLength(1);
+    expect(one.anchors[0]).toEqual(both.anchors[1]);
+    expect(one.anchors[0]!.x).toBeGreaterThan(250);
+  });
+
   it('emits track and clamped progress arcs, center value text, and optional pointer', () => {
     const out = render({
       type: 'gauge',

@@ -77,15 +77,29 @@ export function formatValue(
     if (format && typeof format === 'object' && !('date' in format)) {
       opts = format;
     } else if (Number.isFinite(num) && num !== 0) {
-      const abs = Math.abs(num);
-      if (abs >= SCI_UPPER || abs < SCI_LOWER) {
-        opts = { notation: 'scientific', maximumSignificantDigits: 6 };
-      } else if (abs < 1) {
-        const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(abs)) + 2));
-        if (maxFrac > 3) opts = { maximumFractionDigits: maxFrac };
-      }
+      opts = numericPrecision(Math.abs(num));
     }
     return cachedFormatter(cache?.numbers, locale, opts, Intl.NumberFormat).format(num);
   }
   return String(value);
+}
+
+// Use one precision policy for individual values and entire numeric axes.
+export function numericPrecision(
+  magnitude: number,
+  step = magnitude,
+): Intl.NumberFormatOptions | undefined {
+  if (magnitude >= SCI_UPPER || magnitude < SCI_LOWER) {
+    return {
+      notation: 'scientific',
+      maximumSignificantDigits:
+        step < magnitude
+          ? Math.min(15, Math.max(6, Math.ceil(Math.log10(magnitude / step)) + 2))
+          : 6,
+    };
+  }
+  if (step < 1) {
+    const maximumFractionDigits = Math.min(20, -Math.floor(Math.log10(step)) + 2);
+    if (maximumFractionDigits > 3) return { maximumFractionDigits };
+  }
 }

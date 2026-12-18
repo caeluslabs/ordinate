@@ -142,19 +142,16 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
   compile: /* @__PURE__ */ cartesianCompiler('candlestick', (ctx, csSpec, xBuilt, yBuilt) => {
     const { table, series: s, plot } = ctx;
     if (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log') return;
-    const len = table.rawData.length;
-    const getX = table.col(csSpec.encode.x);
     const getOpen = table.col(csSpec.encode.open);
     const getHigh = table.col(csSpec.encode.high);
     const getLow = table.col(csSpec.encode.low);
     const getClose = table.col(csSpec.encode.close);
 
-    const { thickness: bodyWidth, position } = bandSlot(
-      ctx,
-      xBuilt,
-      false,
-      spacedBand(xBuilt, getX, len, plot.width, true),
-    );
+    const {
+      len,
+      thickness: bodyWidth,
+      position,
+    } = bandSlot(ctx, xBuilt, false, csSpec.encode.x, spacedBand);
 
     const rawStyle = s.style as CandlestickStyle | undefined;
     const marks = rectMarks(ctx, false, plot.y + plot.height, {
@@ -167,7 +164,6 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
     const fallingColor = styleColor(ctx, 'fallingColor', '#dc2626');
     const wickWidth = rawStyle?.wickWidth ?? 1.5;
     for (let i = 0; i < len; i++) {
-      const rawX = getX(i);
       const open = getOpen(i) as number;
       const high = getHigh(i) as number;
       const low = getLow(i) as number;
@@ -185,7 +181,7 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
         continue;
       }
 
-      const rx = position(rawX);
+      const rx = position(i);
       if (rx === undefined) continue;
 
       const cx = round(rx + bodyWidth / 2);

@@ -1,11 +1,12 @@
 import type { BarStyle, GraphicStyle, LineStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
-import type { Adjustment, Composition } from '../../model/composition.js';
+import type { Adjustment, Composition, Coordinate } from '../../model/composition.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import type { AnyRow } from '../../normalize/types.js';
 import {
   BASE_STYLE_SCHEMA,
   checkNumber,
+  defined,
   checkSchema,
   checkStyleOption,
   GRAPHIC_STYLE_SCHEMA,
@@ -20,6 +21,7 @@ import type { LinearScale } from '../../scales/linear.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
   resolveStyleColors,
+  round,
   type BuiltAxisScale,
   type SeriesCompiler,
   type SeriesCompilerResult,
@@ -51,6 +53,43 @@ export function resolveRadiusPx(
   if (spec === undefined) return fallback;
   if (typeof spec === 'number') return Math.min(maxR, Math.max(0, spec));
   return (parseFloat(spec) / 100) * maxR;
+}
+
+export function polarRadii(raw: AnyRow, path: string, gauge = false) {
+  const read = (key: string, fallback: string) => {
+    const v = gauge ? (raw[key] ?? fallback) : raw[key];
+    return v === undefined ? undefined : parseRadius(v, joinPath(path, key));
+  };
+  const inner = read('innerRadius', '72%'),
+    outer = read('outerRadius', '92%');
+  if (inner && outer && inner[1] === outer[1] && inner[2] >= outer[2])
+    invalidOption('innerRadius must be less than outerRadius', joinPath(path, 'innerRadius'));
+  return defined({ innerRadius: inner?.[0], outerRadius: outer?.[0] });
+}
+
+/** Center each polar series in its slot and validate mixed pixel/percent radii at layout time. */
+export function polarGeometry(
+  { plot, series, seriesIndex }: SeriesCompilerContext,
+  coord: Extract<Coordinate, { type: 'polar' }>,
+  width = plot.width,
+  slot = 0,
+) {
+  const gauge = series.type === 'gauge';
+  const maxR = Math.max(0, Math.min(width, plot.height) / 2 - 4);
+  const outer = resolveRadiusPx(coord.outerRadius, maxR, gauge ? maxR * 0.92 : maxR);
+  const inner = resolveRadiusPx(coord.innerRadius, maxR, gauge ? maxR * 0.72 : 0);
+  if (maxR > 0 && inner >= outer)
+    invalidOption(
+      `Resolved ${series.type} innerRadius must be less than outerRadius`,
+      `series[${seriesIndex}].innerRadius`,
+    );
+  const geometry = {
+    cx: round(plot.x + width * (slot + 0.5)),
+    cy: round(plot.y + plot.height / 2),
+    innerRadius: round(inner),
+    outerRadius: round(outer),
+  };
+  return { geometry, maxR, midR: (geometry.innerRadius + geometry.outerRadius) / 2 };
 }
 
 // Clip the baseline to the nearest domain endpoint when zero is off screen.

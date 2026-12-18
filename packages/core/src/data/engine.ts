@@ -190,26 +190,19 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
       const { items } = source;
       rawData = items;
       buildRows = () => items.map((it) => ({ name: it.name, value: it.value }));
-      col = (f) =>
-        f === 'name'
-          ? (i) => items[i]?.name
-          : f === 'value'
-            ? (i) => items[i]?.value
-            : () => undefined;
+      col = (f) => (f === 'name' || f === 'value' ? (i) => items[i]?.[f] : () => undefined);
       break;
     }
     case 'bins': {
       const { bins } = source;
       rawData = bins;
       buildRows = () => bins.map((b) => ({ __x0: b.x0, __x1: b.x1, __count: b.count }));
-      col = (f) =>
-        f === '__x0'
-          ? (i) => bins[i]?.x0
-          : f === '__x1'
-            ? (i) => bins[i]?.x1
-            : f === '__count'
-              ? (i) => bins[i]?.count
-              : () => undefined;
+      col = (f) => {
+        const field = f.slice(2);
+        return f.startsWith('__') && (field === 'x0' || field === 'x1' || field === 'count')
+          ? (i) => bins[i]?.[field]
+          : () => undefined;
+      };
       break;
     }
   }

@@ -1,4 +1,4 @@
-import { SCI_LOWER, SCI_UPPER, createValueFormatter, formatValue } from './format.js';
+import { numericPrecision, createValueFormatter, formatValue } from './format.js';
 export { createValueFormatter, formatValue } from './format.js';
 import type { AxisOptions, Format } from '../api/ordinate-api.js';
 import type { DataEngineResult, InferredAxis } from '../data/types.js';
@@ -8,6 +8,7 @@ import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
 import { containsPoint } from '../scene/bounds.js';
 import type { TextFont, TextMeasurer } from '../text/measurer.js';
+import { horizontalAxis } from './position.js';
 import { legendScope, pieLegendId } from './legend.js';
 import type {
   AxisLayout,
@@ -37,17 +38,14 @@ const SWATCH_GAP = 6;
 const LEGEND_ITEM_GAP = 14;
 const LEGEND_ROW_GAP = 6;
 
-function resolvePadding(padding?: number | Padding): Required<Padding> {
-  if (typeof padding === 'number') {
-    return { top: padding, right: padding, bottom: padding, left: padding };
-  }
-  return {
-    top: padding?.top ?? 16,
-    right: padding?.right ?? 16,
-    bottom: padding?.bottom ?? 16,
-    left: padding?.left ?? 16,
-  };
+// Left/top advance inward, right/bottom retreat. Return the band's low edge.
+function reserve(box: MutablePadding, side: keyof Padding, size: number) {
+  const start = box[side];
+  const forward = side === 'left' || side === 'top';
+  box[side] += forward ? size : -size;
+  return forward ? start : box[side];
 }
+type MutablePadding = { -readonly [K in keyof Padding]-?: number };
 
 function alignX(box: Rect, align: 'left' | 'center' | 'right'): number {
   if (align === 'center') return box.x + box.width / 2;
@@ -72,48 +70,37 @@ function layoutLegend(
   measurer: TextMeasurer,
 ): LegendLayout | undefined {
   if (items.length === 0) return undefined;
-  const horizontal = position === 'top' || position === 'bottom';
+  const horizontal = horizontalAxis(position);
   const availWidth = Math.max(0, box.right - box.left);
-  type Row = { items: Omit<LegendItemLayout, 'x' | 'y'>[]; width: number; height: number };
-  const rows: Row[] = [];
-  let row: Row | undefined;
-  for (const [i, label] of items.entries()) {
+  // Lay out relative to the legend origin. Only bottom and right placement
+  // require its full size, so translate once after measuring all items.
+  let rowWidth = 0,
+    rowHeight = 0,
+    top = 0,
+    width = horizontal ? availWidth : 0;
+  const placed = items.map((label, i) => {
     const size = measurer.measure(label, font);
     const id = ids?.[i];
-    const item = {
-      ...(id !== undefined && { id }),
-      label,
-      width: SWATCH_SIZE + SWATCH_GAP + size.width,
-      height: Math.max(SWATCH_SIZE, size.height),
-    };
-    if (!row || !horizontal || row.width + LEGEND_ITEM_GAP + item.width > availWidth) {
-      row = { items: [], width: 0, height: 0 };
-      rows.push(row);
+    const w = SWATCH_SIZE + SWATCH_GAP + size.width;
+    const height = Math.max(SWATCH_SIZE, size.height);
+    if (i && (!horizontal || rowWidth + LEGEND_ITEM_GAP + w > availWidth)) {
+      top += rowHeight + LEGEND_ROW_GAP;
+      rowWidth = rowHeight = 0;
     }
-    if (row.items.length) row.width += LEGEND_ITEM_GAP;
-    row.items.push(item);
-    row.width += item.width;
-    row.height = Math.max(row.height, item.height);
-  }
-
-  const width = horizontal ? availWidth : rows.reduce((max, r) => Math.max(max, r.width), 0);
-  const height = rows.reduce((sum, r) => sum + r.height, 0) + (rows.length - 1) * LEGEND_ROW_GAP;
+    const x = rowWidth ? rowWidth + LEGEND_ITEM_GAP : 0;
+    rowWidth = x + w;
+    rowHeight = Math.max(rowHeight, height);
+    if (!horizontal) width = Math.max(width, rowWidth);
+    return { x, y: top, ...(id !== undefined && { id }), label, width: w, height };
+  });
+  const height = top + rowHeight;
   const x = position === 'right' ? box.right - width : box.left;
   const y = position === 'bottom' ? box.bottom - height : box.top;
-  if (position === 'top') box.top += height + GAP;
-  else if (position === 'bottom') box.bottom -= height + GAP;
-  else if (position === 'left') box.left += width + GAP;
-  else box.right -= width + GAP;
+  reserve(box, position, (horizontal ? height : width) + GAP);
 
-  const placed: LegendItemLayout[] = [];
-  let curY = y;
-  for (const r of rows) {
-    let curX = x;
-    for (const item of r.items) {
-      placed.push({ ...item, x: curX, y: curY });
-      curX += item.width + LEGEND_ITEM_GAP;
-    }
-    curY += r.height + LEGEND_ROW_GAP;
+  for (const item of placed) {
+    item.x += x;
+    item.y += y;
   }
   return {
     position,
@@ -128,23 +115,19 @@ function layoutLegend(
  * an injected `TextMeasurer` (no DOM access) and returns the remaining `plot` rectangle.
  */
 export function computeLayout(input: LayoutInput, measurer: TextMeasurer): ChartLayout {
-  const pad = resolvePadding(input.padding);
-  const family = input.typography?.fontFamily ?? DEFAULT_FONT;
-  const titleFont: TextFont = { family, size: input.typography?.titleSize ?? 16, weight: 600 };
-  const subtitleFont: TextFont = { family, size: input.typography?.subtitleSize ?? 12 };
-  const axisTitleFont: TextFont = {
-    family,
-    size: input.typography?.axisTitleSize ?? 12,
-    weight: 500,
-  };
-  const tickFont: TextFont = { family, size: input.typography?.tickSize ?? 11 };
-  const legendFont: TextFont = { family, size: input.typography?.legendSize ?? 12 };
-
+  const { padding, typography: type } = input;
+  const pad = (side: keyof Padding) =>
+    typeof padding === 'number' ? padding : (padding?.[side] ?? 16);
+  const family = type?.fontFamily ?? DEFAULT_FONT;
+  const tickFont = { family, size: type?.tickSize ?? 11 };
+  const axisTitleFont = { family, size: type?.axisTitleSize ?? 12, weight: 500 };
+  const left = pad('left'),
+    top = pad('top');
   const box = {
-    left: pad.left,
-    top: pad.top,
-    right: Math.max(pad.left, input.width - pad.right),
-    bottom: Math.max(pad.top, input.height - pad.bottom),
+    left,
+    top,
+    right: Math.max(left, input.width - pad('right')),
+    bottom: Math.max(top, input.height - pad('bottom')),
   };
 
   const placeTitle = (
@@ -164,63 +147,38 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
       box: rect,
     };
   };
-  const title = placeTitle(input.title, titleFont, input.subtitle ? 4 : GAP);
-  const subtitle = placeTitle(input.subtitle, subtitleFont, GAP);
+  const title = placeTitle(
+    input.title,
+    { family, size: type?.titleSize ?? 16, weight: 600 },
+    input.subtitle ? 4 : GAP,
+  );
+  const subtitle = placeTitle(input.subtitle, { family, size: type?.subtitleSize ?? 12 }, GAP);
 
-  const legend = input.legend ? layoutLegend(input.legend, box, legendFont, measurer) : undefined;
+  const legend = input.legend
+    ? layoutLegend(input.legend, box, { family, size: type?.legendSize ?? 12 }, measurer)
+    : undefined;
 
   // Reserve axis bands around the plot area (multiple axes per side stack outward cleanly).
-  interface PendingAxis {
-    readonly axis: LayoutAxisInput;
-    readonly thickness: number;
-    readonly offset: number;
-    readonly maxLabelWidth: number;
-    readonly maxLabelHeight: number;
-    readonly titleHeight: number;
-  }
-
-  const pendingAxes: PendingAxis[] = [];
-  for (const axis of input.axes ?? []) {
+  const pendingAxes = (input.axes ?? []).map(({ id, position, labels, title }) => {
     let maxW = 0;
     let maxH = 0;
-    if (measurer.measureMax && axis.labels.length > 2000) {
-      const size = measurer.measureMax(axis.labels, tickFont);
+    if (measurer.measureMax && labels.length > 2000) {
+      const size = measurer.measureMax(labels, tickFont);
       maxW = size.width;
       maxH = size.height;
     } else {
-      for (const label of axis.labels) {
+      for (const label of labels) {
         const s = measurer.measure(label, tickFont);
         if (s.width > maxW) maxW = s.width;
         if (s.height > maxH) maxH = s.height;
       }
     }
-    const titleH = axis.title ? measurer.measure(axis.title, axisTitleFont).height : 0;
-    const isVert = axis.position === 'left' || axis.position === 'right';
-    const thickness = (isVert ? maxW : maxH) + TICK_GAP + (titleH > 0 ? titleH + GAP / 2 : 0);
-
-    let offset: number;
-    if (axis.position === 'left') {
-      offset = box.left;
-      box.left += thickness;
-    } else if (axis.position === 'right') {
-      box.right -= thickness;
-      offset = box.right;
-    } else if (axis.position === 'top') {
-      offset = box.top;
-      box.top += thickness;
-    } else {
-      box.bottom -= thickness;
-      offset = box.bottom;
-    }
-    pendingAxes.push({
-      axis,
-      thickness,
-      offset,
-      maxLabelWidth: maxW,
-      maxLabelHeight: maxH,
-      titleHeight: titleH,
-    });
-  }
+    const titleH = title ? measurer.measure(title, axisTitleFont).height : 0;
+    const vert = !horizontalAxis(position);
+    const thickness = (vert ? maxW : maxH) + TICK_GAP + (titleH > 0 ? titleH + GAP / 2 : 0);
+    const offset = reserve(box, position, thickness);
+    return { id, position, vert, offset, thickness, maxW, maxH, titleH };
+  });
 
   const plot: Rect = {
     x: box.left,
@@ -231,37 +189,27 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
 
   // Finalize axis boxes aligned to the resolved plot rectangle.
   const axes = new Map<string, AxisLayout>();
-  for (const p of pendingAxes) {
-    const pos = p.axis.position;
-    const vert = pos === 'left' || pos === 'right';
-    const rect: Rect = vert
-      ? { x: p.offset, y: plot.y, width: p.thickness, height: plot.height }
-      : { x: plot.x, y: p.offset, width: plot.width, height: p.thickness };
-    const half = p.titleHeight / 2;
-    const titlePos =
-      p.titleHeight > 0
-        ? {
-            x: vert
-              ? pos === 'left'
-                ? rect.x + half
-                : rect.x + rect.width - half
-              : plot.x + plot.width / 2,
-            y: vert
-              ? plot.y + plot.height / 2
-              : pos === 'top'
-                ? rect.y + half
-                : rect.y + rect.height - half,
-            rotated: vert,
-          }
-        : undefined;
-
-    axes.set(p.axis.id, {
-      id: p.axis.id,
-      position: pos,
+  for (const { id, position, vert, offset, thickness, maxW, maxH, titleH } of pendingAxes) {
+    const rect = vert
+      ? { x: offset, y: plot.y, width: thickness, height: plot.height }
+      : { x: plot.x, y: offset, width: plot.width, height: thickness };
+    const edge =
+      position === 'left' || position === 'top'
+        ? offset + titleH / 2
+        : offset + thickness - titleH / 2;
+    axes.set(id, {
+      id,
+      position,
       box: rect,
-      ...(titlePos !== undefined && { titlePos }),
-      maxLabelWidth: p.maxLabelWidth,
-      maxLabelHeight: p.maxLabelHeight,
+      maxLabelWidth: maxW,
+      maxLabelHeight: maxH,
+      ...(titleH > 0 && {
+        titlePos: {
+          x: vert ? edge : plot.x + plot.width / 2,
+          y: vert ? plot.y + plot.height / 2 : edge,
+          rotated: vert,
+        },
+      }),
     });
   }
 
@@ -289,55 +237,25 @@ export function resolveAxisFormat(
   if (explicit !== undefined || (resolved.kind !== 'linear' && resolved.kind !== 'log')) {
     return explicit;
   }
-  const finite = resolved.ticks.filter((t) => Number.isFinite(t));
-  if (finite.length === 0) return undefined;
-  let maxAbs = 0;
-  for (const t of finite) {
-    const a = Math.abs(t);
-    if (a > maxAbs) maxAbs = a;
-  }
-  if (maxAbs === 0) return undefined;
-
-  const sorted = [...finite].sort((a, b) => a - b);
-  if (
-    resolved.kind === 'log' &&
-    sorted.length >= 2 &&
-    sorted[sorted.length - 1]! / sorted[0]! >= 10
-  ) {
-    return undefined;
-  }
+  const sorted = resolved.ticks.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return;
+  const first = sorted[0]!,
+    last = sorted[sorted.length - 1]!;
+  const maxAbs = Math.max(Math.abs(first), Math.abs(last));
+  if (!maxAbs || (resolved.kind === 'log' && sorted.length >= 2 && last / first >= 10)) return;
   let minStep = Infinity;
   for (let i = 1; i < sorted.length; i++) {
     const diff = sorted[i]! - sorted[i - 1]!;
     if (diff > 0 && diff < minStep) minStep = diff;
   }
 
-  if (maxAbs >= SCI_UPPER || maxAbs < SCI_LOWER) {
-    const sig =
-      Number.isFinite(minStep) && minStep < maxAbs
-        ? Math.min(15, Math.max(6, Math.ceil(Math.log10(maxAbs / minStep)) + 2))
-        : 6;
-    const sciFmt = new Intl.NumberFormat(locale, {
-      notation: 'scientific',
-      maximumSignificantDigits: sig,
-    });
-    const zeroFmt = new Intl.NumberFormat(locale);
-    return (v: unknown) => {
-      if (typeof v !== 'number') return formatValue(v, undefined, locale);
-      const n = v === 0 ? 0 : v;
-      return !Number.isFinite(n) || n === 0 ? zeroFmt.format(n) : sciFmt.format(n);
-    };
-  }
-
-  if (Number.isFinite(minStep)) {
-    const maxFrac = Math.min(20, Math.max(3, -Math.floor(Math.log10(minStep)) + 2));
-    if (maxFrac > 3) {
-      const decFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: maxFrac });
-      return (v: unknown) =>
-        typeof v === 'number' ? decFmt.format(v === 0 ? 0 : v) : formatValue(v, undefined, locale);
-    }
-  }
-  return undefined;
+  const precision = numericPrecision(maxAbs, minStep);
+  if (!precision) return;
+  const formatter = new Intl.NumberFormat(locale, precision);
+  return (v: unknown) =>
+    typeof v === 'number' && v !== 0 && Number.isFinite(v)
+      ? formatter.format(v)
+      : formatValue(v, undefined, locale);
 }
 
 /** Shared axis domain/tick calculation applying explicit `min`/`max` overrides over nice bounds. */
@@ -356,18 +274,16 @@ export function resolveAxisTicks(
     const hi = cfg?.max !== undefined ? new Date(cfg.max) : n1;
     return { kind: 'time', domain: [lo, hi], ticks: timeTicks(lo, hi, tickCount) };
   }
-  if (inferred.type === 'log') {
-    const [d0, d1] = inferred.domain ?? [1, 10];
-    const [n0, n1] = niceLogDomain(d0, d1);
-    const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
-    const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
-    return { kind: 'log', domain: [lo, hi], ticks: logTicks(lo, hi, tickCount) };
-  }
-  const [d0, d1] = inferred.domain ?? [0, 1];
-  const [n0, n1] = niceDomain(d0, d1, tickCount);
+  const log = inferred.type === 'log';
+  const [a, b] = inferred.domain ?? (log ? [1, 10] : [0, 1]);
+  const [n0, n1] = log ? niceLogDomain(a, b) : niceDomain(a, b, tickCount);
   const lo = typeof cfg?.min === 'number' ? cfg.min : n0;
   const hi = typeof cfg?.max === 'number' ? cfg.max : n1;
-  return { kind: 'linear', domain: [lo, hi], ticks: niceTicks(lo, hi, tickCount) };
+  return {
+    kind: log ? 'log' : 'linear',
+    domain: [lo, hi],
+    ticks: (log ? logTicks : niceTicks)(lo, hi, tickCount),
+  };
 }
 
 /**
@@ -387,6 +303,7 @@ export function layoutChart(
   },
 ): ChartLayout {
   const tickCount = config.targetTicks ?? 5;
+  const { series, legend: settings } = options;
   const axisInputs: LayoutAxisInput[] = [];
   const resolvedAxes = new Map<string, ResolvedAxisMeta>();
   const axisFormats = new Map<string, Format | undefined>();
@@ -394,8 +311,11 @@ export function layoutChart(
 
   for (const [id, inferred] of data.axes) {
     const cfg = options.axes[id];
-    const defaultPos: 'left' | 'right' | 'top' | 'bottom' =
-      id === 'x' || id.startsWith('x') ? 'bottom' : id === 'y' ? 'left' : 'right';
+    const defaultPos: 'left' | 'right' | 'top' | 'bottom' = id.startsWith('x')
+      ? 'bottom'
+      : id === 'y'
+        ? 'left'
+        : 'right';
     const position = cfg?.position ?? defaultPos;
 
     const resolved = resolveAxisTicks(inferred, cfg, tickCount);
@@ -413,41 +333,39 @@ export function layoutChart(
   }
 
   let legend: LayoutLegendInput | undefined;
-  if (options.legend.enabled !== false && options.series[0].type !== 'heatmap') {
+  if (settings.enabled !== false && series[0].type !== 'heatmap') {
     const scope = legendScope(options);
-    let items: string[] = [];
-    let ids: string[] = [];
+    const items: string[] = [],
+      ids: string[] = [];
     if (scope === 'slices') {
-      for (const series of options.series) {
-        if (series.spec.type !== 'pie') continue;
-        const table = data.tables.get(series.id);
-        const nameField = series.spec.encode.name;
+      for (const { id, spec } of series) {
+        if (spec.type !== 'pie') continue;
+        const table = data.tables.get(id);
         table?.rows.forEach((row, i) => {
-          items.push(String(row[nameField] ?? ''));
-          ids.push(pieLegendId(series.id, table.keys[i] ?? i));
+          items.push(String(row[spec.encode.name] ?? ''));
+          ids.push(pieLegendId(id, table.keys[i] ?? i));
         });
       }
-    } else {
-      const namedCount = options.series.filter((s) => s.name !== undefined || s.explicitId).length;
-      if (options.legend.enabled === true || namedCount > 1) {
-        items = options.series.map((s) => s.name ?? s.id);
-        ids = options.series.map((s) => s.id);
+    } else if (
+      settings.enabled === true ||
+      series.filter((s) => s.name !== undefined || s.explicitId).length > 1
+    ) {
+      for (const { id, name } of series) {
+        items.push(name ?? id);
+        ids.push(id);
       }
     }
-    legend = { position: options.legend.position, scope, items, ids };
+    legend = { position: settings.position, scope, items, ids };
   }
 
   return {
     ...computeLayout(
       {
-        width: config.width,
-        height: config.height,
-        ...(config.padding !== undefined && { padding: config.padding }),
-        ...(options.title !== undefined && { title: options.title }),
-        ...(options.subtitle !== undefined && { subtitle: options.subtitle }),
+        ...config,
+        ...(options.title && { title: options.title }),
+        ...(options.subtitle && { subtitle: options.subtitle }),
         axes: axisInputs,
-        ...(legend !== undefined && { legend }),
-        ...(config.typography !== undefined && { typography: config.typography }),
+        ...(legend && { legend }),
       },
       config.measurer,
     ),

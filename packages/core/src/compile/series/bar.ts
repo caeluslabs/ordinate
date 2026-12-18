@@ -51,10 +51,13 @@ export const barSeriesCompiler: SeriesCompiler = {
     if (valBuilt.kind !== 'linear') return;
     const catField = horiz ? barSpec.encode.y : barSpec.encode.x;
     const valField = horiz ? barSpec.encode.x : barSpec.encode.y;
-    const len = table.rawData.length;
-    const getCat = table.col(catField);
     const getVal = table.col(valField);
-    const { thickness: barThickness, position } = bandSlot(ctx, catBuilt, horiz);
+    const {
+      len,
+      read,
+      thickness: barThickness,
+      position,
+    } = bandSlot(ctx, catBuilt, horiz, catField);
     const basePx = linearBaseline(valBuilt.scale);
     const marks = rectMarks(ctx, horiz, basePx);
     const seriesRanges = barSpec.stack ? adjustments.stackRanges.get(s.id) : undefined;
@@ -64,8 +67,7 @@ export const barSeriesCompiler: SeriesCompiler = {
     for (let i = 0; i < len; i++) {
       const v = getVal(i);
       if (!isFiniteNum(v)) continue;
-      const rawCat = getCat(i);
-      const g = categoryKey(rawCat);
+      const g = barSpec.stack ? categoryKey(read(i)) : undefined;
       let p0 = basePx;
       let endV = v;
       if (barSpec.stack) {
@@ -74,12 +76,12 @@ export const barSeriesCompiler: SeriesCompiler = {
         p0 = valBuilt.scale(rStart);
         endV = seriesRanges![i * 2 + 1]!;
       }
-      const pos = position(rawCat, g);
+      const pos = position(i, g);
       if (pos === undefined) continue;
 
       const p1 = valBuilt.scale(endV);
       const isOuter =
-        !barSpec.stack || (v !== 0 && (v > 0 ? outerPos : outerNeg)?.get(g) === `${s.id}:${i}`);
+        !barSpec.stack || (v !== 0 && (v > 0 ? outerPos : outerNeg)?.get(g!) === `${s.id}:${i}`);
       marks.add(i, pos, barThickness, p0, p1, v, undefined, isOuter);
     }
     return marks.finish();
