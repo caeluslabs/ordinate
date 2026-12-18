@@ -21,7 +21,11 @@ export async function withBrowser(run) {
     }
     try {
       res.setHeader('Content-Type', 'text/javascript');
-      res.end(await readFile(file));
+      if (req.url === '/ordinate.min.js') {
+        const compressed = await readFile('dist/standalone/ordinate.min.js.gz');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.end(compressed);
+      } else res.end(await readFile(file));
     } catch {
       res.writeHead(404).end();
     }

@@ -235,10 +235,13 @@ pnpm build && pnpm size && pnpm check:dist
 pnpm exec playwright install --with-deps --only-shell chromium
 pnpm test:e2e        # after pnpm build; Playwright Chromium smoke tests
 pnpm test:visual     # built-artifact Canvas/SVG pixel tests
+pnpm build:standalone  # single browser module and precompressed copy, requires gzip
 pnpm bench --json    # headless correctness and CPU-side measurements
 pnpm bench:browser   # opt-in Chromium profile
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
+
+For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. To serve the precompressed file, configure your server to return the `.gz` copy at the JavaScript URL for clients accepting gzip, with `Content-Type: text/javascript`, `Content-Encoding: gzip` and `Vary: Accept-Encoding`. Use a single copy of the library on the page so registrations share the same chart class.
 
 Open any of the 16 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
 

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
+    "build:standalone": "pnpm --filter @caelushq/ordinate build && node apps/playground/build-standalone.mjs",
     "test": "node --test scripts/size-policy.test.mjs scripts/performance-history.test.mjs && pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
