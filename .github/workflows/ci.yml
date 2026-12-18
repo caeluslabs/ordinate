@@ -48,6 +48,13 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm --filter @caelushq/ordinate build
       - run: pnpm test:visual
+      - run: node apps/playground/build-standalone.mjs
+      - run: node scripts/test-browser-pixels.mjs --standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ordinate-standalone
+          path: dist/standalone/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

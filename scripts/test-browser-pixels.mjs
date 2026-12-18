@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { withBrowser } from './browser-harness.mjs';
 
+const standalone = process.argv.includes('--standalone');
 const record = process.argv.includes('--record');
 const fixturePath = new URL('../e2e/fixtures/browser-pixels.json', import.meta.url);
 const baseline = record ? null : JSON.parse(await readFile(fixturePath, 'utf8'));
@@ -13,7 +14,7 @@ await withBrowser(async ({ newPage, url }) => {
     try {
       await page.goto(url);
       const result = await page.evaluate(
-        async ({ dpr, baseline }) => {
+        async ({ dpr, baseline, standalone }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
           const {
@@ -270,6 +271,30 @@ await withBrowser(async ({ newPage, url }) => {
               data: [{ name: 'Load', value: 72 }],
             },
           };
+          if (standalone) {
+            const bundled = await import('/ordinate.min.js');
+            const reference = await import('/index.js');
+            const snapshot = async (Chart, options) => {
+              const chart = new Chart('#host', options, { width, height, devicePixelRatio: dpr });
+              try {
+                await chart.flush();
+                return [
+                  await chart.export('svg'),
+                  document.querySelector('#host canvas').toDataURL(),
+                ];
+              } finally {
+                chart.dispose();
+              }
+            };
+            for (const [name, options] of Object.entries(cases)) {
+              const [svg, canvas] = await snapshot(reference.Chart, options);
+              const [actualSvg, actualCanvas] = await snapshot(bundled.Chart, options);
+              check(
+                svg === actualSvg && canvas === actualCanvas,
+                'Standalone mismatch for ' + name,
+              );
+            }
+          }
           // Strip text only from geometry comparisons, with deterministic approximate layout.
           // Text/font and accessibility behavior remain covered in the live playground suite.
           const stripText = (node) =>
@@ -471,7 +496,7 @@ await withBrowser(async ({ newPage, url }) => {
           check(host.children.length === 0, 'modular disposal');
           return { fixtures, parity };
         },
-        { dpr, baseline },
+        { dpr, baseline, standalone },
       );
       reports.push(result);
     } finally {
@@ -494,5 +519,7 @@ if (record) {
     console.log('DPR ' + (i + 1) + ' geometry pixel parity: ' + JSON.stringify(report.parity));
   }
   assert.equal(reports.length, 2);
+  if (standalone)
+    console.log('Standalone and package Canvas and SVG output matched at both pixel densities.');
   console.log('Pixel baselines, perturbation checks and modular accessibility passed.');
 }

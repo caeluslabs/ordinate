@@ -45,6 +45,12 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 | Bar + Canvas + a11y                 | 38,422 B |   38,951 B |           97,698 B |         41,472 B |              751 B |
 | Bar + Canvas + four core components | 36,199 B |   36,239 B |           91,691 B |         38,656 B |            1,240 B |
 
+#### Standalone browser build
+
+`pnpm build:standalone` builds the package and uses the playground’s existing Vite toolchain to bundle the root into one independent ES module. CI checks the precompressed asset against a strict 60,000 B limit, compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 and uploads the module, gzip file and license. Locally the module is 163,121 B and its `gzip -9 -n` copy is 59,826 B. This separate build leaves the npm exports, original esbuild checks, size policies and budgets intact.
+
+[Linux CI on #147](https://github.com/caeluslabs/ordinate/actions/runs/50272568931) measured 62,846 B for the standard esbuild root fixture and 39,085 B for Bar + Canvas + accessibility, with 617 B of effective headroom. The [first history report](https://github.com/caeluslabs/ordinate/actions/runs/50272890811) recorded 30 consumer fixtures.
+
 #### December 18 geometry and animation follow-up
 
 The current local build saves 448 B gzip at the root and 462 B for Bar + Canvas + accessibility relative to [#145](https://github.com/caeluslabs/ordinate/pull/145). The accessibility fixture has 751 B of effective headroom. Components grew by 230 B gzip to avoid building a key index for ordered animations. Shared band and polar calculations, a single pass for ordinary stacks, and simpler layout reduce overall size. The 60,000 B target remains open. [Measurements](BENCHMARKS.md#december-18-geometry-and-animation-results)
@@ -222,7 +228,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Reduce the full default consumer below 60,000 B gzip. The local build is 62,614 B. Preserve all 13 series, accessibility, animation and export functionality.
+1. Reduce the standard esbuild consumer below 60,000 B gzip. The local build is 62,614 B. Preserve all 13 series, accessibility, animation and export functionality.
 2. Further capabilities (not committed release dates): other A5 types, live SVG renderer, line color encoding, streaming, and SSR/React.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).
