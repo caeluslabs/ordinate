@@ -30,10 +30,12 @@ import type {
 } from './types.js';
 import {
   checkArray,
+  checkString,
   checkCategory,
   isFiniteNum,
   isValidDate,
   checkColor,
+  checkLabelCount,
   checkEnum,
   checkGraphicStyle,
   checkNumber,
@@ -69,37 +71,8 @@ const COMMON_KEYS = /* @__PURE__ */ words(
   'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels radar',
 );
 
-function checkString(value: unknown, path: string): string {
-  if (typeof value !== 'string' || !value) invalidOption('Expected a non-empty string', path);
-  return value;
-}
-
 const vAnyStr: Validator<string> = (v, p) =>
   typeof v === 'string' ? v : invalidOption('Expected a string', p);
-
-function checkComponent<T = AnyRow>(
-  value: unknown,
-  schema: ObjectSchema,
-  name: string,
-  defaults: AnyRow,
-  allowAuto = false,
-): T {
-  const obj =
-    value === undefined
-      ? {}
-      : typeof value === 'boolean' || (allowAuto && value === 'auto')
-        ? { enabled: value }
-        : checkSchema(
-            value,
-            schema,
-            `${name} option`,
-            name,
-            allowAuto
-              ? `Expected boolean, "auto", or ${name} object`
-              : `Expected boolean or ${name} object`,
-          );
-  return { ...defaults, ...obj } as T;
-}
 
 function checkField(field: string, keys: readonly string[], path: string): void {
   if (keys.length > 0 && !keys.includes(field)) {
@@ -220,11 +193,10 @@ const INIT_SCHEMA: ObjectSchema = {
 
 /** Validates `InitOptions`. Rejects live `'svg'` renderer explicitly rather than falling back. */
 export function normalizeInit(init?: unknown): NormalizedInit {
-  if (init === undefined) return { renderer: 'canvas', width: 'auto', height: 'auto' };
   return {
     width: 'auto',
     height: 'auto',
-    ...checkSchema(init, INIT_SCHEMA, 'init option', 'init'),
+    ...(init !== undefined && checkSchema(init, INIT_SCHEMA, 'init option', 'init')),
     renderer: 'canvas',
   } as NormalizedInit;
 }
@@ -324,8 +296,24 @@ export function normalizeOptionsCore(
   const title = normalizeTitle(input['title'], 'title');
   const subtitle = normalizeTitle(input['subtitle'], 'subtitle');
 
-  const comp = <T>(name: string, schema: ObjectSchema, defaults: AnyRow, allowAuto = false) =>
-    checkComponent<T>(input[name], schema, name, defaults, allowAuto);
+  const comp = <T>(name: string, schema: ObjectSchema, defaults: AnyRow, allowAuto = false): T => {
+    const value = input[name];
+    const obj =
+      value === undefined
+        ? {}
+        : typeof value === 'boolean' || (allowAuto && value === 'auto')
+          ? { enabled: value }
+          : checkSchema(
+              value,
+              schema,
+              `${name} option`,
+              name,
+              allowAuto
+                ? `Expected boolean, "auto", or ${name} object`
+                : `Expected boolean or ${name} object`,
+            );
+    return { ...defaults, ...obj } as T;
+  };
 
   const legend = comp<NormalizedLegend>(
     'legend',
@@ -678,12 +666,7 @@ export function normalizeOptionsCore(
           parsed.onNumeric?.(v);
           return v;
         });
-        if (labels !== undefined && labels.length !== values.length) {
-          invalidOption(
-            `labels length (${labels.length}) must match data length (${values.length})`,
-            'labels',
-          );
-        }
+        checkLabelCount(labels, values.length);
         source = defined({ kind: 'numeric', values, labels }) as NormalizedDataSource;
         encode = parsed.numericEncode ?? norm.numericEncode ?? { x: '__category', y: '__value' };
       }

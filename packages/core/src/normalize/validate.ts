@@ -214,3 +214,13 @@ export function checkCategory(value: unknown, path: string): Category {
   }
   invalidOption('Expected a string, finite number, or valid Date', path);
 }
+
+export function checkString(value: unknown, path: string): string {
+  if (typeof value !== 'string' || !value) invalidOption('Expected a non-empty string', path);
+  return value;
+}
+
+export function checkLabelCount(labels: readonly Category[] | undefined, count: number) {
+  if (labels && labels.length !== count)
+    invalidOption(`labels length (${labels.length}) must match data length (${count})`, 'labels');
+}

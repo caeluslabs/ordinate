@@ -459,6 +459,18 @@ export function prepareData(
       if (b.series.traits?.includeZero && b.isValue) hasBarValueAxis = true;
       if (spec.stack && b.isValue) continue;
 
+      // Tuple columns are finite by construction. Fixed linear axes need
+      // neither an inferred extent nor the positivity check of log axes.
+      const { source } = b.series;
+      if (
+        type === 'linear' &&
+        axisCfg?.min !== undefined &&
+        axisCfg.max !== undefined &&
+        source.kind === 'points' &&
+        source.columns &&
+        (b.field === '__x' || b.field === '__y')
+      )
+        continue;
       const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);
       full.include(low, high);
       if (active) shown.include(low, high);

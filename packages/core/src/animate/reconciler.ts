@@ -194,28 +194,23 @@ function lerpStyle(
   opacityScale = 1,
 ): SceneStyle | undefined {
   if (!a && !b && opacityScale === 1) return undefined;
-  const opA = a?.opacity ?? 1;
-  const opB = b?.opacity ?? 1;
-  const op = lerp(opA, opB, t) * opacityScale;
-  const color = (key: 'fill' | 'stroke') => {
-    const from = a?.[key];
-    const to = b?.[key];
-    return from && to ? interpolateColor(from, to, t) : (to ?? from);
-  };
-  const fill = color('fill');
-  const stroke = color('stroke');
+  const op = lerp(a?.opacity ?? 1, b?.opacity ?? 1, t) * opacityScale;
+  const style: { -readonly [K in keyof SceneStyle]: SceneStyle[K] } = {};
+  for (const key of ['fill', 'stroke'] as const) {
+    const from = a?.[key],
+      to = b?.[key];
+    const color = from && to ? interpolateColor(from, to, t) : (to ?? from);
+    if (color !== undefined) style[key] = color;
+  }
   const strokeWidth =
     a?.strokeWidth !== undefined && b?.strokeWidth !== undefined
       ? lerp(a.strokeWidth, b.strokeWidth, t)
       : (b?.strokeWidth ?? a?.strokeWidth);
   const lineDash = b?.lineDash ?? a?.lineDash;
-  return {
-    ...(fill !== undefined && { fill }),
-    ...(stroke !== undefined && { stroke }),
-    ...(strokeWidth !== undefined && { strokeWidth }),
-    ...(op !== 1 && { opacity: clamp01(op) }),
-    ...(lineDash !== undefined && { lineDash }),
-  };
+  if (strokeWidth !== undefined) style.strokeWidth = strokeWidth;
+  if (op !== 1) style.opacity = clamp01(op);
+  if (lineDash !== undefined) style.lineDash = lineDash;
+  return style;
 }
 
 function withOpacity(style: SceneStyle | undefined, factor: number): SceneStyle {
@@ -223,21 +218,23 @@ function withOpacity(style: SceneStyle | undefined, factor: number): SceneStyle 
   return { ...style, opacity: clamp01(base * factor) };
 }
 
-function collapsedRect(rect: RectNode, origin: SeriesOrigin | undefined): RectNode {
+// Grow or shrink only the value dimension, anchored to the baseline edge.
+function scaleRect(rect: RectNode, origin: SeriesOrigin | undefined, p: number, exiting = false) {
+  const scale = (start: number, end: number) =>
+    exiting ? lerp(end, start, p) : lerp(start, end, p);
   if (origin?.horiz) {
-    const neg = rect.x + rect.width <= origin.basePx + 0.5;
-    return { ...rect, x: neg ? rect.x + rect.width : rect.x, width: 0 };
+    const end = rect.x + rect.width;
+    return {
+      ...rect,
+      x: end <= origin.basePx + 0.5 ? scale(end, rect.x) : rect.x,
+      width: scale(0, rect.width),
+    };
   }
-  const neg = origin !== undefined && rect.y >= origin.basePx - 0.5;
-  return { ...rect, y: neg ? rect.y : rect.y + rect.height, height: 0 };
-}
-
-function interpolateRect(from: RectNode, to: RectNode, p: number) {
+  const negative = origin !== undefined && rect.y >= origin.basePx - 0.5;
   return {
-    x: lerp(from.x, to.x, p),
-    y: lerp(from.y, to.y, p),
-    width: lerp(from.width, to.width, p),
-    height: lerp(from.height, to.height, p),
+    ...rect,
+    y: negative ? rect.y : scale(rect.y + rect.height, rect.y),
+    height: scale(0, rect.height),
   };
 }
 
@@ -250,12 +247,11 @@ function enterNode(
 ): SceneNode {
   if (p >= 1) return node;
   switch (node.kind) {
-    case 'rect':
-      return {
-        ...node,
-        ...interpolateRect(collapsedRect(node, origin), node, p),
-        ...(p === 0 && node.style?.stroke !== undefined && { style: withOpacity(node.style, 0) }),
-      };
+    case 'rect': {
+      const rect = scaleRect(node, origin, p);
+      if (p === 0 && node.style?.stroke !== undefined) rect.style = withOpacity(node.style, 0);
+      return rect;
+    }
     case 'circle':
       return {
         ...node,
@@ -286,7 +282,7 @@ function exitNode(node: SceneNode, p: number, origin: SeriesOrigin | undefined):
   delete clean.ref;
   switch (clean.kind) {
     case 'rect':
-      return { ...clean, ...interpolateRect(clean, collapsedRect(clean, origin), p) };
+      return scaleRect(clean, origin, p, true);
     case 'circle':
       clean.r *= 1 - p;
       break;
@@ -304,65 +300,49 @@ function updateNode(
   morph: CompiledPathMorph | null,
 ): SceneNode {
   if (p >= 1 || from.kind !== to.kind) return to;
-  switch (to.kind) {
+  const node = { ...to };
+  let opacity = 1;
+  switch (node.kind) {
     case 'rect': {
       const f = from as RectNode;
-      const radius = lerpRadii(f.radius, to.radius, p);
-      const style = lerpStyle(f.style, to.style, p);
-      return {
-        kind: 'rect',
-        ...(to.id !== undefined && { id: to.id }),
-        ...(to.ref !== undefined && { ref: to.ref }),
-        ...interpolateRect(f, to, p),
-        ...(radius !== undefined && { radius }),
-        ...(style !== undefined && { style }),
-      };
+      node.x = lerp(f.x, node.x, p);
+      node.y = lerp(f.y, node.y, p);
+      node.width = lerp(f.width, node.width, p);
+      node.height = lerp(f.height, node.height, p);
+      const radius = lerpRadii(f.radius, node.radius, p);
+      if (radius === undefined) delete node.radius;
+      else node.radius = radius;
+      break;
     }
-    case 'circle': {
-      const f = from as CircleNode;
-      const style = lerpStyle(f.style, to.style, p);
-      return {
-        ...to,
-        cx: lerp(f.cx, to.cx, p),
-        cy: lerp(f.cy, to.cy, p),
-        r: lerp(f.r, to.r, p),
-        ...(style !== undefined && { style }),
-      };
-    }
+    case 'circle':
     case 'arc': {
-      const f = from as ArcNode;
-      const style = lerpStyle(f.style, to.style, p);
-      return {
-        ...to,
-        cx: lerp(f.cx, to.cx, p),
-        cy: lerp(f.cy, to.cy, p),
-        innerRadius: lerp(f.innerRadius, to.innerRadius, p),
-        outerRadius: lerp(f.outerRadius, to.outerRadius, p),
-        ...((f.cornerRadius || to.cornerRadius) && {
-          cornerRadius: lerp(f.cornerRadius ?? 0, to.cornerRadius ?? 0, p),
-        }),
-        startAngle: lerp(f.startAngle, to.startAngle, p),
-        endAngle: lerp(f.endAngle, to.endAngle, p),
-        ...(style !== undefined && { style }),
-      };
+      const f = from as CircleNode | ArcNode;
+      node.cx = lerp(f.cx, node.cx, p);
+      node.cy = lerp(f.cy, node.cy, p);
+      if (node.kind === 'circle') {
+        node.r = lerp((f as CircleNode).r, node.r, p);
+      } else {
+        const arc = f as ArcNode;
+        node.innerRadius = lerp(arc.innerRadius, node.innerRadius, p);
+        node.outerRadius = lerp(arc.outerRadius, node.outerRadius, p);
+        if (arc.cornerRadius || node.cornerRadius)
+          node.cornerRadius = lerp(arc.cornerRadius ?? 0, node.cornerRadius ?? 0, p);
+        node.startAngle = lerp(arc.startAngle, node.startAngle, p);
+        node.endAngle = lerp(arc.endAngle, node.endAngle, p);
+      }
+      break;
     }
     case 'path': {
-      const f = from as PathNode;
-      const morphed = f.d === to.d ? to.d : p <= 0 ? f.d : morph ? evalPathMorph(morph, p) : null;
-      const style = lerpStyle(f.style, to.style, p, morphed ? 1 : p);
-      return {
-        ...to,
-        d: morphed ?? to.d,
-        segments: undefined,
-        ...(style !== undefined && { style }),
-      };
-    }
-    case 'text':
-    case 'group': {
-      const style = lerpStyle(from.style, to.style, p);
-      return { ...to, ...(style !== undefined && { style }) };
+      const { d } = from as PathNode;
+      const path = d === node.d ? d : p <= 0 ? d : morph ? evalPathMorph(morph, p) : null;
+      node.d = path ?? node.d;
+      node.segments = undefined;
+      if (!path) opacity = p;
     }
   }
+  const style = lerpStyle(from.style, to.style, p, opacity);
+  if (style) node.style = style;
+  return node;
 }
 
 function markKey(node: SceneNode): string | null {
@@ -381,19 +361,30 @@ function seriesIdFromGroup(id: string | undefined): string | null {
 }
 
 // Duration and rendering must consume duplicate keys in the same order.
-function previousMarks(group: GroupNode | undefined) {
-  // Reverse the input so pop() consumes duplicate keys in painter order.
-  const queues = new Map<string, SceneNode[]>();
-  const children = group?.children ?? [];
+function previousMarks(group: GroupNode) {
+  // Link duplicate keys by index. One typed array replaces a queue per
+  // key and the set of matched nodes, preserving source order for exits.
+  const { children } = group;
+  const heads = new Map<string, number>();
+  const next = new Int32Array(children.length);
+  const matched = -2;
   for (let i = children.length - 1; i >= 0; i--) {
-    const child = children[i]!;
-    const key = markKey(child);
+    const key = markKey(children[i]!);
     if (!key) continue;
-    const queue = queues.get(key);
-    if (queue) queue.push(child);
-    else queues.set(key, [child]);
+    next[i] = heads.get(key) ?? -1;
+    heads.set(key, i);
   }
-  return (node: SceneNode) => queues.get(markKey(node) ?? '')?.pop();
+  return {
+    take(node: SceneNode) {
+      const key = markKey(node) ?? '';
+      const i = heads.get(key) ?? -1;
+      if (i < 0) return;
+      heads.set(key, next[i]!);
+      next[i] = matched;
+      return children[i];
+    },
+    exits: () => children.filter((_, i) => next[i] !== matched),
+  };
 }
 
 interface PlannedMark {
@@ -448,41 +439,24 @@ function buildTransitionPlan(
       const prev = prevSeries.get(group.id!);
       seenSeries.add(group.id!);
       const origin = origins?.get(sid);
-      const takePrevious = previousMarks(prev);
-      const matchedPrev = compileDetails && prev ? new Set<SceneNode>() : undefined;
+      const previous = prev && previousMarks(prev);
       const marks: PlannedMark[] = [];
-
       let matchedCount = 0;
       let enteringMarks = 0;
-
       for (const child of group.children) {
-        const prevChild = takePrevious(child);
-        if (prevChild) {
-          matchedPrev?.add(prevChild);
-          matchedCount++;
-          if (compileDetails) {
-            const morph =
-              prevChild.kind === 'path' && child.kind === 'path' && prevChild.d !== child.d
-                ? compilePathMorph(prevChild.d, child.d)
-                : null;
-            marks.push({ from: prevChild, to: child, delay: 0, morph });
-          }
-        } else {
-          const delay = child.ref ? enteringMarks++ * stagger : 0;
-          if (compileDetails) {
-            const morph =
-              child.kind === 'path' && origin && !origin.horiz
-                ? compilePathMorph(origin.basePx, child.d)
-                : null;
-            marks.push({ from: undefined, to: child, delay, morph });
-          }
+        const prior = previous?.take(child);
+        if (prior) matchedCount++;
+        const delay = !prior && child.ref ? enteringMarks++ * stagger : 0;
+        if (!compileDetails) continue;
+        let morph: CompiledPathMorph | null = null;
+        if (child.kind === 'path') {
+          const start =
+            prior?.kind === 'path' ? prior.d : origin && !origin.horiz ? origin.basePx : undefined;
+          if (start !== undefined && start !== child.d) morph = compilePathMorph(start, child.d);
         }
+        marks.push({ from: prior, to: child, delay, morph });
       }
-
-      const exiting: SceneNode[] = [];
-      if (compileDetails && prev) {
-        for (const c of prev.children) if (!matchedPrev!.has(c)) exiting.push(c);
-      }
+      const hasExits = prev && matchedCount < prev.children.length;
       if (matchedCount < group.children.length) {
         totalMs = Math.max(
           totalMs,
@@ -490,10 +464,11 @@ function buildTransitionPlan(
         );
       }
       if (matchedCount > 0) totalMs = Math.max(totalMs, update.delay + update.duration);
-      if (prev && matchedCount < prev.children.length) {
+      if (hasExits) {
         totalMs = Math.max(totalMs, exit.delay + exit.duration);
       }
-      if (compileDetails) slots.push({ to: group, origin, marks, exiting });
+      if (compileDetails)
+        slots.push({ to: group, origin, marks, exiting: hasExits ? previous!.exits() : [] });
     } else if (compileDetails) {
       slots.push(node);
     }

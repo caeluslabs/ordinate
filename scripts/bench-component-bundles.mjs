@@ -17,6 +17,8 @@ const modular = (components = [], series = ['bar']) =>
     `Chart.use([${[...series, 'canvas', ...components].join(', ')}]);`,
     'export { Chart };',
   ].join(' ');
+const interactive = ['tooltip', 'a11y', 'axis'];
+const animated = [...interactive, 'animate'];
 const fixtures = {
   root: "import { Chart } from '@caelushq/ordinate'; export { Chart };",
   minimal: modular(),
@@ -29,7 +31,9 @@ const fixtures = {
   canvasOnly: modular([], []),
   ...Object.fromEntries(seriesNames.map((name) => [`series-${name}`, modular([], [name])])),
   allSeriesCanvas: modular([], seriesNames),
-  allSeriesInteractive: modular(['tooltip', 'a11y', 'axis'], seriesNames),
+  allSeriesInteractive: modular(interactive, seriesNames),
+  allSeriesAnimated: modular(animated, seriesNames),
+  allSeriesAnimatedZoom: modular([...animated, 'zoom'], seriesNames),
   ...Object.fromEntries(
     ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom', 'animate'].map((name) => [
       name,
