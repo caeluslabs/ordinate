@@ -666,64 +666,69 @@ test.describe('Playground gallery', () => {
     await expect(card.getByLabel('Curve')).toHaveValue('smooth');
   });
 
-  test('randomizes and appends in palette order on every chart, then restores its original data', async ({
-    page,
-  }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(err.message));
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    // Repeatable inputs avoid an accidental redraw of the same three time values.
-    await page.addInitScript(() => {
-      let seed = 42;
-      Math.random = () => {
-        seed = (seed * 16807) % 2147483647;
-        return seed / 2147483647;
-      };
-    });
-    await page.goto('/');
-    await waitForChartsReady(page);
-    const colors = ['#5AA5FF', '#F06565', '#FFB454', '#F5D76E', '#65C98A'];
+  for (let start = 0; start < examples.length; start += 4)
+    test(
+      'randomizes and appends in palette order on every chart, then restores its original data (batch ' +
+        (start / 4 + 1) +
+        ')',
+      async ({ page }) => {
+        const errors: string[] = [];
+        page.on('pageerror', (err) => errors.push(err.message));
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        // Repeatable inputs avoid an accidental redraw of the same three time values.
+        await page.addInitScript(() => {
+          let seed = 42;
+          Math.random = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647;
+          };
+        });
+        await page.goto('/');
+        await waitForChartsReady(page);
+        const colors = ['#5AA5FF', '#F06565', '#FFB454', '#F5D76E', '#65C98A'];
 
-    for (const example of examples) {
-      await test.step(example.title, async () => {
-        const options = example.options();
-        const count = options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
-        const card = await expand(page, example.slug);
-        await card.locator('[data-action="view"]').click();
-        const svg = card.locator(chartSvg);
-        await expect(svg).toBeVisible();
-        const before = await svg.innerHTML();
-        const randomize = card.getByRole('button', { name: 'Randomize data' });
-        const add = card.getByRole('button', { name: 'Add dataset' });
-        await randomize.click();
-        await expect.poll(() => svg.innerHTML()).not.toEqual(before);
-        if (example.category === 'Heatmap') {
-          await add.click();
-          await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
-          await add.click();
-          await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
-        } else
-          for (const color of colors.slice(count, count + 2)) {
-            await add.click();
-            await expect.poll(() => svg.innerHTML()).toContain(color);
-          }
-        const added = await svg.innerHTML();
-        await randomize.click();
-        await expect.poll(() => svg.innerHTML()).not.toEqual(added);
-        if (example.category === 'Heatmap') {
-          await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
-        } else
-          for (const color of colors.slice(0, count + 2))
-            expect(await svg.innerHTML()).toContain(color);
-        await card.getByRole('button', { name: 'Reset', exact: true }).click();
-        await expect.poll(() => svg.innerHTML()).toEqual(before);
-        await expect(card.locator('.error')).toBeEmpty();
-        await card.getByRole('button', { name: 'Close example' }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-      });
-    }
-    expect(errors).toEqual([]);
-  });
+        for (const example of examples.slice(start, start + 4)) {
+          await test.step(example.title, async () => {
+            const options = example.options();
+            const count =
+              options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
+            const card = await expand(page, example.slug);
+            await card.locator('[data-action="view"]').click();
+            const svg = card.locator(chartSvg);
+            await expect(svg).toBeVisible();
+            const before = await svg.innerHTML();
+            const randomize = card.getByRole('button', { name: 'Randomize data' });
+            const add = card.getByRole('button', { name: 'Add dataset' });
+            await randomize.click();
+            await expect.poll(() => svg.innerHTML()).not.toEqual(before);
+            if (example.category === 'Heatmap') {
+              await add.click();
+              await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
+              await add.click();
+              await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
+            } else
+              for (const color of colors.slice(count, count + 2)) {
+                await add.click();
+                await expect.poll(() => svg.innerHTML()).toContain(color);
+              }
+            const added = await svg.innerHTML();
+            await randomize.click();
+            await expect.poll(() => svg.innerHTML()).not.toEqual(added);
+            if (example.category === 'Heatmap') {
+              await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
+            } else
+              for (const color of colors.slice(0, count + 2))
+                expect(await svg.innerHTML()).toContain(color);
+            await card.getByRole('button', { name: 'Reset', exact: true }).click();
+            await expect.poll(() => svg.innerHTML()).toEqual(before);
+            await expect(card.locator('.error')).toBeEmpty();
+            await card.getByRole('button', { name: 'Close example' }).click();
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+          });
+        }
+        expect(errors).toEqual([]);
+      },
+    );
 
   test('keeps live data and curve settings when promoting a single line to multiple series', async ({
     page,

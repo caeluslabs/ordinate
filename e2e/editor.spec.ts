@@ -162,43 +162,49 @@ test('short examples expose real gaps and aligned stacked datasets with editable
   await expect(stack.code).toHaveValue(/32, 99, 40/);
 });
 
-test('table edits, add, remove, undo and reset stay in sync on every example', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (err) => errors.push(err.message));
-  for (const example of examples) {
-    await test.step(example.title, async () => {
-      const { card, tab, code, rows, action } = await open(page, example.slug);
-      const first = rows.first().locator('input.numeric').first();
-      const initial = await first.inputValue();
-      await expect(action('Undo')).toBeDisabled();
-      await first.fill('34');
-      await first.press('Control+z');
-      await expect(first).toHaveValue(initial);
-      await page.keyboard.press('Control+Shift+z');
-      await expect(first).toHaveValue('34');
-      await tab('Code');
-      const edited = await code.inputValue();
-      await action('Add dataset').click();
-      const added = await code.inputValue();
-      expect(added).not.toEqual(edited);
-      await action('Remove dataset').click();
-      await action('Undo').click();
-      await expect(code).toHaveValue(added);
-      await action('Redo').click();
-      await tab('Data');
-      await expect(first).toHaveValue('34');
-      await action('Reset').click();
-      await expect(first).toHaveValue(initial);
-      await action('Undo').click();
-      await expect(first).toHaveValue('34');
-      await action('Randomize data').click();
-      await expect(action('Redo')).toBeDisabled();
-      await expect(card.locator('.error')).toBeEmpty();
-      await action('Close example').click();
-    });
-  }
-  expect(errors).toEqual([]);
-});
+for (let start = 0; start < examples.length; start += 4)
+  test(
+    'table edits, add, remove, undo and reset stay in sync on every example (batch ' +
+      (start / 4 + 1) +
+      ')',
+    async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      for (const example of examples.slice(start, start + 4)) {
+        await test.step(example.title, async () => {
+          const { card, tab, code, rows, action } = await open(page, example.slug);
+          const first = rows.first().locator('input.numeric').first();
+          const initial = await first.inputValue();
+          await expect(action('Undo')).toBeDisabled();
+          await first.fill('34');
+          await first.press('Control+z');
+          await expect(first).toHaveValue(initial);
+          await page.keyboard.press('Control+Shift+z');
+          await expect(first).toHaveValue('34');
+          await tab('Code');
+          const edited = await code.inputValue();
+          await action('Add dataset').click();
+          const added = await code.inputValue();
+          expect(added).not.toEqual(edited);
+          await action('Remove dataset').click();
+          await action('Undo').click();
+          await expect(code).toHaveValue(added);
+          await action('Redo').click();
+          await tab('Data');
+          await expect(first).toHaveValue('34');
+          await action('Reset').click();
+          await expect(first).toHaveValue(initial);
+          await action('Undo').click();
+          await expect(first).toHaveValue('34');
+          await action('Randomize data').click();
+          await expect(action('Redo')).toBeDisabled();
+          await expect(card.locator('.error')).toBeEmpty();
+          await action('Close example').click();
+        });
+      }
+      expect(errors).toEqual([]);
+    },
+  );
 
 test('edits shared records and percentages and removes a specific column without losing other data', async ({
   page,
@@ -278,31 +284,35 @@ test('scrolls Code with the wheel and keeps highlighting and line numbers aligne
   await expect(numbers).toHaveJSProperty('scrollLeft', 0);
 });
 
-test('edited examples can be pasted back into Code with their datasets and colors intact', async ({
-  page,
-}) => {
-  for (const example of examples) {
-    await test.step(example.title, async () => {
-      const { card, action, tab, code, rows } = await open(page, example.slug);
-      await action('Add dataset').click();
-      await rows.first().locator('.numeric').last().fill('33');
-      await tab('Palette');
-      await card.getByLabel('Hex color 1', { exact: true }).fill('16a085');
-      await tab('Code');
-      const source = await code.inputValue();
-      await action('Reset').click();
-      await expect(code).not.toHaveValue(source);
-      await code.fill(source);
-      await code.press('Control+Enter');
-      await expect(card.locator('.code-status')).toContainText('Live preview');
-      await tab('Data');
-      await expect(rows.first().locator('.numeric').last()).toHaveValue('33');
-      await tab('Palette');
-      await expect(card.getByLabel('Hex color 1', { exact: true })).toHaveValue('#16A085');
-      await action('Close example').click();
-    });
-  }
-});
+for (let start = 0; start < examples.length; start += 4)
+  test(
+    'edited examples can be pasted back into Code with their datasets and colors intact (batch ' +
+      (start / 4 + 1) +
+      ')',
+    async ({ page }) => {
+      for (const example of examples.slice(start, start + 4)) {
+        await test.step(example.title, async () => {
+          const { card, action, tab, code, rows } = await open(page, example.slug);
+          await action('Add dataset').click();
+          await rows.first().locator('.numeric').last().fill('33');
+          await tab('Palette');
+          await card.getByLabel('Hex color 1', { exact: true }).fill('16a085');
+          await tab('Code');
+          const source = await code.inputValue();
+          await action('Reset').click();
+          await expect(code).not.toHaveValue(source);
+          await code.fill(source);
+          await code.press('Control+Enter');
+          await expect(card.locator('.code-status')).toContainText('Live preview');
+          await tab('Data');
+          await expect(rows.first().locator('.numeric').last()).toHaveValue('33');
+          await tab('Palette');
+          await expect(card.getByLabel('Hex color 1', { exact: true })).toHaveValue('#16A085');
+          await action('Close example').click();
+        });
+      }
+    },
+  );
 
 test('code editor maps syntax and chart errors to lines and preserves the last valid preview', async ({
   page,
@@ -532,43 +542,47 @@ test('changes display settings and bar radius with undo, reset and live export',
   expect(bar.width).toBeGreaterThan(bar.height);
 });
 
-test('restores hidden rows after resizing, adding and removing datasets on every chart', async ({
-  page,
-}) => {
-  for (const example of examples) {
-    await test.step(example.title, async () => {
-      const { card, action, rows, tab } = await open(page, example.slug);
-      const count = await rows.count();
-      const points = card.getByRole('slider', { name: 'Data points' });
-      if (example.category === 'Pie') {
-        await tab('Display');
-        await expect(points).toHaveCount(0);
-        await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
-      } else if (example.slug === 'dense-zoom') {
-        await tab('Display');
-        await expect(points).toHaveCount(0);
-      } else {
-        await rows.last().locator('.numeric').first().fill('33');
-        await tab('Display');
-        await expect(points).toHaveValue(String(count));
-        const minimum = example.category === 'Radar' ? 3 : 2;
-        await points.fill(String(minimum));
-        await tab('Data');
-        await expect(rows).toHaveCount(minimum);
-        await action('Add dataset').click();
-        await tab('Display');
-        await points.fill(String(count));
-        await tab('Data');
-        await expect(rows).toHaveCount(count);
-        await expect(rows.last().locator('.numeric').first()).toHaveValue('33');
-        await expect(rows.last().locator('.numeric').last()).not.toHaveValue('');
-        await action('Remove dataset').click();
-        await expect(card.locator('.error')).toBeEmpty();
+for (let start = 0; start < examples.length; start += 4)
+  test(
+    'restores hidden rows after resizing, adding and removing datasets on every chart (batch ' +
+      (start / 4 + 1) +
+      ')',
+    async ({ page }) => {
+      for (const example of examples.slice(start, start + 4)) {
+        await test.step(example.title, async () => {
+          const { card, action, rows, tab } = await open(page, example.slug);
+          const count = await rows.count();
+          const points = card.getByRole('slider', { name: 'Data points' });
+          if (example.category === 'Pie') {
+            await tab('Display');
+            await expect(points).toHaveCount(0);
+            await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
+          } else if (example.slug === 'dense-zoom') {
+            await tab('Display');
+            await expect(points).toHaveCount(0);
+          } else {
+            await rows.last().locator('.numeric').first().fill('33');
+            await tab('Display');
+            await expect(points).toHaveValue(String(count));
+            const minimum = example.category === 'Radar' ? 3 : 2;
+            await points.fill(String(minimum));
+            await tab('Data');
+            await expect(rows).toHaveCount(minimum);
+            await action('Add dataset').click();
+            await tab('Display');
+            await points.fill(String(count));
+            await tab('Data');
+            await expect(rows).toHaveCount(count);
+            await expect(rows.last().locator('.numeric').first()).toHaveValue('33');
+            await expect(rows.last().locator('.numeric').last()).not.toHaveValue('');
+            await action('Remove dataset').click();
+            await expect(card.locator('.error')).toBeEmpty();
+          }
+          await action('Close example').click();
+        });
       }
-      await action('Close example').click();
-    });
-  }
-});
+    },
+  );
 
 test('extends the basic line and keeps data synchronized when points are hidden', async ({
   page,
