@@ -41,4 +41,34 @@ describe('decimatePoints', () => {
     expect(res.points).toContain(pts[500]);
     expect(res.points).toContain(pts[505]);
   });
+
+  it('buckets at 1px resolution inside a zoomed viewport while preserving boundary connectors', () => {
+    const n = 10_000;
+    const xs = Float64Array.from({ length: n }, (_, i) => i * 10); // 0..99990
+    const ys = Float64Array.from({ length: n }, (_, i) =>
+      i === 5000 ? -500 : i === 5002 ? 500 : Math.sin(i * 0.05) * 10,
+    );
+    // Zoomed viewport covering x in [49500, 50500] (indices 4950..5050)
+    const selected = decimateIndices(xs, ys, 0, n, 100, 49500, 50500);
+    expect(selected).toBeDefined();
+    expect(selected![0]).toBe(4949); // closest left boundary point
+    expect(selected!.at(-1)).toBe(5051); // closest right boundary point
+    expect(selected).toContain(5000);
+    expect(selected).toContain(5002);
+    // Strictly ascending without duplicates
+    for (let i = 1; i < selected!.length; i++) {
+      expect(selected![i]!).toBeGreaterThan(selected![i - 1]!);
+    }
+
+    // Crossing segment when zero vertices fall inside the viewport
+    const sparseX = Float64Array.from([0, 100, 500, 600]);
+    const sparseY = Float64Array.from([1, 2, 3, 4]);
+    expect(decimateIndices(sparseX, sparseY, 0, 4, 100, 200, 400)).toEqual([1, 2]);
+  });
+
+  it('preserves descending x ordering when clipping to a zoomed viewport', () => {
+    const xs = Float64Array.from([600, 500, 300, 250, 100, 0]);
+    const ys = Float64Array.from([1, 2, 3, 4, 5, 6]);
+    expect(decimateIndices(xs, ys, 0, 6, 100, 200, 400)).toEqual([1, 2, 3, 4]);
+  });
 });

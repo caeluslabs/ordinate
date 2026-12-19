@@ -3,7 +3,7 @@ import { normalizeOptions } from '../normalize/normalize.js';
 import { prepareData } from '../data/engine.js';
 import { layoutChart, resolveAxisTicks } from '../layout/layout.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
-import { changeView } from './viewport.js';
+import { applyZoomRanges, changeView, viewRanges } from './viewport.js';
 
 it('keeps the pointer anchored and constrains both directions to the initial bounds', () => {
   const options = normalizeOptions({
@@ -94,4 +94,76 @@ it('zooms and pans logarithmically in log10 space with exact bounds clamping and
   expect(changeView(resolveAxisTicks, options, data, layout, pannedLeft, { factor: 10 })).toEqual(
     options.axes,
   );
+});
+
+it('supports deep zoom up to 1e6x and validates programmatic applyZoomRanges and viewRanges', () => {
+  const options = normalizeOptions({
+    type: 'line',
+    data: [
+      [0, 0],
+      [1_000_000, 100],
+    ],
+    zoom: { axes: ['x'] },
+    axes: { x: { min: 0, max: 1_000_000 }, y: { min: 0, max: 100 } },
+  });
+  const data = prepareData(options);
+  const layout = layoutChart(options, data, {
+    width: 500,
+    height: 300,
+    measurer: createApproximateMeasurer(),
+  });
+  // Zoom beyond old 1/1000 cap down to 1/1,000,000 span (span = 1)
+  const deep = changeView(resolveAxisTicks, options, data, layout, options.axes, {
+    factor: 1e-7,
+  });
+  const xMin = Number(deep['x']!.min);
+  const xMax = Number(deep['x']!.max);
+  expect(xMax - xMin).toBeCloseTo(1, 5);
+  expect(viewRanges(resolveAxisTicks, options, data, deep)).toEqual({
+    ranges: { x: [xMin, xMax] },
+    reset: false,
+  });
+
+  // Programmatic applyZoomRanges clamps and detects full-domain reset
+  const applied = applyZoomRanges(resolveAxisTicks, options, data, options.axes, {
+    x: [-500, 2000],
+  });
+  expect(applied['x']).toMatchObject({ min: 0, max: 2000 });
+  const reset = applyZoomRanges(resolveAxisTicks, options, data, applied, {
+    x: [-10, 2_000_000],
+  });
+  expect(reset).toBe(options.axes);
+  expect(viewRanges(resolveAxisTicks, options, data, reset)).toEqual({
+    ranges: { x: [0, 1_000_000] },
+    reset: true,
+  });
+
+  // Invalid bindings & bounds throw
+  expect(() =>
+    applyZoomRanges(resolveAxisTicks, options, data, options.axes, { y: [10, 20] }),
+  ).toThrow(/not enabled for zoom/);
+  expect(() =>
+    applyZoomRanges(resolveAxisTicks, options, data, options.axes, { x: [50, 50] }),
+  ).toThrow(/min < max/);
+});
+
+it('supports Date bounds in applyZoomRanges on time axes', () => {
+  const t0 = new Date('2026-01-01T00:00:00Z');
+  const t1 = new Date('2026-01-02T00:00:00Z');
+  const options = normalizeOptions({
+    type: 'line',
+    data: [
+      [t0, 1],
+      [t1, 2],
+    ],
+    zoom: true,
+  });
+  const data = prepareData(options);
+  const start = new Date('2026-01-01T06:00:00Z');
+  const end = new Date('2026-01-01T18:00:00Z');
+  const next = applyZoomRanges(resolveAxisTicks, options, data, options.axes, { x: [start, end] });
+  expect(viewRanges(resolveAxisTicks, options, data, next)).toEqual({
+    ranges: { x: [start.getTime(), end.getTime()] },
+    reset: false,
+  });
 });

@@ -73,6 +73,9 @@ export type {
   SeriesPatch,
   ShorthandOptions,
   StepPosition,
+  StreamInput,
+  StreamItem,
+  StreamOptions,
   SvgExportOptions,
   ThemeOptions,
   ThemeRegistration,
@@ -85,4 +88,7 @@ export type {
   WaterfallItem,
   WaterfallSeriesOption,
   WaterfallStyle,
+  ZoomEvent,
+  ZoomRange,
+  ZoomRanges,
 } from './api/ordinate-api.js';

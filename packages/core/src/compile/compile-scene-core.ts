@@ -415,6 +415,7 @@ export function compileSceneCore(
         adjustments,
         stackContext,
         ...(config.fullResolution !== undefined && { fullResolution: config.fullResolution }),
+        ...(options.zoom.enabled && !config.fullResolution && { cullToPlot: true }),
       });
 
       if (type === 'line') lines.set(id, result);
@@ -434,7 +435,9 @@ export function compileSceneCore(
         const overflows =
           bounded &&
           ((spec.type === 'line' &&
-            (typeof spec.smooth === 'number' || (s.area?.enabled && spec.stack))) ||
+            (options.zoom.enabled ||
+              typeof spec.smooth === 'number' ||
+              (s.area?.enabled && spec.stack))) ||
             s.traits?.clipBounded ||
             anchorChunkOverflows(chunk, plot) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));

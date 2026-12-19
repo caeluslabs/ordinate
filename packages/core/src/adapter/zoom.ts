@@ -3,6 +3,7 @@ import type { HostEnvironment } from './dom-host.js';
 export function bindZoom(
   el: HTMLElement,
   localPoint: (event: MouseEvent) => [number, number],
+  setCursor: (cursor: string) => void,
   ...[zoom, inside, move]: Parameters<NonNullable<HostEnvironment['bindZoom']>>
 ) {
   const controller = new AbortController();
@@ -11,10 +12,15 @@ export function bindZoom(
   let drag: PointerEvent | undefined;
   let second: PointerEvent | undefined;
   let moved = false;
+  let cursor = '';
+  const set = (next: string) => {
+    if (cursor !== next) setCursor((cursor = next));
+  };
   const finish = (e: PointerEvent) => {
     if (drag?.pointerId === e.pointerId) drag = second;
     else if (second?.pointerId !== e.pointerId) return;
     second = undefined;
+    if (!drag && zoom.pan) set(inside(...localPoint(e)) ? 'grab' : '');
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   };
   if (zoom.wheel)
@@ -48,7 +54,11 @@ export function bindZoom(
     el.addEventListener(
       'pointermove',
       (e) => {
-        if (!drag) return;
+        if (!drag) {
+          if (inside(...localPoint(e))) set('grab');
+          else if (cursor === 'grab') set('');
+          return;
+        }
         if (second) {
           const firstMoving = drag.pointerId === e.pointerId;
           if (!firstMoving && second.pointerId !== e.pointerId) return;
@@ -67,12 +77,20 @@ export function bindZoom(
             dy = e.clientY - drag.clientY;
           if (!moved && Math.hypot(dx, dy) < 4) return;
           drag = e;
+          set('grabbing');
           move({ dx, dy, factor: 1 });
         }
         moved = true;
         e.stopImmediatePropagation();
       },
       { signal, capture: true },
+    );
+    el.addEventListener(
+      'pointerleave',
+      () => {
+        if (!drag && cursor === 'grab') set('');
+      },
+      { signal },
     );
     for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       el.addEventListener(key, finish, { signal });
@@ -118,6 +136,7 @@ export function bindZoom(
     controller.abort();
     if (second) finish(second);
     if (drag) finish(drag);
+    set('');
     if (zoom.pan) el.style.touchAction = previous;
   };
 }

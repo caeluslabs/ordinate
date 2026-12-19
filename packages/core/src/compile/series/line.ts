@@ -1,3 +1,4 @@
+import type { SeriesTable } from '../../data/types.js';
 import type { Curve, Mark } from '../../model/composition.js';
 import { resolveCurve } from '../../model/curve.js';
 import type { SeriesSpec } from '../../model/from-series.js';
@@ -26,6 +27,75 @@ import { mapCoord, type SeriesCompiler } from '../series-compiler.js';
 import { buildCurvePath, areaPath, curveOptions, finishPath, type AnyPoint } from './paths.js';
 
 export { buildCurvePath };
+
+const monoDirCache = new WeakMap<Float64Array, -1 | 0 | 1>();
+const timeColCache = new WeakMap<SeriesTable, Float64Array | null>();
+
+function monotonicDir(arr: Float64Array): -1 | 0 | 1 {
+  let dir = monoDirCache.get(arr);
+  if (dir !== undefined) return dir;
+  dir = 0;
+  const n = arr.length;
+  if (n > 1 && Number.isFinite(arr[0]!)) {
+    let asc = true;
+    let desc = true;
+    for (let i = 1; i < n && (asc || desc); i++) {
+      const v = arr[i]!;
+      const p = arr[i - 1]!;
+      if (!Number.isFinite(v)) {
+        asc = desc = false;
+        break;
+      }
+      if (v < p) asc = false;
+      if (v > p) desc = false;
+    }
+    dir = asc ? 1 : desc ? -1 : 0;
+  }
+  monoDirCache.set(arr, dir);
+  return dir;
+}
+
+function getTimeColumn(table: SeriesTable, field: string, len: number): Float64Array | null {
+  let cached = timeColCache.get(table);
+  if (cached !== undefined) return cached;
+  const xs = new Float64Array(len);
+  const getX = table.col(field);
+  cached = xs;
+  for (let i = 0; i < len; i++) {
+    const raw = getX(i);
+    const ms = raw instanceof Date ? +raw : typeof raw === 'number' ? raw : Date.parse(String(raw));
+    if (!Number.isFinite(ms)) {
+      cached = null;
+      break;
+    }
+    xs[i] = ms;
+  }
+  timeColCache.set(table, cached);
+  return cached;
+}
+
+const bsearch = (arr: Float64Array, lo: number, hi: number, keep: (v: number) => boolean) => {
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (keep(arr[mid]!)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+function findVisibleRange(
+  arr: Float64Array,
+  dir: -1 | 1,
+  domMin: number,
+  domMax: number,
+  pad: number,
+): [number, number, number] {
+  const n = arr.length;
+  const asc = dir === 1;
+  const lo = bsearch(arr, 0, n, (v) => (asc ? v < domMin : v > domMax));
+  const hi = bsearch(arr, lo, n, (v) => (asc ? v <= domMax : v >= domMin));
+  return [Math.max(0, lo - pad), Math.min(n, hi + pad), hi - lo];
+}
 
 /** Registered Scene IR compiler for cartesian `line` & `area` series. */
 export const lineSeriesCompiler: SeriesCompiler = {
@@ -122,17 +192,49 @@ export const lineSeriesCompiler: SeriesCompiler = {
 
     const baseYPx = yBuilt.kind === 'linear' ? linearBaseline(yBuilt.scale) : plot.y + plot.height;
     const len = table.rawData.length;
-    // Store projected coordinates once. Keep full precision through sampling,
-    // then round in place for the interaction columns.
-    const xs = new Float64Array(len);
-    const ys = new Float64Array(len);
-    const bottoms = areaMark && lineSpec.stack ? new Float64Array(len) : undefined;
-    // Complete numeric records and tuples already have a validated value column. If projection
-    // drops a point, compact only the remaining values into a private buffer.
     const sourceValues = table.numericColumn?.(lineSpec.encode.y);
     const sourceX = table.numericColumn?.(lineSpec.encode.x);
-    let values = sourceValues ?? new Float64Array(len);
-    const dataIndices = new Int32Array(len);
+    let winStart = 0;
+    let winEnd = len;
+    let visCount = -1;
+    let xDir: -1 | 0 | 1 = 0;
+    let culled = false;
+    if (ctx.cullToPlot && !lineSpec.stack && xBuilt.kind !== 'band' && len > 2) {
+      const xCol =
+        sourceX ??
+        (xBuilt.kind === 'time' && len > 256
+          ? (getTimeColumn(table, lineSpec.encode.x, len) ?? undefined)
+          : undefined);
+      if (xCol) {
+        xDir = monotonicDir(xCol);
+        if (xDir) {
+          const [d0, d1] = xBuilt.scale.domain.map(Number) as [number, number];
+          const pad = curve === 'linear' || curve.toString().startsWith('step') ? 1 : 2;
+          [winStart, winEnd, visCount] = findVisibleRange(
+            xCol,
+            xDir,
+            Math.min(d0, d1),
+            Math.max(d0, d1),
+            pad,
+          );
+          culled = winStart > 0 || winEnd < len;
+        }
+      }
+    }
+    const winLen = Math.max(0, winEnd - winStart);
+    // Store projected coordinates once. Keep full precision through sampling,
+    // then round in place for the interaction columns.
+    const xs = new Float64Array(winLen);
+    const ys = new Float64Array(winLen);
+    const bottoms = areaMark && lineSpec.stack ? new Float64Array(winLen) : undefined;
+    // Complete numeric records and tuples already have a validated value column. If projection
+    // drops a point, compact only the remaining values into a private buffer.
+    let values = sourceValues
+      ? culled
+        ? sourceValues.subarray(winStart, winEnd)
+        : sourceValues
+      : new Float64Array(winLen);
+    const dataIndices = new Int32Array(winLen);
     const segments: [number, number][] = [];
     let start = 0;
     let totalPoints = 0;
@@ -144,6 +246,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     };
     const seriesRanges =
       lineSpec.stack && yBuilt.kind === 'linear' ? adjustments.stackRanges.get(s.id) : undefined;
+    const activeValues = values;
     // Numeric columns are validated by prepareData. No gaps, getters or row objects here.
     if (
       sourceX &&
@@ -154,14 +257,14 @@ export const lineSeriesCompiler: SeriesCompiler = {
     ) {
       const x = xBuilt.scale,
         y = yBuilt.scale;
-      for (let i = 0; i < len; i++) {
-        xs[i] = x(sourceX[i]!);
-        ys[i] = y(sourceValues[i]!);
-        dataIndices[i] = i;
+      for (let i = winStart, k = 0; i < winEnd; i++, k++) {
+        xs[k] = x(sourceX[i]!);
+        ys[k] = y(sourceValues[i]!);
+        dataIndices[k] = i;
       }
-      totalPoints = len;
+      totalPoints = winLen;
     } else {
-      for (let i = 0; i < len; i++) {
+      for (let i = winStart; i < winEnd; i++) {
         const rawX = getX(i);
         const rawY = getY(i);
         const px = mapCoord(xBuilt, rawX);
@@ -189,8 +292,10 @@ export const lineSeriesCompiler: SeriesCompiler = {
         ys[totalPoints] = py;
         if (bottoms) bottoms[totalPoints] = y0Px;
         dataIndices[totalPoints] = i;
-        if (values === sourceValues && totalPoints !== i) values = values.slice();
-        if (values !== sourceValues) values[totalPoints] = rawY;
+        if (values === activeValues && sourceValues && totalPoints !== i - winStart) {
+          values = activeValues.slice();
+        }
+        if (values !== activeValues || !sourceValues) values[totalPoints] = rawY;
         totalPoints++;
       }
     }
@@ -202,14 +307,20 @@ export const lineSeriesCompiler: SeriesCompiler = {
       allowDecimate && lineSpec.stack
         ? stackSample(ctx, lineSpec.stack, xs.subarray(0, segments[0]?.[1] ?? 0))
         : undefined;
+    const plotRight = plot.x + plot.width;
     let anyDecimated = false;
     let ordered = false;
+    const visiblePoints = culled && visCount >= 0 ? visCount : totalPoints;
     segments.forEach(([start, end], segIdx) => {
       const span = Math.max(1, Math.min(plot.width, Math.abs(xs[end - 1]! - xs[start]!)));
       const indices =
-        allowDecimate && !lineSpec.stack ? decimateIndices(xs, ys, start, end, span) : undefined;
-      // Decimation proved monotonicity. Keep the spatial grid for vertical lines.
-      if (indices && segments.length === 1 && xs[start] !== xs[end - 1]) ordered = true;
+        allowDecimate && !lineSpec.stack
+          ? decimateIndices(xs, ys, start, end, span, plot.x, plotRight)
+          : undefined;
+      // Decimation or monotonic X culling proved monotonicity. Keep the spatial grid for vertical lines.
+      if ((indices || xDir !== 0) && segments.length === 1 && xs[start] !== xs[end - 1]) {
+        ordered = true;
+      }
       if (sample || indices) anyDecimated = true;
       const topPts: AnyPoint[] = [];
       const bottomPts: AnyPoint[] = [];
@@ -234,7 +345,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
     });
 
     const suppressMarkers =
-      allowDecimate && (anyDecimated || (totalPoints > 1 && plot.width / (totalPoints - 1) < 6));
+      allowDecimate &&
+      (anyDecimated || (visiblePoints > 1 && plot.width / (visiblePoints - 1) < 6));
     return finishPath(
       ctx,
       nodes,

@@ -1,6 +1,7 @@
 import { createAnimator, shouldAnimate } from '../animate/reconciler.js';
 import { bindZoom } from '../adapter/zoom.js';
-import { changeView } from '../chart/viewport.js';
+import { applyZoomRanges, changeView, viewRanges } from '../chart/viewport.js';
+import { createStreamStore } from '../data/stream.js';
 import { builtin } from '../registry/builtin.js';
 import { createAriaOverlay } from '../adapter/aria-overlay.js';
 import { createTooltipOverlay } from '../adapter/tooltip-overlay.js';
@@ -18,6 +19,12 @@ export const animate: Registration = /* @__PURE__ */ builtin('component', 'anima
 export const zoom: Registration = /* @__PURE__ */ builtin('component', 'zoom', {
   bindZoom,
   changeView,
+  applyZoomRanges,
+  viewRanges,
+});
+
+export const stream: Registration = /* @__PURE__ */ builtin('component', 'stream', {
+  createStreamStore,
 });
 
 /** Interactive tooltip component registration for `Chart.use(tooltip)`. */

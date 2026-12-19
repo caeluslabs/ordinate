@@ -70,22 +70,34 @@ export const scatterSeriesCompiler: SeriesCompiler = {
     const anchors: DatumAnchor[] = [];
     const { encode } = spec;
     const { size } = s;
+    const sizeMax = table.sizeMax ?? size?.max ?? 0;
     const { radius = size ? 20 : 4, shape = 'circle' } = (s.style ?? {}) as ScatterStyle;
     const style = {
       fill: baseColor,
       ...resolveStyleColors(s.style, theme, `series[${seriesIndex}].style`),
     };
+    const { plot, cullToPlot } = ctx;
+    const plotRight = plot.x + plot.width;
+    const plotBottom = plot.y + plot.height;
+    if (size && !(sizeMax > 0))
+      return { nodes, anchors, meta: { seriesId: s.id, type: s.type, states } };
     table.rows.forEach((row, dataIndex) => {
       const amount = size ? (row[size.field] as number) : 1;
       if (!amount) return;
-      const r = size ? radius * Math.sqrt(amount / size.max) : radius;
+      const r = size ? radius * Math.sqrt(amount / sizeMax) : radius;
       const value = row[encode.y] as number;
       const px = xAxis.scale(row[encode.x] as number);
       const py = yAxis.scale(value);
       if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+      const color = encodeColor(row, encode.color, style.fill);
+      if (
+        cullToPlot &&
+        (px + r < plot.x || px - r > plotRight || py + r < plot.y || py - r > plotBottom)
+      ) {
+        return;
+      }
       const x = round(px);
       const y = round(py);
-      const color = encodeColor(row, encode.color, style.fill);
       nodes.push({
         kind: 'circle',
         cx: x,

@@ -9,15 +9,28 @@ export function decimateIndices(
   start: number,
   end: number,
   pixelWidth: number,
+  viewMin?: number,
+  viewMax?: number,
 ): number[] | undefined {
   const n = end - start;
-  const buckets = Math.max(1, Math.floor(pixelWidth));
-  if (n <= buckets * 2 || pixelWidth <= 0) return;
+  if (n <= 2 || pixelWidth <= 0) return;
   const first = xs[start]!;
   const last = xs[end - 1]!;
-  const xMin = Math.min(first, last);
-  const xSpan = Math.abs(last - first);
-  const out = [start];
+  const ascending = last >= first;
+  const xMin = ascending ? first : last;
+  const xMax = ascending ? last : first;
+  const clipped =
+    viewMin !== undefined && viewMax !== undefined && (xMin < viewMin || xMax > viewMax);
+  const buckets = Math.max(
+    1,
+    Math.floor(clipped ? Math.min(xMax, viewMax) - Math.max(xMin, viewMin) : pixelWidth),
+  );
+  if (!clipped && n <= buckets * 2) return;
+  const xLo = clipped ? Math.max(xMin, viewMin) : xMin;
+  const xSpan = clipped ? Math.min(xMax, viewMax) - xLo : xMax - xMin;
+  let left = -1;
+  let right = -1;
+  const out: number[] = [];
   let curBucket = -1;
   let minIdx = -1;
   let maxIdx = -1;
@@ -31,10 +44,17 @@ export function decimateIndices(
   let prev = first;
   for (let i = start; i < end; i++) {
     const x = xs[i]!;
-    if (last >= first ? x < prev : x > prev) return;
+    if (ascending ? x < prev : x > prev) return;
     prev = x;
+    if (clipped) {
+      if (x < viewMin || x > viewMax) {
+        if (x < viewMin === ascending) left = i;
+        else if (right < 0) right = i;
+        continue;
+      }
+    }
     const bucket =
-      xSpan === 0 ? 0 : Math.min(buckets - 1, Math.floor(((x - xMin) / xSpan) * buckets));
+      xSpan === 0 ? 0 : Math.min(buckets - 1, Math.floor(((x - xLo) / xSpan) * buckets));
     if (bucket !== curBucket) {
       flushBucket();
       curBucket = bucket;
@@ -45,6 +65,9 @@ export function decimateIndices(
     }
   }
   flushBucket();
-  out.push(end - 1);
+  if (!clipped || (first >= viewMin && first <= viewMax)) out.unshift(start);
+  if (!clipped || (last >= viewMin && last <= viewMax)) out.push(end - 1);
+  if (left >= 0 && out[0] !== left) out.unshift(left);
+  if (right >= 0 && out[out.length - 1] !== right) out.push(right);
   return out.length < n ? out : undefined;
 }

@@ -101,6 +101,16 @@ export function createBrowserHost(
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
+  const setCursor = (cursor: string): void => {
+    if (cursor) {
+      prevCursor ??= el.style.cursor;
+      el.style.cursor = cursor;
+    } else if (prevCursor !== null) {
+      el.style.cursor = prevCursor;
+      prevCursor = null;
+    }
+  };
+
   function listen<K extends keyof HTMLElementEventMap>(
     type: K,
     handler: (event: HTMLElementEventMap[K]) => void,
@@ -180,7 +190,7 @@ export function createBrowserHost(
     bindZoom(...args) {
       return registry
         .require<{ bindZoom: typeof bindZoom }>('component', 'zoom')
-        .bindZoom(el, localPoint, ...args);
+        .bindZoom(el, localPoint, setCursor, ...args);
     },
     bindPointer(handlers) {
       const click = listen('click', (e) => handlers.onClick(...localPoint(e), e));
@@ -238,15 +248,7 @@ export function createBrowserHost(
       }
       tip?.set(state);
     },
-    setCursor(cursor) {
-      if (cursor) {
-        prevCursor ??= el.style.cursor;
-        el.style.cursor = cursor;
-      } else if (prevCursor !== null) {
-        el.style.cursor = prevCursor;
-        prevCursor = null;
-      }
-    },
+    setCursor,
     ...(typeof window !== 'undefined' &&
       typeof window.requestAnimationFrame === 'function' && {
         requestFrame(cb) {

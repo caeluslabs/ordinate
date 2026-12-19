@@ -10,7 +10,7 @@ import type { GroupNode, Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { Chart as AllChart, OrdinateError as AllError, all } from './all.js';
 import { Chart as BuiltinChart } from './builtin-chart.js';
-import { a11y, animate, annotations, axis, legend, title, tooltip } from './components.js';
+import { a11y, animate, annotations, axis, legend, stream, title, tooltip } from './components.js';
 import { Chart as CoreChart, OrdinateError as CoreError } from './core.js';
 import { canvas, svg } from './renderers.js';
 import { bar, heatmap, histogram, line, pie, radar, scatter } from './series.js';
@@ -391,6 +391,38 @@ describe('A10 modular subpath entries and Chart.use', () => {
       (n): n is GroupNode => n.kind === 'group' && n.id === 'series-hist',
     );
     expect(group?.children.length).toBeGreaterThan(0);
+    chart.dispose();
+  });
+
+  it('registers stream modularly in /core and rejects it until registered', async () => {
+    const env = createTestHostEnv(360, 220);
+    const registry = createRegistry();
+    registry.use([line as never, canvas as never]);
+
+    expect(
+      () =>
+        new InternalCoreChart(
+          '#chart',
+          { type: 'line', data: [1, 2], stream: { maxPoints: 5 } },
+          undefined,
+          { registry, adapter: env.adapter, host: env.host },
+        ),
+    ).toThrowError(/Unknown component 'stream'/);
+
+    registry.use([stream as never]);
+    const chart = new InternalCoreChart(
+      '#chart',
+      { type: 'line', id: 's', data: [1, 2], stream: { maxPoints: 3 } },
+      undefined,
+      { registry, adapter: env.adapter, host: env.host },
+    );
+    chart.append([3, 4]);
+    await chart.flush();
+    const group = env.lastScene!.root.children.find(
+      (n): n is GroupNode => n.kind === 'group' && n.id === 'series-s',
+    );
+    const circles = group?.children.filter((n) => n.kind === 'circle') ?? [];
+    expect(circles).toHaveLength(3);
     chart.dispose();
   });
 });
