@@ -1,5 +1,19 @@
 # @caelushq/ordinate
 
+## 0.10.0
+
+### Minor Changes
+
+- e8d32b9: Improve zoom and pan for large datasets (visible-window decimation, viewport culling, 1,000,000x zoom depth, rAF gesture coalescing, grab/grabbing cursors, `setZoom()`/`resetZoom()`, and `'zoom'` event) and add tree-shakeable streaming data support (`stream` component, `stream: { maxPoints }`, and `chart.append()`).
+
+### Patch Changes
+
+- 25b95a6: Speed up opening large accessible data tables and reduce bundled code for all 13 individual chart imports.
+- fec3efd: Speed up numeric point replacement on fixed linear axes and reduce animation allocations. Preserve duplicate marks in exit transitions even when they share a scene node.
+- 7852ebb: Speed up animation when marks change order, reduce the memory used by expanded accessibility tables, and release chart data and browser resources even when a disposed controller stays reachable.
+- 625cafa: Provide a standalone browser build as a CI download with all chart types and a precompressed copy. The npm entry points are unchanged.
+- 5b843af: Speed up animation updates when marks retain their order, reduce memory use for stacked charts and share layout and geometry calculations across chart types.
+
 ## 0.9.1
 
 ### Patch Changes
