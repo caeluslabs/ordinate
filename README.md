@@ -263,7 +263,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Interactive tooltip, interactive legend toggling, zoom/pan, streaming (`stream` + `chart.append()`), and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
-- [x] Automated Chromium, Firefox and WebKit suite (`e2e/*.spec.ts`, CI `browser-smoke` job)
+- [x] Automated Chromium, Firefox and WebKit suite (`e2e/*.spec.ts`, CI `browser` job: Chromium and WebKit on PRs, Firefox also on pushes to `main`)
 - [x] npm distribution with ESM, CJS and declaration files
 - [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmarks (including streaming stress, 30-min memory soak, and zoom/pan FPS)
 - [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
