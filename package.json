@@ -20,6 +20,9 @@
     "check:dist": "node scripts/check-dist.mjs",
     "bench": "node scripts/bench.mjs",
     "bench:browser": "node scripts/bench-browser.mjs",
+    "bench:stream": "node scripts/bench-stream.mjs",
+    "bench:stream:memory": "node scripts/bench-stream-memory.mjs",
+    "bench:zoom": "node scripts/bench-zoom.mjs",
     "test:visual": "node scripts/test-browser-pixels.mjs && node scripts/bench-optional.mjs --tables-only",
     "test:e2e": "playwright test"
   },

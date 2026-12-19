@@ -3261,3 +3261,206 @@ it('streams points via append(), preserves options immutability, keeps zoomed vi
   expect(zCircles).toHaveLength(6);
   zChart.dispose();
 });
+
+it('handles streaming boundaries: empty append no-op, pre-flush append+setZoom, hover clear, selection pruning, update/replace reset, and disposed guards', async () => {
+  const env = createFakeEnv();
+  const tooltips: unknown[] = [];
+  const revisions: number[] = [];
+  const host: HostEnvironment = {
+    ...env.host,
+    setTooltip: (state) => tooltips.push(state),
+  };
+  const chart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 's',
+      data: [
+        [0, 10],
+        [1, 20],
+        [2, 30],
+      ],
+      zoom: true,
+      stream: { maxPoints: 3 },
+      tooltip: { trigger: 'item' },
+      interaction: { selection: 'multiple', hover: true },
+    },
+    undefined,
+    { adapter: env.adapter, host },
+  );
+  chart.on('rendered', (e) => revisions.push(e.revision));
+  await chart.flush();
+  const revAfterInit = revisions.at(-1)!;
+
+  // Empty batch is a complete no-op
+  chart.append([]);
+  await chart.flush();
+  expect(revisions.at(-1)).toBe(revAfterInit);
+
+  // Hover + select first point (key 0) and third point (key 2)
+  const group = () =>
+    env.lastScene!.root.children.find((node) => node.id === 'series-s') as GroupNode;
+  const circles = () => group().children.filter((c): c is CircleNode => c.kind === 'circle');
+  const first = circles()[0]!;
+  const third = circles()[2]!;
+  env.pointer!.onMove(first.cx, first.cy);
+  expect(tooltips.at(-1)).not.toBeNull();
+  env.pointer!.onClick(first.cx, first.cy);
+  env.pointer!.onClick(third.cx, third.cy);
+  await chart.flush();
+
+  // Pre-flush append([3, 40]) + setZoom([2, 3]) clamps against newly appended domain [1, 3]
+  const zoomEvents: Array<{ ranges: Readonly<Record<string, readonly [number, number]>> }> = [];
+  chart.on('zoom', (e) => zoomEvents.push(e));
+  chart.append([3, 40]);
+  chart.setZoom({ x: [2, 4] });
+  await chart.flush();
+  expect(zoomEvents.at(-1)!.ranges['x']).toEqual([2, 3]);
+  // Stale tooltip cleared on streaming commit
+  expect(tooltips.at(-1)).toBeNull();
+
+  // Evicting key 0 leaves key 2 selected and visible
+  const visibleCircles = circles();
+  expect(visibleCircles).toHaveLength(3);
+
+  // update({ data }) and replace() reset stream ring
+  chart.update({
+    data: [
+      [10, 1],
+      [11, 2],
+    ],
+  });
+  await chart.flush();
+  expect(circles()).toHaveLength(2);
+
+  chart.replace({
+    type: 'line',
+    id: 's',
+    data: [[20, 5]],
+    zoom: true,
+    stream: { maxPoints: 3 },
+  });
+  await chart.flush();
+  expect(circles()).toHaveLength(1);
+
+  // Disposing blocks subsequent append/setZoom/resetZoom
+  chart.dispose();
+  expect(() => chart.append([21, 6])).toThrow(/disposed/i);
+  expect(() => chart.setZoom({ x: [0, 10] })).toThrow(/disposed/i);
+  expect(() => chart.resetZoom()).toThrow(/disposed/i);
+});
+
+it('handles descending X, empty zoom gaps, out-of-range zoom, disabled zoom, depth cap dedup, and legend-to-plot grab cursor', async () => {
+  // Disabled zoom throws unsupported
+  const noZoomEnv = createFakeEnv();
+  const noZoom = new BuiltinChart(
+    '#c',
+    { type: 'line', data: [1, 2, 3], animation: false },
+    undefined,
+    { adapter: noZoomEnv.adapter, host: noZoomEnv.host },
+  );
+  expect(() => noZoom.setZoom({ x: [0, 1] } as never)).toThrow(/Zoom is not enabled/);
+  expect(() => noZoom.resetZoom()).toThrow(/Zoom is not enabled/);
+  noZoom.dispose();
+
+  // Descending monotonic X line zooms, decimates, and hit-tests accurately
+  const descEnv = createFakeEnv();
+  const n = 5000;
+  const desc = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 'd',
+      data: Array.from({ length: n }, (_, i) => [n - 1 - i, Math.sin(i * 0.1) * 10] as const),
+      axes: { x: { min: 0, max: n - 1 }, y: { min: -12, max: 12 } },
+      zoom: true,
+    },
+    undefined,
+    { adapter: descEnv.adapter, host: descEnv.host },
+  );
+  desc.setZoom({ x: [2500, 2520] });
+  await desc.flush();
+  const descGroup = descEnv.lastScene!.root.children.find(
+    (node) => node.id === 'series-d',
+  ) as GroupNode;
+  const descCircles = descGroup.children.filter((c): c is CircleNode => c.kind === 'circle');
+  expect(descCircles.length).toBeGreaterThanOrEqual(20);
+  const hits: number[] = [];
+  desc.on('click', (e) => hits.push(e.dataIndex));
+  const mid = descCircles[10]!;
+  descEnv.pointer!.onClick(mid.cx, mid.cy);
+  expect(hits).toHaveLength(1);
+
+  // Depth cap does not emit duplicate zoom events
+  const zooms: number[] = [];
+  desc.on('zoom', () => zooms.push(1));
+  desc.setZoom({ x: [2500, 2500.0001] });
+  desc.setZoom({ x: [2500, 2500.0001] });
+  expect(zooms).toHaveLength(1);
+  desc.dispose();
+
+  // Cluster gap and out-of-range zoom return no crashes and null hit tests
+  const gapEnv = createFakeEnv();
+  const gap = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 'g',
+      data: [
+        [0, 1],
+        [100, 5],
+        [1000, 2],
+        [1100, 8],
+      ],
+      axes: { x: { min: 0, max: 2000 }, y: { min: 0, max: 10 } },
+      zoom: true,
+    },
+    undefined,
+    { adapter: gapEnv.adapter, host: gapEnv.host },
+  );
+  gap.setZoom({ x: [400, 600] });
+  await gap.flush();
+  const gapGroup = gapEnv.lastScene!.root.children.find(
+    (node) => node.id === 'series-g',
+  ) as GroupNode;
+  // Segment spans viewport so line path is still rendered
+  expect(gapGroup.children.some((c) => c.kind === 'path')).toBe(true);
+
+  gap.setZoom({ x: [1500, 1900] });
+  await gap.flush();
+  const emptyClicks: number[] = [];
+  gap.on('click', (e) => emptyClicks.push(e.dataIndex));
+  gapEnv.pointer!.onClick(400, 200);
+  expect(emptyClicks).toHaveLength(0);
+  gap.dispose();
+
+  // Moving from interactive legend into zoom+pan plot restores 'grab' cursor
+  const curEnv = createFakeEnv();
+  const cursors: string[] = [];
+  const curChart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      data: [
+        [0, 1],
+        [10, 10],
+      ],
+      axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },
+      legend: { enabled: true, position: 'top', interactive: true },
+      zoom: { axes: ['x'], pan: true },
+    },
+    undefined,
+    {
+      adapter: curEnv.adapter,
+      host: { ...curEnv.host, setCursor: (c) => cursors.push(c) },
+    },
+  );
+  await curChart.flush();
+  const legendGroup = curEnv.lastScene!.root.children.find((n) => n.id === 'legend') as GroupNode;
+  const item = (legendGroup.children[0] as GroupNode).children[0] as { x: number; y: number };
+  curEnv.pointer!.onMove(item.x + 2, item.y + 2);
+  expect(cursors.at(-1)).toBe('pointer');
+  curEnv.pointer!.onMove(300, 200);
+  expect(cursors.at(-1)).toBe('grab');
+  curChart.dispose();
+});

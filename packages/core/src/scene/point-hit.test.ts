@@ -82,7 +82,8 @@ describe('full-resolution line hit testing', () => {
         ],
       },
     });
-    expect(index.ordered).toBeFalsy();
+    expect(index.ordered).toBe(true);
     expect(findNearestPointHit(index, x + 2, y)).toBeNull();
+    expect(findNearestPointHit(index, x, y, 0)?.ref.dataIndex).toBe(0);
   });
 });

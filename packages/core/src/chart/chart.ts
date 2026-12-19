@@ -227,6 +227,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #pendingZoomFrame: (() => void) | null = null;
   #viewAxes?: CanonicalOptions['axes'] | undefined;
   #streamStore: StreamStore | null = null;
+  #streamDirty = false;
   #stopKeyboard: (() => void) | null = null;
   #size: { width: number; height: number };
   #dpr: number;
@@ -400,6 +401,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!this.#canonical.zoom.enabled) {
       throw new OrdinateError('unsupported', 'Zoom is not enabled', { path: 'zoom' });
     }
+    if (this.#streamDirty && this.#streamStore) this.#syncStreamData();
     const z = this.#registry.require<ZoomComponentDefinition>('component', 'zoom');
     const cur = this.#viewAxes ?? this.#canonical.axes;
     const next = fn(z, cur);
@@ -620,22 +622,36 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     });
   }
 
+  #syncStreamData(): void {
+    this.#streamDirty = false;
+    this.#session!.dataResult = prepareData(
+      this.#canonical,
+      this.#hiddenLegend.series,
+      this.#streamStore!.tables(),
+    );
+    this.#selectedKeys = this.#pruneSelection(
+      this.#canonical,
+      this.#dataResult,
+      this.#hiddenLegend,
+    );
+    this.#cachedSelectedMarks = undefined;
+  }
+
   #commit(flags: number, revision: number): void {
     this.#syncSize('dpr');
     if (flags & Dirty.DATA) {
-      this.#session!.dataResult = prepareData(
-        this.#canonical,
-        this.#hiddenLegend.series,
-        this.#streamStore ? this.#streamStore.tables() : this.#dataResult.tables,
-      );
       if (this.#streamStore) {
-        this.#selectedKeys = this.#pruneSelection(
+        this.#syncStreamData();
+        this.#hovered = null;
+        this.#hideTooltip();
+      } else {
+        this.#session!.dataResult = prepareData(
           this.#canonical,
-          this.#dataResult,
-          this.#hiddenLegend,
+          this.#hiddenLegend.series,
+          this.#dataResult.tables,
         );
+        this.#cachedSelectedMarks = undefined;
       }
-      this.#cachedSelectedMarks = undefined;
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.#layout;
     if (layoutChanged) this.#lineCache = undefined;
@@ -877,7 +893,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#canonical.legend.interactive && hitTestLegend(this.#layout, x, y) !== null;
     if (onLegend !== this.#legendHovered) {
       this.#legendHovered = onLegend;
-      this.#host.setCursor?.(onLegend || this.#hovered ? 'pointer' : '');
+      this.#host.setCursor?.(
+        onLegend || this.#hovered
+          ? 'pointer'
+          : this.#canonical.zoom.enabled &&
+              this.#canonical.zoom.pan &&
+              this.#layout &&
+              containsPoint(this.#layout.plot, x, y)
+            ? 'grab'
+            : '',
+      );
     }
     if (onLegend) {
       this.#setHovered(null, x, y, event);
@@ -1001,6 +1026,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     // Commit only after validation + data preparation succeed.
     this.#streamStore = nextStreamStore;
+    this.#streamDirty = false;
     this.#session!.rawOptions = candidateRaw;
     this.#session!.canonical = candidateCanonical;
     this.#syncBindings();
@@ -1137,6 +1163,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       throw new OrdinateError('unsupported', 'Streaming is not enabled', { path: 'stream' });
     }
     if (this.#streamStore.appendArgs(args, this.#canonical, this.#dataResult.axes)) {
+      this.#streamDirty = true;
       this.#cachedSelectedMarks = undefined;
       this.#invalidateGeometry();
       this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);

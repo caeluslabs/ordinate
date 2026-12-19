@@ -59,6 +59,7 @@ export function indexPoints(cols: AnchorColumns, scene?: Scene): PointGeometry {
   }
   return {
     count,
+    ...(cols.ordered && !seriesIndices && { ordered: true }),
     xs,
     ys,
     dataIndices,

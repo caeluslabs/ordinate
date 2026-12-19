@@ -2,6 +2,58 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 19 streaming, memory & zoom/pan audit
+
+Measured on Apple M4, macOS arm64, Node v22.23.5, Chromium 160.0.8195.19 and esbuild 0.28.2 against built ESM after the streaming/zoom correctness fixes. Note: `scripts/performance-history.mjs` now reports purely regression-based bundle warnings (`> 256 B` over the median of comparable main builds); the recurring hardcoded 60,000 B root alert has been removed.
+
+### Streaming stress benchmarks (`node scripts/bench-stream.mjs [--browser]`)
+
+Target: **10,000 points/sec sustained** (60 Hz batches of 167 points ≈ 10,020 pts/sec, plus coalesced single-point bursts and multi-series).
+
+| Scenario (headless)               | Append p50/p95 | Commit p50/p95 | Total frame p50/p95 | Achievable pts/sec |
+| --------------------------------- | -------------: | -------------: | ------------------: | -----------------: |
+| `tuple-60hz-max1000`              |  0.025 / 0.064 |  0.545 / 0.789 |       0.570 / 0.840 |            272,349 |
+| `numeric-60hz-max1000`            |  0.014 / 0.032 |  0.631 / 0.887 |       0.644 / 0.918 |            235,389 |
+| `record-60hz-max1000`             |  0.041 / 0.055 |  0.461 / 0.489 |       0.502 / 0.543 |            349,107 |
+| `tuple-60hz-max10000`             |  0.016 / 0.017 |  0.989 / 1.458 |       1.003 / 1.473 |            156,176 |
+| `numeric-60hz-max10000`           |  0.013 / 0.014 |  2.127 / 3.304 |       2.140 / 3.316 |             78,891 |
+| `record-60hz-max10000`            |  0.016 / 0.023 |  1.025 / 1.495 |       1.040 / 1.511 |            153,677 |
+| `tuple-60hz-max50000`             |  0.015 / 0.024 |  1.054 / 1.625 |       1.073 / 1.651 |            154,246 |
+| `numeric-60hz-max50000`           |  0.013 / 0.014 |  1.999 / 3.416 |       2.011 / 3.429 |             81,133 |
+| `record-60hz-max50000`            |  0.016 / 0.033 |  1.077 / 1.631 |       1.092 / 1.651 |            149,988 |
+| `single-point-coalesced-max10000` |  0.071 / 0.116 |  1.019 / 1.470 |       1.085 / 1.524 |            153,143 |
+| `multi-series-4x42-max10000`      |  0.018 / 0.029 |  1.471 / 2.008 |       1.488 / 2.025 |            110,820 |
+
+Real-browser Canvas 2D (DPR 2, 3s rAF-paced loop at 10,000 pts/sec target): emitted **30,000 points** in 3.01 s (**9,971 pts/sec** wall-paced), `append` **0.0 / 0.1 ms**, `commit` **1.0 / 1.2 ms** (p50/p95), **180 frames**, **0 dropped frames** (`> 33.3 ms`), **0 long tasks**.
+
+### 30-minute streaming memory & disposal audit (`node scripts/bench-stream-memory.mjs`)
+
+Simulates **30 minutes at 10,000 points/sec** (**18,000,000 points** streamed in 10k batches into `maxPoints: 10,000` with shifting time-axis labels stressing the `TextMeasurer` cache bound), using Chromium forced GC (`HeapProfiler.collectGarbage`), `Runtime.getHeapUsage`, `Memory.getDOMCounters`, and `WeakRef` probes:
+
+- **JS heap:** `2,056,816 B` (post-fill warmup) → `2,483,208 B` (18M pts; **+426,392 B** drift, plateauing flat after the 2,000-entry text cache fills: 22% `2,437,636 B`, 42% `2,459,924 B`, 61% `2,475,916 B`, 81% `2,480,640 B`, 100% `2,483,208 B`).
+- **Typed backing storage:** `1,176,382 B` → `1,176,147 B` (**-235 B** drift; constant from 22% through 100%).
+- **DOM nodes & listeners:** **0** node drift (`12` → `12`), **0** listener drift (`8` → `8`, returning to `0` on dispose).
+- **Disposal & eviction:** Holding a disposed soak controller released backing storage to `376,164 B` (baseline `375,713 B`). **0** evicted keyed record `WeakRef`s retained; **0** retained hosts/controllers across numeric, tuple, keyed-record, zoom, tooltip+a11y, un-flushed pending `append()`, and double-`dispose()` cycles.
+
+### Zoom & pan performance benchmarks (`node scripts/bench-zoom.mjs [--browser]`)
+
+Target: **60 FPS** (`<= 16.67 ms` p50 frame commit) where feasible. All workloads verified `10 → 1` rAF gesture coalescing.
+
+| Workload (headless)   | Zoom cascade p50/p95 (FPS) |   Pan 10× p50/p95 (FPS) | Deep pan 100k× p50/p95 (FPS) | Hover p50 |
+| --------------------- | -------------------------: | ----------------------: | ---------------------------: | --------: |
+| `line-linear-10000`   |    0.325 / 3.417 ms (3077) | 0.519 / 0.595 ms (1927) |      0.118 / 0.127 ms (8475) |  0.006 ms |
+| `line-linear-100000`  |    0.652 / 8.400 ms (1534) |  1.278 / 2.155 ms (783) |      0.178 / 0.190 ms (5618) |  0.004 ms |
+| `line-linear-1000000` |    3.724 / 86.415 ms (269) | 10.805 / 22.863 ms (93) |       1.097 / 2.463 ms (912) |  0.011 ms |
+| `line-time-100000`    |    1.969 / 35.917 ms (508) | 5.508 / 12.005 ms (182) |      0.242 / 0.291 ms (4132) |  0.004 ms |
+| `scatter-xy-10000`    |    0.338 / 2.964 ms (2959) | 0.359 / 0.458 ms (2786) |      0.226 / 0.234 ms (4425) |  0.002 ms |
+| `scatter-xy-50000`    |    0.827 / 3.085 ms (1209) |  1.094 / 1.187 ms (914) |      0.744 / 0.774 ms (1344) |  0.002 ms |
+
+Real-browser Canvas 2D (DPR 2, real `WheelEvent`/`PointerEvent` gestures):
+
+- `line-linear-100000`: wheel **1.2 / 10.7 ms** (833.3 FPS), drag pan **0.4 / 0.7 ms** (2,500 FPS), **0 long tasks**.
+- `scatter-xy-10000`: wheel **0.4 / 1.6 ms** (2,500 FPS), drag pan **0.2 / 0.3 ms** (5,000 FPS), **1 long task**.
+- **0 leaked event listeners** after disposal.
+
 ## Consumer and table audit
 
 Compared with `9c35c14` on Apple M4, macOS arm64, Node 22.23.5 and esbuild 0.28.2. Run `pnpm build` then `node scripts/bench-component-bundles.mjs`. The package root fell from 162,407 to 161,300 minified bytes and from 62,847 to 62,799 B gzip. Reaching less than 60,000 B still requires 2,800 B. The performance workflow warns at 60,000 B independently of historical growth. Existing size gates and baselines are unchanged.

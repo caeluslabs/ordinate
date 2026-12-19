@@ -126,7 +126,9 @@ export function changeView(
     data,
     current,
     (id, lo, hi, extent, minSpan, curMin, curMax, toU) => {
-      const pos = layout.axes.get(id)!.position;
+      const axisLayout = layout.axes.get(id);
+      if (!axisLayout) return;
+      const pos = axisLayout.position;
       const horiz = pos === 'top' || pos === 'bottom';
       const px = horiz ? layout.plot.width : layout.plot.height;
       if (!(px > 0)) return;
