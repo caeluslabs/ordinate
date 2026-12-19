@@ -518,6 +518,20 @@ select {
   color: #36425a;
   font-weight: 500;
 }
+.stream-controls,
+.zoom-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stream-reading,
+.zoom-reading {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .stacking,
 .x-axis {
   margin-left: auto;
@@ -572,7 +586,8 @@ select {
 .display-options label > span:first-child {
   width: 98px;
 }
-.radar-max input {
+.radar-max input,
+.stream-window input {
   width: 92px;
   padding: 6px 8px;
   font: inherit;
@@ -976,6 +991,9 @@ h2 button:disabled {
 }
 .source .string {
   color: #06746e;
+}
+.source .comment {
+  color: #7e8ca4;
 }
 .source:has([aria-invalid='true']) footer {
   background: #fff3f3;

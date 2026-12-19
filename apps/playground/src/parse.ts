@@ -18,8 +18,33 @@ export class CodeError extends Error {
   }
 }
 
-function optionsNode(source: string): AnyNode {
-  const config = { ecmaVersion: 'latest', sourceType: 'module' } as const;
+export type ResolveElided = (
+  path: string,
+  head: readonly unknown[],
+  tail: readonly unknown[],
+  omitted: number,
+) => readonly unknown[] | undefined;
+
+interface OmittedComment {
+  readonly start: number;
+  readonly end: number;
+  readonly count: number;
+}
+
+const omittedPattern = /^\s*(?:\.{3}|…)\s*([\d,]+)\s+more\s+(?:points|items)\s*$/;
+
+function optionsNode(source: string, comments: OmittedComment[]): AnyNode {
+  const config = {
+    ecmaVersion: 'latest',
+    sourceType: 'module',
+    onComment(isBlock: boolean, text: string, start: number, end: number) {
+      if (isBlock) return;
+      const match = omittedPattern.exec(text);
+      if (!match) return;
+      const count = Number(match[1]!.replaceAll(',', ''));
+      if (Number.isInteger(count) && count > 0) comments.push({ start, end, count });
+    },
+  } as const;
   if (source.trimStart().startsWith('{')) {
     const obj = parseExpressionAt(source, 0, config);
     if (!/^\s*;?\s*$/.test(source.slice(obj.end)))
@@ -67,7 +92,13 @@ function optionsNode(source: string): AnyNode {
 
 // Decode the supported literal subset. Never run user-supplied statements, property
 // access, getters or calls. Retain offsets for engine diagnostics such as series[1].data.
-function read(node: AnyNode, positions: Map<string, number>, path = ''): unknown {
+function read(
+  node: AnyNode,
+  positions: Map<string, number>,
+  path = '',
+  comments: readonly OmittedComment[] = [],
+  resolveElided?: ResolveElided,
+): unknown {
   positions.set(path, node.start);
   switch (node.type) {
     case 'Literal':
@@ -80,16 +111,49 @@ function read(node: AnyNode, positions: Map<string, number>, path = ''): unknown
         return node.value;
       break;
     case 'UnaryExpression': {
-      const value = read(node.argument, positions, path);
+      const value = read(node.argument, positions, path, comments, resolveElided);
       if (typeof value === 'number' && (node.operator === '-' || node.operator === '+'))
         return node.operator === '-' ? -value : value;
       break;
     }
-    case 'ArrayExpression':
+    case 'ArrayExpression': {
+      const direct = comments.filter(
+        (c) =>
+          c.start >= node.start &&
+          c.end <= node.end &&
+          !node.elements.some((el) => el && c.start >= el.start && c.end <= el.end),
+      );
+      if (direct.length > 1) {
+        throw new CodeError(
+          'Only one omitted-points placeholder is supported per array',
+          direct[1]!.start,
+        );
+      }
+      if (direct.length === 1) {
+        const placeholder = direct[0]!;
+        const found = node.elements.findIndex((el) => el && el.start > placeholder.start);
+        const split = found < 0 ? node.elements.length : found;
+        const parseSlice = (slice: typeof node.elements, offset: number) =>
+          slice.map((value, i) => {
+            if (!value) throw new CodeError('Use null for a missing value', node.start);
+            return read(value, positions, `${path}[${offset + i}]`, comments, resolveElided);
+          });
+        const head = parseSlice(node.elements.slice(0, split), 0);
+        const tail = parseSlice(node.elements.slice(split), split + placeholder.count);
+        const middle = resolveElided?.(path, head, tail, placeholder.count);
+        if (!middle || middle.length !== placeholder.count) {
+          throw new CodeError(
+            'Replace the omitted-points comment with data or revert',
+            placeholder.start,
+          );
+        }
+        return [...head, ...middle, ...tail];
+      }
       return node.elements.map((value, i) => {
         if (!value) throw new CodeError('Use null for a missing value', node.start);
-        return read(value, positions, `${path}[${i}]`);
+        return read(value, positions, `${path}[${i}]`, comments, resolveElided);
       });
+    }
     case 'ObjectExpression': {
       const result: Record<string, unknown> = {};
       for (const prop of node.properties) {
@@ -112,7 +176,13 @@ function read(node: AnyNode, positions: Map<string, number>, path = ''): unknown
           throw new CodeError('Unsupported option name', prop.start);
         if (Object.hasOwn(result, key))
           throw new CodeError(`Duplicate option “${key}”`, prop.start);
-        result[key] = read(prop.value, positions, path ? path + '.' + key : key);
+        result[key] = read(
+          prop.value,
+          positions,
+          path ? path + '.' + key : key,
+          comments,
+          resolveElided,
+        );
       }
       return result;
     }
@@ -122,7 +192,7 @@ function read(node: AnyNode, positions: Map<string, number>, path = ''): unknown
         node.callee.name === 'Date' &&
         node.arguments.length === 1
       ) {
-        const value = read(node.arguments[0]!, positions, path);
+        const value = read(node.arguments[0]!, positions, path, comments, resolveElided);
         if (typeof value === 'number' || typeof value === 'string') {
           const date = new Date(value);
           if (Number.isFinite(date.valueOf())) return date;
@@ -137,11 +207,13 @@ export function applySource(
   source: string,
   host: HTMLElement,
   replace: (options: Options) => void,
+  resolveElided?: ResolveElided,
 ) {
   const positions = new Map<string, number>();
+  const comments: OmittedComment[] = [];
   try {
-    const node = optionsNode(source);
-    const value = read(node, positions);
+    const node = optionsNode(source, comments);
+    const value = read(node, positions, '', comments, resolveElided);
     const canonical = normalizeOptions(value);
     const theme = resolveTheme(canonical.theme, canonical.palette);
     theme.palette.forEach((color, i) => {

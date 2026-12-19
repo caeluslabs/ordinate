@@ -50,7 +50,36 @@ export interface Example {
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
   readonly timeLabels?: readonly Date[];
+  readonly stream?: {
+    readonly step: number;
+    readonly sample: (x: number, seriesIndex: number) => number;
+  };
+  readonly zoomPresets?: readonly {
+    readonly label: string;
+    readonly range: readonly [number, number];
+  }[];
   readonly options: () => ChartOptions<ExampleRow>;
+}
+
+function streamSample(x: number, seriesIndex = 0): number {
+  const value =
+    52 + Math.sin((x + seriesIndex * 3) * 0.42) * 20 + Math.cos(x * 0.95 + seriesIndex) * 11;
+  return Number(Math.max(12, Math.min(92, value)).toFixed(1));
+}
+
+function denseSignal(count = 5000): readonly (readonly [number, number])[] {
+  return Array.from({ length: count }, (_, i) => {
+    const spike1 = 38 * Math.exp(-(((i - 1250) / 18) ** 2));
+    const spike2 = 34 * Math.exp(-(((i - 3480) / 24) ** 2));
+    const value =
+      46 +
+      Math.sin(i * 0.008) * 14 +
+      Math.sin(i * 0.09) * 8 +
+      Math.cos(i * 0.63) * 5 +
+      spike1 +
+      spike2;
+    return [i, Number(Math.max(10, Math.min(95, value)).toFixed(1))] as const;
+  });
 }
 
 export const examples: readonly Example[] = [
@@ -762,6 +791,50 @@ export const examples: readonly Example[] = [
       max: 100,
       style: { pointer: true, borderRadius: 4 },
       aria: { keyboard: true, dataTable: true },
+    }),
+  },
+  {
+    slug: 'live-streaming',
+    title: 'Live streaming',
+    category: 'Line',
+    range: [15, 92],
+    description:
+      'Bounded ring-buffer telemetry using stream.maxPoints and chart.append(). Zoom pauses scrolling.',
+    stream: { step: 1, sample: streamSample },
+    options: () => ({
+      type: 'line',
+      id: 'throughput',
+      name: 'Throughput (req/s)',
+      data: Array.from({ length: 24 }, (_, i) => [i, streamSample(i)] as const),
+      stream: { maxPoints: 60 },
+      animation: false,
+      zoom: true,
+      area: { style: { opacity: 0.12 } },
+      axes: { x: { title: 'Sample' }, y: { title: 'Requests / s', min: 0, max: 100 } },
+      aria: { keyboard: true },
+    }),
+  },
+  {
+    slug: 'dense-zoom',
+    title: 'Dense zoom & pan',
+    category: 'Line',
+    range: [10, 95],
+    description:
+      '5,000-point signal with visible-window decimation, wheel/drag navigation, setZoom() presets, and reset.',
+    zoomPresets: [
+      { label: 'Spike 1', range: [1150, 1400] },
+      { label: 'Spike 2', range: [3360, 3600] },
+      { label: 'Deep 500×', range: [1245, 1255] },
+    ],
+    options: () => ({
+      type: 'line',
+      id: 'signal',
+      name: 'Sensor signal',
+      data: denseSignal(5000),
+      animation: false,
+      zoom: true,
+      axes: { x: { title: 'Sample' }, y: { title: 'Amplitude' } },
+      aria: { keyboard: true },
     }),
   },
 ];

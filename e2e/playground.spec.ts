@@ -698,7 +698,7 @@ test.describe('Playground gallery', () => {
         } else
           for (const color of colors.slice(0, count + 2))
             expect(await svg.innerHTML()).toContain(color);
-        await card.getByRole('button', { name: 'Reset' }).click();
+        await card.getByRole('button', { name: 'Reset', exact: true }).click();
         await expect.poll(() => svg.innerHTML()).toEqual(before);
         await expect(card.locator('.error')).toBeEmpty();
         await card.getByRole('button', { name: 'Close example' }).click();

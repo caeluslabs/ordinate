@@ -129,6 +129,12 @@ export function createDisplay(
   const fill = get<HTMLInputElement>('.area-fill input');
   const opacity = get<HTMLInputElement>('.area-opacity input');
   const maximum = get<HTMLInputElement>('.radar-max input');
+  const streamWindow = get<HTMLInputElement>('.stream-window input');
+  const streamControls = get('.stream-controls');
+  const streamToggle = button('stream-toggle');
+  const streamReading = get('.stream-reading');
+  const zoomPresets = get('.zoom-presets');
+  const zoomReading = get('.zoom-reading');
   const points = get<HTMLInputElement>('.points input');
   const radius = get<HTMLInputElement>('.bar-radius input');
   const legend = toggle('legend');
@@ -136,6 +142,117 @@ export function createDisplay(
   const animation = toggle('animation');
   const update = (makePatch: (options: Options) => Patch, field?: HTMLElement) =>
     perform(() => chart.update(makePatch(state().options)), field);
+
+  let streamTimer: number | undefined;
+  let nextX = 0;
+  let bufferedCount = 0;
+  let lastOptions: Options | undefined;
+
+  const formatBound = (n: number) =>
+    (Math.abs(n) >= 100 ? Math.round(n) : Number(n.toFixed(1))).toLocaleString('en-US');
+
+  function updateStreamReading() {
+    const maxPoints = state().options.stream?.maxPoints;
+    streamReading.textContent = maxPoints ? `${bufferedCount} / ${maxPoints} pts` : '';
+  }
+
+  function seedStreamState(options: Options) {
+    const first = (options.series ?? [options])[0];
+    const data = first && 'data' in first && Array.isArray(first.data) ? first.data : [];
+    bufferedCount = data.length;
+    const last = data.at(-1);
+    const step = example.stream?.step ?? 1;
+    if (Array.isArray(last) && typeof last[0] === 'number') {
+      nextX = last[0] + step;
+    } else if (last instanceof Date) {
+      nextX = last.getTime() + step;
+    } else {
+      nextX = data.length * step;
+    }
+    if (options.stream) bufferedCount = Math.min(options.stream.maxPoints, bufferedCount);
+    updateStreamReading();
+  }
+
+  function stopStream() {
+    if (streamTimer !== undefined) {
+      window.clearInterval(streamTimer);
+      streamTimer = undefined;
+    }
+    streamToggle.setAttribute('aria-pressed', 'false');
+    streamToggle.textContent = 'Start stream';
+  }
+
+  function appendPoints(count: number) {
+    const { options } = state();
+    const maxPoints = options.stream?.maxPoints;
+    if (!maxPoints) return;
+    const step = example.stream?.step ?? 1;
+    const sample =
+      example.stream?.sample ??
+      ((x: number, si: number) => Number((50 + Math.sin(x * 0.4 + si) * 25).toFixed(1)));
+    const all = options.series ?? [options];
+    const startX = nextX;
+    try {
+      if (all.length === 1) {
+        const pts = Array.from(
+          { length: count },
+          (_, i) => [startX + i * step, sample(startX + i * step, 0)] as const,
+        );
+        chart.append(count === 1 ? pts[0]! : pts);
+      } else {
+        all.forEach((s, si) => {
+          if (!s.id) return;
+          const pts = Array.from(
+            { length: count },
+            (_, i) => [startX + i * step, sample(startX + i * step, si)] as const,
+          );
+          chart.append(s.id, count === 1 ? pts[0]! : pts);
+        });
+      }
+      nextX = startX + count * step;
+      bufferedCount = Math.min(maxPoints, bufferedCount + count);
+      updateStreamReading();
+    } catch (e) {
+      stopStream();
+      get('.error').textContent = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  streamToggle.onclick = () => {
+    if (streamTimer !== undefined) {
+      stopStream();
+      return;
+    }
+    streamToggle.setAttribute('aria-pressed', 'true');
+    streamToggle.textContent = 'Pause stream';
+    streamTimer = window.setInterval(() => {
+      if (!document.hidden) appendPoints(1);
+    }, 180);
+  };
+  button('stream-one').onclick = () => appendPoints(1);
+  button('stream-batch').onclick = () => appendPoints(10);
+  streamWindow.onchange = () => {
+    const value = Math.round(streamWindow.valueAsNumber);
+    if (!Number.isFinite(value) || value < 1) return;
+    update(() => ({ stream: { maxPoints: value } }), streamWindow);
+  };
+
+  if (example.zoomPresets?.length) {
+    for (const preset of example.zoomPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'button';
+      btn.textContent = preset.label;
+      btn.onclick = () => chart.setZoom({ x: preset.range });
+      zoomPresets.append(btn);
+    }
+  }
+
+  chart.on('zoom', ({ ranges, reset }) => {
+    const xRange = ranges['x'];
+    zoomReading.textContent =
+      reset || !xRange ? 'Full view' : `X: ${formatBound(xRange[0])}–${formatBound(xRange[1])}`;
+  });
 
   button('reset-zoom').onclick = () => chart.resetZoom();
   for (const mode of ['category', 'time'] as const) {
@@ -256,13 +373,21 @@ export function createDisplay(
           },
     );
 
-  return function syncDisplay() {
+  function syncDisplay() {
     const { options, points: store } = state();
     const all = options.series ?? [options];
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
     const curved = all.filter((s) => s.type === 'line' || s.type === 'rangeArea');
     const heatmap = all[0]?.type === 'heatmap';
     const radar = all[0]?.type === 'radar';
+    const streaming = Boolean(options.stream);
+    const hasZoom = Boolean(options.zoom);
+    const hasPresets = Boolean(example.zoomPresets?.length) && hasZoom;
+    if (options !== lastOptions) {
+      lastOptions = options;
+      seedStreamState(options);
+      zoomReading.textContent = 'Full view';
+    }
     const bars = all.filter(
       (s) =>
         s.type === 'bar' ||
@@ -291,13 +416,19 @@ export function createDisplay(
     const rotated = horizontal(options);
     const canSwitchAxis = Boolean(store?.axisLabels) && lines.length === all.length;
     const time = options.axes?.x?.type === 'time';
-    button('reset-zoom').hidden = !options.zoom;
+    streamControls.hidden = !streaming;
+    get('.stream-window').hidden = !streaming;
+    if (streaming && options.stream) streamWindow.value = String(options.stream.maxPoints);
+    zoomPresets.hidden = !hasPresets;
+    zoomReading.hidden = !hasZoom;
+    button('reset-zoom').hidden = !hasZoom;
     get('.x-axis').hidden = !canSwitchAxis;
     button('category').setAttribute('aria-pressed', String(!time));
     button('time').setAttribute('aria-pressed', String(time));
     const scatter = all.filter((s) => s.type === 'scatter');
     const markers = scatter.length > 0;
-    get('.variants').hidden = !canRotate && !line && !curveHost && !stacked && !markers;
+    get('.variants').hidden =
+      !canRotate && !line && !curveHost && !stacked && !markers && !streaming && !hasZoom;
     get('.marker-shape').hidden =
       get('.marker-size').hidden =
       get('.marker-opacity').hidden =
@@ -381,5 +512,7 @@ export function createDisplay(
         : stacked && percent
           ? 'Hover for counts. Hide a series in the legend to recalculate each share.'
           : example.description;
-  };
+  }
+
+  return { sync: syncDisplay, stopStream };
 }

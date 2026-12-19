@@ -164,6 +164,28 @@
                   <button data-action="category" title="Space the runs evenly">Category</button>
                   <button data-action="time" title="Space the runs by elapsed time">Time</button>
                 </div>
+                <div class="stream-controls" hidden>
+                  <button class="button" data-action="stream-toggle" aria-pressed="false">
+                    Start stream
+                  </button>
+                  <button
+                    class="button"
+                    data-action="stream-one"
+                    title="Append 1 point with chart.append()"
+                  >
+                    +1
+                  </button>
+                  <button
+                    class="button"
+                    data-action="stream-batch"
+                    title="Append 10 points as a batch"
+                  >
+                    +10
+                  </button>
+                  <span class="stream-reading"></span>
+                </div>
+                <div class="zoom-presets" hidden></div>
+                <span class="zoom-reading" hidden>Full view</span>
                 <button class="button" data-action="reset-zoom" hidden>Reset zoom</button>
                 <div class="switch stacking" role="group" aria-label="Stacking" hidden>
                   <button data-action="normal" title="Stack by value">Normal</button>
@@ -213,6 +235,10 @@
                   <span>Data points</span>
                   <input type="range" min="2" aria-label="Data points" />
                   <span class="reading"></span>
+                </label>
+                <label class="stream-window" hidden>
+                  Stream window
+                  <input type="number" min="5" max="500" step="5" aria-label="Stream window" />
                 </label>
                 <label class="radar-max" hidden>
                   Scale maximum
