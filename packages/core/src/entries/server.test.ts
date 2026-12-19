@@ -159,6 +159,14 @@ describe('@caelushq/ordinate/server', () => {
     expect(() => renderToSVG(barOpts, { width: 0 })).toThrow(OrdinateError);
     expect(() => renderToSVG(barOpts, { height: Number.NaN })).toThrow(OrdinateError);
     expect(() => renderToSVG(barOpts, { background: '$missing' })).toThrow(OrdinateError);
+    // Shorthand record inference works without explicit generic parameter
+    const rows = [
+      { month: 'Jan', rev: 100 },
+      { month: 'Feb', rev: 200 },
+    ];
+    expect(renderToSVG({ type: 'bar', data: rows, encode: { x: 'month', y: 'rev' } })).toContain(
+      '<svg',
+    );
     expect(() =>
       renderToSVG({ type: 'gauge', data: [50], style: { trackColor: '$missing' } }),
     ).toThrow(OrdinateError);

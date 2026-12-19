@@ -3,6 +3,8 @@ export const SCI_LOWER = 1e-4;
 export const SCI_UPPER = 1e9;
 
 const FORMAT_CACHE_LIMIT = 32;
+const sharedNumbers = /* @__PURE__ */ new Map<string, Intl.NumberFormat>();
+const sharedDates = /* @__PURE__ */ new Map<string, Intl.DateTimeFormat>();
 
 interface FormatCache {
   readonly numbers: Map<string, Intl.NumberFormat>;
@@ -33,13 +35,14 @@ function formatCacheKey(options: object | undefined): string | undefined {
 }
 
 function cachedFormatter<O extends object, T>(
-  cache: Map<string, T> | undefined,
+  cache: Map<string, T>,
   locale: string | undefined,
   options: O | undefined,
   Constructor: new (locale?: string, options?: O) => T,
 ): T {
-  const key = cache ? formatCacheKey(options) : undefined;
-  if (!cache || key === undefined) return new Constructor(locale, options);
+  const optKey = formatCacheKey(options);
+  if (optKey === undefined) return new Constructor(locale, options);
+  const key = `${locale ?? ''}\0${optKey}`;
   let formatter = cache.get(key);
   if (formatter === undefined) {
     formatter = new Constructor(locale, options);
@@ -49,11 +52,12 @@ function cachedFormatter<O extends object, T>(
   return formatter;
 }
 
-/** One formatting pass owns a bounded cache for a fixed locale. */
+const SHARED_CACHE: FormatCache = { numbers: sharedNumbers, dates: sharedDates };
+
+/** One formatting pass shares a bounded Intl cache for a fixed locale. */
 export function createValueFormatter(locale?: string) {
-  const cache: FormatCache = { numbers: new Map(), dates: new Map() };
   return (value: unknown, format: Format | undefined): string =>
-    formatValue(value, format, locale, cache);
+    formatValue(value, format, locale, SHARED_CACHE);
 }
 
 /** Formats axis ticks and tooltip values with `Intl` options or a user callback. */
@@ -61,7 +65,7 @@ export function formatValue(
   value: unknown,
   format: Format | undefined,
   locale?: string,
-  cache?: FormatCache,
+  cache: FormatCache = SHARED_CACHE,
 ): string {
   if (typeof format === 'function') return format(value);
   if (value instanceof Date) {
@@ -69,7 +73,7 @@ export function formatValue(
       format && typeof format === 'object' && 'date' in format
         ? format.date
         : ({ month: 'short', day: 'numeric' } satisfies Intl.DateTimeFormatOptions);
-    return cachedFormatter(cache?.dates, locale, opts, Intl.DateTimeFormat).format(value);
+    return cachedFormatter(cache.dates, locale, opts, Intl.DateTimeFormat).format(value);
   }
   if (typeof value === 'number') {
     const num = value === 0 ? 0 : value;
@@ -79,7 +83,7 @@ export function formatValue(
     } else if (Number.isFinite(num) && num !== 0) {
       opts = numericPrecision(Math.abs(num));
     }
-    return cachedFormatter(cache?.numbers, locale, opts, Intl.NumberFormat).format(num);
+    return cachedFormatter(cache.numbers, locale, opts, Intl.NumberFormat).format(num);
   }
   return String(value);
 }

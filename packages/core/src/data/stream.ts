@@ -56,11 +56,12 @@ const encOf = (s: NormalizedSeries) =>
 const horizOf = (s: NormalizedSeries) =>
   'orientation' in s.spec && s.spec.orientation === 'horizontal';
 
-const ringSig = (s: NormalizedSeries) => {
+const ringSig = (s: NormalizedSeries, options: CanonicalOptions) => {
   const enc = encOf(s);
   const isH = horizOf(s);
+  const cId = isH ? (s.axis?.y ?? 'y') : (s.axis?.x ?? 'x');
   const kF = s.source.kind === 'records' ? s.source.dataKey : undefined;
-  return `${s.source.kind}\0${isH ? 'h' : 'v'}\0${isH ? enc.y : enc.x}\0${isH ? enc.x : enc.y}\0${enc.color ?? ''}\0${enc.size ?? ''}\0${kF ?? ''}`;
+  return `${s.source.kind}\0${isH ? 'h' : 'v'}\0${options.axes[cId]?.type === 'time' ? 't' : ''}\0${isH ? enc.y : enc.x}\0${isH ? enc.x : enc.y}\0${enc.color ?? ''}\0${enc.size ?? ''}\0${kF ?? ''}`;
 };
 
 const unwrap = (src: Float64Array, dst: Float64Array, head: number, len: number, cap: number) => {
@@ -86,7 +87,7 @@ function createRing(
   const { color: cF, size: sF } = enc;
   const kF = src.kind === 'records' ? src.dataKey : undefined;
   const extraFields = [cF, sF, kF].filter((f): f is string => f !== undefined);
-  const sig = ringSig(series);
+  const sig = ringSig(series, options);
 
   const yBuf = new Float64Array(cap);
   const raw = new Array<unknown>(cap);
@@ -275,31 +276,32 @@ function createRing(
         number,
         Record<string, unknown> | undefined,
       ][] = [];
+      const at = (i: number, suffix = '') =>
+        (items.length > 1 ? `append[${i}]` : 'append') + suffix;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const p = items.length > 1 ? `append[${i}]` : 'append';
         let xv: unknown;
         let yv: unknown;
-        let xp = p;
-        let yp = p;
+        let xS = '';
+        let yS = '';
         let rec: Record<string, unknown> | undefined;
 
         if (src.kind === 'numeric') {
           yv = it;
         } else if (isPts) {
-          if (!Array.isArray(it) || it.length !== 2) invalidOption('Expected [x, y] tuple', p);
+          if (!Array.isArray(it) || it.length !== 2) invalidOption('Expected [x, y] tuple', at(i));
           xv = isH ? it[1] : it[0];
           yv = isH ? it[0] : it[1];
-          xp = `${p}[${isH ? 1 : 0}]`;
-          yp = `${p}[${isH ? 0 : 1}]`;
+          xS = `[${isH ? 1 : 0}]`;
+          yS = `[${isH ? 0 : 1}]`;
         } else {
-          if (!isPlainObject(it)) invalidOption('Expected a record object', p);
-          if (!(catF in it)) invalidOption(`Missing field '${catF}'`, `${p}.${catF}`);
-          if (!(valF in it)) invalidOption(`Missing field '${valF}'`, `${p}.${valF}`);
+          if (!isPlainObject(it)) invalidOption('Expected a record object', at(i));
+          if (!(catF in it)) invalidOption(`Missing field '${catF}'`, at(i, `.${catF}`));
+          if (!(valF in it)) invalidOption(`Missing field '${valF}'`, at(i, `.${valF}`));
           xv = it[catF];
           yv = it[valF];
-          xp = `${p}.${catF}`;
-          yp = `${p}.${valF}`;
+          xS = `.${catF}`;
+          yS = `.${valF}`;
           rec = it;
         }
 
@@ -307,15 +309,15 @@ function createRing(
         let xc: Category | undefined;
         if (src.kind !== 'numeric') {
           if (catType === 'time') {
-            xn = toTimestamp(xv, options.axes[cId]?.type === 'time', xp);
+            xn = toTimestamp(xv, options.axes[cId]?.type === 'time', at(i, xS));
             if (!nextMode) nextMode = xv instanceof Date || typeof xv === 'string' ? 2 : 1;
             if (nextMode === 3) xc = xv instanceof Date ? xv : new Date(xn);
           } else if (catType === 'log') {
-            if (!isFiniteNum(xv) || xv <= 0) invalidOption('Expected positive number', xp);
+            if (!isFiniteNum(xv) || xv <= 0) invalidOption('Expected positive number', at(i, xS));
             if (!nextMode) nextMode = 1;
             xn = xv;
           } else if (isScat || catType === 'linear') {
-            if (!isFiniteNum(xv)) invalidOption('Expected a finite number', xp);
+            if (!isFiniteNum(xv)) invalidOption('Expected a finite number', at(i, xS));
             if (!nextMode) nextMode = 1;
             if (nextMode === 3) xc = xv;
             else xn = xv;
@@ -326,33 +328,33 @@ function createRing(
           ) {
             nextMode = 3;
             xc = xv;
-          } else invalidOption('Expected string, finite number, or Date', xp);
+          } else invalidOption('Expected string, finite number, or Date', at(i, xS));
         }
 
         let yn: number;
         if (yv === null) {
-          if (isScat) invalidOption('Expected a finite number', yp);
+          if (isScat) invalidOption('Expected a finite number', at(i, yS));
           yn = Number.NaN;
         } else if (valType === 'time') {
-          yn = toTimestamp(yv, options.axes[vId]?.type === 'time', yp);
+          yn = toTimestamp(yv, options.axes[vId]?.type === 'time', at(i, yS));
         } else {
-          if (!isFiniteNum(yv)) invalidOption('Expected a finite number', yp);
-          if (valType === 'log' && yv <= 0) invalidOption('Expected positive number', yp);
-          if (isPct && yv < 0) invalidOption('Expected non-negative value', yp);
+          if (!isFiniteNum(yv)) invalidOption('Expected a finite number', at(i, yS));
+          if (valType === 'log' && yv <= 0) invalidOption('Expected positive number', at(i, yS));
+          if (isPct && yv < 0) invalidOption('Expected non-negative value', at(i, yS));
           yn = yv;
         }
 
         if (rec && sF && (!isFiniteNum(rec[sF]) || rec[sF] < 0)) {
-          invalidOption('Expected non-negative number', `${p}.${sF}`);
+          invalidOption('Expected non-negative number', at(i, `.${sF}`));
         }
         if (rec && kF) {
           const k = rec[kF];
           if (typeof k !== 'string' && !isFiniteNum(k)) {
-            invalidOption(`Invalid key '${kF}'`, `${p}.${kF}`);
+            invalidOption(`Invalid key '${kF}'`, at(i, `.${kF}`));
           }
           if (seen!.has(k)) {
             throw new OrdinateError('duplicate-id', `Duplicate dataKey '${String(k)}'`, {
-              path: `${p}.${kF}`,
+              path: at(i, `.${kF}`),
             });
           }
           seen!.add(k);
@@ -402,6 +404,8 @@ function createRing(
       const hasNull = nullY > 0;
       const numericColumn: SeriesTable['numericColumn'] = (f) =>
         f === valF && !hasNull ? yV : f === catF && mode === 1 && xV ? xV : undefined;
+      const timeColumn: SeriesTable['timeColumn'] = (f) =>
+        f === catF && catIsTime && xV ? xV : undefined;
       const col: SeriesTable['col'] = (f) =>
         f === valF
           ? hasNull
@@ -425,7 +429,9 @@ function createRing(
         seriesId: series.id,
         col,
         numericColumn,
+        timeColumn,
         keyed: true,
+        ...(!keyCol && { keyOffset: seq0 }),
         rawData,
         ...(sizeMax !== undefined && { sizeMax }),
         get rows() {
@@ -500,7 +506,7 @@ function buildStore(rings: Map<string, Ring>): StreamStore {
         const p = rings.get(s.id);
         next.set(
           s.id,
-          p && !replaced.has(s.id) && p.sig === ringSig(s)
+          p && !replaced.has(s.id) && p.sig === ringSig(s, nextOptions)
             ? p.cap === cap
               ? p
               : createRing(s, cap, nextOptions, p)

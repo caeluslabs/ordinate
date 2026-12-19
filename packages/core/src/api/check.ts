@@ -71,6 +71,8 @@ new Chart('#c', { type: 'pie', data: [4, 6], style: { borderRadius: '10%' } });
 new Chart('#c', { type: 'line', data: [1, 2], subtitle: 'FY26', step: 'after' });
 new Chart('#c', { type: 'line', data: [1, 2], smooth: 0.4 });
 new Chart('#c', { type: 'line', data: [1, 2], smooth: true });
+new Chart('#c', { type: 'line', data: [{ x: 'Jan', y: 10, regime: 'normal' }], encode: { x: 'x', y: 'y', color: 'regime' } });
+defineOptions({ data: [{ x: 'Jan', y: 10, regime: 'alert' }], series: [{ type: 'line', encode: { x: 'x', y: 'y', color: 'regime' }, smooth: true, area: true }] });
 new Chart('#c', {
   type: 'bar',
   data: [1],

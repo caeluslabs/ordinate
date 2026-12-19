@@ -115,7 +115,23 @@ function paint(
       }
     }
 
-    if (node.kind === 'rect' && !node.radius && filled && !stroked) {
+    if (node.kind === 'path' && node.points && stroked && !filled) {
+      const p = node.points;
+      if (p.length >= 4) {
+        ctx.beginPath();
+        ctx.moveTo(p[0]!, p[1]!);
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i]!, p[i + 1]!);
+        ctx.stroke();
+      }
+    } else if (node.kind === 'path' && node.segments && stroked && !filled) {
+      const line = node.segments;
+      ctx.beginPath();
+      for (let i = 0; i < line.length; i += 4) {
+        ctx.moveTo(line[i]!, line[i + 1]!);
+        ctx.lineTo(line[i + 2]!, line[i + 3]!);
+      }
+      ctx.stroke();
+    } else if (node.kind === 'rect' && !node.radius && filled && !stroked) {
       ctx.fillRect(node.x, node.y, node.width, node.height);
     } else if (
       node.kind === 'rect' ||
@@ -221,6 +237,15 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       dpr = init.devicePixelRatio > 0 ? init.devicePixelRatio : 1;
       canvas = makeCanvas();
       canvas.style.display = 'block';
+      canvas.style.userSelect = 'none';
+      const style = canvas.style as CSSStyleDeclaration & {
+        webkitUserSelect?: string;
+        webkitTouchCallout?: string;
+        webkitTapHighlightColor?: string;
+      };
+      style.webkitUserSelect = 'none';
+      style.webkitTouchCallout = 'none';
+      style.webkitTapHighlightColor = 'transparent';
       ctx = context2d(canvas);
       container.appendChild(canvas);
       adapter.resize(init.width, init.height);

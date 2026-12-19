@@ -50,7 +50,11 @@ export function withCache(inner: TextMeasurer, maxEntries = 2000): CachedMeasure
     measure(text, font) {
       const key = `${fontToCss(font)}|${text}`;
       const hit = cache.get(key);
-      if (hit) return hit;
+      if (hit) {
+        cache.delete(key);
+        cache.set(key, hit);
+        return hit;
+      }
       const size = inner.measure(text, font);
       if (cache.size >= maxEntries) {
         const oldest = cache.keys().next();

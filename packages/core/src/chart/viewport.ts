@@ -144,7 +144,7 @@ export function changeView(
       const shift = horiz ? -(gesture.dx ?? 0) : (gesture.dy ?? 0);
       const left = Math.max(
         lo,
-        Math.min(hi - size, start + (span - size) * frac + (span * shift) / px),
+        Math.min(hi - size, start + (span - size) * frac + (size * shift) / px),
       );
       return [left, left + size];
     },

@@ -92,7 +92,7 @@ describe('scoped Intl formatter reuse (#53)', () => {
   it('bounds each cache and bypasses accessor and inherited options', () => {
     const spy = vi.spyOn(Intl, 'NumberFormat');
     try {
-      const format = createValueFormatter('en-US');
+      const format = createValueFormatter('en-CA');
       format(1, undefined);
       for (let i = 0; i < 33; i++) {
         const currency = `X${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}`;

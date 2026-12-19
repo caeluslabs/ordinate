@@ -192,13 +192,14 @@ describe('tooltip resolution', () => {
     expect(pState?.title).toBeUndefined();
     expect(pState?.rows?.[0]).toMatchObject({ label: 'Desktop', value: '1 (33.3%)' });
 
-    // Explicit axis trigger on pie returns null (no cartesian axis)
-    const pieAxis = setup({
-      type: 'pie',
-      data: [{ name: 'Only', value: 10 }],
-      tooltip: { trigger: 'axis' },
-    });
-    expect(resolveTooltip(pieAxis.index, 220, 140, null)).toBeNull();
+    // Explicit axis trigger on pie-only chart is rejected
+    expect(() =>
+      setup({
+        type: 'pie',
+        data: [{ name: 'Only', value: 10 }],
+        tooltip: { trigger: 'axis' },
+      }),
+    ).toThrow(/item tooltips/);
 
     // Multi horizontal bars snap along Y with a horizontal guide
     const hBars = setup({

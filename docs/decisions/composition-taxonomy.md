@@ -25,6 +25,7 @@
 | `line`, `smooth` or `step`               | line with `curve` | cartesian                | none                                             |
 | `line`, `area`                           | area, line        | cartesian                | none                                             |
 | `line`, `area`, `stack`                  | area, line        | cartesian                | `stack` by x                                     |
+| `line` with `encode.color`               | line with color   | cartesian                | none (contiguous colored runs, no decimation)    |
 | `pie`                                    | arc               | polar                    | `stack` (percent), angular                       |
 | `pie`, `innerRadius` (donut)             | arc               | polar with inner radius  | same                                             |
 | `heatmap`                                | rect with color   | cartesian                | none                                             |

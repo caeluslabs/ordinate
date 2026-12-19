@@ -54,6 +54,24 @@ const FONT = 'Inter, system-ui, sans-serif';
 
 const linePath = (x1: number, y1: number, x2: number, y2: number): string =>
   `M ${round(x1)} ${round(y1)} L ${round(x2)} ${round(y2)}`;
+const segmentLine = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  style: SceneStyle,
+): SceneNode => {
+  const segments = [round(x1), round(y1), round(x2), round(y2)] as const;
+  let d: string | undefined;
+  return {
+    kind: 'path',
+    get d() {
+      return (d ??= `M ${segments[0]} ${segments[1]} L ${segments[2]} ${segments[3]}`);
+    },
+    segments,
+    style,
+  };
+};
 const ALIGN_TO_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const;
 const crossPlot = (plot: ChartLayout['plot'], horizontal: boolean, coord: number): string =>
   horizontal
@@ -272,11 +290,11 @@ export function compileSceneCore(
         if (coord === undefined) continue;
         const label = cachedLabels?.[i] ?? formatTick(tick, built.format);
         if (showGrid) {
-          gridNodes.push({
-            kind: 'path',
-            d: crossPlot(plot, isHoriz, coord),
-            style: gridStyle,
-          });
+          gridNodes.push(
+            isHoriz
+              ? segmentLine(coord, plot.y, coord, plot.y + plot.height, gridStyle)
+              : segmentLine(plot.x, coord, plot.x + plot.width, coord, gridStyle),
+          );
         }
         if (tickIndex++ % stride) continue;
         if (isHoriz && options.zoom.axes?.includes(id)) {
@@ -297,8 +315,12 @@ export function compileSceneCore(
       }
 
       const edge = { top, bottom, left, right }[pos];
-      const lineD = crossPlot(plot, !isHoriz, edge);
-      axisNodes.push({ kind: 'path', d: lineD, style: { stroke: borderColor, strokeWidth: 1 } });
+      const axisStyle = { stroke: borderColor, strokeWidth: 1 };
+      axisNodes.push(
+        !isHoriz
+          ? segmentLine(edge, plot.y, edge, plot.y + plot.height, axisStyle)
+          : segmentLine(plot.x, edge, plot.x + plot.width, edge, axisStyle),
+      );
 
       const title = axisLayout.titlePos;
       if (cfg?.title && title) {
@@ -695,7 +717,7 @@ export function applyInteractionStates(
               cy: anchor.y,
               r: 3.5,
               style: {
-                fill: sMeta.baseLineStroke ?? meta.textColor,
+                fill: anchor.color ?? sMeta.baseLineStroke ?? meta.textColor,
                 stroke: sMeta.backgroundColor ?? '#ffffff',
                 strokeWidth: 1.5,
               },

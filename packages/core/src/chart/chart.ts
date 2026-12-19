@@ -59,7 +59,7 @@ import {
   normalizeInit,
   normalizeOptionsCore,
 } from '../normalize/normalize-core.js';
-import { checkBool, checkNumber, checkPositive } from '../normalize/validate.js';
+import { checkBool, checkNumber, checkObj, checkPositive, words } from '../normalize/validate.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
@@ -130,8 +130,13 @@ export interface ChartServices {
   readonly registry?: Registry;
 }
 
-const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
-const EXPORT_FORMATS = ['svg', 'png', 'jpeg', 'webp'];
+const DATA_EVENTS = new Set<string>(/* @__PURE__ */ words('click pointerenter pointerleave'));
+const ALL_EVENTS: readonly string[] = /* @__PURE__ */ words(
+  'click pointerenter pointerleave rendered resize zoom error dispose',
+);
+const EXPORT_FORMATS: readonly string[] = /* @__PURE__ */ words('svg png jpeg webp');
+const SVG_EXPORT_KEYS = /* @__PURE__ */ words('background fullResolution');
+const RASTER_EXPORT_KEYS = /* @__PURE__ */ words('scale background quality fullResolution');
 
 type Selection = Map<string, { seriesId: string; key: Key }>;
 
@@ -198,6 +203,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #cachedSelectedMarks: Set<string> | undefined;
   #scene: Scene | null = null;
   #tooltipIndex: TooltipGeometry | null = null;
+  #buildTooltip: (() => TooltipGeometry) | null = null;
+  #tooltipPriorByRef: ReadonlyMap<string, Int32Array> | undefined;
   #ariaModel: AriaIndex | null = null;
   readonly #customRegistry: boolean;
   #registeredSynced = 0;
@@ -220,6 +227,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #selectedKeys: Selection = new Map();
   #hiddenLegend = createHiddenLegend();
   #legendHovered = false;
+  #touchTooltipPinned = false;
   #skipNextAnimation = false;
   #disposed = false;
 
@@ -295,7 +303,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.#teardowns.push(
       this.#host.bindPointer({
-        onClick: (x, y, event) => this.#handleClick(x, y, event),
+        onClick: (x, y, event, pointerType) => this.#handleClick(x, y, event, pointerType),
         onMove: (x, y, event) => this.#handlePointerMove(x, y, event),
         onLeave: (event) => this.#handlePointerLeave(event),
       }),
@@ -374,6 +382,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           zoom,
           (x, y) => !!this.#layout && containsPoint(this.#layout.plot, x, y),
           (gesture) => this.#navigate(gesture),
+          {
+            getAxes: () => this.#layout?.axes,
+            onGestureStart: () => {
+              this.#touchTooltipPinned = false;
+              this.#handlePointerLeave();
+            },
+          },
         )
       : undefined;
   }
@@ -435,9 +450,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #hasHoverVisualState(): boolean {
-    return this.#canonical.series.some(
-      (s) => s.states?.hover !== undefined || s.states?.dimmed !== undefined,
-    );
+    if (
+      this.#canonical.series.some(
+        (s) => s.states?.hover !== undefined || s.states?.dimmed !== undefined,
+      )
+    ) {
+      return true;
+    }
+    if (this.#interactionMeta) {
+      for (const meta of this.#interactionMeta.series.values()) {
+        if (meta.markerlessAnchors !== undefined) return true;
+      }
+    }
+    return false;
   }
 
   #visibleSelection(
@@ -580,6 +605,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#baseScene = null;
     this.#pointHitIndex = null;
     this.#tooltipIndex = null;
+    this.#buildTooltip = null;
+    this.#tooltipPriorByRef = undefined;
   }
 
   #invalidateResize(): void {
@@ -653,20 +680,33 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       }
       this.#origins = compiled.origins;
       const tipComp = this.#registry.get<TooltipComponentDefinition>('component', 'tooltip');
-      this.#tooltipIndex =
-        tipComp && this.#canonical.tooltip.enabled
-          ? tipComp.indexTooltip(
-              this.#baseScene,
-              this.#displayedOptions,
-              this.#dataResult,
-              this.#layout!,
-              compiled.theme,
-              compiled.anchors,
-              this.#pointHitIndex,
-              reuseGeometry ? this.#tooltipIndex : null,
-              compiled.axisFormats,
-            )
-          : null;
+      if (tipComp && this.#canonical.tooltip.enabled) {
+        const prior = reuseGeometry ? this.#tooltipIndex : null;
+        this.#tooltipPriorByRef = prior?.byRef;
+        const baseScene = this.#baseScene;
+        const displayed = this.#displayedOptions;
+        const dataResult = this.#dataResult;
+        const layout = this.#layout!;
+        const pointHit = this.#pointHitIndex;
+        const { theme, anchors, axisFormats } = compiled;
+        this.#buildTooltip = () =>
+          tipComp.indexTooltip(
+            baseScene,
+            displayed,
+            dataResult,
+            layout,
+            theme,
+            anchors,
+            pointHit,
+            prior,
+            axisFormats,
+          );
+        this.#tooltipIndex = null;
+      } else {
+        this.#buildTooltip = null;
+        this.#tooltipPriorByRef = undefined;
+        this.#tooltipIndex = null;
+      }
       const a11yComp = this.#registry.get<A11yComponentDefinition>('component', 'a11y');
       if (a11yComp && (!reuseGeometry || !this.#ariaModel)) {
         this.#ariaModel = a11yComp.indexAria(
@@ -676,7 +716,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           compiled.anchors,
           this.#hiddenLegend.slices,
           compiled.axisFormats,
-          this.#tooltipIndex?.byRef,
+          this.#tooltipPriorByRef,
         );
       }
       if (
@@ -724,6 +764,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       });
       const immediate =
         skip ||
+        !this.#canonical.animation.enabled ||
         !animation.shouldAnimate(
           this.#canonical.animation,
           this.#host.prefersReducedMotion?.() ?? false,
@@ -736,6 +777,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #hideTooltip(): void {
+    this.#touchTooltipPinned = false;
+    this.#session?.host.setOutsideDismiss?.(null);
     this.#session?.host.setTooltip?.(null);
   }
 
@@ -778,7 +821,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
-  #hitTestWithAnchors(x: number, y: number, retainHover = false): HitResult | null {
+  #hitTestWithAnchors(
+    x: number,
+    y: number,
+    retainHover = false,
+    radius?: number,
+  ): HitResult | null {
     const hit = this.#adapter.hitTest(x, y);
     if (hit || this.#animator?.active) return hit;
     if (retainHover && this.#hovered && this.#baseScene) {
@@ -790,13 +838,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         return neutral;
       }
     }
-    return this.#pointHitIndex ? findNearestPointHit(this.#pointHitIndex, x, y) : null;
+    return this.#pointHitIndex ? findNearestPointHit(this.#pointHitIndex, x, y, radius) : null;
   }
 
-  #handleClick(x: number, y: number, event?: Event): void {
+  #handleClick(x: number, y: number, event?: Event, pointerType?: string): void {
     if (this.#disposed) return;
+    const isTouch =
+      pointerType === 'touch' || (event as PointerEvent | undefined)?.pointerType === 'touch';
     if (this.#canonical.legend.interactive) {
-      const item = hitTestLegend(this.#layout, x, y);
+      const item = hitTestLegend(this.#layout, x, y, isTouch ? 8 : 2);
       if (item) {
         const id = item.id ?? item.label;
         const hidden = this.#hiddenLegend[this.#layout?.legend?.scope ?? 'series'];
@@ -813,12 +863,31 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#hideTooltip();
         this.#pendingZoomFrame?.();
         this.#pendingZoomFrame = null;
+        const hadZoom = this.#viewAxes !== undefined;
         this.#viewAxes = undefined;
         this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
+        if (hadZoom && this.#canonical.zoom.enabled) {
+          const z = this.#registry.require<ZoomComponentDefinition>('component', 'zoom');
+          this.#emit(
+            'zoom',
+            z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, this.#canonical.axes),
+          );
+        }
         return;
       }
     }
-    const hit = this.#hitTestWithAnchors(x, y);
+    const hit = this.#hitTestWithAnchors(x, y, false, isTouch ? 24 : undefined);
+    if (isTouch) {
+      const shown = this.#showTooltip(x, y, hit, true);
+      if (shown) {
+        this.#touchTooltipPinned = true;
+        this.#host.setOutsideDismiss?.(() => this.#handlePointerLeave());
+        if (hit && this.#canonical.interaction.hover) this.#setHovered(hit.ref, x, y, event);
+      } else {
+        this.#hideTooltip();
+        this.#setHovered(null, x, y, event);
+      }
+    }
     if (!hit) {
       if (this.#clearSelection()) this.#syncAriaHost();
       return;
@@ -869,13 +938,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handlePointerMove(x: number, y: number, event?: Event): void {
     if (this.#disposed) return;
+    const isTouch = (event as PointerEvent | undefined)?.pointerType === 'touch';
     if (this.#focusedIndex !== null) {
       this.#focusedIndex = null;
       this.#syncAriaHost();
     }
     const onLegend =
-      this.#canonical.legend.interactive && hitTestLegend(this.#layout, x, y) !== null;
-    if (onLegend !== this.#legendHovered) {
+      this.#canonical.legend.interactive &&
+      hitTestLegend(this.#layout, x, y, isTouch ? 8 : 2) !== null;
+    if (!isTouch && onLegend !== this.#legendHovered) {
       this.#legendHovered = onLegend;
       this.#host.setCursor?.(
         onLegend || this.#hovered
@@ -893,25 +964,48 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#hideTooltip();
       return;
     }
-    if (!this.#canonical.interaction.hover) return;
-    const hit = this.#hitTestWithAnchors(x, y, true);
-    this.#setHovered(hit?.ref ?? null, x, y, event);
-    this.#showTooltip(x, y, hit);
+    if (!this.#canonical.interaction.hover && !this.#canonical.tooltip.enabled) return;
+    const hit = this.#hitTestWithAnchors(x, y, true, isTouch ? 24 : undefined);
+    if (this.#canonical.interaction.hover) {
+      this.#setHovered(hit?.ref ?? null, x, y, event);
+      if (this.#disposed) return;
+    }
+    if (this.#canonical.tooltip.enabled) this.#showTooltip(x, y, hit, isTouch);
   }
 
-  #showTooltip(x: number, y: number, hit: HitResult | null): void {
-    if (!this.#tooltipIndex) return;
+  #showTooltip(x: number, y: number, hit: HitResult | null, isTouch = false): boolean {
+    if (!this.#tooltipIndex && this.#buildTooltip) {
+      this.#tooltipIndex = this.#buildTooltip();
+      this.#buildTooltip = null;
+      this.#tooltipPriorByRef = undefined;
+    }
+    const index = this.#tooltipIndex;
+    if (!index) return false;
     const tipComp = this.#registry.get<TooltipComponentDefinition>('component', 'tooltip');
     if (tipComp && this.#host.setTooltip) {
-      const tip = tipComp.resolveTooltip(this.#tooltipIndex, x, y, hit, (error) =>
-        this.#emit('error', { error }),
+      const tip = tipComp.resolveTooltip(
+        index,
+        x,
+        y,
+        hit,
+        (error) => this.#emit('error', { error }),
+        isTouch ? 24 : undefined,
       );
-      this.#session?.host.setTooltip?.(tip);
+      this.#session?.host.setTooltip?.(tip && isTouch ? { ...tip, preferAbove: true } : tip);
+      return tip !== null;
     }
+    return false;
   }
 
   #handlePointerLeave(event?: Event): void {
     if (this.#disposed) return;
+    if (
+      this.#touchTooltipPinned &&
+      event?.type === 'pointerleave' &&
+      (event as PointerEvent).pointerType === 'touch'
+    ) {
+      return;
+    }
     this.#clearLegendHover();
     this.#hideTooltip();
     this.#setHovered(null, 0, 0, event);
@@ -1076,6 +1170,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     maybeHandler?: (event: never) => void,
   ): Unsubscribe {
     this.#assertAlive();
+    if (!ALL_EVENTS.includes(event)) {
+      invalidOption(unknownMessage('event', event, ALL_EVENTS as string[]));
+    }
     let selector: Selector<I> | undefined;
     let handler: (event: never) => void;
     if (typeof selectorOrHandler === 'function') {
@@ -1084,8 +1181,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (!DATA_EVENTS.has(event)) {
         invalidOption(`Event '${event}' does not support scoped selectors`);
       }
-      if (!selectorOrHandler || typeof selectorOrHandler.series !== 'string') {
+      if (!selectorOrHandler || typeof selectorOrHandler !== 'object') {
         invalidOption('Event selector requires a series id');
+      }
+      checkObj(selectorOrHandler, ['series', 'key'], 'selector option', 'selector');
+      if (typeof selectorOrHandler.series !== 'string') {
+        invalidOption('Event selector requires a series id', 'selector.series');
+      }
+      if (
+        selectorOrHandler.key !== undefined &&
+        typeof selectorOrHandler.key !== 'string' &&
+        (typeof selectorOrHandler.key !== 'number' || !Number.isFinite(selectorOrHandler.key))
+      ) {
+        invalidOption('Event selector key must be a string or finite number', 'selector.key');
       }
       const seriesIds = this.#canonical.series.map((s) => s.id);
       if (!seriesIds.includes(selectorOrHandler.series)) {
@@ -1176,23 +1284,32 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!EXPORT_FORMATS.includes(format)) {
       throw new OrdinateError(
         'unsupported',
-        unknownMessage('export format', format, EXPORT_FORMATS),
+        unknownMessage('export format', format, EXPORT_FORMATS as string[]),
       );
     }
+    if (options !== undefined) {
+      checkObj(
+        options,
+        format === 'svg' ? SVG_EXPORT_KEYS : RASTER_EXPORT_KEYS,
+        'export option',
+        'export',
+      );
+    }
+    const opts = options ?? {};
     await this.flush();
     this.#assertAlive();
     if (!this.#scene) throw new OrdinateError('not-rendered', 'Nothing has been rendered yet');
 
     const bg =
-      options.background !== undefined
+      opts.background !== undefined
         ? resolveColor(
-            options.background,
+            opts.background,
             resolveTheme(this.#canonical.theme, this.#canonical.palette, this.#registry).tokens,
             'export.background',
           )
         : undefined;
 
-    const fullResolution = checkBool(options.fullResolution, false, 'export.fullResolution');
+    const fullResolution = checkBool(opts.fullResolution, false, 'export.fullResolution');
     let exportScene = this.#scene;
     if (fullResolution && this.#layout) {
       const compiled = this.#compileScene(true);
@@ -1205,14 +1322,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return renderSvg(target);
     }
 
-    const scale = checkPositive(options.scale ?? 1, 'export.scale');
-    if (options.quality !== undefined) checkNumber(options.quality, 'export.quality', 0, 1);
+    const scale = checkPositive(opts.scale ?? 1, 'export.scale');
+    if (opts.quality !== undefined) checkNumber(opts.quality, 'export.quality', 0, 1);
     return this.#adapter.toBlob({
       format: format as 'png' | 'jpeg' | 'webp',
       scale,
       ...(bg !== undefined && { background: bg }),
-      ...(options.quality !== undefined && { quality: options.quality }),
-      ...((this.#animator?.active || options.fullResolution) && { scene: exportScene }),
+      ...(opts.quality !== undefined && { quality: opts.quality }),
+      ...((this.#animator?.active || opts.fullResolution) && { scene: exportScene }),
     });
   }
 

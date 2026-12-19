@@ -8,7 +8,7 @@ import type { Registry } from '../registry/registry.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 
 export interface PointerHandlers {
-  onClick(x: number, y: number, event?: Event): void;
+  onClick(x: number, y: number, event?: Event, pointerType?: string): void;
   onMove(x: number, y: number, event?: Event): void;
   onLeave(event?: Event): void;
 }
@@ -38,6 +38,12 @@ type OverlayComponent<State> = {
  * Isolates all browser DOM access (selector lookup, sizing, ResizeObserver, pointer/keyboard events,
  * ARIA overlays, font loading) inside `src/adapter/` so `Chart` and everything above it stay DOM-free.
  */
+export interface ZoomBindingOptions {
+  readonly touchAction?: string;
+  readonly getAxes?: () => ReadonlyMap<string, { readonly position: string }> | undefined;
+  readonly onGestureStart?: () => void;
+}
+
 export interface HostEnvironment {
   readonly element: HTMLElement;
   readonly devicePixelRatio: number;
@@ -48,10 +54,12 @@ export interface HostEnvironment {
     zoom: NormalizedZoom,
     inside: (x: number, y: number) => boolean,
     move: (gesture?: ViewGesture) => boolean,
+    options?: ZoomBindingOptions,
   ): () => void;
   bindPointer(handlers: PointerHandlers): () => void;
   bindKeyboard?(handlers: KeyboardHandlers): () => void;
   setTooltip?(state: TooltipState | null): void;
+  setOutsideDismiss?(callback: (() => void) | null): void;
   setAria?(state: AriaHostState | null): void;
   setCursor?(cursor: string): void;
   onFontsReady?(callback: () => void): () => void;
@@ -86,6 +94,9 @@ export function createBrowserHost(
   let aria: BrowserOverlay<AriaHostState> | undefined;
   let prevPosition: string | null = null;
   let prevCursor: string | null = null;
+  let lastPointerType = '';
+  let stopOutside: (() => void) | null = null;
+  let zoomSuppress = false;
 
   const ensureRelativePosition = (): void => {
     if (prevPosition === null && typeof window !== 'undefined') {
@@ -190,17 +201,59 @@ export function createBrowserHost(
     bindZoom(...args) {
       return registry
         .require<{ bindZoom: typeof bindZoom }>('component', 'zoom')
-        .bindZoom(el, localPoint, setCursor, ...args);
+        .bindZoom(el, localPoint, setCursor, args[0], args[1], args[2], args[3], (blocked) => {
+          zoomSuppress = blocked;
+        });
     },
     bindPointer(handlers) {
-      const click = listen('click', (e) => handlers.onClick(...localPoint(e), e));
-      const move = listen('pointermove', (e) => handlers.onMove(...localPoint(e), e));
+      const stamp = (e: Event): Event => {
+        if ('pointerType' in e && typeof (e as PointerEvent).pointerType === 'string') {
+          lastPointerType = (e as PointerEvent).pointerType;
+        }
+        return e;
+      };
+      const down = listen('pointerdown', (e) => {
+        if (e.isPrimary !== false) stamp(e);
+      });
+      const click = listen('click', (e) => {
+        if (zoomSuppress) {
+          zoomSuppress = false;
+          return;
+        }
+        const pt =
+          'pointerType' in e && typeof (e as PointerEvent).pointerType === 'string'
+            ? (e as PointerEvent).pointerType
+            : lastPointerType;
+        handlers.onClick(...localPoint(e), e, pt);
+      });
+      const move = listen('pointermove', (e) => {
+        if (e.isPrimary === false) return;
+        stamp(e);
+        handlers.onMove(...localPoint(e), e);
+      });
       const leave = listen('pointerleave', (e) => handlers.onLeave(e));
+      const cancel = listen('pointercancel', (e) => handlers.onLeave(e));
       return () => {
+        down();
         click();
         move();
         leave();
+        cancel();
       };
+    },
+    setOutsideDismiss(callback) {
+      stopOutside?.();
+      stopOutside = null;
+      if (!callback) return;
+      const doc = el.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
+      if (!doc?.addEventListener) return;
+      const onDown = (e: Event) => {
+        const target = e.target;
+        if (target && typeof el.contains === 'function' && el.contains(target as Node)) return;
+        callback();
+      };
+      doc.addEventListener('pointerdown', onDown, true);
+      stopOutside = () => doc.removeEventListener('pointerdown', onDown, true);
     },
     bindKeyboard(handlers) {
       const key = listen('keydown', (e) => handlers.onKey(e.key, e));
@@ -262,6 +315,8 @@ export function createBrowserHost(
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     dispose() {
+      stopOutside?.();
+      stopOutside = null;
       tip?.dispose();
       aria?.dispose();
       tip = undefined;

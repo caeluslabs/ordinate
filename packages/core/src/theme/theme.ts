@@ -10,6 +10,7 @@ export interface ResolvedTheme {
   readonly palette: readonly string[];
   readonly background: string;
   readonly mutedText: string;
+  readonly hasPalette?: boolean;
 }
 
 function builtinTheme(
@@ -76,20 +77,22 @@ export function resolveColor(
   color: string,
   tokens: Readonly<Record<string, string>>,
   path?: string,
-  seen = new Set<string>(),
+  seen?: Set<string>,
 ): string {
+  if (!color.includes('$')) return color;
   const parsed = parseColorToken(color, path);
   if (!parsed) return color;
-  if (seen.has(parsed.name)) {
+  const visited = seen ?? new Set<string>();
+  if (visited.has(parsed.name)) {
     invalidOption(`Cyclic theme token reference '$${parsed.name}'`, path);
   }
   const target = Object.hasOwn(tokens, parsed.name) ? tokens[parsed.name] : undefined;
   if (target === undefined) {
     invalidOption(unknownMessage('theme token', parsed.name, Object.keys(tokens).sort()), path);
   }
-  seen.add(parsed.name);
-  const base = resolveColor(target, tokens, path, seen);
-  seen.delete(parsed.name);
+  visited.add(parsed.name);
+  const base = resolveColor(target, tokens, path, visited);
+  visited.delete(parsed.name);
   return parsed.opacity === undefined ? base : applyOpacity(base, parsed.opacity);
 }
 
@@ -156,7 +159,8 @@ export function resolveTheme(
     ]),
   );
 
-  const rawPalette = paletteOverride ?? overrides?.palette ?? base.palette;
+  const explicitPalette = paletteOverride ?? overrides?.palette;
+  const rawPalette = explicitPalette ?? base.palette;
   const palette = rawPalette.map((c, i) =>
     resolveColor(c, resolvedTokens, paletteOverride ? `palette[${i}]` : `theme.palette[${i}]`),
   );
@@ -165,5 +169,11 @@ export function resolveTheme(
       ? resolveColor(overrides.background, resolvedTokens, 'theme.background')
       : (resolvedTokens['background'] ?? base.background);
 
-  return { tokens: resolvedTokens, palette, background, mutedText: base.mutedText };
+  return {
+    tokens: resolvedTokens,
+    palette,
+    background,
+    mutedText: base.mutedText,
+    ...(explicitPalette !== undefined && { hasPalette: true }),
+  };
 }

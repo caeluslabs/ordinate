@@ -96,6 +96,16 @@ describe('compose: the public-to-composition mapping', () => {
     ]);
   });
 
+  it('line with encode.color carries the color channel on the line mark', () => {
+    const c = compose({ type: 'line', encode: { ...xy, color: 'regime' } });
+    expect(c.coordinate).toEqual({ type: 'cartesian' });
+    expect(c.marks[0]).toEqual({
+      type: 'line',
+      encode: { ...xy, color: 'regime' },
+      curve: 'linear',
+    });
+  });
+
   it('pie = arc + polar + percent stack; donut only adds a radius', () => {
     const pie = compose({ type: 'pie', encode: { name: 'device', value: 'share' } });
     expect(pie).toEqual({

@@ -1,18 +1,37 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bindZoom } from './zoom.js';
 
+interface ListenerEntry {
+  fn: (e: unknown) => void;
+  capture: boolean;
+}
+
 function createFakeEl() {
-  const listeners = new Map<string, Array<(e: unknown) => void>>();
+  const listeners = new Map<string, ListenerEntry[]>();
   const captured = new Set<number>();
+  let failCapture = false;
   const el = {
     style: { touchAction: '' },
     clientHeight: 200,
-    addEventListener(type: string, fn: (e: unknown) => void) {
+    addEventListener(
+      type: string,
+      fn: (e: unknown) => void,
+      opts?: boolean | AddEventListenerOptions,
+    ) {
+      const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture);
+      const signal = typeof opts === 'object' ? opts?.signal : undefined;
+      if (signal?.aborted) return;
       const list = listeners.get(type) ?? [];
-      list.push(fn);
+      const entry: ListenerEntry = { fn, capture };
+      list.push(entry);
       listeners.set(type, list);
+      signal?.addEventListener('abort', () => {
+        const idx = list.indexOf(entry);
+        if (idx >= 0) list.splice(idx, 1);
+      });
     },
     setPointerCapture(id: number) {
+      if (failCapture) throw new Error('InvalidStateError');
       captured.add(id);
     },
     hasPointerCapture(id: number) {
@@ -21,13 +40,51 @@ function createFakeEl() {
     releasePointerCapture(id: number) {
       captured.delete(id);
     },
+    setFailCapture(v: boolean) {
+      failCapture = v;
+    },
+    capturedCount() {
+      return captured.size;
+    },
+    listenerCount() {
+      let total = 0;
+      for (const list of listeners.values()) total += list.length;
+      return total;
+    },
     dispatch(type: string, event: Record<string, unknown>) {
-      const e = { stopImmediatePropagation() {}, preventDefault() {}, ...event };
-      for (const fn of listeners.get(type) ?? []) fn(e);
+      let stoppedNow = false;
+      const e = {
+        type,
+        stopImmediatePropagation() {
+          stoppedNow = true;
+          (event['stopImmediatePropagation'] as (() => void) | undefined)?.();
+        },
+        preventDefault() {
+          (event['preventDefault'] as (() => void) | undefined)?.();
+        },
+        ...event,
+      };
+      // Honor explicit callbacks passed by tests while still stopping subsequent listeners.
+      if (typeof event['stopImmediatePropagation'] === 'function') {
+        const orig = event['stopImmediatePropagation'] as () => void;
+        e.stopImmediatePropagation = () => {
+          stoppedNow = true;
+          orig();
+        };
+      }
+      const list = [...(listeners.get(type) ?? [])];
+      const ordered = [...list.filter((x) => x.capture), ...list.filter((x) => !x.capture)];
+      for (const entry of ordered) {
+        if (stoppedNow) break;
+        entry.fn(e);
+      }
     },
   };
   return el as unknown as HTMLElement & {
     dispatch(type: string, event: Record<string, unknown>): void;
+    setFailCapture(v: boolean): void;
+    capturedCount(): number;
+    listenerCount(): number;
   };
 }
 
@@ -132,7 +189,7 @@ describe('bindZoom cursor transitions', () => {
     expect(moves).toHaveLength(4);
     expect(stopped).toContain('click');
 
-    // Two-finger pinch zoom + lifting second finger continues cleanly
+    // Two-finger midpoint pinch zoom + lifting second finger absorbs remaining move without lurch
     dispatch('pointerdown', {
       button: 0,
       isPrimary: true,
@@ -149,16 +206,20 @@ describe('bindZoom cursor transitions', () => {
       clientX: 60,
       clientY: 50,
     });
-    dispatch('pointermove', { pointerId: 2, clientX: 80, clientY: 50 });
-    expect(moves.at(-1)).toMatchObject({ x: 40, y: 50, factor: 0.5 });
-    dispatch('pointerup', { pointerId: 2, clientX: 80, clientY: 50 });
-    dispatch('pointermove', { pointerId: 1, clientX: 50, clientY: 50 });
-    expect(moves.at(-1)).toMatchObject({ dx: 10, dy: 0, factor: 1 });
+    dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 50 });
+    expect(moves.at(-1)).toMatchObject({ x: 50, y: 50, dx: 10, dy: 0, factor: 0.5 });
+    const countAfterPinch = moves.length;
+    dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 50 });
+    dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 });
+    expect(moves).toHaveLength(countAfterPinch);
+    dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 });
 
-    // Mid-drag teardown releases capture, restores cursor and touchAction
+    // Mid-drag teardown releases capture, restores cursor and touchAction, removes listeners
     stop();
     expect(cursors.at(-1)).toBe('');
     expect(el.style.touchAction).toBe('auto');
+    expect(el.listenerCount()).toBe(0);
+    expect(el.capturedCount()).toBe(0);
 
     // dblclick and keyboard shortcuts
     const el2 = createFakeEl();
@@ -194,5 +255,103 @@ describe('bindZoom cursor transitions', () => {
     expect(moves2[5]).toEqual({ dx: 60, dy: 0, factor: 1 });
     expect(moves2[6]).toEqual({ dx: 0, dy: 60, factor: 1 });
     stop2();
+  });
+
+  it('supports pinch when pan is false, 2nd finger outside plot, 3rd finger suppression, factor clamp, and double-tap reset', () => {
+    const el = createFakeEl();
+    const moves: Array<unknown> = [];
+    const onGestureStart = vi.fn();
+    const suppressed: boolean[] = [];
+    let leakedMoves = 0;
+    el.addEventListener('pointermove', () => {
+      leakedMoves++;
+    });
+
+    const stop = bindZoom(
+      el,
+      (e) => [e.clientX, e.clientY],
+      () => {},
+      { enabled: true, axes: ['x'], wheel: true, pan: false },
+      (x, y) => x >= 10 && x <= 100 && y >= 10 && y <= 100,
+      (g) => {
+        moves.push(g);
+        return true;
+      },
+      { touchAction: 'pan-x pan-y', onGestureStart },
+      (b) => suppressed.push(b),
+    );
+    expect(el.style.touchAction).toBe('pan-x pan-y');
+
+    // Pinch works with pan: false, even when finger 2 lands outside plot bounds
+    el.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 });
+    el.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 150, clientY: 50 });
+    expect(onGestureStart).toHaveBeenCalledTimes(1);
+
+    // 3rd finger move is suppressed and does not leak to bubble listeners
+    el.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 60, clientY: 60 });
+    expect(leakedMoves).toBe(0);
+
+    // Near-zero pinch distance (< 12px) clamps factor to 1 instead of spiking
+    el.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 52, clientY: 50 });
+    expect(moves.at(-1)).toMatchObject({ factor: 1 });
+
+    // Large pinch jump clamps factor to [0.25, 4]
+    el.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 70, clientY: 50 });
+    el.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 500, clientY: 50 });
+    expect((moves.at(-1) as { factor: number }).factor).toBeGreaterThanOrEqual(0.25);
+
+    // Primary lifts while finger 2 stays down; new finger 3 does not leak capture
+    el.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 50 });
+    el.dispatch('pointerdown', {
+      pointerId: 3,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: 40,
+      clientY: 50,
+    });
+    expect(el.capturedCount()).toBe(2);
+    el.dispatch('pointercancel', { pointerId: 2, pointerType: 'touch', clientX: 50, clientY: 50 });
+    el.dispatch('pointercancel', { pointerId: 3, pointerType: 'touch', clientX: 40, clientY: 50 });
+    expect(el.capturedCount()).toBe(0);
+    expect(suppressed.at(-1)).toBe(true);
+
+    // Double-tap resets zoom
+    const before = moves.length;
+    el.dispatch('pointerdown', { pointerId: 10, pointerType: 'touch', clientX: 50, clientY: 50 });
+    el.dispatch('pointerup', { pointerId: 10, pointerType: 'touch', clientX: 50, clientY: 50 });
+    el.dispatch('pointerdown', { pointerId: 11, pointerType: 'touch', clientX: 52, clientY: 51 });
+    el.dispatch('pointerup', { pointerId: 11, pointerType: 'touch', clientX: 52, clientY: 51 });
+    expect(moves.slice(before)).toEqual([undefined]);
+
+    // Capture errors never crash
+    el.setFailCapture(true);
+    expect(() =>
+      el.dispatch('pointerdown', { pointerId: 20, pointerType: 'touch', clientX: 50, clientY: 50 }),
+    ).not.toThrow();
+    stop();
+  });
+
+  it('invokes onGestureStart even when move returns false at pan boundary', () => {
+    const el = createFakeEl();
+    const onGestureStart = vi.fn();
+    const stop = bindZoom(
+      el,
+      (e) => [e.clientX, e.clientY],
+      () => {},
+      { enabled: true, axes: ['x'], wheel: true, pan: true },
+      () => true,
+      () => false,
+      { onGestureStart },
+    );
+    el.dispatch('pointerdown', {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 50,
+      clientY: 50,
+    });
+    el.dispatch('pointermove', { pointerId: 1, pointerType: 'mouse', clientX: 60, clientY: 50 });
+    expect(onGestureStart).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

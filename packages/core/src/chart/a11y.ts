@@ -57,9 +57,14 @@ const PREVIEW_LIMIT = 8;
 
 function chartKindLabel(options: CanonicalOptions): string {
   const t = options.series[0]?.type;
-  return t && options.series.every((s) => s.type === t)
-    ? `${t[0]!.toUpperCase()}${t.slice(1)} chart`
-    : 'Combo chart';
+  if (!t || !options.series.every((s) => s.type === t)) return 'Combo chart';
+  const label =
+    t === 'rangeBar'
+      ? 'Range bar'
+      : t === 'rangeArea'
+        ? 'Range area'
+        : `${t[0]!.toUpperCase()}${t.slice(1)}`;
+  return `${label} chart`;
 }
 
 /** Wrap arrow navigation and leave unrelated keys to the host. */
@@ -140,6 +145,7 @@ export function indexAria(
 
   let visibleSeriesCount = 0;
 
+  const hasCart = series.some((s) => s.spec.type !== 'pie');
   for (const s of series) {
     const table = data.tables.get(s.id);
     const refs = byRef.get(s.id);
@@ -165,12 +171,15 @@ export function indexAria(
     const texts = (i: number) => {
       const value = getVal(i);
       const text = valueText(fields, i, value, formatValue);
-      return pie
-        ? [String(getCat(i) ?? keyAt(i)), text, percentLabel(value ?? 0, total)]
-        : [categoryText(fields, i, formatValue), text];
+      if (pie) {
+        const share = percentLabel(value ?? 0, total);
+        const name = String(getCat(i) ?? keyAt(i));
+        return hasCart ? [name, `${text} (${share})`] : [name, text, share];
+      }
+      return [categoryText(fields, i, formatValue), text];
     };
     const announce = (i: number, cells = texts(i)) =>
-      `${prefix}${cells[0]}: ${cells[1]}${pie ? ` (${cells[2]})` : ''}`;
+      `${prefix}${cells[0]}: ${cells[1]}${pie && !hasCart ? ` (${cells[2]})` : ''}`;
 
     handlers.set(s.id, {
       keyAt,

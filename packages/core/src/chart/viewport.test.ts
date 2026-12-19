@@ -41,6 +41,39 @@ it('keeps the pointer anchored and constrains both directions to the initial bou
     options.axes,
   );
 });
+it('keeps both pinch fingers anchored during combined zoom + pan', () => {
+  const options = normalizeOptions({
+    type: 'scatter',
+    data: [
+      [0, 0],
+      [100, 100],
+    ],
+    zoom: { axes: ['x', 'y'] },
+    axes: { x: { min: 0, max: 100 }, y: { min: 0, max: 100 } },
+  });
+  const data = prepareData(options);
+  const layout = layoutChart(options, data, {
+    width: 500,
+    height: 300,
+    measurer: createApproximateMeasurer(),
+  });
+  const { plot } = layout;
+  // Two fingers at 20% and 60% of plot width (midpoint 40%) expand to 20% and 100% (midpoint 60%, factor 0.5).
+  const oldMidX = plot.x + plot.width * 0.4;
+  const shiftX = plot.width * 0.2;
+  const next = changeView(resolveAxisTicks, options, data, layout, options.axes, {
+    factor: 0.5,
+    x: oldMidX,
+    y: plot.y + plot.height * 0.5,
+    dx: shiftX,
+    dy: 0,
+  });
+  // Data value under old midpoint (40) must now lie at new midpoint (60%):
+  // left = 40 - 0.6 * 50 = 10, right = 60.
+  expect(next['x']?.min).toBeCloseTo(10, 10);
+  expect(next['x']?.max).toBeCloseTo(60, 10);
+});
+
 it('rejects categorical and unbound viewports', () => {
   for (const type of ['line', 'pie'])
     expect(() => prepareData(normalizeOptions({ type, data: [1, 2], zoom: true }))).toThrow(

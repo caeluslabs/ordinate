@@ -2,6 +2,26 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 20 streaming frame-stall optimization results
+
+After implementing lazy `indexTooltip()`, short-circuited `prefersReducedMotion()`, zero-`Path2D` direct Canvas replay for linear polylines and straight grid/axis `segments`, `timeColumn` dense projection, `keyOffset` unkeyed stream keys, shared bounded `Intl` caching, LRU `TextMeasurer` promotion, diffed `aria-overlay` writes, lazy `resolveColor` `Set`, and O(K) `decimate.ts` (Apple M4, macOS arm64, Node v22.23.5, Chromium 160.0.8195.19):
+
+| Scenario (headless)               | Append p50/p95 | Commit p50/p95 | Total frame p50/p95 | Achievable pts/sec |
+| --------------------------------- | -------------: | -------------: | ------------------: | -----------------: |
+| `tuple-60hz-max1000`              |  0.016 / 0.063 |  0.209 / 0.430 |       0.224 / 0.494 |            575,326 |
+| `numeric-60hz-max1000`            |  0.014 / 0.035 |  0.340 / 0.564 |       0.354 / 0.597 |            410,609 |
+| `record-60hz-max1000`             |  0.038 / 0.055 |  0.143 / 0.171 |       0.181 / 0.224 |            837,588 |
+| `tuple-60hz-max10000`             |  0.013 / 0.015 |  0.519 / 0.665 |       0.531 / 0.676 |            309,334 |
+| `numeric-60hz-max10000`           |  0.013 / 0.016 |  1.528 / 2.721 |       1.566 / 2.734 |            110,172 |
+| `record-60hz-max10000`            |  0.013 / 0.015 |  0.347 / 0.826 |       0.359 / 0.839 |            395,552 |
+| `tuple-60hz-max50000`             |  0.012 / 0.015 |  0.392 / 0.627 |       0.404 / 0.638 |            416,560 |
+| `numeric-60hz-max50000`           |  0.013 / 0.022 |  1.403 / 3.597 |       1.417 / 3.612 |            105,597 |
+| `record-60hz-max50000`            |  0.015 / 0.051 |  0.444 / 0.852 |       0.458 / 0.875 |            355,307 |
+| `single-point-coalesced-max10000` |  0.071 / 0.272 |  0.535 / 1.048 |       0.621 / 1.207 |            238,158 |
+| `multi-series-4x42-max10000`      |  0.019 / 0.058 |  0.662 / 1.507 |       0.681 / 1.899 |            196,545 |
+
+`node scripts/bench-stream-memory.mjs --quick --realtime-seconds=20` streamed **800,140 points** (200,140 live at 10,000 pts/sec across 1,202 frames at DPR 2) with **p95 interval 17.4 ms**, **max interval 18.3 ms**, **`over25Ms: 0`**, backing drift **−36 B**, **0** DOM/listener drift, and **0** evicted/disposed/cycle `WeakRef` retentions.
+
 ## 0.11.0 real-time streaming verification
 
 Run `pnpm build` followed by `node scripts/bench-stream-memory.mjs --quick --realtime-seconds=1800`. The quick flag shortens only the accelerated warmup to 600,000 points. Chromium keeps one line chart mounted with a 10,000-point window at DPR 2. Each minute the harness samples memory after forced GC. Frame intervals measure animation callbacks within each window and exclude the GC checkpoints. They do not measure physical display presentation.

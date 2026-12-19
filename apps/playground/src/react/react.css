@@ -1,0 +1,152 @@
+.react-shell {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+.react-hero {
+  margin-bottom: 24px;
+}
+
+.react-hero h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.react-hero p {
+  margin: 0;
+  color: #475569;
+  font-size: 14px;
+  max-width: 720px;
+}
+
+.react-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+  gap: 20px;
+}
+
+.react-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.react-card.dark {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #f8fafc;
+}
+
+.react-card header h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.react-card header p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.react-card.dark header p {
+  color: #94a3b8;
+}
+
+.react-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.react-controls button,
+.react-controls select {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.react-controls button[aria-pressed='true'],
+.react-controls button.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.react-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.react-stage {
+  height: 260px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  position: relative;
+}
+
+.react-stage > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.react-card.dark .react-stage {
+  border-color: #334155;
+}
+
+.react-log {
+  margin: 0;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  font:
+    11px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: #334155;
+  max-height: 88px;
+  overflow: auto;
+}
+
+.react-card.dark .react-log {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.react-meta {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .react-shell {
+    padding: 16px 12px 48px;
+  }
+  .react-grid {
+    grid-template-columns: 1fr;
+  }
+}

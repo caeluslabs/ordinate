@@ -24,7 +24,20 @@ export const pieSeriesCompiler: SeriesCompiler = {
     numericMin: 0,
     numericEncode: { name: '__name', value: '__value' },
     checkStyle: checkBarPieStyle,
+    initChart({ input, tooltip, types }) {
+      if (types?.every((t) => t === 'pie')) {
+        if (input['axes'] !== undefined) invalidOption('Pie does not support axes', 'axes');
+        if (tooltip.trigger === 'axis') {
+          invalidOption('Pie uses item tooltips', 'tooltip.trigger');
+        }
+      }
+      return undefined;
+    },
     validateRow(row, enc, prefix) {
+      const name = row[enc['name']!];
+      if (typeof name !== 'string' && !isFiniteNum(name)) {
+        invalidOption('Expected a string or finite number', prefix + enc['name']!);
+      }
       checkNumber(row[enc['value']!], prefix + enc['value']!, 0);
     },
     parseItems(localData, dataPath) {
@@ -122,7 +135,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       if (!isFiniteNum(v) || v <= 0) return;
       const sweep = (v / total) * TAU;
       const mid = angle + sweep / 2;
-      const fill = explicitStyle.fill ?? color;
+      const fill = colorField ? color : (explicitStyle.fill ?? color);
       nodes.push({
         kind: 'arc',
         ...geometry,
@@ -130,10 +143,10 @@ export const pieSeriesCompiler: SeriesCompiler = {
         startAngle: angle,
         endAngle: angle + sweep,
         style: {
-          fill: color,
           stroke: theme.background,
           strokeWidth: visibleSlices > 1 ? 2 : 0,
           ...explicitStyle,
+          fill,
         },
         ref: nodeRef(i),
       });

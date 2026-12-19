@@ -1066,7 +1066,7 @@ describe('Chart', () => {
       expect(children('series-p').map((node) => node.ref?.dataIndex)).toEqual([1]);
       expect(swatch().style?.fill).toBe(pie.color);
       const rows = ariaStates.at(-1)!.dataTable!.rows;
-      expect(rows[0]).toEqual(['p', 'B', '1', '100%']);
+      expect(rows[0]).toEqual(['p', 'B', '1 (100%)']);
       expect(rows.slice(1).map((row) => row[0])).toEqual([barId, barId]);
 
       chart.update({ series: [{ id: 'p', remove: true }] });

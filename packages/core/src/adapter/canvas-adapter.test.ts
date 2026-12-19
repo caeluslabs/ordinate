@@ -80,7 +80,16 @@ describe('drawScene', () => {
       ]),
       { createPath },
     );
-    inOrder(calls, ['globalAlpha=0.5', 'strokeStyle=#abc', `stroke(path(${d}))`]);
+    inOrder(calls, [
+      'globalAlpha=0.5',
+      'strokeStyle=#abc',
+      'beginPath()',
+      'moveTo(10,20)',
+      'lineTo(30,20)',
+      'moveTo(20,20)',
+      'lineTo(20,45)',
+      'stroke()',
+    ]);
   });
 
   it('clears, paints the background, then draws a rounded rect with its style', () => {

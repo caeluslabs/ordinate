@@ -136,9 +136,26 @@ Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (default
 ### Server-side rendering & React
 
 - `@caelushq/ordinate/server` exports DOM-free `renderToSVG`, `compileScene`, and `createApproximateMeasurer` (with optional `minimal` + `use` registration).
-- `@caelushq/ordinate/react` exports `OrdinateChart` (with `ssrSvg` hydration and imperative ref) and `useChart` (`react >= 18` optional peer dependency).
+- `@caelushq/ordinate/react` exports `OrdinateChart` (with `ssrSvg` hydration and imperative `OrdinateChartRef`) and `useChart` (`react >= 18` optional peer dependency).
 
-Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts.
+```ts
+import { renderToSVG } from '@caelushq/ordinate/server';
+
+const ssrSvg = renderToSVG(
+  { type: 'bar', locale: 'en-US', labels: ['Jan', 'Feb'], data: [100, 200] },
+  { width: 600, height: 320, background: '#ffffff' },
+);
+```
+
+```tsx
+import { OrdinateChart } from '@caelushq/ordinate/react';
+
+export function SalesChart({ options, ssrSvg }) {
+  return <OrdinateChart options={options} ssrSvg={ssrSvg} style={{ width: 600, height: 320 }} />;
+}
+```
+
+Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts. Memoize `options` (reference changes trigger `replace()`) or use `ref.current.update()` / `append()`. See [`docs/guides/react-and-ssr.md`](https://github.com/caeluslabs/ordinate/blob/main/docs/guides/react-and-ssr.md) for Next.js, Remix, Vite SSR, and modular tree-shaking recipes.
 
 ### Modular subpath imports
 

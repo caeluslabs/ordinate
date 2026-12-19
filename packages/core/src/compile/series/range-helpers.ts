@@ -62,7 +62,18 @@ const rangeFields = (spec: SeriesSpec): readonly [string, string] => {
   return [e[v]!, e[`${v}2`]!];
 };
 
-const toNum = (v: unknown) => (isFiniteNum(v) ? v : v instanceof Date ? v.getTime() : null);
+const toNum = (v: unknown) => {
+  if (isFiniteNum(v)) return v;
+  if (v instanceof Date) {
+    const ms = v.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof v === 'string') {
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+};
 
 export const readRangeValue: NonNullable<SeriesTraits['readValue']> = (spec, table) => {
   const [f0, f1] = rangeFields(spec);
@@ -124,6 +135,7 @@ export function parseRangeSource(
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!;
+      checkCategory(row[xField], `${sourcePath}[${i}].${xField}`);
       validateRangePair(
         row[loField],
         row[hiField],

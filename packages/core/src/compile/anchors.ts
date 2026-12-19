@@ -14,7 +14,7 @@ export function materializeAnchor(cols: AnchorColumns, i: number): DatumAnchor {
   return {
     seriesId: cols.seriesIds[si]!,
     dataIndex: di,
-    key: cols.keys?.[i] ?? di,
+    key: cols.keys?.[i] ?? (cols.keyOffset !== undefined ? cols.keyOffset + di : di),
     x: cols.xs[i]!,
     y: cols.ys[i]!,
     color: cols.colors?.[i] ?? cols.seriesColors[si]!,
@@ -81,7 +81,8 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
     if ('count' in chunk) {
       if (chunk.kindCode !== 1) allCircle = false;
       const si = register(chunk.seriesId, chunk.color);
-      if (chunk.keys) keys ??= new Array(count);
+      if (chunk.keys || chunk.keyOffset !== undefined) keys ??= new Array(count);
+      if (chunk.colors) colors ??= new Array(count);
       if (!plot) {
         xs.set(chunk.xs, offset);
         ys.set(chunk.ys, offset);
@@ -90,6 +91,11 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         seriesIndices?.fill(si, offset, offset + chunk.count);
         kinds?.fill(chunk.kindCode, offset, offset + chunk.count);
         if (chunk.keys) for (let i = 0; i < chunk.count; i++) keys![offset + i] = chunk.keys[i];
+        else if (chunk.keyOffset !== undefined)
+          for (let i = 0; i < chunk.count; i++)
+            keys![offset + i] = chunk.keyOffset + chunk.dataIndices[i]!;
+        if (chunk.colors)
+          for (let i = 0; i < chunk.count; i++) colors![offset + i] = chunk.colors[i];
         offset += chunk.count;
         continue;
       }
@@ -102,6 +108,9 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
         if (seriesIndices) seriesIndices[offset] = si;
         if (kinds) kinds[offset] = chunk.kindCode;
         if (chunk.keys) keys![offset] = chunk.keys[i];
+        else if (chunk.keyOffset !== undefined)
+          keys![offset] = chunk.keyOffset + chunk.dataIndices[i]!;
+        if (chunk.colors) colors![offset] = chunk.colors[i];
         offset++;
       }
     } else {

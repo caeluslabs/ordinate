@@ -224,13 +224,31 @@ describe('createBrowserHost', () => {
     el.dispatch('pointermove', moveEvt);
     el.dispatch('pointerleave', leaveEvt);
 
-    expect(onClick).toHaveBeenCalledWith(35, 60, clickEvt);
+    expect(onClick).toHaveBeenCalledWith(35, 60, clickEvt, '');
     expect(onMove).toHaveBeenCalledWith(70, 45, moveEvt);
     expect(onLeave).toHaveBeenCalledWith(leaveEvt);
 
+    // Non-primary pointermove is ignored; pointercancel triggers onLeave
+    el.dispatch('pointermove', {
+      clientX: 100,
+      clientY: 80,
+      isPrimary: false,
+      pointerType: 'touch',
+    });
+    expect(onMove).toHaveBeenCalledTimes(1);
+    const cancelEvt = { type: 'pointercancel', pointerType: 'touch' };
+    el.dispatch('pointercancel', cancelEvt);
+    expect(onLeave).toHaveBeenCalledTimes(2);
+    expect(onLeave).toHaveBeenLastCalledWith(cancelEvt);
+
+    // Tracks touch pointerType through click
+    el.dispatch('pointerdown', { clientX: 60, clientY: 60, isPrimary: true, pointerType: 'touch' });
+    el.dispatch('click', clickEvt);
+    expect(onClick).toHaveBeenLastCalledWith(35, 60, clickEvt, 'touch');
+
     unbind();
     el.dispatch('click', clickEvt);
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledTimes(2);
   });
 
   it('renders XSS-safe tooltips via textContent, restores inline cursor/position, and handles rAF/reducedMotion', () => {

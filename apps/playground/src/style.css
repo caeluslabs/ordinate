@@ -1275,13 +1275,18 @@ h2 button:disabled {
     display: none;
   }
 }
-@media (max-width: 355px) {
+@media (max-width: 390px) {
   .product {
-    margin-left: 8px;
-    padding-left: 8px;
+    display: none;
+  }
+  .masthead {
+    padding-inline: 12px;
+  }
+  .masthead nav {
+    gap: 12px;
     font-size: 13px;
   }
-  .masthead nav a:first-child svg {
+  .masthead nav svg:not(.github) {
     display: none;
   }
 }

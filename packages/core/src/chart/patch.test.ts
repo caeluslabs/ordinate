@@ -21,7 +21,8 @@ describe('cloneOptionSnapshot', () => {
     expect(snap.title).not.toBe(original.title);
     expect(snap.labels).not.toBe(original.labels);
     expect(snap.data).toBe(data);
-    expect(snap.axes.x.min).toBe(when);
+    expect(snap.axes.x.min).not.toBe(when);
+    expect(snap.axes.x.min).toStrictEqual(when);
     expect(snap.axes.x.format).toBe(formatter);
     expect('dropped' in snap).toBe(false);
 

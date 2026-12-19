@@ -8,6 +8,7 @@ import type { AnyRow } from '../normalize/types.js';
  */
 export function cloneOptionSnapshot<T>(value: T, key?: string): T {
   if (key === 'data') return value;
+  if (value instanceof Date) return new Date(value.getTime()) as unknown as T;
   if (Array.isArray(value)) {
     return value.map((item) => cloneOptionSnapshot(item)) as unknown as T;
   }
@@ -55,6 +56,9 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
   const next = alreadyDetached ? current : cloneOptionSnapshot(current);
 
   const { series: seriesPatches, ...rest } = patch;
+  if (isShorthand && rest['type'] !== undefined && rest['type'] !== current['type']) {
+    invalidOption("Changing series 'type' requires replace()", 'type');
+  }
   let merged = mergeObject(next, rest);
 
   if (seriesPatches === undefined) return merged;

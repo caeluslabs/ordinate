@@ -26,7 +26,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { middleTextNode, polarRadii, polarGeometry } from './helpers.js';
+import { checkBarPieStyle, middleTextNode, polarRadii, polarGeometry } from './helpers.js';
 
 const GAUGE_ITEM_KEYS = /* @__PURE__ */ words('name value');
 
@@ -66,6 +66,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     },
     checkStyle: (value, path) =>
       checkSchema(value, GAUGE_STYLE_SCHEMA, 'style property', path) as GaugeStyle,
+    checkStateStyle: checkBarPieStyle,
     initChart({ input, sharedData, tooltip }) {
       if (input['axes'] !== undefined) invalidOption('Gauge does not support axes', 'axes');
       if (tooltip.trigger === 'axis') invalidOption('Gauge uses item tooltips', 'tooltip.trigger');

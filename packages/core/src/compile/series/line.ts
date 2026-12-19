@@ -22,9 +22,16 @@ import {
 import type { SceneNode, SceneStyle } from '../../scene/types.js';
 import { decimateIndices } from '../decimate.js';
 import { stackSample } from '../stack-sample.js';
-import { mapCoord, type SeriesCompiler } from '../series-compiler.js';
+import { mapCoord, round, type SeriesCompiler } from '../series-compiler.js';
 
-import { buildCurvePath, areaPath, curveOptions, finishPath, type AnyPoint } from './paths.js';
+import {
+  buildCurvePath,
+  curveEdgeCommands,
+  areaPath,
+  curveOptions,
+  finishPath,
+  type AnyPoint,
+} from './paths.js';
 
 export { buildCurvePath };
 
@@ -109,11 +116,6 @@ export const lineSeriesCompiler: SeriesCompiler = {
     encodeKeys: CART_ENCODE_KEYS,
     allowPoints: true,
     checkStyle: checkLineStyle,
-    checkEncode(encode, encodePath) {
-      if (encode['color'] !== undefined) {
-        fail('unsupported', "Lines do not support 'encode.color'", `${encodePath}.color`);
-      }
-    },
     parseSeries({ raw, path, axes, axis, stack }) {
       if (stack !== undefined && axes[axis!.y]?.type === 'log') {
         fail(
@@ -156,13 +158,16 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const { series: s, table, states, theme, plot, adjustments } = ctx;
 
     const { strokeColor, baseLineStyle, baseAreaStyle } = profileStyles(ctx);
+    const colorField = lineSpec.encode.color;
+    const explicitAreaFill =
+      s.area?.style && 'fill' in s.area.style && s.area.style.fill !== undefined;
     const ptBaseStyle: SceneStyle = {
       fill: strokeColor,
       stroke: theme.background,
       strokeWidth: 1.5,
     };
     const prior = ctx.previous;
-    if (prior?.meta && 'count' in prior.anchors) {
+    if (prior?.meta && 'count' in prior.anchors && colorField === undefined) {
       return {
         ...prior,
         nodes: prior.nodes.map((node) => ({
@@ -194,6 +199,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const len = table.rawData.length;
     const sourceValues = table.numericColumn?.(lineSpec.encode.y);
     const sourceX = table.numericColumn?.(lineSpec.encode.x);
+    const sourceTimeX =
+      !sourceX && xBuilt.kind === 'time' ? table.timeColumn?.(lineSpec.encode.x) : undefined;
     let winStart = 0;
     let winEnd = len;
     let visCount = -1;
@@ -202,6 +209,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     if (ctx.cullToPlot && !lineSpec.stack && xBuilt.kind !== 'band' && len > 256) {
       const xCol =
         sourceX ??
+        sourceTimeX ??
         (xBuilt.kind === 'time' && len > 256
           ? (getTimeColumn(table, lineSpec.encode.x, len) ?? undefined)
           : undefined);
@@ -235,6 +243,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
         : sourceValues
       : new Float64Array(winLen);
     const dataIndices = new Int32Array(winLen);
+    const pointColors = colorField !== undefined ? new Array<string>(winLen) : undefined;
     const segments: [number, number][] = [];
     let start = 0;
     let totalPoints = 0;
@@ -247,18 +256,20 @@ export const lineSeriesCompiler: SeriesCompiler = {
     const seriesRanges =
       lineSpec.stack && yBuilt.kind === 'linear' ? adjustments.stackRanges.get(s.id) : undefined;
     const activeValues = values;
-    // Numeric columns are validated by prepareData. No gaps, getters or row objects here.
-    if (
-      sourceX &&
-      sourceValues &&
-      !lineSpec.stack &&
-      xBuilt.kind === 'linear' &&
-      yBuilt.kind === 'linear'
-    ) {
-      const x = xBuilt.scale,
+    const fastX =
+      sourceValues && !lineSpec.stack && yBuilt.kind === 'linear'
+        ? xBuilt.kind === 'linear'
+          ? sourceX
+          : xBuilt.kind === 'time'
+            ? sourceTimeX
+            : undefined
+        : undefined;
+    // Numeric and time columns are validated ahead of compilation. No gaps or row objects here.
+    if (fastX && sourceValues && yBuilt.kind === 'linear') {
+      const x = xBuilt.scale as (v: number) => number,
         y = yBuilt.scale;
       for (let i = winStart, k = 0; i < winEnd; i++, k++) {
-        xs[k] = x(sourceX[i]!);
+        xs[k] = x(fastX[i]!);
         ys[k] = y(sourceValues[i]!);
         dataIndices[k] = i;
       }
@@ -292,6 +303,9 @@ export const lineSeriesCompiler: SeriesCompiler = {
         ys[totalPoints] = py;
         if (bottoms) bottoms[totalPoints] = y0Px;
         dataIndices[totalPoints] = i;
+        if (pointColors) {
+          pointColors[totalPoints] = ctx.encodeColor(table.rows[i]!, colorField, strokeColor);
+        }
         if (values === activeValues && sourceValues && totalPoints !== i - winStart) {
           values = activeValues.slice();
         }
@@ -302,7 +316,8 @@ export const lineSeriesCompiler: SeriesCompiler = {
     flush();
 
     const nodes: SceneNode[] = [];
-    const allowDecimate = !ctx.fullResolution && s.decimation !== 'off';
+    const allowDecimate =
+      !ctx.fullResolution && s.decimation !== 'off' && pointColors === undefined;
     const sample =
       allowDecimate && lineSpec.stack
         ? stackSample(ctx, lineSpec.stack, xs.subarray(0, segments[0]?.[1] ?? 0))
@@ -311,6 +326,29 @@ export const lineSeriesCompiler: SeriesCompiler = {
     let anyDecimated = false;
     let ordered = false;
     const visiblePoints = culled && visCount >= 0 ? visCount : totalPoints;
+    const isLinear = curve === 'linear';
+    const makeLinearStroke = (
+      id: string,
+      pts: AnyPoint[],
+      style: SceneStyle,
+      knownD?: string,
+    ): SceneNode => {
+      const flat = new Float64Array(pts.length * 2);
+      for (let j = 0; j < pts.length; j++) {
+        flat[j * 2] = round(pts[j]![0]);
+        flat[j * 2 + 1] = round(pts[j]![1]);
+      }
+      let lazyD = knownD;
+      return {
+        kind: 'path',
+        id,
+        points: flat,
+        get d() {
+          return (lazyD ??= buildCurvePath(pts, curve));
+        },
+        style,
+      };
+    };
     segments.forEach(([start, end], segIdx) => {
       const span = Math.max(1, Math.min(plot.width, Math.abs(xs[end - 1]! - xs[start]!)));
       const indices =
@@ -330,7 +368,39 @@ export const lineSeriesCompiler: SeriesCompiler = {
       };
       if (indices) indices.forEach(append);
       else for (let i = start; i < end; i++) if (!sample || sample.has(dataIndices[i]!)) append(i);
-      const topD = buildCurvePath(topPts, curve);
+      if (pointColors && topPts.length > 1) {
+        const edges = curveEdgeCommands(topPts, curve);
+        let runIdx = 0;
+        let edgeStart = 0;
+        while (edgeStart < edges.length) {
+          const runColor = pointColors[start + edgeStart + 1]!;
+          let edgeEnd = edgeStart + 1;
+          while (edgeEnd < edges.length && pointColors[start + edgeEnd + 1] === runColor) {
+            edgeEnd++;
+          }
+          const runPts = topPts.slice(edgeStart, edgeEnd + 1);
+          const p0 = runPts[0]!;
+          const runD = `M ${round(p0[0])} ${round(p0[1])} ${edges.slice(edgeStart, edgeEnd).join(' ')}`;
+          if (areaMark) {
+            nodes.push({
+              kind: 'path',
+              id: `area-${segIdx}-${runIdx}`,
+              d: areaPath(runD, bottomPts.slice(edgeStart, edgeEnd + 1), curve),
+              style: explicitAreaFill ? baseAreaStyle : { ...baseAreaStyle, fill: runColor },
+            });
+          }
+          const strokeStyle = { ...baseLineStyle, stroke: runColor };
+          nodes.push(
+            isLinear
+              ? makeLinearStroke(`line-${segIdx}-${runIdx}`, runPts, strokeStyle, runD)
+              : { kind: 'path', id: `line-${segIdx}-${runIdx}`, d: runD, style: strokeStyle },
+          );
+          runIdx++;
+          edgeStart = edgeEnd;
+        }
+        return;
+      }
+      const topD = areaMark || !isLinear ? buildCurvePath(topPts, curve) : '';
       if (areaMark && topPts.length > 1) {
         nodes.push({
           kind: 'path',
@@ -340,7 +410,11 @@ export const lineSeriesCompiler: SeriesCompiler = {
         });
       }
       if (topPts.length > 1) {
-        nodes.push({ kind: 'path', id: `line-${segIdx}`, d: topD, style: baseLineStyle });
+        nodes.push(
+          isLinear
+            ? makeLinearStroke(`line-${segIdx}`, topPts, baseLineStyle, areaMark ? topD : undefined)
+            : { kind: 'path', id: `line-${segIdx}`, d: topD, style: baseLineStyle },
+        );
       }
     });
 
@@ -357,6 +431,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
       baseYPx,
       suppressMarkers,
       ordered,
+      pointColors,
     );
   }),
 };
