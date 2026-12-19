@@ -1,5 +1,16 @@
 # @caelushq/ordinate
 
+## 0.11.0
+
+### Minor Changes
+
+- a351f30: Add `@caelushq/ordinate/server` (`renderToSVG`, `compileScene`, `createApproximateMeasurer`) for zero-DOM server-side SVG generation and `@caelushq/ordinate/react` (`OrdinateChart`, `useChart`) with React 18/19 StrictMode safety, imperative refs, and SSR SVG hydration. `react` is an optional peer dependency; the core package keeps zero runtime dependencies.
+
+### Patch Changes
+
+- 487e5f5: Fix horizontal bar streaming channel mapping, ISO/empty time-axis ring initialization, `labels` patch reset, pre-flush `append()` → `setZoom()` domain synchronization, stale tooltip clearing on streaming commits, legend-to-plot `grab` cursor handoff, and binary-search hit testing on clipped zoomed lines.
+- 79e5059: Validate SSR configuration with option paths, escape SVG font weights and preserve the mounted canvas when placeholder props change. Clean up chart instances if the React ready callback throws and support React 18 and 19 JSX refs.
+
 ## 0.10.0
 
 ### Minor Changes
