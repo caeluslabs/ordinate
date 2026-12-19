@@ -4,11 +4,34 @@ import { areaSettings, createDisplay, type DisplayState } from './display.js';
 import type { Example } from './examples.js';
 import { renderTable, renderPalette, type FieldEdits } from './fields.js';
 import { applySource, CodeError } from './parse.js';
-import { highlight, sourceFor } from './source.js';
+import { highlight, sourceFor, type ElidedArray } from './source.js';
 
 type Tab = 'data' | 'display' | 'palette' | 'code';
 interface Snapshot extends DisplayState {
-  source: string;
+  source?: string;
+  elided?: readonly ElidedArray[];
+}
+
+function elidedKey(omitted: number, before: unknown, after: unknown): string {
+  return `${omitted}|${JSON.stringify(before)}|${JSON.stringify(after)}`;
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  }
+  return false;
+}
+
+function sameArray(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a === b || (a.length === b.length && a.every((v, i) => sameValue(v, b[i])));
+}
+
+function elidedDiffer(a?: readonly ElidedArray[], b?: readonly ElidedArray[]): boolean {
+  if (a === b) return false;
+  if (!a || !b || a.length !== b.length) return true;
+  return a.some((entry, i) => entry.path !== b[i]!.path || !sameArray(entry.middle, b[i]!.middle));
 }
 
 export function createEditor(
@@ -32,14 +55,49 @@ export function createEditor(
   const radius = get<HTMLInputElement>('.slice-controls input');
   const undo: Snapshot[] = [];
   const redo: Snapshot[] = [];
+  const elidedCache = new Map<string, readonly unknown[]>();
   let tab: Tab = 'data';
+
+  function rememberElided(entries: readonly ElidedArray[]) {
+    for (const entry of entries) {
+      elidedCache.set(
+        elidedKey(entry.middle.length, entry.head.at(-1), entry.tail[0]),
+        entry.middle,
+      );
+      if (elidedCache.size > 32) {
+        const oldest = elidedCache.keys().next().value;
+        if (oldest !== undefined) elidedCache.delete(oldest);
+      }
+    }
+  }
+
+  function formatSnapshot(snapshot: Snapshot): string {
+    if (snapshot.source !== undefined) return snapshot.source;
+    const entries: ElidedArray[] = [];
+    snapshot.source = sourceFor(snapshot.options, (entry) => entries.push(entry));
+    snapshot.elided = entries;
+    rememberElided(entries);
+    return snapshot.source;
+  }
+
+  function resolveElided(
+    path: string,
+    head: readonly unknown[],
+    tail: readonly unknown[],
+    omitted: number,
+  ): readonly unknown[] | undefined {
+    const cached = elidedCache.get(elidedKey(omitted, head.at(-1), tail[0]));
+    if (cached) return cached;
+    if (current.elided === undefined) formatSnapshot(current);
+    return current.elided?.find((entry) => entry.path === path && entry.middle.length === omitted)
+      ?.middle;
+  }
   let current: Snapshot = {
     options: initial,
     areas: areaSettings(initial),
-    source: sourceFor(initial),
     points: pointStore(initial, undefined, example),
   };
-  const syncDisplay = createDisplay(card, chart, example, () => current, perform);
+  const display = createDisplay(card, chart, example, () => current, perform);
   let group: HTMLElement | undefined;
   let timer: number | undefined;
   let invalid = false;
@@ -90,7 +148,7 @@ export function createEditor(
   function updateCode() {
     window.clearTimeout(timer);
     timer = undefined;
-    textarea.value = current.source;
+    textarea.value = formatSnapshot(current);
     paint();
   }
 
@@ -123,7 +181,7 @@ export function createEditor(
     }
     action('open').textContent = title;
     get('.stage-layer + .stage-layer').setAttribute('aria-label', title + ' (static SVG)');
-    syncDisplay();
+    display.sync();
     buttons();
   }
 
@@ -139,12 +197,22 @@ export function createEditor(
   // All controls share one transaction boundary. Only validated snapshots enter
   // history. Consecutive input events from a focused field share one undo step.
   function edit(change: () => void, field?: HTMLElement, reset = false) {
+    display.stopStream();
     error.textContent = '';
     const previous = current;
     change();
     const options = chart.getOption();
-    const source = field === textarea ? textarea.value : sourceFor(options);
-    if (source !== previous.source) {
+    const prevSource = formatSnapshot(previous);
+    let source: string;
+    let elided: ElidedArray[] | undefined;
+    if (field === textarea) {
+      source = textarea.value;
+    } else {
+      elided = [];
+      source = sourceFor(options, (entry) => elided!.push(entry));
+      rememberElided(elided);
+    }
+    if (source !== prevSource || (elided && elidedDiffer(previous.elided, elided))) {
       if (!field || group !== field) {
         undo.push(previous);
         if (undo.length > 50) undo.shift();
@@ -155,7 +223,13 @@ export function createEditor(
       ? pointStore(options, undefined, example)
       : pointStore(options, previous.points);
     const areas = areaSettings(options, reset ? undefined : previous.areas);
-    current = { options, areas, source, points };
+    current = {
+      options,
+      areas,
+      source,
+      ...(elided !== undefined && { elided }),
+      points,
+    };
     group = field;
     invalid = false;
     syncControls();
@@ -167,20 +241,26 @@ export function createEditor(
     if (timer === undefined) return;
     window.clearTimeout(timer);
     timer = undefined;
-    if (textarea.value === current.source) {
+    if (textarea.value === formatSnapshot(current)) {
       paint();
       return;
     }
     if (performance.now() - codeTime > 1200) group = undefined;
     codeTime = performance.now();
     try {
-      applySource(textarea.value, host, (options) => edit(() => chart.replace(options), textarea));
+      applySource(
+        textarea.value,
+        host,
+        (options) => edit(() => chart.replace(options), textarea),
+        resolveElided,
+      );
     } catch (e) {
       paint(e instanceof CodeError ? e.pos : 0, e instanceof Error ? e.message : String(e));
     }
   }
 
   function restore(stack: Snapshot[], opposite: Snapshot[]) {
+    display.stopStream();
     applyDraft();
     if (invalid) {
       updateCode();
@@ -362,6 +442,7 @@ export function createEditor(
     open: (code: boolean) => select(code ? 'code' : 'data'),
     toggle: () => select(tab === 'code' ? 'data' : 'code'),
     close: () => {
+      display.stopStream();
       applyDraft();
       group = undefined;
       get('.table-scroll').replaceChildren();

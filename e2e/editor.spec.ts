@@ -544,6 +544,9 @@ test('restores hidden rows after resizing, adding and removing datasets on every
         await tab('Display');
         await expect(points).toHaveCount(0);
         await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
+      } else if (example.slug === 'dense-zoom') {
+        await tab('Display');
+        await expect(points).toHaveCount(0);
       } else {
         await rows.last().locator('.numeric').first().fill('33');
         await tab('Display');
@@ -901,4 +904,87 @@ test('time zoom and pan change the exported view and reset without editing data'
   await action('Category').click();
   expect(await wheel(-400)).toBe(false);
   await expect(action('Reset zoom')).toHaveCount(0);
+});
+
+test('live streaming appends single and batch points within the ring buffer window', async ({
+  page,
+}) => {
+  await page.getByRole('searchbox').fill('stream');
+  await expect(page.locator('#grid .card:visible')).toHaveId('live-streaming');
+  const { card, tab, code, action, svg } = await open(page, 'live-streaming');
+  const reading = card.locator('.stream-reading');
+  await expect(reading).toHaveText('24 / 60 pts');
+  await tab('Code');
+  await expect(code).toHaveValue(/stream: \{ maxPoints: 60 \}/);
+
+  await action('Show SVG').click();
+  const initialSvg = await svg.innerHTML();
+  await card.getByRole('button', { name: '+1', exact: true }).click();
+  await expect(reading).toHaveText('25 / 60 pts');
+  await expect.poll(() => svg.innerHTML()).not.toEqual(initialSvg);
+
+  await card.getByRole('button', { name: '+10', exact: true }).click();
+  await expect(reading).toHaveText('35 / 60 pts');
+  for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+10', exact: true }).click();
+  await expect(reading).toHaveText('60 / 60 pts');
+
+  const rev = Number(await card.getAttribute('data-rendered-revision'));
+  await action('Start stream').click();
+  await expect(action('Pause stream')).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(async () => Number(await card.getAttribute('data-rendered-revision')))
+    .toBeGreaterThan(rev);
+  await action('Pause stream').click();
+  await expect(action('Start stream')).toHaveAttribute('aria-pressed', 'false');
+
+  await tab('Display');
+  const windowInput = card.getByLabel('Stream window');
+  await windowInput.fill('40');
+  await windowInput.press('Tab');
+  await tab('Code');
+  await expect(code).toHaveValue(/maxPoints: 40/);
+
+  await action('Reset').click();
+  await expect(reading).toHaveText('24 / 60 pts');
+  await expect(code).toHaveValue(/maxPoints: 60/);
+  await expect(card.locator('.error')).toBeEmpty();
+});
+
+test('dense zoom presets navigate a 5,000-point signal and reset cleanly', async ({ page }) => {
+  await page.getByRole('searchbox').fill('dense');
+  await expect(page.locator('#grid .card:visible')).toHaveId('dense-zoom');
+  const { card, tab, code, action, svg, rows } = await open(page, 'dense-zoom');
+  await expect(rows).toHaveCount(40);
+  await expect(card.locator('.data-note')).toContainText('1–40 of 5000');
+  const reading = card.locator('.zoom-reading');
+  await expect(reading).toHaveText('Full view');
+
+  await action('Show SVG').click();
+  const initialSvg = await svg.innerHTML();
+  await expect(svg.locator('circle[fill="#5AA5FF"]')).toHaveCount(0);
+
+  await action('Spike 1').click();
+  await expect(reading).toContainText('1,150');
+  await expect(reading).toContainText('1,400');
+  await expect.poll(() => svg.innerHTML()).not.toEqual(initialSvg);
+
+  await action('Deep 500×').click();
+  await expect(reading).toContainText('1,245');
+  await expect(svg.locator('circle[fill="#5AA5FF"]')).not.toHaveCount(0);
+
+  await action('Reset zoom').click();
+  await expect(reading).toHaveText('Full view');
+  await expect.poll(() => svg.innerHTML()).toEqual(initialSvg);
+
+  await tab('Code');
+  const source = await code.inputValue();
+  expect(source).toContain('// ... 4,992 more points');
+  expect(source.length).toBeLessThan(1500);
+  await code.fill(source.replace('title: "Amplitude"', 'title: "Volts"'));
+  await code.press('Control+Enter');
+  await expect(card.locator('.code-status')).toContainText('Live preview');
+  await expect(svg.getByText('Volts')).toBeVisible();
+  await tab('Data');
+  await expect(card.locator('.data-note')).toContainText('1–40 of 5000');
+  await expect(card.locator('.error')).toBeEmpty();
 });

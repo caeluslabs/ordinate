@@ -28,6 +28,8 @@ const cards = examples.map((example) => {
         ? 'linear smooth step line area fill'
         : '',
       example.slug.startsWith('stacked-') ? '100% percentage' : '',
+      example.stream ? 'stream streaming live append ring buffer realtime' : '',
+      example.zoomPresets ? 'zoom pan dense large dataset decimation' : '',
     ]
       .join(' ')
       .toLowerCase(),
