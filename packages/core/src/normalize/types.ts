@@ -77,6 +77,10 @@ export interface NormalizedZoom {
   readonly pan: boolean;
 }
 
+export interface NormalizedStream {
+  readonly maxPoints: number;
+}
+
 export interface NormalizedInteraction {
   readonly hover: boolean;
   readonly selection: 'none' | 'single' | 'multiple';
@@ -192,6 +196,7 @@ export interface CanonicalOptions {
   readonly responsive: NormalizedResponsive;
   readonly aria: NormalizedAria;
   readonly zoom: NormalizedZoom;
+  readonly stream?: NormalizedStream;
   readonly interaction: NormalizedInteraction;
   readonly annotations: readonly NormalizedAnnotation[];
   readonly series: readonly [NormalizedSeries, ...NormalizedSeries[]];

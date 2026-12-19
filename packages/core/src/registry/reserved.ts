@@ -9,7 +9,7 @@ export const BUILTIN_SERIES_TYPES: readonly string[] = /* @__PURE__ */ words(
 );
 
 const BUILTIN_COMPONENTS: readonly string[] = /* @__PURE__ */ words(
-  'animate zoom tooltip a11y legend axis title annotations',
+  'animate zoom stream tooltip a11y legend axis title annotations',
 );
 
 /** Only Chart.use reserves built-in IDs; standalone registries remain independent. */

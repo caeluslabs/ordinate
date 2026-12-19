@@ -24,6 +24,7 @@ import type {
   NormalizedLegend,
   NormalizedResponsive,
   NormalizedSeries,
+  NormalizedStream,
   NormalizedTitle,
   NormalizedTooltip,
   NormalizedZoom,
@@ -68,7 +69,7 @@ const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
 );
 const SERIES_KEYS = [...words('id name type data dataKey states'), ...SERIES_EXTRA_KEYS];
 const COMMON_KEYS = /* @__PURE__ */ words(
-  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom interaction annotations labels radar',
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom stream interaction annotations labels radar',
 );
 
 const vAnyStr: Validator<string> = (v, p) =>
@@ -372,6 +373,21 @@ export function normalizeOptionsCore(
     zoom = { ...obj, enabled: true, axes: [...ids] };
   }
 
+  const stream =
+    input['stream'] === undefined
+      ? undefined
+      : (checkSchema(
+          input['stream'],
+          {
+            maxPoints: (v, p) =>
+              Number.isInteger(v) && (v as number) >= 1
+                ? v
+                : invalidOption('Expected a positive integer', p),
+          },
+          'stream option',
+          'stream',
+        ) as unknown as NormalizedStream);
+
   const interaction: NormalizedInteraction = {
     hover: true,
     selection: 'none',
@@ -391,7 +407,8 @@ export function normalizeOptionsCore(
       'animation phase option',
       p,
     ) as AnimationPhase;
-  const animEnabled = input['animation'] !== false;
+  const animEnabled =
+    input['animation'] !== undefined ? input['animation'] !== false : stream === undefined;
   const animation = comp<NormalizedAnimation>(
     'animation',
     {
@@ -477,6 +494,9 @@ export function normalizeOptionsCore(
   };
   const pending: PendingSeries[] = rawList.map(({ raw, path, type }, index) => {
     const p = (k: string) => joinPath(path, k);
+    if (stream && !['line', 'scatter', 'bar'].includes(type)) {
+      fail('unsupported', `Streaming is not supported for '${type}' series`, 'stream');
+    }
     if (exclusive && exclusive !== type)
       invalidOption(families.get(exclusive)!.norm.exclusiveMessage!, p('type'));
     const { norm, state: chartState } = families.get(type)!;
@@ -627,7 +647,16 @@ export function normalizeOptionsCore(
         if (!norm.parseItems) invalidOption("Record data requires 'encode'", encodePath);
         source = norm.parseItems(dataArr, dataPath);
         encode = { name: 'name', value: 'value' };
-      } else if (norm.scatterPoints || (norm.allowPoints && Array.isArray(first))) {
+      } else if (
+        norm.scatterPoints ||
+        (norm.allowPoints &&
+          (Array.isArray(first) ||
+            (stream &&
+              !dataArr.length &&
+              !labels &&
+              axes[axis?.x ?? 'x']?.type !== 'category' &&
+              axes[axis?.x ?? 'x']?.type !== undefined)))
+      ) {
         const count = dataArr.length;
         const xs = new Float64Array(norm.scatterPoints ? 0 : count);
         const ys = new Float64Array(norm.scatterPoints ? 0 : count);
@@ -804,6 +833,7 @@ export function normalizeOptionsCore(
     responsive,
     aria,
     zoom,
+    stream,
     interaction,
     annotations,
     series,

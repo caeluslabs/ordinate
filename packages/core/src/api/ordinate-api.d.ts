@@ -122,6 +122,17 @@ export interface AnimationOptions {
   /** Delay in ms between consecutive marks entering. */
   stagger?: number;
 }
+export type ZoomRange = readonly [number | Date, number | Date];
+export type ZoomRanges<A extends string = string> = Partial<Record<AxisRef<A>, ZoomRange>>;
+export interface ZoomEvent {
+  readonly ranges: Readonly<Record<string, readonly [number, number]>>;
+  readonly reset: boolean;
+}
+export interface StreamOptions {
+  maxPoints: number;
+}
+export type StreamItem<Row> = Row | number | null | readonly [Category, number | null];
+export type StreamInput<Row> = StreamItem<Row> | readonly StreamItem<Row>[];
 export interface CommonOptions<Row, A extends string> {
   title?: string | { text: string; align?: 'left' | 'center' | 'right' };
   subtitle?: string | { text: string; align?: 'left' | 'center' | 'right' };
@@ -138,6 +149,8 @@ export interface CommonOptions<Row, A extends string> {
   aria?: boolean | { description?: string; keyboard?: boolean; dataTable?: boolean };
   /** Defaults to the x axis when enabled. Each selected axis must be linear, log, or time. */
   zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean };
+  /** Enables bounded columnar ring-buffer streaming via append(). Defaults animation to false. */
+  stream?: StreamOptions;
   interaction?: { hover?: boolean; selection?: 'none' | 'single' | 'multiple' };
   annotations?: readonly { id: string; type: 'line'; axis: AxisRef<NoInfer<A>>; value: number; label?: string }[];
 }
@@ -294,6 +307,7 @@ export interface EventMap<Row> {
   pointerleave: DataEvent<Row>;
   rendered: { revision: number };
   resize: { width: number; height: number };
+  zoom: ZoomEvent;
   error: { error: Error };
   dispose: { type: 'dispose' };
 }
@@ -336,6 +350,10 @@ export declare class Chart<Row = never, const A extends string = never, const I 
   on<E extends keyof EventMap<Row>>(event: E, handler: (event: EventMap<Row>[E]) => void): Unsubscribe;
   on<E extends DataEventName>(event: E, selector: Selector<I>, handler: (event: EventMap<Row>[E]) => void): Unsubscribe;
   resize(): this;
+  setZoom(ranges: ZoomRanges<NoInfer<A>>): this;
+  resetZoom(): this;
+  append(data: StreamInput<NoInfer<Row>>): this;
+  append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
   flush(): Promise<void>;
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;

@@ -137,7 +137,7 @@ export function createDisplay(
   const update = (makePatch: (options: Options) => Patch, field?: HTMLElement) =>
     perform(() => chart.update(makePatch(state().options)), field);
 
-  button('reset-zoom').onclick = () => chart.update({ zoom: state().options.zoom });
+  button('reset-zoom').onclick = () => chart.resetZoom();
   for (const mode of ['category', 'time'] as const) {
     const control = button(mode);
     control.onclick = () => {

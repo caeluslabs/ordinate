@@ -1,6 +1,16 @@
 import type { Plugin, Usable } from '../api/ordinate-api.js';
 import type { Registry, Usable as InternalUsable } from '../registry/registry.js';
-import { a11y, animate, annotations, axis, legend, title, tooltip, zoom } from './components.js';
+import {
+  a11y,
+  animate,
+  annotations,
+  axis,
+  legend,
+  stream,
+  title,
+  tooltip,
+  zoom,
+} from './components.js';
 import { canvas, svg } from './renderers.js';
 import {
   bar,
@@ -34,6 +44,7 @@ export const BUILTIN_USABLES: readonly InternalUsable[] = [
   waterfall as unknown as InternalUsable,
   animate as unknown as InternalUsable,
   zoom as unknown as InternalUsable,
+  stream as unknown as InternalUsable,
   tooltip as unknown as InternalUsable,
   a11y as unknown as InternalUsable,
   legend as unknown as InternalUsable,

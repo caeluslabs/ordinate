@@ -3051,3 +3051,213 @@ it('supports logarithmic axes across rendering, tooltips, ARIA, legend rescaling
 
   chart.dispose();
 });
+
+it('supports setZoom, resetZoom, zoom event, and rAF gesture coalescing', async () => {
+  const env = createFakeEnv();
+  const frames: Array<(ts: number) => void> = [];
+  let gestureMove:
+    | ((g?: { factor: number; x?: number; y?: number; dx?: number; dy?: number }) => boolean)
+    | undefined;
+  const host: HostEnvironment = {
+    ...env.host,
+    requestFrame(cb) {
+      frames.push(cb);
+      return () => {
+        const i = frames.indexOf(cb);
+        if (i >= 0) frames.splice(i, 1);
+      };
+    },
+    bindZoom(_zoom, _inside, move) {
+      gestureMove = move;
+      return () => {
+        gestureMove = undefined;
+      };
+    },
+  };
+
+  const chart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      data: Array.from({ length: 100 }, (_, i) => [i, i * 2] as const),
+      axes: { x: { min: 0, max: 100 }, y: { min: 0, max: 200 } },
+      zoom: true,
+      animation: false,
+    },
+    undefined,
+    { adapter: env.adapter, host },
+  );
+  const zoomEvents: Array<{
+    ranges: Readonly<Record<string, readonly [number, number]>>;
+    reset: boolean;
+  }> = [];
+  chart.on('zoom', (e) => zoomEvents.push(e));
+
+  // Works before first layout commit
+  chart.setZoom({ x: [20, 60] });
+  await chart.flush();
+  expect(zoomEvents).toEqual([{ ranges: { x: [20, 60] }, reset: false }]);
+
+  // Multiple gesture moves coalesce to a single frame request
+  const rendersBefore = env.renderCount;
+  expect(gestureMove!({ factor: 1, dx: -20, dy: 0 })).toBe(true);
+  expect(gestureMove!({ factor: 1, dx: -20, dy: 0 })).toBe(true);
+  expect(frames).toHaveLength(1);
+  expect(env.renderCount).toBe(rendersBefore);
+  frames.shift()!(0);
+  await chart.flush();
+  expect(env.renderCount).toBe(rendersBefore + 1);
+
+  chart.resetZoom();
+  await chart.flush();
+  expect(zoomEvents.at(-1)).toEqual({ ranges: { x: [0, 100] }, reset: true });
+  chart.dispose();
+});
+
+it('culls large zoomed scatter and line datasets while keeping accurate hit testing', async () => {
+  const env = createFakeEnv();
+  const n = 20_000;
+  const lineChart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 'sig',
+      data: Array.from({ length: n }, (_, i) => [i, Math.sin(i * 0.1) * 10] as const),
+      axes: { x: { min: 0, max: n - 1 }, y: { min: -12, max: 12 } },
+      zoom: true,
+    },
+    undefined,
+    { adapter: env.adapter, host: env.host },
+  );
+  lineChart.setZoom({ x: [10_000, 10_020] });
+  await lineChart.flush();
+  const lineGroup = env.lastScene!.root.children.find(
+    (node) => node.id === 'series-sig',
+  ) as GroupNode;
+  const lineCircles = lineGroup.children.filter((c): c is CircleNode => c.kind === 'circle');
+  // Tight zoom reveals individual visible markers (21 points + boundary clipped)
+  expect(lineCircles.length).toBeLessThan(30);
+  expect(lineCircles.length).toBeGreaterThanOrEqual(20);
+  const target = lineCircles[10]!;
+  const clicks: number[] = [];
+  lineChart.on('click', (e) => clicks.push(e.dataIndex));
+  env.pointer!.onClick(target.cx, target.cy);
+  expect(clicks.length).toBe(1);
+  expect(clicks[0]!).toBeGreaterThanOrEqual(10_000);
+  expect(clicks[0]!).toBeLessThanOrEqual(10_020);
+  lineChart.dispose();
+
+  const scatterEnv = createFakeEnv();
+  const scatterChart = new BuiltinChart(
+    '#c',
+    {
+      type: 'scatter',
+      id: 'pts',
+      data: Array.from({ length: 10_000 }, (_, i) => [i, i % 100] as const),
+      axes: { x: { min: 0, max: 10_000 }, y: { min: 0, max: 100 } },
+      zoom: { axes: ['x', 'y'] },
+    },
+    undefined,
+    { adapter: scatterEnv.adapter, host: scatterEnv.host },
+  );
+  scatterChart.setZoom({ x: [5000, 5010], y: [0, 100] });
+  await scatterChart.flush();
+  const scatterGroup = scatterEnv.lastScene!.root.children.find(
+    (node) => node.id === 'series-pts',
+  ) as GroupNode;
+  expect(scatterGroup.children.length).toBeLessThan(20);
+  scatterChart.dispose();
+});
+
+it('streams points via append(), preserves options immutability, keeps zoomed view paused, and survives sequence selection', async () => {
+  const env = createFakeEnv();
+  const initial = [10, 20, 30];
+  const chart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 'live',
+      data: initial,
+      stream: { maxPoints: 5 },
+      interaction: { selection: 'single' },
+    },
+    undefined,
+    { adapter: env.adapter, host: env.host },
+  );
+  await chart.flush();
+  expect(chart.getOption()).toMatchObject({ data: [10, 20, 30] });
+
+  const getCircles = () =>
+    (
+      env.lastScene!.root.children.find((node) => node.id === 'series-live') as GroupNode
+    ).children.filter((c): c is CircleNode => c.kind === 'circle');
+
+  // Select point with sequence key 2 (value 30)
+  const pt2 = getCircles()[2]!;
+  const clicks: Array<{ key: string | number; dataIndex: number; value: number | null }> = [];
+  chart.on('click', (e) => clicks.push({ key: e.key, dataIndex: e.dataIndex, value: e.value }));
+  env.pointer!.onClick(pt2.cx, pt2.cy);
+  await chart.flush();
+  expect(clicks.at(-1)).toEqual({ key: 2, dataIndex: 2, value: 30 });
+
+  // Append 3 points: [10, 20, 30, 40, 50, 60] -> window [20, 30, 40, 50, 60] (keys [1,2,3,4,5])
+  chart.append([40, 50, 60]);
+  await chart.flush();
+  expect(chart.getOption()).toMatchObject({ data: [10, 20, 30] });
+  expect(getCircles()).toHaveLength(5);
+
+  // Key 2 is now at dataIndex 1
+  const shifted = getCircles()[1]!;
+  env.pointer!.onClick(shifted.cx, shifted.cy);
+  expect(clicks.at(-1)).toEqual({ key: 2, dataIndex: 1, value: 30 });
+
+  // Non-streaming chart rejects append()
+  const staticChart = new BuiltinChart(
+    '#c',
+    { type: 'bar', data: [1, 2, 3], animation: false },
+    undefined,
+    { adapter: createFakeEnv().adapter, host: createFakeEnv().host },
+  );
+  expect(() => staticChart.append(4)).toThrow(/Streaming is not enabled/);
+  staticChart.dispose();
+  chart.dispose();
+
+  // Streaming + zoom coexistence: zoom stays paused during append
+  const zEnv = createFakeEnv();
+  const zChart = new BuiltinChart(
+    '#c',
+    {
+      type: 'line',
+      id: 'zt',
+      data: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+      ],
+      axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },
+      zoom: true,
+      stream: { maxPoints: 10 },
+    },
+    undefined,
+    { adapter: zEnv.adapter, host: zEnv.host },
+  );
+  await zChart.flush();
+  zChart.setZoom({ x: [0, 3] });
+  await zChart.flush();
+  const zoomBefore = zChart.getOption();
+  zChart.append([
+    [4, 5],
+    [5, 6],
+  ]);
+  await zChart.flush();
+  expect(zChart.getOption()).toEqual(zoomBefore);
+  // Resetting zoom reveals appended points
+  zChart.resetZoom();
+  await zChart.flush();
+  const zCircles = (
+    zEnv.lastScene!.root.children.find((node) => node.id === 'series-zt') as GroupNode
+  ).children.filter((c): c is CircleNode => c.kind === 'circle');
+  expect(zCircles).toHaveLength(6);
+  zChart.dispose();
+});

@@ -126,6 +126,7 @@ export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): 
   return {
     count,
     allCircle,
+    ...(singleChunk?.ordered && { ordered: true }),
     xs,
     ys,
     values,

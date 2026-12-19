@@ -132,7 +132,11 @@ export function finishPath(
   const keys = table.keyed ? new Array<Key>(totalPoints) : undefined;
   // Gaps and isolated points need a reverse index. Continuous lines use the
   // data index directly, sharing the rounded anchor coordinates.
-  const lookup = suppressMarkers && segments.length > 1 ? new Int32Array(len).fill(-1) : undefined;
+  const lookupOffset = totalPoints > 0 ? dataIndices[0]! : 0;
+  const lookup =
+    suppressMarkers && segments.length > 1 && totalPoints > 0
+      ? new Int32Array(dataIndices[totalPoints - 1]! - lookupOffset + 1).fill(-1)
+      : undefined;
   let size = 0;
   if (suppressMarkers && !keys && segments.length === 1 && totalPoints > 1) {
     size = totalPoints;
@@ -158,13 +162,13 @@ export function finishPath(
             ref: nodeRef(di),
           });
         } else {
-          if (lookup) lookup[di] = i;
+          if (lookup) lookup[di - lookupOffset] = i;
           size++;
         }
       }
     }
   }
-  const position = (k: number) => (lookup ? (lookup[k] ?? -1) : k - dataIndices[0]!);
+  const position = (k: number) => (lookup ? (lookup[k - lookupOffset] ?? -1) : k - lookupOffset);
   const has = (k: number) => Number.isInteger(k) && position(k) >= 0 && position(k) < totalPoints;
   const markerlessAnchors =
     suppressMarkers && (!range || size > 0)

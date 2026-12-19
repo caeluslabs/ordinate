@@ -15,6 +15,8 @@ export interface SeriesTable {
   readonly rawData: readonly unknown[];
   /** Present for dense numeric snapshots. A missing field falls back to col. */
   readonly numericColumn?: (field: string) => Float64Array | undefined;
+  /** Optional dynamic maximum for scatter bubble `encode.size` (e.g. streaming ring buffer). */
+  readonly sizeMax?: number;
   /** Columnar reader to avoid lazy row materialization. */
   readonly col: (field: string) => (index: number) => unknown;
 }

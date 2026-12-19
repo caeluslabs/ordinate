@@ -26,10 +26,12 @@ import type {
   RasterExportOptions,
   Selector,
   ShorthandOptions,
+  StreamInput,
   SvgExportOptions,
   Unsubscribe,
   Usable as PublicUsable,
   WaterfallItem,
+  ZoomRanges,
 } from '../api/ordinate-api.js';
 import {
   applyInteractionStates,
@@ -44,7 +46,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerResult,
 } from '../compile/series-compiler.js';
-import type { changeView, ViewGesture } from './viewport.js';
+import type { applyZoomRanges, changeView, ViewGesture, viewRanges } from './viewport.js';
+import type { StreamComponentDefinition, StreamStore } from '../data/stream.js';
 import { containsPoint } from '../scene/bounds.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
@@ -82,6 +85,12 @@ interface A11yComponentDefinition {
   readonly nextFocus: typeof nextFocus;
   readonly indexAria: typeof indexAria;
   readonly toAriaHostState: typeof toAriaHostState;
+}
+
+interface ZoomComponentDefinition {
+  readonly changeView: typeof changeView;
+  readonly applyZoomRanges: typeof applyZoomRanges;
+  readonly viewRanges: typeof viewRanges;
 }
 
 export type { ChartOptions } from '../api/ordinate-api.js';
@@ -215,7 +224,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   readonly #teardowns: Array<() => void> = [];
   #stopResize: (() => void) | null = null;
   #stopZoom?: (() => void) | undefined;
+  #pendingZoomFrame: (() => void) | null = null;
   #viewAxes?: CanonicalOptions['axes'] | undefined;
+  #streamStore: StreamStore | null = null;
   #stopKeyboard: (() => void) | null = null;
   #size: { width: number; height: number };
   #dpr: number;
@@ -255,7 +266,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#initCfg = normalizeInit(init);
     const rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     const canonical = this.#normalize(rawOptions);
-    const dataResult = prepareData(canonical);
+    const streamStore = canonical.stream
+      ? this.#registry
+          .require<StreamComponentDefinition>('component', 'stream')
+          .createStreamStore(canonical)
+      : null;
+    const dataResult = prepareData(canonical, undefined, streamStore?.tables());
+    this.#streamStore = streamStore;
     const adapterFactory = services.adapter
       ? undefined
       : this.#registry.require<() => GraphicsAdapter>('renderer', this.#initCfg.renderer);
@@ -363,6 +380,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #syncZoom() {
     this.#stopZoom?.();
+    this.#pendingZoomFrame?.();
+    this.#pendingZoomFrame = null;
     this.#viewAxes = undefined;
     const zoom = this.#canonical.zoom;
     this.#stopZoom = zoom.enabled
@@ -374,30 +393,47 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       : undefined;
   }
 
-  #navigate(gesture?: ViewGesture) {
-    if (!this.#layout || this.#disposed) return false;
-    const current = this.#viewAxes ?? this.#canonical.axes;
-    const next = gesture
-      ? this.#registry
-          .require<{ changeView: typeof changeView }>('component', 'zoom')
-          .changeView(
-            resolveAxisTicks,
-            this.#canonical,
-            this.#dataResult,
-            this.#layout,
-            current,
-            gesture,
-          )
-      : this.#canonical.axes;
-    if (current === next) return false;
-    this.#viewAxes = next;
+  #view(
+    fn: (z: ZoomComponentDefinition, current: CanonicalOptions['axes']) => CanonicalOptions['axes'],
+    defer = false,
+  ): boolean {
+    if (!this.#canonical.zoom.enabled) {
+      throw new OrdinateError('unsupported', 'Zoom is not enabled', { path: 'zoom' });
+    }
+    const z = this.#registry.require<ZoomComponentDefinition>('component', 'zoom');
+    const cur = this.#viewAxes ?? this.#canonical.axes;
+    const next = fn(z, cur);
+    if (next === cur) return false;
+    this.#viewAxes = next === this.#canonical.axes ? undefined : next;
     this.#focusedIndex = null;
     this.#handlePointerLeave();
     if (this.#disposed) return false;
     this.#invalidateGeometry();
     this.#skipNextAnimation = true;
-    this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    if (defer && this.#host.requestFrame) {
+      this.#pendingZoomFrame ??= this.#host.requestFrame(() => {
+        this.#pendingZoomFrame = null;
+        if (!this.#disposed) this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+      });
+    } else {
+      this.#pendingZoomFrame?.();
+      this.#pendingZoomFrame = null;
+      this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    }
+    this.#emit('zoom', z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next));
     return true;
+  }
+
+  #navigate(gesture?: ViewGesture) {
+    if (!this.#layout || this.#disposed) return false;
+    const layout = this.#layout;
+    return this.#view(
+      (z, cur) =>
+        gesture
+          ? z.changeView(resolveAxisTicks, this.#canonical, this.#dataResult, layout, cur, gesture)
+          : this.#canonical.axes,
+      gesture !== undefined,
+    );
   }
 
   get #displayedOptions() {
@@ -526,6 +562,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       );
     }
     if (canonical.zoom.enabled) registry.require('component', 'zoom');
+    if (canonical.stream) registry.require('component', 'stream');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
       registry.require('component', 'tooltip');
     }
@@ -560,6 +597,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #invalidateResize(): void {
+    this.#pendingZoomFrame?.();
+    this.#pendingZoomFrame = null;
     this.#invalidateGeometry();
     this.#skipNextAnimation = true;
     this.#hideTooltip();
@@ -587,8 +626,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#session!.dataResult = prepareData(
         this.#canonical,
         this.#hiddenLegend.series,
-        this.#dataResult.tables,
+        this.#streamStore ? this.#streamStore.tables() : this.#dataResult.tables,
       );
+      if (this.#streamStore) {
+        this.#selectedKeys = this.#pruneSelection(
+          this.#canonical,
+          this.#dataResult,
+          this.#hiddenLegend,
+        );
+      }
       this.#cachedSelectedMarks = undefined;
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.#layout;
@@ -765,6 +811,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#hovered = null;
         this.#focusedIndex = null;
         this.#hideTooltip();
+        this.#pendingZoomFrame?.();
+        this.#pendingZoomFrame = null;
         this.#viewAxes = undefined;
         this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
         return;
@@ -918,10 +966,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
-  #commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
+  #commitOptions(
+    candidateRaw: AnyRow,
+    replacing: boolean,
+    onlyTheme = false,
+    patchObj?: Record<string, unknown>,
+  ): this {
     const candidateCanonical = this.#normalize(candidateRaw, onlyTheme);
+    let nextStreamStore: StreamStore | null = this.#streamStore;
     if (!onlyTheme) {
-      const full = prepareData(candidateCanonical);
+      nextStreamStore = candidateCanonical.stream
+        ? !replacing && this.#streamStore
+          ? this.#streamStore.sync(candidateCanonical, patchObj)
+          : this.#registry
+              .require<StreamComponentDefinition>('component', 'stream')
+              .createStreamStore(candidateCanonical)
+        : null;
+      const full = prepareData(candidateCanonical, undefined, nextStreamStore?.tables());
       const hidden = replacing
         ? createHiddenLegend()
         : this.#retainedLegendIds(candidateCanonical, full);
@@ -939,6 +1000,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     // Commit only after validation + data preparation succeed.
+    this.#streamStore = nextStreamStore;
     this.#session!.rawOptions = candidateRaw;
     this.#session!.canonical = candidateCanonical;
     this.#syncBindings();
@@ -969,7 +1031,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       Object.keys(patchObj).every(
         (k) => patchObj[k] === undefined || k === 'theme' || k === 'palette',
       );
-    return this.#commitOptions(candidateRaw, false, onlyTheme);
+    return this.#commitOptions(candidateRaw, false, onlyTheme, patchObj);
   }
 
   /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
@@ -1044,8 +1106,51 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
+  /** Programmatically sets zoom bounds on one or more zoom-enabled axes. */
+  setZoom(ranges: ZoomRanges<NoInfer<A>>): this {
+    this.#assertAlive();
+    this.#view((z, cur) =>
+      z.applyZoomRanges(
+        resolveAxisTicks,
+        this.#canonical,
+        this.#dataResult,
+        cur,
+        ranges as ZoomRanges,
+      ),
+    );
+    return this;
+  }
+
+  /** Resets all zoomable axes back to their full displayed domains. */
+  resetZoom(): this {
+    this.#assertAlive();
+    this.#view(() => this.#canonical.axes);
+    return this;
+  }
+
+  /** Appends one or more streaming points to a bounded ring buffer without mutating initial `data`. */
+  append(data: StreamInput<NoInfer<Row>>): this;
+  append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
+  append(...args: unknown[]): this {
+    this.#assertAlive();
+    if (!this.#streamStore) {
+      throw new OrdinateError('unsupported', 'Streaming is not enabled', { path: 'stream' });
+    }
+    if (this.#streamStore.appendArgs(args, this.#canonical, this.#dataResult.axes)) {
+      this.#cachedSelectedMarks = undefined;
+      this.#invalidateGeometry();
+      this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
+    }
+    return this;
+  }
+
   /** Waits for the currently scheduled revision to commit (does not wait for future updates). */
   flush(): Promise<void> {
+    if (this.#pendingZoomFrame) {
+      this.#pendingZoomFrame();
+      this.#pendingZoomFrame = null;
+      if (!this.#disposed) this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    }
     return this.#scheduler.flush();
   }
 
@@ -1110,6 +1215,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#scheduler.dispose();
     this.#stopZoom?.();
     this.#stopZoom = undefined;
+    this.#pendingZoomFrame?.();
+    this.#pendingZoomFrame = null;
+    this.#streamStore = null;
     this.#stopResize?.();
     this.#stopResize = null;
     this.#stopKeyboard?.();

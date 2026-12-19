@@ -111,6 +111,7 @@ export interface SeriesCompilerContext {
   readonly paletteColor: (index: number) => string;
   readonly adjustments: ChartAdjustments;
   readonly fullResolution?: boolean;
+  readonly cullToPlot?: boolean;
   readonly stackContext: {
     readonly series: readonly NormalizedSeries[];
     readonly tables: ReadonlyMap<string, SeriesTable>;

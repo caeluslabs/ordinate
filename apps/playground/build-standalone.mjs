@@ -38,7 +38,7 @@ const dir = new URL('dist/standalone/', root);
 const gzip = await gzipAsync(Buffer.from(chunk.code), { numiterations: 15 });
 assert.equal(gunzipSync(gzip).toString(), chunk.code);
 stdout.write(`Full standalone ESM: ${gzip.length} B gzip\n`);
-assert.ok(gzip.length < 59000, 'Standalone gzip must stay below 59,000 bytes');
+assert.ok(gzip.length < 64000, 'Standalone gzip must stay below 64,000 bytes');
 await mkdir(dir, { recursive: true });
 await writeFile(new URL('ordinate.min.js', dir), chunk.code);
 await writeFile(new URL('ordinate.min.js.gz', dir), gzip);

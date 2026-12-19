@@ -136,8 +136,45 @@ new Chart('#c',{type:'bar',data:sales,encode:{x:'price',y:'rating',size:'orders'
 const dimensions = ['Quality', 'Service', 'Value'];
 const zoomable = new Chart('#c', { type: 'line', data: [[1, 5], [2, 6]], zoom: true });
 zoomable.update({ zoom: { axes: ['x'], wheel: true, pan: false } });
+zoomable.setZoom({ x: [1.2, 1.8] });
+zoomable.resetZoom();
+const unsubZoom = zoomable.on('zoom', (e) => {
+  const _r: Readonly<Record<string, readonly [number, number]>> = e.ranges;
+  const _reset: boolean = e.reset;
+  void _r; void _reset;
+});
+void unsubZoom;
 // @ts-expect-error zoom requires a list of axis references
 zoomable.update({ zoom: { axes: 'x' } });
+// @ts-expect-error setZoom rejects undeclared axis IDs
+zoomable.setZoom({ z: [0, 1] });
+// @ts-expect-error setZoom requires a [min, max] tuple
+zoomable.setZoom({ x: 1 });
+// @ts-expect-error zoom is not a scoped data event
+c.on('zoom', { series: 'rev' }, () => {});
+
+const streamNum = new Chart('#c', { type: 'line', data: [1, 2, 3], stream: { maxPoints: 100 } });
+streamNum.append(4);
+streamNum.append([5, 6, null]);
+const streamPts = new Chart('#c', { type: 'line', id: 'p', data: [[0, 1], [1, 2]], stream: { maxPoints: 50 } });
+streamPts.append([2, 3]);
+streamPts.append([[3, 4], [4, null]]);
+streamPts.append('p', [5, 6]);
+const streamRec = new Chart('#c', {
+  data,
+  stream: { maxPoints: 100 },
+  series: [{ id: 'rev', type: 'bar', encode: { x: 'month', y: 'revenue' } }],
+});
+streamRec.append('rev', { month: 'Feb', revenue: 200, margin: 0.5 });
+streamRec.append('rev', [{ month: 'Mar', revenue: 300, margin: 0.6 }]);
+// @ts-expect-error stream requires maxPoints
+new Chart('#c', { type: 'line', data: [1], stream: {} });
+// @ts-expect-error stream.maxPoints must be a number
+new Chart('#c', { type: 'line', data: [1], stream: { maxPoints: '100' } });
+// @ts-expect-error unknown series ID for append
+streamRec.append('bad', { month: 'Feb', revenue: 200, margin: 0.5 });
+// @ts-expect-error invalid record field for append
+streamRec.append('rev', { month: 'Feb', typo: 1 });
 
 const heatmap = new Chart('#c', { type: 'heatmap', labels: dimensions, data: [-1, null, 0] });
 heatmap.update({ palette: ['#eff6ff', '#1d4ed8'] });

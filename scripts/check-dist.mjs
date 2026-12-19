@@ -64,7 +64,17 @@ const PUBLIC_ENTRIES = [
   },
   {
     name: 'components',
-    exports: ['a11y', 'animate', 'annotations', 'axis', 'legend', 'title', 'tooltip', 'zoom'],
+    exports: [
+      'a11y',
+      'animate',
+      'annotations',
+      'axis',
+      'legend',
+      'stream',
+      'title',
+      'tooltip',
+      'zoom',
+    ],
   },
   { name: 'renderers', exports: ['canvas', 'svg'] },
 ];
@@ -282,6 +292,7 @@ for (const excluded of [
   'var waterfallSeriesCompiler',
   'function bindZoom',
   'function changeView',
+  'function createStreamStore',
   'function buildTooltipIndex',
   'function buildAriaModel',
   'function createTooltipOverlay',
@@ -367,6 +378,7 @@ for (const component of [
   'tooltip',
   'a11y',
   'zoom',
+  'stream',
   'animate',
 ]) {
   const source = modular('bar', [component]);
@@ -377,6 +389,7 @@ for (const component of [
     ['animate', 'function buildTransitionPlan'],
     ['zoom', 'function bindZoom'],
     ['zoom', 'function changeView'],
+    ['stream', 'function createStreamStore'],
     ['tooltip', 'function createTooltipOverlay'],
     ['a11y', 'function createAriaOverlay'],
   ]) {
