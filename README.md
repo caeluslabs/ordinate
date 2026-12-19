@@ -161,6 +161,25 @@ new Chart('#chart', {
 });
 ```
 
+### Streaming data
+
+Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (defaulting `animation: false`) and push live observations via `chart.append(data)` (single-series) or `chart.append(seriesId, data)` (single item or batch array):
+
+```ts
+const chart = new Chart('#chart', {
+  type: 'line',
+  data: [],
+  axes: { x: { type: 'linear' } },
+  stream: { maxPoints: 500 },
+});
+chart.append([
+  [1, 24],
+  [2, 31],
+]);
+```
+
+Appended points live in a bounded columnar ring buffer separate from your initial `data` array (`getOption()` never reflects appended points). Modular builds can import `stream` from `@caelushq/ordinate/components` and register it with `Chart.use([stream])`.
+
 ### Colors and themes
 
 The default light theme cycles through ten colors in order for series, pie slices and color categories. Set `palette` to supply your own colors. The light theme’s `$accent-1` and `$accent-2` tokens match the first two default colors.
@@ -210,19 +229,19 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (`bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`), data engine, `linear`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] End-to-end headless pipeline: normalization, composition model (all 13 series: `bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
-- [x] Interactive tooltip, interactive legend toggling, and pure Scene IR animation reconciler
+- [x] Interactive tooltip, interactive legend toggling, zoom/pan, streaming (`stream` + `chart.append()`), and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [x] Automated Chromium Playwright smoke suite (`e2e/*.spec.ts`, CI `browser-smoke` job)
 - [x] npm distribution with ESM, CJS and declaration files
-- [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmark
+- [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmarks (including streaming stress, 30-min memory soak, and zoom/pan FPS)
 - [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
-- [ ] Playground deployment
-- [ ] additional chart families, log scale, live SVG renderer (`renderer: 'svg'`), SSR/React entries (`/server`, `/react`)
+- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 26 interactive examples)
+- [ ] additional A5 chart families, live SVG renderer (`renderer: 'svg'`), SSR/React entries (`/server`, `/react`)
 
 ## Development
 
@@ -238,12 +257,15 @@ pnpm test:visual     # built-artifact Canvas/SVG pixel tests
 pnpm build:standalone  # single browser module and precompressed gzip copy
 pnpm bench --json    # headless correctness and CPU-side measurements
 pnpm bench:browser   # opt-in Chromium profile
+pnpm bench:stream    # streaming throughput benchmark (add --browser for DPR 2 rAF)
+pnpm bench:stream:memory  # 30-minute equivalent streaming memory & disposal audit
+pnpm bench:zoom      # zoom/pan FPS benchmark (add --browser for DPR 2 gestures)
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
 For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. To serve the precompressed file, configure your server to return the `.gz` copy at the JavaScript URL for clients accepting gzip, with `Content-Type: text/javascript`, `Content-Encoding: gzip` and `Vary: Accept-Encoding`. Use a single copy of the library on the page so registrations share the same chart class.
 
-Open any of the 16 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
+Open any of the 26 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
 
 In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**. In **Bubble**, edit Orders to resize a bubble and use **Max radius** to scale the whole chart. In **Radar**, edit the scores and set **Scale maximum** under **Display**. Clear the field to restore automatic scaling.
 

@@ -18,6 +18,7 @@ import type { Composition } from '../model/composition.js';
 import type { SeriesSpec } from '../model/from-series.js';
 import type {
   AnyRow,
+  CanonicalOptions,
   NormalizedDataSource,
   NormalizedLegend,
   NormalizedSeries,
@@ -336,6 +337,39 @@ export function gridStyleFor(axis: AxisOptions | undefined, id: string, theme: R
   const grid = axis?.grid;
   if (typeof grid === 'object' && grid.style)
     return resolveStyleColors(grid.style, theme, `axes.${id}.grid.style`);
+}
+
+const STYLE_COLOR_KEYS = [
+  'risingColor',
+  'fallingColor',
+  'positiveColor',
+  'negativeColor',
+  'totalColor',
+  'medianColor',
+  'trackColor',
+] as const;
+
+/** Eagerly resolves all option color tokens so constructor/update/replace/SSR fail synchronously & atomically. */
+export function validateCanonicalTokens(options: CanonicalOptions, theme: ResolvedTheme): void {
+  for (const [id, cfg] of Object.entries(options.axes)) {
+    gridStyleFor(cfg, id, theme);
+  }
+  options.series.forEach((s, i) => {
+    const p = `series[${i}]`;
+    if (s.color !== undefined) resolveColor(s.color, theme.tokens, `${p}.color`);
+    if (s.style) {
+      resolveStyleColors(s.style, theme, `${p}.style`);
+      const rec = s.style as Record<string, unknown>;
+      for (const k of STYLE_COLOR_KEYS) {
+        if (typeof rec[k] === 'string') resolveColor(rec[k], theme.tokens, `${p}.style.${k}`);
+      }
+      if (rec['connector'] && typeof rec['connector'] === 'object') {
+        resolveStyleColors(rec['connector'] as GraphicStyle, theme, `${p}.style.connector`);
+      }
+    }
+    if (s.area?.style) resolveStyleColors(s.area.style, theme, `${p}.area.style`);
+    if (s.states) resolveStates(s, i, theme);
+  });
 }
 
 export function resolveStates(

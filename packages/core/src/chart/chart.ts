@@ -40,9 +40,7 @@ import {
   type CompiledInteractionMeta,
 } from '../compile/compile-scene-core.js';
 import {
-  resolveStyleColors,
-  gridStyleFor,
-  resolveStates,
+  validateCanonicalTokens,
   type SeriesCompiler,
   type SeriesCompilerResult,
 } from '../compile/series-compiler.js';
@@ -70,7 +68,7 @@ import { hitTest, type HitResult } from '../scene/hit-test.js';
 import { linkInteractionScene } from '../scene/link-hit-test.js';
 import { indexPoints, findNearestPointHit, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
-import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
+import { resolveColor, resolveTheme } from '../theme/theme.js';
 import type { AriaIndex, indexAria, nextFocus, toAriaHostState } from './a11y.js';
 import { valueReader } from './mark-utils.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
@@ -134,20 +132,6 @@ export interface ChartServices {
 
 const DATA_EVENTS = new Set<string>(['click', 'pointerenter', 'pointerleave']);
 const EXPORT_FORMATS = ['svg', 'png', 'jpeg', 'webp'];
-
-/** Eagerly resolves all option color tokens so constructor/update/replace fail synchronously & atomically. */
-function validateCanonicalTokens(options: CanonicalOptions, theme: ResolvedTheme): void {
-  for (const [id, cfg] of Object.entries(options.axes)) {
-    gridStyleFor(cfg, id, theme);
-  }
-  options.series.forEach((s, i) => {
-    const p = `series[${i}]`;
-    if (s.color !== undefined) resolveColor(s.color, theme.tokens, `${p}.color`);
-    if (s.style) resolveStyleColors(s.style, theme, `${p}.style`);
-    if (s.area?.style) resolveStyleColors(s.area.style, theme, `${p}.area.style`);
-    if (s.states) resolveStates(s, i, theme);
-  });
-}
 
 type Selection = Map<string, { seriesId: string; key: Key }>;
 

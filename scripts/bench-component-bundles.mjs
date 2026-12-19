@@ -34,11 +34,11 @@ const fixtures = {
   allSeriesInteractive: modular(interactive, seriesNames),
   allSeriesAnimated: modular(animated, seriesNames),
   allSeriesAnimatedZoom: modular([...animated, 'zoom'], seriesNames),
+  allSeriesAnimatedZoomStream: modular([...animated, 'zoom', 'stream'], seriesNames),
   ...Object.fromEntries(
-    ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom', 'animate'].map((name) => [
-      name,
-      modular([name]),
-    ]),
+    ['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y', 'zoom', 'stream', 'animate'].map(
+      (name) => [name, modular([name])],
+    ),
   ),
   allComponents: modular(['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y']),
 };
