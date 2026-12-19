@@ -1,11 +1,11 @@
 {
-  "dist/index.js": 98816,
+  "dist/index.js": 99840,
   "dist/core.js": 49152,
   "dist/series.js": 34048,
   "dist/components.js": 27648,
   "dist/renderers.js": 9216,
-  "dist/all.js": 98816,
+  "dist/all.js": 99840,
   "dist/server.js": 62976,
   "dist/react.js": 100608,
-  "dist/internal.js": 100864
+  "dist/internal.js": 102144
 }

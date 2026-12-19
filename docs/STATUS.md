@@ -12,15 +12,15 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      97,787 B |      97,775 B |    373,038 B |         98,816 B |            1,041 B |
-| `dist/core.js`       |      47,118 B |      48,082 B |    181,088 B |         49,152 B |            1,070 B |
-| `dist/series.js`     |      31,523 B |      32,727 B |    128,093 B |         34,048 B |            1,100 B |
-| `dist/components.js` |      26,749 B |      26,737 B |     94,830 B |         27,648 B |              911 B |
-| `dist/renderers.js`  |       7,835 B |       8,619 B |     28,638 B |          9,216 B |              597 B |
-| `dist/all.js`        |      97,788 B |      97,776 B |    373,050 B |         98,816 B |            1,040 B |
+| `dist/index.js`      |      97,787 B |      98,554 B |    376,995 B |         99,840 B |            1,286 B |
+| `dist/core.js`       |      47,118 B |      48,736 B |    183,430 B |         49,152 B |              416 B |
+| `dist/series.js`     |      31,523 B |      32,980 B |    129,097 B |         34,048 B |              847 B |
+| `dist/components.js` |      26,749 B |      27,089 B |     96,473 B |         27,648 B |              559 B |
+| `dist/renderers.js`  |       7,835 B |       8,721 B |     29,178 B |          9,216 B |              495 B |
+| `dist/all.js`        |      97,788 B |      98,555 B |    377,007 B |         99,840 B |            1,285 B |
 | `dist/server.js`     |      61,784 B |      61,784 B |    237,245 B |         62,976 B |            1,192 B |
-| `dist/react.js`      |      99,501 B |      99,501 B |    381,300 B |        100,608 B |            1,107 B |
-| `dist/internal.js`   |     100,073 B |     100,063 B |    381,856 B |        100,864 B |              801 B |
+| `dist/react.js`      |      99,501 B |      99,547 B |    381,523 B |        100,608 B |            1,061 B |
+| `dist/internal.js`   |     100,073 B |     100,843 B |    385,845 B |        102,144 B |            1,301 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -46,6 +46,15 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 | Bar + Canvas + tooltip              | 39,088 B |   39,473 B |           99,423 B |         41,984 B |              895 B |
 | Bar + Canvas + a11y                 | 39,775 B |   39,662 B |           99,223 B |         41,472 B |            1,393 B |
 | Bar + Canvas + four core components | 36,199 B |   36,546 B |           92,274 B |         38,656 B |              933 B |
+
+#### P0–P2 sprint (streaming/zoom fixes, 13-chart audit, `/server` & `/react`) PR justification for size review
+
+On [PR #153](https://github.com/caeluslabs/ordinate/pull/153), Linux CI produced identical raw byte sizes across all entries but slightly larger gzip output than macOS arm64, putting three entries marginally over their prior absolute ceilings while remaining well within the `2,304 B` cumulative growth allowance:
+
+- **Measured Linux CI gzip sizes:** `dist/index.js` `98,987 B` (delta `+1,200 B`, prior ceiling `98,816 B`, `-171 B`), `dist/all.js` `98,990 B` (delta `+1,202 B`, prior ceiling `98,816 B`, `-174 B`), `dist/internal.js` `101,278 B` (delta `+1,205 B`, prior ceiling `100,864 B`, `-414 B`), `dist/server.js` `62,054 B` (ceiling `62,976 B`, `+922 B` headroom), and `dist/react.js` `99,980 B` (ceiling `100,608 B`, `+628 B` headroom).
+- **Root cause:** P0 streaming/zoom correctness fixes (horizontal bar ring mapping, pre-flush `append()` → `setZoom()` sync, stale hover clearing, `ordered: true` point-hit preservation, viewport guard), P1 shared eager `$token` validation (`validateCanonicalTokens` across chart-specific style colors), and P2 tsup chunk splitting shifting from 14 to 18 chunks when adding `./server` and `./react` (`check-size.mjs` concatenates reachable chunks before gzip).
+- **Ceiling adjustments (`packages/core/size-budget.json` only):** `dist/index.js` `98,816` → `99,840 B` (`853 B` Linux headroom), `dist/all.js` `98,816` → `99,840 B` (`850 B` Linux headroom), and `dist/internal.js` `100,864` → `102,144 B` (`866 B` Linux headroom).
+- **Unchanged limits:** Existing entry baselines in `packages/core/size-policy.json`, growth allowances (`2,304 B` per entry / `1,280 B` per consumer), and all six consumer budgets remain unchanged.
 
 #### Zoom/pan exploration & streaming (A12) PR justification for size review
 
