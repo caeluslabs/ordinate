@@ -4,7 +4,7 @@ import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import { isFiniteNum, checkNumber, fail, joinPath, words } from '../../normalize/validate.js';
-import { prepareTicks, scaleTick } from '../../scales/ticks.js';
+import { prepareTicks, scaleTick, tickValues } from '../../scales/ticks.js';
 import type { SeriesCompiler } from '../series-compiler.js';
 import { linearBaseline, cartesianCompiler, checkBarPieStyle } from './helpers.js';
 
@@ -15,21 +15,15 @@ const ENCODE_KEYS = /* @__PURE__ */ words('value');
 function niceEdges(lo: number, hi: number, targetCount: number): number[] {
   const prep = prepareTicks(lo, hi, targetCount, true);
   if (!prep || prep.last - prep.first > 1000) return [lo, hi];
-  const edges: number[] = [];
-  for (let i = prep.first; i <= prep.last; i++) {
-    const v = scaleTick(i, prep.nice, prep.exp);
-    if (Number.isFinite(v) && (edges.length === 0 || v > edges[edges.length - 1]!)) {
-      edges.push(v);
-    }
-  }
+  const edges = tickValues(prep);
   // prepareTicks applies a 1e-9 tolerance; extend by one step when lo or hi falls just outside.
   if (edges.length > 0 && edges[0]! > lo) {
     const prev = scaleTick(prep.first - 1, prep.nice, prep.exp);
-    if (Number.isFinite(prev) && prev < edges[0]!) edges.unshift(prev);
+    if (isFiniteNum(prev) && prev < edges[0]!) edges.unshift(prev);
   }
   if (edges.length > 0 && edges[edges.length - 1]! < hi) {
     const next = scaleTick(prep.last + 1, prep.nice, prep.exp);
-    if (Number.isFinite(next) && next > edges[edges.length - 1]!) edges.push(next);
+    if (isFiniteNum(next) && next > edges[edges.length - 1]!) edges.push(next);
   }
   if (edges.length < 2 || edges[0]! > lo || edges[edges.length - 1]! < hi) return [lo, hi];
   return edges;
@@ -58,7 +52,7 @@ function binValues(values: readonly number[], edges: readonly number[]): readonl
   const last = edges[m]!;
   for (let i = 0; i < values.length; i++) {
     const v = values[i]!;
-    if (!Number.isFinite(v) || v < first || v > last) continue;
+    if (!isFiniteNum(v) || v < first || v > last) continue;
     // Search lower edges only, so the final upper bound stays in the last bin.
     let lo = 0;
     let hi = m - 1;
@@ -78,11 +72,11 @@ function binValues(values: readonly number[], edges: readonly number[]): readonl
 
 function constantBin(value: number, count: number): readonly HistogramBin[] {
   let width = value === 0 ? 1 : Number(`1e${Math.floor(Math.log10(Math.abs(value)))}`);
-  if (!(width > 0) || !Number.isFinite(width)) width = 1e-323;
+  if (!(width > 0) || !isFiniteNum(width)) width = 1e-323;
   const hi = value + width;
-  if (Number.isFinite(hi) && hi > value) return [{ x0: value, x1: hi, count }];
+  if (isFiniteNum(hi) && hi > value) return [{ x0: value, x1: hi, count }];
   const lo = value - width;
-  if (Number.isFinite(lo) && lo < value) return [{ x0: lo, x1: value, count }];
+  if (isFiniteNum(lo) && lo < value) return [{ x0: lo, x1: value, count }];
   return [{ x0: value, x1: value, count }];
 }
 
@@ -122,7 +116,7 @@ function automaticBins(values: readonly number[], bins?: number): readonly Histo
   let max = -Infinity;
   for (let i = 0; i < values.length; i++) {
     const v = values[i]!;
-    if (!Number.isFinite(v)) continue;
+    if (!isFiniteNum(v)) continue;
     if (v < min) min = v;
     if (v > max) max = v;
   }
@@ -137,14 +131,14 @@ function automaticBins(values: readonly number[], bins?: number): readonly Histo
     }
     const step = max / bins - min / bins;
     const scaleMax = Math.max(1, Math.abs(min), Math.abs(max));
-    const relSpan = step > 0 && Number.isFinite(step) ? step / scaleMax : 0;
+    const relSpan = step > 0 && isFiniteNum(step) ? step / scaleMax : 0;
     const edges = [min];
     for (let i = 1; i < bins; i++) {
       // Weight before dividing so exact zero crossings stay on the right bin.
       const sum = min * (bins - i) + max * i;
-      const raw = Number.isFinite(sum) ? sum / bins : min * ((bins - i) / bins) + max * (i / bins);
+      const raw = isFiniteNum(sum) ? sum / bins : min * ((bins - i) / bins) + max * (i / bins);
       const v = relSpan >= 1e-8 ? Number(raw.toPrecision(12)) : raw;
-      if (Number.isFinite(v) && v > edges[edges.length - 1]! && v < max) {
+      if (isFiniteNum(v) && v > edges[edges.length - 1]! && v < max) {
         edges.push(v === 0 ? 0 : v);
       }
     }

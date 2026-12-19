@@ -1,6 +1,7 @@
+import { isFiniteNum } from '../normalize/validate.js';
 import { withBounds } from './bounds.js';
 import { createLinearScale } from './linear.js';
-import { niceStep } from './ticks.js';
+import { tickCount, niceStep } from './ticks.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -76,7 +77,7 @@ const INTERVALS: readonly TimeInterval[] = [
 ];
 
 function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
-  const safeCount = Math.max(1, Number.isFinite(targetCount) ? targetCount : 5);
+  const safeCount = tickCount(targetCount);
   const target = spanMs / safeCount;
   if (target < SECOND) return fixedInterval(Math.max(1, niceStep(spanMs, safeCount)));
   if (target > YEAR)
@@ -95,7 +96,7 @@ function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
 
 function toMs(d: Date): number {
   const ms = d.getTime();
-  if (!Number.isFinite(ms)) throw new RangeError('Time scale requires valid Date bounds');
+  if (!isFiniteNum(ms)) throw new RangeError('Time scale requires valid Date bounds');
   return ms;
 }
 

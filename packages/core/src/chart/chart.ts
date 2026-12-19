@@ -43,7 +43,6 @@ import {
   resolveStates,
   type SeriesCompiler,
   type SeriesCompilerResult,
-  type SeriesNormalizer,
 } from '../compile/series-compiler.js';
 import type { changeView, ViewGesture } from './viewport.js';
 import { containsPoint } from '../scene/bounds.js';
@@ -254,10 +253,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     this.#initCfg = normalizeInit(init);
-    this.#syncGlobalUsables();
     const rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
-    const canonical = normalizeOptionsCore(rawOptions, (type) => this.#resolveNormalizer(type));
-    this.#validateOptions(rawOptions, canonical);
+    const canonical = this.#normalize(rawOptions);
     const dataResult = prepareData(canonical);
     const adapterFactory = services.adapter
       ? undefined
@@ -319,33 +316,30 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #resolveSize(): { width: number; height: number } {
-    const measured = this.#host.measure(
-      this.#canonical.responsive.aspectRatio,
-      this.#canonical.responsive.minHeight,
-    );
+    const { aspectRatio, minHeight } = this.#canonical.responsive;
+    const measured = this.#host.measure(aspectRatio, minHeight);
     const width = this.#initCfg.width === 'auto' ? measured.width : this.#initCfg.width;
     const height = this.#initCfg.height === 'auto' ? measured.height : this.#initCfg.height;
     return { width: Math.max(0, width), height: Math.max(0, height) };
   }
 
   #syncBindings(): void {
-    const want = this.#canonical.responsive.enabled && this.#autoSize;
-    if (want && !this.#stopResize) {
-      this.#stopResize = this.#host.observeResize(() => {
+    const { responsive, aria } = this.#canonical;
+    if (responsive.enabled && this.#autoSize) {
+      this.#stopResize ??= this.#host.observeResize(() => {
         if (this.#syncSize()) this.#invalidateResize();
       });
-    } else if (!want && this.#stopResize) {
-      this.#stopResize();
+    } else {
+      this.#stopResize?.();
       this.#stopResize = null;
     }
-    const keyboard = this.#canonical.aria.enabled && this.#canonical.aria.keyboard;
-    if (keyboard && !this.#stopKeyboard && this.#host.bindKeyboard) {
-      this.#stopKeyboard = this.#host.bindKeyboard({
+    if (aria.enabled && aria.keyboard && this.#host.bindKeyboard) {
+      this.#stopKeyboard ??= this.#host.bindKeyboard({
         onKey: (key, event) => this.#handleKeyDown(key, event),
         onBlur: (event) => this.#handleBlur(event),
       });
-    } else if (!keyboard && this.#stopKeyboard) {
-      this.#stopKeyboard();
+    } else {
+      this.#stopKeyboard?.();
       this.#stopKeyboard = null;
     }
   }
@@ -493,20 +487,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return new Map(options.interaction.selection === 'single' ? kept.slice(-1) : kept);
   }
 
-  #toggleSelection(seriesId: string, dataIndex: number): boolean {
-    const mode = this.#canonical.interaction.selection;
-    if (mode === 'none') return false;
-    const table = this.#dataResult.tables.get(seriesId);
-    if (!table || !(dataIndex in table.rawData)) return false;
-    const key = table.keyed ? table.keys[dataIndex] : dataIndex;
-    if (key === undefined) return false;
-    const tok = selectionToken(seriesId, key);
-    const selected = this.#selectedKeys.delete(tok);
-    if (mode === 'single') this.#selectedKeys.clear();
-    if (!selected) this.#selectedKeys.set(tok, { seriesId, key });
-    return true;
-  }
-
   protected defaultUsables(): readonly Usable[] {
     return [];
   }
@@ -520,19 +500,24 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
-  #resolveNormalizer(type: string): SeriesNormalizer {
-    const compiler = this.#registry.require<SeriesCompiler>('series', type);
-    if (!compiler.normalizer) invalidOption(`Series compiler '${type}' is missing a normalizer`);
-    return compiler.normalizer;
-  }
-
-  #validateOptions(raw: AnyRow, canonical: CanonicalOptions): void {
-    const theme = resolveTheme(canonical.theme, canonical.palette, this.#registry);
+  #normalize(raw: AnyRow, onlyTheme = false): CanonicalOptions {
+    this.#syncGlobalUsables();
+    const registry = this.#registry;
+    const normalizer = (type: string) =>
+      registry.require<SeriesCompiler>('series', type).normalizer ??
+      invalidOption(`Series compiler '${type}' is missing a normalizer`);
+    const canonical = onlyTheme
+      ? {
+          ...this.#canonical,
+          ...normalizeAppearance(raw, normalizer(this.#canonical.series[0].type)),
+        }
+      : normalizeOptionsCore(raw, normalizer);
+    const theme = resolveTheme(canonical.theme, canonical.palette, registry);
     validateCanonicalTokens(canonical, theme);
     if (
       raw['animation'] !== undefined &&
       canonical.animation.enabled &&
-      !this.#registry.has('component', 'animate')
+      !registry.has('component', 'animate')
     ) {
       throw new OrdinateError(
         'unknown-type',
@@ -540,13 +525,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         { path: 'animation' },
       );
     }
-    if (canonical.zoom.enabled) this.#registry.require('component', 'zoom');
+    if (canonical.zoom.enabled) registry.require('component', 'zoom');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
-      this.#registry.require('component', 'tooltip');
+      registry.require('component', 'tooltip');
     }
     if (raw['aria'] !== undefined && canonical.aria.enabled) {
-      this.#registry.require('component', 'a11y');
+      registry.require('component', 'a11y');
     }
+    return canonical;
   }
 
   #syncAriaHost(): void {
@@ -664,14 +650,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       linkInteractionScene(this.#scene, this.#baseScene!);
     }
 
-    if (!structural && (flags & Dirty.INTERACTION) !== 0 && this.#animator?.active) {
-      const activeFrame = this.#animator.currentScene;
-      if (activeFrame) this.#adapter.render(this.#applyCurrentInteraction(activeFrame));
-      this.#skipNextAnimation = false;
-      this.#emit('rendered', { revision });
-      return;
-    }
-
     const animation =
       structural &&
       this.#host.requestFrame &&
@@ -681,7 +659,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       }>('component', 'animate');
     const skip = this.#skipNextAnimation;
     this.#skipNextAnimation = false;
-    if (animation) {
+    if (!structural && flags & Dirty.INTERACTION && this.#animator?.active) {
+      const frame = this.#animator.currentScene;
+      if (frame) this.#adapter.render(this.#applyCurrentInteraction(frame));
+    } else if (animation) {
       this.#animator ??= animation.createAnimator({
         requestFrame: (cb) => this.#host.requestFrame!(cb),
         now: () => this.#host.now?.() ?? Date.now(),
@@ -739,7 +720,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const { seriesId, dataIndex } = hit.ref;
     const table = this.#dataResult.tables.get(seriesId);
     const series = this.#canonical.series.find((s) => s.id === seriesId);
-    if (!table || !series || dataIndex < 0 || dataIndex >= table.rawData.length) return null;
+    if (!table || !series || !(dataIndex in table.rawData)) return null;
     return {
       seriesId,
       dataIndex,
@@ -798,13 +779,20 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #activate(hit: HitResult, event?: Event, keyboard = false) {
-    if (this.#toggleSelection(hit.ref.seriesId, hit.ref.dataIndex)) {
+    const payload = this.#buildDataEvent(hit, event);
+    if (!payload) return;
+    const { key, seriesId } = payload;
+    const mode = this.#canonical.interaction.selection;
+    if (mode !== 'none' && key !== undefined) {
+      const token = selectionToken(seriesId, key);
+      const selected = this.#selectedKeys.delete(token);
+      if (mode === 'single') this.#selectedKeys.clear();
+      if (!selected) this.#selectedKeys.set(token, { seriesId, key });
       this.#cachedSelectedMarks = undefined;
       if (!keyboard) this.#syncAriaHost();
       this.#invalidateInteraction();
     }
-    const payload = this.#buildDataEvent(hit, event);
-    if (payload) this.#emit('click', payload);
+    this.#emit('click', payload);
   }
 
   #setHovered(
@@ -872,45 +860,27 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#setHovered(null, 0, 0, event);
   }
 
-  #focusAriaItem(index: number, event?: Event): void {
-    const item = this.#ariaModel?.itemAt(index);
-    if (!item) return;
-    this.#focusedIndex = index;
-    const ref = { seriesId: item.seriesId, dataIndex: item.dataIndex };
-    if (this.#canonical.interaction.hover) {
-      this.#setHovered(ref, item.x, item.y, event);
-    }
-    this.#showTooltip(item.x, item.y, { ref, x: item.x, y: item.y });
-    this.#syncAriaHost();
-  }
-
   #handleKeyDown(key: string, event?: Event): void {
     if (this.#disposed || !this.#ariaModel?.enabled || !this.#ariaModel.keyboard) return;
     const { count, itemAt } = this.#ariaModel;
     const next = this.#registry
       .get<A11yComponentDefinition>('component', 'a11y')
       ?.nextFocus(key, this.#focusedIndex, count);
-    if (next !== undefined) {
-      event?.preventDefault?.();
-      this.#focusAriaItem(next, event);
-      return;
+    if (key === 'Escape') return this.#handleBlur(event, true);
+    const index = next ?? (key === 'Enter' || key === ' ' ? this.#focusedIndex : null);
+    if (index === null) return;
+    const item = itemAt(index);
+    if (!item) return;
+    event?.preventDefault?.();
+    const { seriesId, dataIndex, x, y } = item;
+    const hit = { ref: { seriesId, dataIndex }, x, y };
+    if (next === undefined) this.#activate(hit, event, true);
+    else {
+      this.#focusedIndex = index;
+      if (this.#canonical.interaction.hover) this.#setHovered(hit.ref, x, y, event);
+      this.#showTooltip(x, y, hit);
     }
-    if (key === 'Enter' || key === ' ') {
-      if (this.#focusedIndex === null) return;
-      const item = itemAt(this.#focusedIndex);
-      if (!item) return;
-      event?.preventDefault?.();
-      this.#activate(
-        { ref: { seriesId: item.seriesId, dataIndex: item.dataIndex }, x: item.x, y: item.y },
-        event,
-        true,
-      );
-      this.#syncAriaHost();
-      return;
-    }
-    if (key === 'Escape') {
-      this.#handleBlur(event, true);
-    }
+    this.#syncAriaHost();
   }
 
   #clearSelection() {
@@ -949,18 +919,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #commitOptions(candidateRaw: AnyRow, replacing: boolean, onlyTheme = false): this {
-    this.#syncGlobalUsables();
-    const candidateCanonical = onlyTheme
-      ? {
-          ...this.#canonical,
-          ...normalizeAppearance(
-            candidateRaw,
-            this.#registry.get<SeriesCompiler>('series', this.#canonical.series[0].type)
-              ?.normalizer,
-          ),
-        }
-      : normalizeOptionsCore(candidateRaw, (type) => this.#resolveNormalizer(type));
-    this.#validateOptions(candidateRaw, candidateCanonical);
+    const candidateCanonical = this.#normalize(candidateRaw, onlyTheme);
     if (!onlyTheme) {
       const full = prepareData(candidateCanonical);
       const hidden = replacing

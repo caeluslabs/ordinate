@@ -1,6 +1,7 @@
+import { isFiniteNum } from '../normalize/validate.js';
 import { withBounds } from './bounds.js';
 import { createLinearScale } from './linear.js';
-import { niceStep, niceTicks } from './ticks.js';
+import { tickCount, niceStep, niceTicks } from './ticks.js';
 
 export interface LogScale {
   /** Positive data value to pixel (returns `NaN` for `<= 0` or non-finite values). */
@@ -18,10 +19,10 @@ function setupLog(
   max: number,
   base: number,
 ): readonly [LogFn, LogFn, readonly [number, number]] {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= 0) {
+  if (!isFiniteNum(min) || !isFiniteNum(max) || min <= 0 || max <= 0) {
     throw new RangeError('Log scale requires finite strictly positive bounds');
   }
-  if (!Number.isFinite(base) || base <= 1) {
+  if (!isFiniteNum(base) || base <= 1) {
     throw new RangeError('Log scale requires a finite base > 1');
   }
   const ordered: readonly [number, number] = min <= max ? [min, max] : [max, min];
@@ -43,7 +44,7 @@ function floorExp(v: number, log: LogFn, pow: LogFn): number {
 function ceilExp(v: number, log: LogFn, pow: LogFn): number {
   let p = Math.ceil(log(v));
   while (Number.isSafeInteger(p) && pow(p - 1) >= v) p--;
-  while (Number.isSafeInteger(p) && pow(p) < v && Number.isFinite(pow(p + 1))) p++;
+  while (Number.isSafeInteger(p) && pow(p) < v && isFiniteNum(pow(p + 1))) p++;
   return p;
 }
 
@@ -58,7 +59,7 @@ export function createLogScale(
   const linear = createLinearScale([log(d0), log(d1)], range, options);
 
   const scale = ((value: number): number =>
-    Number.isFinite(value) && value > 0 ? linear(log(value)) : Number.NaN) as LogScale;
+    isFiniteNum(value) && value > 0 ? linear(log(value)) : Number.NaN) as LogScale;
 
   scale.invert = (pixel: number): number => {
     const e = linear.invert(pixel);
@@ -74,19 +75,19 @@ export function niceLogDomain(min: number, max: number, base = 10): [number, num
   let pLo = floorExp(lo, log, pow);
   let pHi = ceilExp(hi, log, pow);
   if (pLo === pHi) {
-    if (Number.isFinite(pow(pHi + 1))) pHi++;
+    if (isFiniteNum(pow(pHi + 1))) pHi++;
     else if (pow(pLo - 1) > 0) pLo--;
   }
   const nLo = pow(pLo);
   const nHi = pow(pHi);
-  return [nLo > 0 ? nLo : lo, Number.isFinite(nHi) ? nHi : hi];
+  return [nLo > 0 ? nLo : lo, isFiniteNum(nHi) ? nHi : hi];
 }
 
 /** Logarithmic ticks inside `[min, max]`, adapting from multi-decade powers to 1-2-5 or linear fallback. */
 export function logTicks(min: number, max: number, targetCount = 5, base = 10): number[] {
   const [log, pow, [lo, hi]] = setupLog(min, max, base);
   if (lo === hi) return [lo];
-  const count = Math.max(1, Number.isFinite(targetCount) ? targetCount : 5);
+  const count = tickCount(targetCount);
   const first = ceilExp(lo, log, pow);
   const last = floorExp(hi, log, pow);
   const safeExp = Number.isSafeInteger(first) && Number.isSafeInteger(last);
@@ -97,7 +98,7 @@ export function logTicks(min: number, max: number, targetCount = 5, base = 10): 
     const out: number[] = [];
     for (let e = step ? Math.ceil(first / step) * step : first; e <= last; e += step ?? 1) {
       const v = pow(e);
-      if (step ? v >= lo && v <= hi : v > 0 && Number.isFinite(v)) out.push(v);
+      if (step ? v >= lo && v <= hi : v > 0 && isFiniteNum(v)) out.push(v);
     }
     return out;
   };

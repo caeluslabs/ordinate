@@ -105,7 +105,26 @@ export function indexAria(
 
   const byRef = refsBySeries ?? indexAnchorRefs(cols, data);
 
-  const formatValue = createValueFormatter(options.locale);
+  const format = createValueFormatter(options.locale);
+  // Default en-US groups thousands and rounds to three fractional digits.
+  // Leave decimal ties (including floating point uncertainty) to Intl.
+  const fast =
+    aria.dataTable &&
+    cols.count > TABLE_DISCLOSURE_LIMIT &&
+    new Intl.NumberFormat(options.locale).resolvedOptions().locale === 'en-US';
+  const formatValue: typeof format = (v, fmt) => {
+    if (fast && fmt === undefined && typeof v === 'number' && v >= 1 && v < 999999.9995) {
+      const scaled = v * 1000;
+      const rounded = Math.round(scaled);
+      if (Math.abs(scaled - rounded) < 0.499999) {
+        const text = String(rounded / 1000);
+        if (rounded < 1000000) return text;
+        const split = rounded < 1e7 ? 1 : rounded < 1e8 ? 2 : 3;
+        return text.slice(0, split) + ',' + text.slice(split);
+      }
+    }
+    return format(v, fmt);
+  };
   const multiSeries = series.length > 1;
 
   const order = cols.identity ? cols.dataIndices : new Uint32Array(cols.count);
@@ -220,10 +239,13 @@ export function indexAria(
     // Disclosures need only the count until opened. Keep a stable row snapshot
     // for repeat reads and for hosts that do not implement a disclosure.
     let rows: string[][] | undefined;
-    const rowAt = (i: number) => {
-      const ai = order[i]!;
-      return handlers.get(seriesAt(ai))!.cells(cols.dataIndices[ai]!);
-    };
+    const rowAt =
+      cols.identity && itemCount
+        ? handlers.get(seriesAt(0))!.cells
+        : (i: number) => {
+            const ai = order[i]!;
+            return handlers.get(seriesAt(ai))!.cells(cols.dataIndices[ai]!);
+          };
     // Cache mixed-width rows and callback results. Reopening a disclosure
     // must not rerun a user formatter on the same snapshot.
     const stream =

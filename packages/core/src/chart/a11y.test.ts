@@ -41,6 +41,28 @@ describe('buildAriaModel & toAriaHostState', () => {
     expect(model.items[1000]!.dataIndex).toBe(1000);
   });
 
+  it.each(['en-US', 'de-DE'])(
+    'preserves Intl grouping and rounding in large tables (%s)',
+    (locale) => {
+      const cases = [
+        -12.0678, 0, 0.99999, 1, 1.0005, 1.2345, 999.9996, 1000, 9999.9998, 10000.0004, 99999.9995,
+        100000, 999999.99949, 999999.9995, 1000000,
+      ];
+      const values = Array.from({ length: 1001 }, (_, i) => cases[i] ?? i * 981.11117);
+      const opts = normalizeOptions({
+        type: 'line',
+        data: values.map((v, i) => [i, v]),
+        aria: { dataTable: true },
+        locale,
+      });
+      const data = prepareData(opts);
+      const { scene, anchors } = compileScene(opts, data, { width: 320, height: 200, measurer });
+      const table = buildAriaModel(scene, opts, data, undefined, anchors).dataTable!;
+      const intl = new Intl.NumberFormat(locale);
+      expect(table.rows.map((r) => r[1])).toEqual(values.map(intl.format));
+    },
+  );
+
   it('keeps a single snapshot of formatted rows for repeated disclosures', () => {
     const format = vi.fn(String);
     const opts = normalizeOptions({

@@ -2,6 +2,18 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Consumer and table audit
+
+Compared with `9c35c14` on Apple M4, macOS arm64, Node 22.23.5 and esbuild 0.28.2. Run `pnpm build` then `node scripts/bench-component-bundles.mjs`. The package root fell from 162,407 to 161,300 minified bytes and from 62,847 to 62,799 B gzip. Reaching less than 60,000 B still requires 2,800 B. The performance workflow warns at 60,000 B independently of historical growth. Existing size gates and baselines are unchanged.
+
+The report’s `minification` section compares the same public import with gzip level 9. Whitespace removal alone yields 76,353 B compared with 87,967 B unminified. Adding syntax optimization yields 74,688 B, or 64,104 B when adding identifier shortening alone. Enabling all three remains smallest at 62,799 B.
+
+Source attribution counts minified bytes before compression. Normalization and diagnostics together fell from 16,088 to 15,837 B (1.6%) after sharing schema and series checks. Chart lifecycle code in `chart/chart.ts` fell from 14,146 to 13,609 B (3.8%) after consolidating normalization, rendering and activation. Both remain short of the 15% reduction goal.
+
+All 13 single-series Canvas fixtures shrank by 157–222 B gzip. Heatmap saved the least and histogram saved the most. See `results["series-<name>"]` for individual measurements. `pnpm check:dist` verifies that each fixture retains its own compiler and excludes the other twelve.
+
+Run `node scripts/bench-optional.mjs --tables-only` after building. Three independent Chromium 160.0.8195.19 runs opened 100,000 rows in 80.8, 76.6 and 77.5 ms (median 77.5 ms, previously 108.6 ms). This measures synchronous opening, excluding subsequent paint. Uniform rows use a text walker. The default en-US formatter handles common positive values directly and delegates rounding boundaries to Intl. The full native table remains available.
+
 ## Reordered animation, tables and disposal
 
 Local measurements on Apple M4, macOS arm64, Node 22.23.5 and Chromium 160.0.8195.19. Rebuild the core package first.
