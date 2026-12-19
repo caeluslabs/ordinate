@@ -33,7 +33,7 @@ export interface AriaDataTable {
 
 /** Renderer-agnostic ARIA state applied to the container element by `HostEnvironment`. */
 export interface AriaHostState {
-  readonly role: 'img' | 'region';
+  readonly role: 'img' | 'group' | 'region';
   readonly roleDescription: string;
   readonly label: string;
   readonly description: string;
@@ -293,8 +293,8 @@ export function toAriaHostState(
     ? `${item.announcement}${isSelected(item.seriesId, item.key) ? ', selected' : ''} (${focusedIndex! + 1} of ${model.count})`
     : '';
   return {
-    // role="img" hides descendant semantics per WAI-ARIA 1.2; use role="region" when a table is present.
-    role: model.dataTable ? 'region' : 'img',
+    // Images flatten descendants, including the live region used by keyboard navigation.
+    role: model.dataTable ? 'region' : model.keyboard && model.count > 0 ? 'group' : 'img',
     roleDescription: 'chart',
     label: model.label,
     description: model.description,

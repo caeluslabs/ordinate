@@ -248,8 +248,35 @@ export function createDisplay(
     }
   }
 
+  let windowX: readonly [number, number] | undefined;
+  // The numeric signal demos have a uniform sample step. Use the same public
+  // setZoom path as the presets so touch users need neither dragging nor pinching.
+  if (example.zoomPresets || example.stream) {
+    for (const [label, scale, offset] of [
+      ['Zoom in', 0.5, 0],
+      ['Zoom out', 2, 0],
+      ['Pan left', 1, -0.25],
+      ['Pan right', 1, 0.25],
+    ] as const) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.className = 'button';
+      control.textContent = label;
+      control.onclick = () => {
+        const step = example.stream?.step ?? 1;
+        const [lo, hi] = windowX ?? [nextX - bufferedCount * step, nextX - step];
+        const span = hi - lo;
+        const center = lo + span * (0.5 + offset);
+        const half = (span * scale) / 2;
+        if (center - half < center + half) chart.setZoom({ x: [center - half, center + half] });
+      };
+      zoomPresets.append(control);
+    }
+  }
+
   chart.on('zoom', ({ ranges, reset }) => {
     const xRange = ranges['x'];
+    windowX = reset ? undefined : xRange;
     zoomReading.textContent =
       reset || !xRange ? 'Full view' : `X: ${formatBound(xRange[0])}–${formatBound(xRange[1])}`;
   });
@@ -382,10 +409,11 @@ export function createDisplay(
     const radar = all[0]?.type === 'radar';
     const streaming = Boolean(options.stream);
     const hasZoom = Boolean(options.zoom);
-    const hasPresets = Boolean(example.zoomPresets?.length) && hasZoom;
+    const hasPresets = zoomPresets.childElementCount > 0 && hasZoom;
     if (options !== lastOptions) {
       lastOptions = options;
       seedStreamState(options);
+      windowX = undefined;
       zoomReading.textContent = 'Full view';
     }
     const bars = all.filter(

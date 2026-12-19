@@ -338,6 +338,10 @@ export function createEditor(
     panel(key).id = example.slug + '-panel-' + key;
     item.setAttribute('aria-controls', panel(key).id);
     panel(key).setAttribute('aria-labelledby', item.id);
+    if (key === 'code') {
+      status.id = item.id + '-status';
+      textarea.setAttribute('aria-describedby', status.id);
+    }
     item.onclick = () => select(key);
     item.onkeydown = (event) => {
       const index = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[

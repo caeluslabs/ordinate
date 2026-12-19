@@ -354,4 +354,28 @@ describe('bindZoom cursor transitions', () => {
     expect(onGestureStart).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('does not turn a mouse drag and a concurrent touch into a pinch or pair taps across a cancel', () => {
+    const el = createFakeEl();
+    const move = vi.fn(() => true);
+    const stop = bindZoom(
+      el,
+      (e) => [e.clientX, e.clientY],
+      vi.fn(),
+      { enabled: true, axes: ['x'], wheel: true, pan: true },
+      () => true,
+      move,
+    );
+    const point = { pointerType: 'touch', pointerId: 2, clientX: 52, clientY: 50 };
+    el.dispatch('pointerdown', { ...point, pointerType: 'mouse', pointerId: 1, button: 0 });
+    el.dispatch('pointerdown', point);
+    el.dispatch('pointermove', { ...point, clientX: 90 });
+    el.dispatch('pointercancel', { pointerId: 1 });
+    for (const end of ['pointerup', 'pointercancel', 'pointerup']) {
+      el.dispatch('pointerdown', point);
+      el.dispatch(end, point);
+    }
+    expect(move).not.toHaveBeenCalled();
+    stop();
+  });
 });

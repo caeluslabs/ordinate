@@ -2,6 +2,28 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## December 20 Linux performance history review
+
+Reviewed the 25 successful main builds in [run 50538573202](https://github.com/caeluslabs/ordinate/actions/runs/50538573202), ending with the 0.12.0 release commit `a60df25`. Download the `performance-history` artifact and read `history.json`. For timings, filter by the latest entry's exact environment and exclude its SHA. The three earlier matches were `5f7cef3`, `686babb` and `2cf4c2c` on AMD EPYC 9V74, Linux x64, Node 22.24.0 and Chromium 160.0.8195.19.
+
+| Million-point workload  | Previous median |   Release |   Change |
+| ----------------------- | --------------: | --------: | -------: |
+| Prepare records         |        37.00 ms |  37.45 ms |    +1.2% |
+| Compile line            |        36.60 ms |  35.59 ms |    −2.8% |
+| Initial commit          |        49.20 ms |  48.20 ms |    −2.0% |
+| Resize commit           |        50.80 ms |  50.30 ms |    −1.0% |
+| Data replacement commit |        46.10 ms |  45.30 ms |    −1.7% |
+| Hover commit            |         0.80 ms |   0.90 ms | +0.10 ms |
+| Theme commit            |         2.60 ms |   2.50 ms |    −3.8% |
+| Mounted heap            |       86.01 MiB | 86.06 MiB |   +0.05% |
+| Backing storage         |       40.10 MiB | 40.14 MiB |   +0.12% |
+
+No comparable timing or memory metric crossed both regression thresholds. Resize and replacement remain the largest update costs. Prioritize profiling these operations before optimizing hover.
+
+Only five runs report stream and zoom data across three CPU models. Only `2cf4c2c` matches this release environment. Stream p95 commit time moved from 2.2 to 1.6 ms, frame p95 stayed at 16.7 ms and line wheel zoom p95 moved from 37.6 to 13.9 ms. Scatter wheel zoom p95 rose from 4.2 to 4.5 ms. The other matched pair on Intel showed a decrease from 5.0 to 3.9 ms. Keep the three-prior-sample requirement and review again when there are enough comparable runs. These observations alone cannot establish a trend.
+
+**Bundle growth is the confirmed regression.** Compared with the previous five matching Node/esbuild 0.28.2 builds, all 32 consumer fixtures grew by more than 256 B gzip. Root increased from 67,903 to 70,881 B (+2,978 B, 4.4%), core-only from 32,294 to 33,382 B (+1,088 B), and line + Canvas from 39,314 to 41,157 B (+1,843 B). Most of the root increase appeared at `90acbad` (+2,967 B from `40bac61`), followed by 11 B at `2bf5ab2` and zero at the release. Start with shared core and Canvas imports, then profile line and zoom. The fixtures overlap, so the increases cannot be added. Budgets and alert limits remain unchanged by this review.
+
 ## December 20 streaming frame-stall optimization results
 
 After implementing lazy `indexTooltip()`, short-circuited `prefersReducedMotion()`, zero-`Path2D` direct Canvas replay for linear polylines and straight grid/axis `segments`, `timeColumn` dense projection, `keyOffset` unkeyed stream keys, shared bounded `Intl` caching, LRU `TextMeasurer` promotion, diffed `aria-overlay` writes, lazy `resolveColor` `Set`, and O(K) `decimate.ts` (Apple M4, macOS arm64, Node v22.23.5, Chromium 160.0.8195.19):

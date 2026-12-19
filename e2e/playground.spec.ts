@@ -288,12 +288,12 @@ test.describe('Ordinate playground browser smoke', () => {
     await waitForChartsReady(page);
 
     const areaHost = page.locator('#line-area .stage-layer').first();
-    await expect(areaHost).toHaveAttribute('role', 'img');
+    await expect(areaHost).toHaveAttribute('role', 'group');
     await expect(areaHost).toHaveAttribute('aria-roledescription', 'chart');
     await expect(areaHost).toHaveAttribute('tabindex', '0');
     await expect(page.locator('#dual-axis-performance .stage-layer').first()).toHaveAttribute(
       'role',
-      'img',
+      'group',
     );
 
     const barHost = page.locator('#grouped-bars .stage-layer').first();
@@ -344,8 +344,8 @@ test.describe('Ordinate playground browser smoke', () => {
           dpr: window.devicePixelRatio,
           width: c.width,
           height: c.height,
-          cssWidth: c.style.width,
-          cssHeight: c.style.height,
+          cssWidth: parseFloat(c.style.width),
+          cssHeight: parseFloat(c.style.height),
           distinctColors: colors.size,
         };
       });
@@ -355,25 +355,28 @@ test.describe('Ordinate playground browser smoke', () => {
       dpr,
       width: Math.round(barBox.width * dpr),
       height: Math.round(barBox.height * dpr),
-      cssWidth: barBox.width + 'px',
-      cssHeight: barBox.height + 'px',
+      cssWidth: expect.closeTo(barBox.width, 2),
+      cssHeight: expect.closeTo(barBox.height, 2),
     });
     expect(await readCanvasMetrics()).toMatchObject(metrics(2));
-    const cdp = await page.context().newCDPSession(page);
+    expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+    // Runtime DPR overrides require CDP. All engines still check pixels and CSS hit coordinates.
+    if (page.context().browser()?.browserType().name() === 'chromium') {
+      const cdp = await page.context().newCDPSession(page);
 
-    // The expanded preview stays the same size across these viewport changes.
-    for (const scale of [1, 3]) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: 1122 + scale * 2,
-        height: 900,
-        deviceScaleFactor: scale,
-        mobile: false,
-      });
-      await expect.poll(readCanvasMetrics).toMatchObject(metrics(scale));
-      expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+      // The expanded preview stays the same size across these viewport changes.
+      for (const scale of [1, 3]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width: 1122 + scale * 2,
+          height: 900,
+          deviceScaleFactor: scale,
+          mobile: false,
+        });
+        await expect.poll(readCanvasMetrics).toMatchObject(metrics(scale));
+        expect((await readCanvasMetrics()).distinctColors).toBeGreaterThan(5);
+      }
     }
-
-    // CSS-coordinate hit testing remains accurate at 3x DPR.
+    // CSS-coordinate hit testing remains accurate after any DPR changes.
     const moved = (await barHost.boundingBox())!;
     await page.mouse.click(moved.x + b0x, moved.y + b0y);
     await expect(barCard).toHaveAttribute('data-click', /^y2025:/);
@@ -620,7 +623,21 @@ test.describe('Playground gallery', () => {
     page,
     context,
   }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    if (context.browser()?.browserType().name() === 'chromium')
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    else
+      await context.addInitScript(() => {
+        // Other engines cannot grant clipboard-read via Playwright.
+        let text = '';
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {
+            writeText: async (value: string) => {
+              text = value;
+            },
+            readText: async () => text,
+          },
+        });
+      });
     await page.goto('/');
     await waitForChartsReady(page);
     const card = page.locator('#line-area');
@@ -649,64 +666,69 @@ test.describe('Playground gallery', () => {
     await expect(card.getByLabel('Curve')).toHaveValue('smooth');
   });
 
-  test('randomizes and appends in palette order on every chart, then restores its original data', async ({
-    page,
-  }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(err.message));
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    // Repeatable inputs avoid an accidental redraw of the same three time values.
-    await page.addInitScript(() => {
-      let seed = 42;
-      Math.random = () => {
-        seed = (seed * 16807) % 2147483647;
-        return seed / 2147483647;
-      };
-    });
-    await page.goto('/');
-    await waitForChartsReady(page);
-    const colors = ['#5AA5FF', '#F06565', '#FFB454', '#F5D76E', '#65C98A'];
+  for (let start = 0; start < examples.length; start += 4)
+    test(
+      'randomizes and appends in palette order on every chart, then restores its original data (batch ' +
+        (start / 4 + 1) +
+        ')',
+      async ({ page }) => {
+        const errors: string[] = [];
+        page.on('pageerror', (err) => errors.push(err.message));
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        // Repeatable inputs avoid an accidental redraw of the same three time values.
+        await page.addInitScript(() => {
+          let seed = 42;
+          Math.random = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647;
+          };
+        });
+        await page.goto('/');
+        await waitForChartsReady(page);
+        const colors = ['#5AA5FF', '#F06565', '#FFB454', '#F5D76E', '#65C98A'];
 
-    for (const example of examples) {
-      await test.step(example.title, async () => {
-        const options = example.options();
-        const count = options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
-        const card = await expand(page, example.slug);
-        await card.locator('[data-action="view"]').click();
-        const svg = card.locator(chartSvg);
-        await expect(svg).toBeVisible();
-        const before = await svg.innerHTML();
-        const randomize = card.getByRole('button', { name: 'Randomize data' });
-        const add = card.getByRole('button', { name: 'Add dataset' });
-        await randomize.click();
-        await expect.poll(() => svg.innerHTML()).not.toEqual(before);
-        if (example.category === 'Heatmap') {
-          await add.click();
-          await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
-          await add.click();
-          await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
-        } else
-          for (const color of colors.slice(count, count + 2)) {
-            await add.click();
-            await expect.poll(() => svg.innerHTML()).toContain(color);
-          }
-        const added = await svg.innerHTML();
-        await randomize.click();
-        await expect.poll(() => svg.innerHTML()).not.toEqual(added);
-        if (example.category === 'Heatmap') {
-          await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
-        } else
-          for (const color of colors.slice(0, count + 2))
-            expect(await svg.innerHTML()).toContain(color);
-        await card.getByRole('button', { name: 'Reset', exact: true }).click();
-        await expect.poll(() => svg.innerHTML()).toEqual(before);
-        await expect(card.locator('.error')).toBeEmpty();
-        await card.getByRole('button', { name: 'Close example' }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-      });
-    }
-    expect(errors).toEqual([]);
-  });
+        for (const example of examples.slice(start, start + 4)) {
+          await test.step(example.title, async () => {
+            const options = example.options();
+            const count =
+              options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
+            const card = await expand(page, example.slug);
+            await card.locator('[data-action="view"]').click();
+            const svg = card.locator(chartSvg);
+            await expect(svg).toBeVisible();
+            const before = await svg.innerHTML();
+            const randomize = card.getByRole('button', { name: 'Randomize data' });
+            const add = card.getByRole('button', { name: 'Add dataset' });
+            await randomize.click();
+            await expect.poll(() => svg.innerHTML()).not.toEqual(before);
+            if (example.category === 'Heatmap') {
+              await add.click();
+              await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
+              await add.click();
+              await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
+            } else
+              for (const color of colors.slice(count, count + 2)) {
+                await add.click();
+                await expect.poll(() => svg.innerHTML()).toContain(color);
+              }
+            const added = await svg.innerHTML();
+            await randomize.click();
+            await expect.poll(() => svg.innerHTML()).not.toEqual(added);
+            if (example.category === 'Heatmap') {
+              await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
+            } else
+              for (const color of colors.slice(0, count + 2))
+                expect(await svg.innerHTML()).toContain(color);
+            await card.getByRole('button', { name: 'Reset', exact: true }).click();
+            await expect.poll(() => svg.innerHTML()).toEqual(before);
+            await expect(card.locator('.error')).toBeEmpty();
+            await card.getByRole('button', { name: 'Close example' }).click();
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+          });
+        }
+        expect(errors).toEqual([]);
+      },
+    );
 
   test('keeps live data and curve settings when promoting a single line to multiple series', async ({
     page,

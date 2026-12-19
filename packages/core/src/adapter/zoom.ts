@@ -7,11 +7,6 @@ interface ActivePointer {
   type: string;
 }
 
-const isInteractiveTarget = (target: EventTarget | null): boolean =>
-  typeof Element !== 'undefined' &&
-  target instanceof Element &&
-  target.closest('details,summary,button,a') !== null;
-
 const safeCapture = (el: HTMLElement, id: number): void => {
   try {
     el.setPointerCapture?.(id);
@@ -41,6 +36,12 @@ export function bindZoom(
   const controller = new AbortController();
   const signal = controller.signal;
   const previous = el.style.touchAction;
+  const isInteractiveTarget = (target: EventTarget | null): boolean => {
+    if (target === el || typeof Element === 'undefined' || !(target instanceof Element))
+      return false;
+    const control = target.closest('details,summary,button,a,input,select,textarea');
+    return !!control && el.contains(control);
+  };
   const resolveTouchAction = (): string => {
     if (options?.touchAction) return options.touchAction;
     if (!zoom.pan) return 'pan-x pan-y';
@@ -67,7 +68,7 @@ export function bindZoom(
   let claimedDrag = false;
   let suppressClick = false;
   let suppressTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastTapTime = 0;
+  let lastTapTime = -Infinity;
   let lastTapX = 0;
   let lastTapY = 0;
   let cursor = '';
@@ -111,15 +112,15 @@ export function bindZoom(
         now - lastTapTime <= 300 &&
         Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) <= 32
       ) {
-        lastTapTime = 0;
+        lastTapTime = -Infinity;
         if (move()) armSuppress();
       } else {
         lastTapTime = now;
         lastTapX = e.clientX;
         lastTapY = e.clientY;
       }
-    } else if (isSecond || moved || pinched) {
-      lastTapTime = 0;
+    } else {
+      lastTapTime = -Infinity;
     }
 
     if (isFirst) {
@@ -155,7 +156,7 @@ export function bindZoom(
       'wheel',
       (e) => {
         const [x, y] = localPoint(e);
-        if (!inside(x, y) || !e.deltaY) return;
+        if (!inside(x, y) || !e.deltaY || isInteractiveTarget(e.target)) return;
         const pixels =
           e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
         if (move({ x, y, factor: Math.exp(Math.max(-1, Math.min(1, pixels * 0.002))) })) {
@@ -179,7 +180,12 @@ export function bindZoom(
         claimedDrag = false;
         first = { id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType ?? '' };
         safeCapture(el, e.pointerId);
-      } else if (!second && e.pointerType === 'touch' && e.pointerId !== first.id) {
+      } else if (
+        !second &&
+        first.type === 'touch' &&
+        e.pointerType === 'touch' &&
+        e.pointerId !== first.id
+      ) {
         // Accept second touch finger even outside plot bounds for tight mobile layouts.
         second = { id: e.pointerId, x: e.clientX, y: e.clientY, type: 'touch' };
         pinched = true;
@@ -290,7 +296,7 @@ export function bindZoom(
   el.addEventListener(
     'dblclick',
     (e) => {
-      if (inside(...localPoint(e))) move();
+      if (!isInteractiveTarget(e.target) && inside(...localPoint(e))) move();
     },
     { signal },
   );
@@ -298,7 +304,7 @@ export function bindZoom(
   el.addEventListener(
     'keydown',
     (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isInteractiveTarget(e.target)) return;
       if (e.key === '0' && move()) e.preventDefault();
       if (e.key === '+' || e.key === '=' || e.key === '-') {
         if (move({ factor: e.key === '-' ? 2 : 0.5 })) e.preventDefault();

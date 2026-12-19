@@ -23,7 +23,7 @@
 
 .react-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
   gap: 20px;
 }
 
@@ -32,6 +32,8 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   padding: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -87,6 +89,7 @@
 
 .react-controls label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -149,4 +152,15 @@
   .react-grid {
     grid-template-columns: 1fr;
   }
+}
+.react-card summary {
+  min-height: 28px;
+  cursor: pointer;
+}
+.react-card table {
+  width: 100%;
+  text-align: left;
+}
+.react-log {
+  white-space: pre-wrap;
 }

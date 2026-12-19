@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <a class="skip-link" href="#charts">Skip to charts</a>
     <header class="masthead">
       <a class="brand" href="./"><img src="/mark.svg" width="31" height="31" alt="" />Ordinate</a>
       <span class="product">Playground</span>
@@ -55,7 +56,7 @@
           <svg aria-hidden="true"><use href="#keyboard" /></svg> Keyboard shortcuts
         </button>
       </aside>
-      <main>
+      <main id="charts" tabindex="-1">
         <div class="heading">
           <div class="filter">
             <h1>All charts</h1>
@@ -188,7 +189,7 @@
                   <span class="stream-reading"></span>
                 </div>
                 <div class="zoom-presets" hidden></div>
-                <span class="zoom-reading" hidden>Full view</span>
+                <span class="zoom-reading" role="status" hidden>Full view</span>
                 <button class="button" data-action="reset-zoom" hidden>Reset zoom</button>
                 <div class="switch stacking" role="group" aria-label="Stacking" hidden>
                   <button data-action="normal" title="Stack by value">Normal</button>
@@ -345,6 +346,10 @@
         <dd><kbd>Home</kbd> <kbd>End</kbd></dd>
         <dt>Select a point</dt>
         <dd><kbd>Enter</kbd></dd>
+        <dt>Zoom in, out or reset</dt>
+        <dd><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dd>
+        <dt>Pan a zoomed chart</dt>
+        <dd><kbd>Shift</kbd> + arrows</dd>
         <dt>Undo an edit</dt>
         <dd><kbd>Ctrl</kbd> <kbd>Z</kbd></dd>
         <dt>Redo an edit</dt>
@@ -354,6 +359,9 @@
         <dt>Clear selection or close</dt>
         <dd><kbd>Esc</kbd></dd>
       </dl>
+      <p>
+        <label><input type="checkbox" id="search-shortcut" checked /> Enable / to search</label>
+      </p>
       <p>
         On Mac, use Command in place of Ctrl. Use Canvas to explore data and toggle legend items.
         SVG shows a static preview of the export.

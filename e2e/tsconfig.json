@@ -1,0 +1,7 @@
+{
+  "extends": "../apps/playground/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["*.spec.ts", "../playwright.config.ts"]
+}
