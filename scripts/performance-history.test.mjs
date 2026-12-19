@@ -113,3 +113,46 @@ test('warns only on meaningful regressions against comparable main builds', () =
     assert.deepEqual(report.warnings, []);
   }
 });
+
+test('compares stream and zoom only after three matching interaction samples', () => {
+  const run = {
+    platform: 'linux',
+    cpu: 'test',
+    node: '22',
+    browser: '123',
+    results: [
+      {
+        points: 1000000,
+        prepareData: { p50: 2 },
+        compileScene: { p50: 3 },
+        stages: { initial: { syncMs: { p50: 1 }, commitMs: { p50: 3 } } },
+        heapBytes: { loaded: 100 },
+        backingBytes: { loaded: 200 },
+      },
+    ],
+  };
+  const compare = (history, sha, ms, rate = 10000) =>
+    historyReport(history, run, run, sha, undefined, undefined, {
+      stream: {
+        browser: '123',
+        achievedPointsPerSec: rate,
+        targetPointsPerSec: 10000,
+        commitMs: { p95: ms },
+        frameIntervalMs: { p95: 17 },
+      },
+      zoom: {
+        browser: '123',
+        workloads: [{ name: 'line', wheelZoom: { p95: ms }, dragPan: { p95: ms } }],
+      },
+    });
+  const legacy = historyReport([], run, run, 'legacy');
+  const a = compare(legacy.history, 'a', 2);
+  const b = compare(a.history, 'b', 2);
+  assert.deepEqual(compare(b.history, 'pr', 5, 7000).warnings, []);
+  const c = compare(b.history, 'c', 2);
+  const result = compare(c.history, 'pr', 5, 7000);
+  for (const label of ['Stream 10k', 'Stream commit', 'Wheel zoom line', 'Drag pan line'])
+    assert.ok(result.warnings.some((w) => w.startsWith(label)));
+  assert.deepEqual(compare(c.history, 'pr', 2).warnings, []);
+  assert.throws(() => compare(c.history, 'pr', 2, 0));
+});

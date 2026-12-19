@@ -82,7 +82,8 @@ function renderNode(node: SceneNode): string {
       if (node.baseline) extra.push(`dominant-baseline="${SVG_BASELINE[node.baseline]}"`);
       if (node.fontSize !== undefined) extra.push(`font-size="${n(node.fontSize)}"`);
       if (node.fontFamily) extra.push(`font-family="${escapeXml(node.fontFamily)}"`);
-      if (node.fontWeight !== undefined) extra.push(`font-weight="${node.fontWeight}"`);
+      if (node.fontWeight !== undefined)
+        extra.push(`font-weight="${escapeXml(String(node.fontWeight))}"`);
       if (node.rotation && Number.isFinite(node.rotation)) {
         const deg = (node.rotation * 180) / Math.PI;
         extra.push(`transform="rotate(${n(deg)} ${n(node.x)} ${n(node.y)})"`);

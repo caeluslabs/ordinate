@@ -8,7 +8,7 @@ function median(values) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
-export function historyReport(history, node, browser, sha, bundles, reconcile) {
+export function historyReport(history, node, browser, sha, bundles, reconcile, interaction) {
   const warnings = [];
   const line = node.results.find((r) => r.points === 1_000_000);
   const canvas = browser.results.find((r) => r.points === 1_000_000);
@@ -20,6 +20,26 @@ export function historyReport(history, node, browser, sha, bundles, reconcile) {
     'Mounted JS heap (MiB)': canvas.heapBytes.loaded / 1048576,
     'Mounted backing storage (MiB)': canvas.backingBytes.loaded / 1048576,
   };
+  if (interaction) {
+    const { stream, zoom } = interaction;
+    assert.ok(
+      stream.browser === browser.browser &&
+        zoom.browser === browser.browser &&
+        zoom.workloads.length > 0,
+      'Incompatible interaction fixtures',
+    );
+    assert.ok(
+      stream.achievedPointsPerSec > 0 && stream.targetPointsPerSec === 10000,
+      'Invalid stream throughput',
+    );
+    metrics['Stream 10k points (ms)'] = 10000000 / stream.achievedPointsPerSec;
+    metrics['Stream commit p95 (ms)'] = stream.commitMs.p95;
+    metrics['Stream frame interval p95 (ms)'] = stream.frameIntervalMs.p95;
+    for (const workload of zoom.workloads) {
+      metrics[`Wheel zoom ${workload.name} p95 (ms)`] = workload.wheelZoom.p95;
+      metrics[`Drag pan ${workload.name} p95 (ms)`] = workload.dragPan.p95;
+    }
+  }
   if (reconcile) {
     assert.ok(reconcile.gc && reconcile.marks === 20000, 'Incompatible reconciliation fixture');
     metrics['20k reordered marks (ms)'] = reconcile.reversed.p50;
@@ -110,6 +130,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.env.GITHUB_SHA,
     read('bundles.json'),
     read('reconcile.json'),
+    { stream: read('stream.json'), zoom: read('zoom.json') },
   );
   writeFileSync('history.json', JSON.stringify(report.history, null, 2) + '\n');
   if (process.env.GITHUB_STEP_SUMMARY)

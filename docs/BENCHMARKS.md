@@ -2,6 +2,14 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## 0.11.0 real-time streaming verification
+
+Run `pnpm build` followed by `node scripts/bench-stream-memory.mjs --quick --realtime-seconds=1800`. The quick flag shortens only the accelerated warmup to 600,000 points. Chromium keeps one line chart mounted with a 10,000-point window at DPR 2. Each minute the harness samples memory after forced GC. Frame intervals measure animation callbacks within each window and exclude the GC checkpoints. They do not measure physical display presentation.
+
+On Apple M4, macOS arm64, Node 22.23.5 and Chromium 160.0.8195.19, the release build streamed 18,000,387 additional points over 1,800.093 active seconds (about 10,000 points/s). Across 108,021 intervals, per-minute p95 ranged from 16.8 to 18.4 ms. Two intervals exceeded 25 ms and the longest was 116.5 ms. Post-GC heap ranged from 2,712,248 to 2,960,136 B. From minute one to minute thirty it fell 7,312 B. DOM counts held at 12 nodes and 8 listeners. Relative to the initial fill, heap drift was +693,984 B and backing storage drift was −294 B.
+
+An earlier 30-minute run had three intervals above 25 ms (maximum 94.7 ms). Its separate keyed-record probe found one of four sampled records reachable immediately after disposal. Three short repeats did not reproduce that result. The revised probe allows two animation frames before GC and also checks retention while mounted. The full repeat confirmed all 400 evicted records were collected, exactly 100 current records remained live, and all 500 were collectible after disposal. No sampled lifecycle objects remained. The cause of the first observation is unconfirmed.
+
 ## December 19 streaming, memory & zoom/pan audit
 
 Measured on Apple M4, macOS arm64, Node v22.23.5, Chromium 160.0.8195.19 and esbuild 0.28.2 against built ESM after the streaming/zoom correctness fixes. Note: `scripts/performance-history.mjs` now reports purely regression-based bundle warnings (`> 256 B` over the median of comparable main builds); the recurring hardcoded 60,000 B root alert has been removed.
@@ -212,6 +220,8 @@ The browser uses numeric pairs. Synchronous initialization includes validation a
 After forced GC the mounted page used **85.99 MiB JS heap** and **57.18 MiB backing storage** (143.17 MiB combined). CDP reports backing storage separately, including typed array buffers. The earlier 210.95 MiB figure measured JS heap alone. Neither figure covers native Canvas or total browser process memory. After disposal the two readings were 2.00 and 0.30 MiB.
 
 ### Reading the performance history
+
+The browser workflow also runs `node scripts/bench-stream.mjs --browser --seconds=5 --json`, `node scripts/bench-zoom.mjs --browser --json` and a quick streaming memory and disposal check. The browser artifact includes all three reports. The history tracks milliseconds per 10,000 streamed points (lower is faster), p95 commit and frame intervals, and p95 wheel and drag times for each zoom workload. These metrics use the same matching rules and regression thresholds as other timings. Memory and disposal assertions fail the job immediately.
 
 The Browser performance workflow runs both stress workloads, reordered animation and lifecycle checks on pull requests targeting main and on pushes to main. Each summary compares the current measurements with the median of up to five previous builds matching platform, CPU, Node and Chromium. A dash indicates missing comparable history. Increases indicate slower or larger results. Timing comparisons remain informational. Workload correctness assertions still fail the job.
 

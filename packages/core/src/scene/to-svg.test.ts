@@ -141,3 +141,14 @@ describe('arcPath', () => {
     expect(d.match(/A /g)).toHaveLength(2);
   });
 });
+
+it('escapes font weight attribute values', () => {
+  const svg = toSvg({
+    ...scene,
+    root: {
+      kind: 'group',
+      children: [{ kind: 'text', x: 1, y: 1, text: 'x', fontWeight: 'bold" extra="value' }],
+    },
+  });
+  expect(svg).toContain('font-weight="bold&quot; extra=&quot;value"');
+});

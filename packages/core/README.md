@@ -138,6 +138,8 @@ Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (default
 - `@caelushq/ordinate/server` exports DOM-free `renderToSVG`, `compileScene`, and `createApproximateMeasurer` (with optional `minimal` + `use` registration).
 - `@caelushq/ordinate/react` exports `OrdinateChart` (with `ssrSvg` hydration and imperative ref) and `useChart` (`react >= 18` optional peer dependency).
 
+Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts.
+
 ### Modular subpath imports
 
 For minimal bundles (`sideEffects: false`), register only what you use via `@caelushq/ordinate/core` + `Chart.use(...)`:

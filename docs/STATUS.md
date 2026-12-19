@@ -2,9 +2,17 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-19 (package version 0.10.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-19 (0.11.0 release candidate, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
+
+## 0.11.0 release checks
+
+The server validates render options, measurers and registrations. SVG serialization escapes font weights. React preserves its canvas when the placeholder changes, updates handlers after commit and cleans up if `onReady` throws. The hook ref works with both React 18 and 19 JSX types. Pass only trusted server-generated SVG as `ssrSvg`.
+
+The CI matrix installs the packed npm artifact in separate React 18.3.1 and 19.3.1 projects. Each compiles a strict TSX consumer and exercises StrictMode hydration, option replacement, reinitialization, hook mounting and disposal in Chromium. Local runs also verified SSR and non-React package entries without React installed. The browser performance workflow now records [streaming and zoom history](BENCHMARKS.md#reading-the-performance-history).
+
+The [30-minute Chromium run](BENCHMARKS.md#0110-real-time-streaming-verification) processed 18,000,387 live points with stable DOM and listener counts. The repeated disposal audit passed. Two frame intervals exceeded 25 ms.
 
 ## Bundle size (`pnpm size`)
 
@@ -12,15 +20,15 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      97,787 B |      98,554 B |    376,995 B |         99,840 B |            1,286 B |
+| `dist/index.js`      |      97,787 B |      98,559 B |    377,022 B |         99,840 B |            1,281 B |
 | `dist/core.js`       |      47,118 B |      48,736 B |    183,430 B |         49,152 B |              416 B |
 | `dist/series.js`     |      31,523 B |      32,980 B |    129,097 B |         34,048 B |              847 B |
 | `dist/components.js` |      26,749 B |      27,089 B |     96,473 B |         27,648 B |              559 B |
-| `dist/renderers.js`  |       7,835 B |       8,721 B |     29,178 B |          9,216 B |              495 B |
-| `dist/all.js`        |      97,788 B |      98,555 B |    377,007 B |         99,840 B |            1,285 B |
-| `dist/server.js`     |      61,784 B |      61,784 B |    237,245 B |         62,976 B |            1,192 B |
-| `dist/react.js`      |      99,501 B |      99,547 B |    381,523 B |        100,608 B |            1,061 B |
-| `dist/internal.js`   |     100,073 B |     100,843 B |    385,845 B |        102,144 B |            1,301 B |
+| `dist/renderers.js`  |       7,835 B |       8,730 B |     29,205 B |          9,216 B |              486 B |
+| `dist/all.js`        |      97,788 B |      98,561 B |    377,034 B |         99,840 B |            1,279 B |
+| `dist/server.js`     |      61,784 B |      62,192 B |    238,705 B |         62,976 B |              784 B |
+| `dist/react.js`      |      99,501 B |      99,618 B |    381,727 B |        100,608 B |              990 B |
+| `dist/internal.js`   |     100,073 B |     100,851 B |    385,872 B |        102,144 B |            1,293 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -40,12 +48,12 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 67,583 B |   67,304 B |          172,866 B |         68,608 B |            1,304 B |
-| Bar + Canvas                        | 36,119 B |   36,458 B |           92,038 B |         38,656 B |              941 B |
-| Line + Canvas                       | 38,069 B |   39,020 B |           98,092 B |         40,704 B |              329 B |
-| Bar + Canvas + tooltip              | 39,088 B |   39,473 B |           99,423 B |         41,984 B |              895 B |
-| Bar + Canvas + a11y                 | 39,775 B |   39,662 B |           99,223 B |         41,472 B |            1,393 B |
-| Bar + Canvas + four core components | 36,199 B |   36,546 B |           92,274 B |         38,656 B |              933 B |
+| Root                                | 67,583 B |   67,610 B |          174,065 B |         68,608 B |              998 B |
+| Bar + Canvas                        | 36,119 B |   36,633 B |           92,593 B |         38,656 B |              766 B |
+| Line + Canvas                       | 38,069 B |   39,200 B |           98,645 B |         40,704 B |              149 B |
+| Bar + Canvas + tooltip              | 39,088 B |   39,646 B |           99,978 B |         41,984 B |              722 B |
+| Bar + Canvas + a11y                 | 39,775 B |   39,825 B |           99,778 B |         41,472 B |            1,230 B |
+| Bar + Canvas + four core components | 36,199 B |   36,714 B |           92,829 B |         38,656 B |              765 B |
 
 #### P0–P2 sprint (streaming/zoom fixes, 13-chart audit, `/server` & `/react`) PR justification for size review
 
@@ -71,7 +79,7 @@ Local gzip measurements compare the pre-change build with the optimized implemen
 
 #### Standalone browser build
 
-`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies a byte-for-byte round trip and enforces **less than 64,000 B** (raised from 59,000 B to accommodate the batteries-included `stream` component and enhanced `zoom`). The local gzip copy is **62,342 B**, leaving 1,658 B below 64,000 B. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, gzip file and license. The npm consumer check still uses esbuild and Node gzip level 9.
+`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies a byte-for-byte round trip and enforces **less than 64,000 B** (raised from 59,000 B to accommodate the batteries-included `stream` component and enhanced `zoom`). The local gzip copy is **62,410 B**, leaving 1,590 B below 64,000 B. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, gzip file and license. The npm consumer check still uses esbuild and Node gzip level 9.
 
 #### December 18 lifecycle and performance follow-up
 
@@ -171,7 +179,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 
-- **SSR (`/server`) and React adapter (`/react`) (Amendment A10):** Added pure, DOM-free `@caelushq/ordinate/server` (`renderToSVG`, `compileScene`, `createApproximateMeasurer`, `OrdinateError`, `defineOptions`, `token`) importing only the 13 built-in series compilers (zero Canvas, DOM host, or component overlay chunks — `61,784 B` gzip vs. `98,554 B` root, saving `36,944 B` gzip compared with bundling the full root plugin) with `minimal` + `use` support and additive contract types (`ServerTextFont`, `ServerTextSize`, `ServerTextMeasurer`, `ServerRenderOptions`, `ServerScene`). Added `@caelushq/ordinate/react` (`OrdinateChart`, `useChart`, `OrdinateError`, `defineOptions`, `token`) with optional `react >= 18` peer dependency, zero JSX runtime coupling, imperative `OrdinateChartRef`, stable handler refs, `options`-driven `replace()`, sibling SSR `<svg>` placeholder hydration (verified in Chromium React 19 development `<StrictMode>` with `0` console errors and `0` listener leaks across mount/unmount cycles). Both entries are enforced in `size-budget.json`, `size-policy.json`, and `scripts/check-dist.mjs`.
+- **SSR (`/server`) and React adapter (`/react`) (Amendment A10):** Added pure, DOM-free `@caelushq/ordinate/server` (`renderToSVG`, `compileScene`, `createApproximateMeasurer`, `OrdinateError`, `defineOptions`, `token`) importing only the 13 built-in series compilers (zero Canvas, DOM host, or component overlay chunks — `62,192 B` gzip vs. `98,559 B` root, saving `36,367 B` gzip compared with bundling the full root plugin) with `minimal` + `use` support and additive contract types (`ServerTextFont`, `ServerTextSize`, `ServerTextMeasurer`, `ServerRenderOptions`, `ServerScene`). Added `@caelushq/ordinate/react` (`OrdinateChart`, `useChart`, `OrdinateError`, `defineOptions`, `token`) with optional `react >= 18` peer dependency, zero JSX runtime coupling, imperative `OrdinateChartRef`, stable handler refs, `options`-driven `replace()`, sibling SSR `<svg>` placeholder hydration (verified in Chromium React 19 development `<StrictMode>` with `0` console errors and `0` listener leaks across mount/unmount cycles). Both entries are enforced in `size-budget.json`, `size-policy.json`, and `scripts/check-dist.mjs`.
 - **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line`, `pie`, `radar`, `rangeArea`, `rangeBar`, `scatter`, `waterfall`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `stream`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
@@ -260,6 +268,6 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
 1. Further capabilities (not committed release dates): other A5 types, live SVG renderer, and line color encoding.
-2. Stale documentation sweep, streaming bundle history tracking, and 13-chart-type consistency audit (P1 backlog).
+2. Review streaming and zoom trends once three comparable main builds have accumulated.
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

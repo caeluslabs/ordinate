@@ -11,7 +11,6 @@ import {
   type ForwardedRef,
   type ReactElement,
   type RefAttributes,
-  type RefObject,
 } from 'react';
 import type {
   Chart as ChartContract,
@@ -62,7 +61,7 @@ export interface OrdinateChartProps<
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
   readonly id?: string | undefined;
-  /** Pre-rendered SVG markup from `@caelushq/ordinate/server` for SSR hydration. */
+  /** Trusted pre-rendered SVG markup from `@caelushq/ordinate/server` for SSR hydration. */
   readonly ssrSvg?: string | undefined;
   readonly onClick?: ((event: DataEvent<Row>) => void) | undefined;
   readonly onPointerEnter?: ((event: DataEvent<Row>) => void) | undefined;
@@ -94,7 +93,8 @@ export interface OrdinateChartRef<
 }
 
 export interface UseChartResult<Row = never, A extends string = string, I extends string = string> {
-  readonly ref: RefObject<HTMLDivElement | null>;
+  // React 18 adds null in RefObject<T>, while React 19 expects it in T.
+  readonly ref: { readonly current: HTMLDivElement | null };
   readonly chart: ChartContract<Row, A, I> | null;
 }
 
@@ -140,20 +140,12 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
   const lastOptionsRef = useRef<ChartOptions<Row, A, I> | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  optionsRef.current = options;
-  initRef.current = init;
-
-  const handlersRef = useRef({
-    onClick,
-    onPointerEnter,
-    onPointerLeave,
-    onRendered,
-    onResize,
-    onZoom,
-    onError,
-    onReady,
+  useEffect(() => {
+    optionsRef.current = options;
+    initRef.current = init;
   });
-  handlersRef.current = {
+
+  const handlers = {
     onClick,
     onPointerEnter,
     onPointerLeave,
@@ -163,6 +155,12 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     onError,
     onReady,
   };
+  const handlersRef = useRef(handlers);
+  useEffect(() => {
+    handlersRef.current = handlers;
+  });
+  // Adding or dropping a placeholder later must never reparent a live canvas.
+  const [hasPlaceholder] = useState(Boolean(ssrSvg));
 
   const iKey = initKey(init);
 
@@ -189,14 +187,19 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
       instance.on('zoom', (e) => handlersRef.current.onZoom?.(e)),
       instance.on('error', (e) => handlersRef.current.onError?.(e)),
     ];
-    handlersRef.current.onReady?.(instance);
-
-    return () => {
+    const cleanup = () => {
       for (const unsub of unsubs) unsub();
       instance.dispose();
       chartRef.current = null;
       lastOptionsRef.current = null;
     };
+    try {
+      handlersRef.current.onReady?.(instance);
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+    return cleanup;
   }, [chartClass, iKey]);
 
   useEffect(() => {
@@ -234,7 +237,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     [],
   );
 
-  if (!ssrSvg) {
+  if (!hasPlaceholder) {
     return createElement('div', { ref: containerRef, id, className, style });
   }
 
@@ -243,6 +246,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     'div',
     { id, className, style: { position: 'relative', ...style } },
     !hydrated &&
+      ssrSvg &&
       createElement('div', {
         style: { position: 'absolute', inset: 0, pointerEvents: 'none' },
         dangerouslySetInnerHTML: { __html: ssrSvg },
@@ -272,8 +276,10 @@ export function useChart<Row = never, A extends string = string, I extends strin
   const lastOptionsRef = useRef<ChartOptions<Row, A, I> | null>(null);
   const [chart, setChart] = useState<ChartContract<Row, A, I> | null>(null);
 
-  optionsRef.current = options;
-  initRef.current = init;
+  useEffect(() => {
+    optionsRef.current = options;
+    initRef.current = init;
+  });
   const iKey = initKey(init);
 
   useEffect(() => {

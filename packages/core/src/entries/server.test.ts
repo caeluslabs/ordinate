@@ -164,3 +164,16 @@ describe('@caelushq/ordinate/server', () => {
     ).toThrow(OrdinateError);
   });
 });
+
+it.each([
+  [{ minimal: 'false' }, 'server.minimal'],
+  [{ widht: 400 }, 'server.widht'],
+  [{ width: null }, 'server.width'],
+  [{ measurer: {} }, 'server.measurer.measure'],
+  [{ measurer: { measure: () => ({}), measureMax: true } }, 'server.measurer.measureMax'],
+  [{ use: [null] }, 'server.use[0]'],
+] as const)('rejects invalid server configuration at %s', (config, path) => {
+  expect(() => renderToSVG({ type: 'bar', data: [1] }, config as never)).toThrowError(
+    expect.objectContaining({ code: 'invalid-option', path }),
+  );
+});

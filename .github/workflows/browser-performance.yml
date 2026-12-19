@@ -53,6 +53,11 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.stress
       - run: node scripts/bench-retention.mjs > retention.json
         if: github.event_name != 'workflow_dispatch' || inputs.stress
+      - name: Measure streaming and zoom in Chromium
+        run: |
+          node scripts/bench-stream.mjs --browser --seconds=5 --json > stream.json
+          node scripts/bench-zoom.mjs --browser --json > zoom.json
+          node scripts/bench-stream-memory.mjs --quick > stream-memory.json
       - name: Compare with main
         if: github.event_name != 'workflow_dispatch'
         run: |
@@ -75,5 +80,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: browser-performance
-          path: browser-performance.json
+          path: |
+            browser-performance.json
+            stream.json
+            zoom.json
+            stream-memory.json
           retention-days: 14
