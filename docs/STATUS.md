@@ -283,4 +283,4 @@ The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status 
 1. Further capabilities (not committed release dates): other A5 types and a live SVG renderer.
 2. Review streaming and zoom trends once three comparable main builds have accumulated.
 
-The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).
+The browser pixel tests and reference performance harness (#57) are implemented. The hover benchmark dispatches a primary mouse pointer so the multi-touch filter accepts it. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

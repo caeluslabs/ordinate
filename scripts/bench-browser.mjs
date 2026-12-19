@@ -139,7 +139,9 @@ await withBrowser(async ({ browser, newPage, url }) => {
                 clientY: box.y + point[1],
               };
               host.dispatchEvent(
-                type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init),
+                type === 'click'
+                  ? new MouseEvent(type, init)
+                  : new PointerEvent(type, { ...init, pointerType: 'mouse', isPrimary: true }),
               );
             };
             await measure(
