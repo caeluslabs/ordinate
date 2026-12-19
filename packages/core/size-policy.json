@@ -8,6 +8,8 @@
     "dist/components.js": 26749,
     "dist/renderers.js": 7835,
     "dist/all.js": 97788,
+    "dist/server.js": 61784,
+    "dist/react.js": 99501,
     "dist/internal.js": 100073
   },
   "consumers": {

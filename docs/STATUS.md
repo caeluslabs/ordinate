@@ -18,6 +18,8 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | `dist/components.js` |      26,749 B |      26,737 B |     94,830 B |         27,648 B |              911 B |
 | `dist/renderers.js`  |       7,835 B |       8,619 B |     28,638 B |          9,216 B |              597 B |
 | `dist/all.js`        |      97,788 B |      97,776 B |    373,050 B |         98,816 B |            1,040 B |
+| `dist/server.js`     |      61,784 B |      61,784 B |    237,245 B |         62,976 B |            1,192 B |
+| `dist/react.js`      |      99,501 B |      99,501 B |    381,300 B |        100,608 B |            1,107 B |
 | `dist/internal.js`   |     100,073 B |     100,063 B |    381,856 B |        100,864 B |              801 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
@@ -160,6 +162,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 
+- **SSR (`/server`) and React adapter (`/react`) (Amendment A10):** Added pure, DOM-free `@caelushq/ordinate/server` (`renderToSVG`, `compileScene`, `createApproximateMeasurer`, `OrdinateError`, `defineOptions`, `token`) importing only the 13 built-in series compilers (zero Canvas, DOM host, or component overlay chunks — `61,784 B` gzip vs. `98,554 B` root, saving `36,944 B` gzip compared with bundling the full root plugin) with `minimal` + `use` support and additive contract types (`ServerTextFont`, `ServerTextSize`, `ServerTextMeasurer`, `ServerRenderOptions`, `ServerScene`). Added `@caelushq/ordinate/react` (`OrdinateChart`, `useChart`, `OrdinateError`, `defineOptions`, `token`) with optional `react >= 18` peer dependency, zero JSX runtime coupling, imperative `OrdinateChartRef`, stable handler refs, `options`-driven `replace()`, sibling SSR `<svg>` placeholder hydration (verified in Chromium React 19 development `<StrictMode>` with `0` console errors and `0` listener leaks across mount/unmount cycles). Both entries are enforced in `size-budget.json`, `size-policy.json`, and `scripts/check-dist.mjs`.
 - **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line`, `pie`, `radar`, `rangeArea`, `rangeBar`, `scatter`, `waterfall`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `stream`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
@@ -219,7 +222,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 - **Live SVG renderer (`renderer: 'svg'`):** Explicitly rejected with `OrdinateError('unsupported')` in `normalizeInit`.
 - **Line color channel encoding (`line` `encode.color`):** Explicitly rejected with `OrdinateError('unsupported')` until multi-color line semantics are decided.
-- **Remaining subpath entries:** `/server` and `/react` (Amendment A10).
+- **Remaining subpath entries:** None for A10 (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, and `/react` are all implemented).
 - **Additional chart families:** The implemented types are `bar`, `line`, `pie`, `scatter`, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot` and `gauge`. Other A5 types remain open.
 
 ## Known gaps
@@ -232,7 +235,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 ## Resolved decisions (recent)
 
-- **A10 modular entries:** `/core`, `/series`, `/components`, `/renderers`, `/all` and `Chart.use` are implemented; `/server` and `/react` remain future work. Historical ADRs remain unchanged.
+- **A10 modular entries:** `/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react` and `Chart.use` are implemented. Historical ADRs remain unchanged.
 
 - **npm organization scope (`@caelushq/ordinate`):** Recorded in [`decisions/package-scope-caelushq.md`](./decisions/package-scope-caelushq.md) (superseding the `@caeluslabs/ordinate` scope from [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) because `caeluslabs` was already taken on npm while `@caelushq` is owned by the maintainer; GitHub repository remains `github.com/caeluslabs/ordinate`).
 - **Package name & size-budget policy:** Recorded in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) (PR-justified `size-budget.json` updates; additive mapping rows in `composition-taxonomy.md` exempted from ADR immutability).
@@ -247,7 +250,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Further capabilities (not committed release dates): other A5 types, live SVG renderer, line color encoding, and SSR/React.
+1. Further capabilities (not committed release dates): other A5 types, live SVG renderer, and line color encoding.
 2. Stale documentation sweep, streaming bundle history tracking, and 13-chart-type consistency audit (P1 backlog).
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

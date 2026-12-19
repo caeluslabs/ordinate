@@ -180,6 +180,33 @@ chart.append([
 
 Appended points live in a bounded columnar ring buffer separate from your initial `data` array (`getOption()` never reflects appended points). Modular builds can import `stream` from `@caelushq/ordinate/components` and register it with `Chart.use([stream])`.
 
+### Server-side rendering (SSR)
+
+Generate deterministic vector SVG on the server with zero DOM globals via `@caelushq/ordinate/server`:
+
+```ts
+import { renderToSVG, compileScene } from '@caelushq/ordinate/server';
+
+const svg = renderToSVG(
+  { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] },
+  { width: 600, height: 320, background: '#ffffff' },
+);
+```
+
+Pass `minimal: true` with `use: [bar]` for smaller server bundles, or provide a custom `measurer` for exact font metrics.
+
+### React adapter
+
+Use `@caelushq/ordinate/react` (`react >= 18` optional peer dependency) for declarative lifecycle management, imperative refs, and SSR hydration:
+
+```tsx
+import { OrdinateChart, useChart } from '@caelushq/ordinate/react';
+
+export function SalesChart({ options, ssrSvg }) {
+  return <OrdinateChart options={options} ssrSvg={ssrSvg} style={{ width: 600, height: 320 }} />;
+}
+```
+
 ### Colors and themes
 
 The default light theme cycles through ten colors in order for series, pie slices and color categories. Set `palette` to supply your own colors. The light theme’s `$accent-1` and `$accent-2` tokens match the first two default colors.
@@ -237,11 +264,11 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Automated Chromium Playwright smoke suite (`e2e/*.spec.ts`, CI `browser-smoke` job)
 - [x] npm distribution with ESM, CJS and declaration files
 - [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmarks (including streaming stress, 30-min memory soak, and zoom/pan FPS)
-- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
+- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
 - [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 26 interactive examples)
-- [ ] additional A5 chart families, live SVG renderer (`renderer: 'svg'`), SSR/React entries (`/server`, `/react`)
+- [ ] additional A5 chart families, live SVG renderer (`renderer: 'svg'`)
 
 ## Development
 

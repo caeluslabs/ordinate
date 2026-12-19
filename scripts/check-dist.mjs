@@ -77,6 +77,21 @@ const PUBLIC_ENTRIES = [
     ],
   },
   { name: 'renderers', exports: ['canvas', 'svg'] },
+  {
+    name: 'server',
+    exports: [
+      'OrdinateError',
+      'compileScene',
+      'createApproximateMeasurer',
+      'defineOptions',
+      'renderToSVG',
+      'token',
+    ],
+  },
+  {
+    name: 'react',
+    exports: ['OrdinateChart', 'OrdinateError', 'defineOptions', 'token', 'useChart'],
+  },
 ];
 
 const FORBIDDEN_INTERNAL_TYPES = [
@@ -140,6 +155,27 @@ assert.equal(Object.getPrototypeOf(loadedEsm.index.Chart), loadedEsm.core.Chart)
 assert.equal(Object.getPrototypeOf(loadedEsm.all.Chart), loadedEsm.core.Chart);
 assert.equal(loadedEsm.index.OrdinateError, loadedEsm.core.OrdinateError);
 assert.equal(loadedEsm.all.OrdinateError, loadedEsm.core.OrdinateError);
+assert.equal(loadedEsm.server.OrdinateError, loadedEsm.core.OrdinateError);
+assert.equal(loadedEsm.react.OrdinateError, loadedEsm.core.OrdinateError);
+
+// Verify SSR renderToSVG and React SSR renderToStaticMarkup in both ESM and CJS.
+const { createElement } = await import('react');
+const { renderToStaticMarkup } = await import('react-dom/server');
+const ssrOpts = { type: 'bar', labels: ['A', 'B'], data: [10, 20] };
+for (const [label, serverMod, reactMod] of [
+  ['ESM', loadedEsm.server, loadedEsm.react],
+  ['CJS', loadedCjs.server, loadedCjs.react],
+]) {
+  const ssrSvg = serverMod.renderToSVG(ssrOpts, { width: 400, height: 240 });
+  assert.ok(
+    ssrSvg.includes('<svg') && ssrSvg.includes('viewBox="0 0 400 240"'),
+    `${label} server renderToSVG failed`,
+  );
+  const html = renderToStaticMarkup(
+    createElement(reactMod.OrdinateChart, { options: ssrOpts, ssrSvg }),
+  );
+  assert.ok(html.includes('<div') && html.includes('<svg'), `${label} react SSR failed`);
+}
 
 // Exercise public runtime bindings in ESM & CJS for `.` (batteries-included) and `./core` (explicit).
 for (const [label, mod] of [

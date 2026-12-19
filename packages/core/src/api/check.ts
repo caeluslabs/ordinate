@@ -1,4 +1,4 @@
-import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type Usable } from './ordinate-api.js';
+import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type ServerRenderOptions, type ServerScene, type Usable } from './ordinate-api.js';
 import { animate } from '../entries/components.js';
 Chart.use(animate);
 // @ts-expect-error a registration is not an animation configuration
@@ -453,3 +453,21 @@ new Chart('#c', { type: 'gauge', data: [72], bins: 5 });
 new Chart('#c', { type: 'gauge', data: [{ name: 'CPU', value: 72 }], encode: { x: 'name', y: 'value' } });
 // @ts-expect-error gauge does not support dataKey
 new Chart('#c', { type: 'gauge', data: [{ name: 'CPU', value: 72 }], dataKey: 'name' });
+
+const serverOpts: ServerRenderOptions = {
+  width: 640,
+  height: 360,
+  background: '#ffffff',
+  fullResolution: true,
+  minimal: false,
+  measurer: { measure: (text, font) => ({ width: text.length * font.size * 0.6, height: font.size }) },
+};
+void serverOpts;
+// @ts-expect-error server width must be a number
+const badServerOpts: ServerRenderOptions = { width: '640' };
+void badServerOpts;
+declare const ssrScene: ServerScene;
+const ssrSvg: string = ssrScene.toSvg({ background: token('background') });
+void ssrSvg;
+// @ts-expect-error ServerScene dimensions are readonly
+ssrScene.width = 100;
