@@ -1,6 +1,6 @@
 // Zero-dependency built-artifact smoke test + consumer tree-shaking verification. Verifies:
 // 1. Package metadata files required for npm tarballs exist (README.md, LICENSE, package.json).
-// 2. All public entries (`.`, `./core`, `./series`, `./components`, `./renderers`, `./all`) and `./internal`
+// 2. All public entries (`.`, `./core`, `./series`, `./components`, `./renderers`, `./all`, `./server`, `./react`) and `./internal`
 //    expose exact expected runtime exports in both ESM and CJS and match standalone `.d.{ts,cts}`.
 // 3. Public `.d.{ts,cts}` files never leak internal types or private hashed `.d.ts` chunks.
 // 4. Runtime class/error identity holds across `.`, `./core`, `./all`, and `./internal`.
@@ -459,5 +459,5 @@ assert.ok(
 );
 
 console.log(
-  `ok   dist smoke check: 6 public entries + internal (${Object.keys(internalEsm).length} ESM exports), tree-shaken core+bar+canvas=${minMinifiedBytes} B vs full=${fullMinifiedBytes} B minified gzip`,
+  `ok   dist smoke check: ${PUBLIC_ENTRIES.length} public entries + internal (${Object.keys(internalEsm).length} ESM exports), tree-shaken core+bar+canvas=${minMinifiedBytes} B vs full=${fullMinifiedBytes} B minified gzip`,
 );

@@ -105,14 +105,23 @@ await withBrowser(async ({ browser, newPage, url }) => {
     }
 
     // Optional real-time soak tail
-    if (realtimeSeconds > 0) {
-      await page.evaluate(async (secs) => {
+    const realtime = [];
+    for (let elapsed = 0; elapsed < realtimeSeconds; elapsed += 60) {
+      const seconds = Math.min(60, realtimeSeconds - elapsed);
+      const stats = await page.evaluate(async (secs) => {
+        const intervals = [];
+        const first = window.soakSeq;
+        const start = performance.now();
         const endAt = performance.now() + secs * 1000;
         let last = performance.now();
         while (performance.now() < endAt) {
           await new Promise((r) => window.requestAnimationFrame(r));
           const now = performance.now();
-          const n = Math.max(1, Math.min(1000, Math.round((now - last) * 10)));
+          intervals.push(now - last);
+          const n = Math.max(
+            1,
+            Math.min(1000, Math.round((now - start) * 10) - (window.soakSeq - first)),
+          );
           last = now;
           const batch = Array.from({ length: n }, (_, i) => [
             window.t0 + (window.soakSeq + i) * 100,
@@ -122,8 +131,21 @@ await withBrowser(async ({ browser, newPage, url }) => {
           window.soakChart.append(batch);
           await window.soakChart.flush();
         }
-      }, realtimeSeconds);
-      checkpoints.push(await sample(`realtime-${realtimeSeconds}s`));
+        const durationMs = performance.now() - start;
+        intervals.sort((a, b) => a - b);
+        return {
+          durationMs,
+          points: window.soakSeq - first,
+          frames: intervals.length,
+          p95IntervalMs: intervals[Math.ceil(intervals.length * 0.95) - 1],
+          over25Ms: intervals.filter((ms) => ms > 25).length,
+          maxIntervalMs: intervals.at(-1),
+        };
+      }, seconds);
+      realtime.push(stats);
+      const checkpoint = await sample(`realtime-${elapsed + seconds}s`);
+      checkpoints.push(checkpoint);
+      console.error(JSON.stringify({ ...stats, ...checkpoint }));
     }
 
     const finalSoak = checkpoints.at(-1);
@@ -150,6 +172,15 @@ await withBrowser(async ({ browser, newPage, url }) => {
     );
 
     // Phase 2: Keyed record WeakRef eviction + multi-configuration lifecycle & disposal audit
+    // WeakRef targets survive the job that creates or dereferences them. Let
+    // pending browser work settle before forcing GC, as in the lifecycle audit.
+    const settle = () =>
+      page.evaluate(
+        () =>
+          new Promise((done) =>
+            window.requestAnimationFrame(() => window.requestAnimationFrame(done)),
+          ),
+      );
     const phase2Base = await sample('phase2-baseline');
     const evictionCheck = await page.evaluate(async () => {
       const host = document.createElement('div');
@@ -169,23 +200,40 @@ await withBrowser(async ({ browser, newPage, url }) => {
       for (let b = 0; b < 5; b++) {
         const batch = Array.from({ length: 100 }, (_, i) => {
           const obj = { id: `k-${b}-${i}`, x: b * 100 + i, y: i };
-          if (b < 4 && i === 0) evictedRefs.push(new WeakRef(obj));
+          evictedRefs.push(new WeakRef(obj));
           return obj;
         });
         chart.append(batch);
         await chart.flush();
       }
       window.evictedRefs = evictedRefs;
-      chart.dispose();
-      host.remove();
+      window.evictionChart = chart;
+      window.evictionHost = host;
       return evictedRefs.length;
     });
+    assert.equal(evictionCheck, 500);
+    await settle();
     await cdp.send('HeapProfiler.collectGarbage');
-    const retainedEvicted = await page.evaluate(
+    const retainedEvicted = await page.evaluate(() => {
+      const live = window.evictedRefs.map((ref) => !!ref.deref());
+      return {
+        expired: live.slice(0, 400).filter(Boolean).length,
+        active: live.slice(400).filter(Boolean).length,
+      };
+    });
+    assert.deepEqual(retainedEvicted, { expired: 0, active: 100 });
+    await page.evaluate(() => {
+      window.evictionChart.dispose();
+      window.evictionHost.remove();
+      delete window.evictionChart;
+      delete window.evictionHost;
+    });
+    await settle();
+    await cdp.send('HeapProfiler.collectGarbage');
+    const retainedAfterDispose = await page.evaluate(
       () => window.evictedRefs.filter((ref) => ref.deref()).length,
     );
-    assert.equal(evictionCheck, 4);
-    assert.equal(retainedEvicted, 0, `Evicted keyed records retained: ${retainedEvicted}`);
+    assert.equal(retainedAfterDispose, 0, 'Keyed records retained after disposal');
 
     // Lifecycle cycles across numeric, tuple, keyed record, zoom, tooltip+a11y, un-flushed append, double-dispose
     await page.evaluate(async () => {
@@ -253,9 +301,7 @@ await withBrowser(async ({ browser, newPage, url }) => {
         else window.cycleRefs.push(new WeakRef(chart));
       }
     });
-    await page.evaluate(
-      () => new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r))),
-    );
+    await settle();
     const phase2Done = await sample('phase2-done');
     const retainedCycleObjects = await page.evaluate(
       () => window.cycleRefs.filter((ref) => ref.deref()).length,
@@ -293,7 +339,8 @@ await withBrowser(async ({ browser, newPage, url }) => {
           node: process.version,
           platform: `${process.platform}/${process.arch}`,
           cpu: cpus()[0]?.model ?? 'unknown',
-          totalPointsStreamed: TOTAL_POINTS,
+          totalPointsStreamed: TOTAL_POINTS + realtime.reduce((sum, r) => sum + r.points, 0),
+          realtime,
           equivalentMinutesAt10kPtsSec: Number((TOTAL_POINTS / 10_000 / 60).toFixed(1)),
           maxPoints: MAX_POINTS,
           realtimeSeconds,
@@ -304,7 +351,8 @@ await withBrowser(async ({ browser, newPage, url }) => {
             domNodes: nodeDrift,
             jsEventListeners: listenerDrift,
           },
-          retainedEvictedRecords: retainedEvicted,
+          retainedEvictedRecords: retainedEvicted.expired,
+          retainedAfterDispose,
           retainedCycleObjects,
           samples: [
             baseline,

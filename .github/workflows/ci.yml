@@ -61,3 +61,40 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  react-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - react: '18.3.1'
+            types: '18.3.33'
+          - react: '19.3.1'
+            types: '19.3.4'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @caelushq/ordinate build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Hydrate and dispose the packed React adapter
+        env:
+          TYPES_VERSION: ${{ matrix.types }}
+          REACT_VERSION: ${{ matrix.react }}
+        run: |
+          fixture=$(mktemp -d)
+          pnpm --filter @caelushq/ordinate pack --pack-destination "$fixture"
+          npm install --prefix "$fixture" --no-audit --no-fund --ignore-scripts \
+            "$fixture"/*.tgz "react@$REACT_VERSION" "react-dom@$REACT_VERSION" "@types/react@$TYPES_VERSION"
+          cp scripts/fixtures/react-consumer.tsx "$fixture/"
+          pnpm exec tsc --noEmit --strict --jsx react-jsx --module nodenext --target es2022 \
+            --types react --typeRoots "$fixture/node_modules/@types" "$fixture/react-consumer.tsx"
+          node scripts/test-react-browser.mjs "$fixture" "$REACT_VERSION"

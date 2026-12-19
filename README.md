@@ -207,6 +207,8 @@ export function SalesChart({ options, ssrSvg }) {
 }
 ```
 
+Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts.
+
 ### Colors and themes
 
 The default light theme cycles through ten colors in order for series, pie slices and color categories. Set `palette` to supply your own colors. The light theme’s `$accent-1` and `$accent-2` tokens match the first two default colors.
