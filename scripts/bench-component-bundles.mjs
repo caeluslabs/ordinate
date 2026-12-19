@@ -43,6 +43,7 @@ const fixtures = {
   allComponents: modular(['axis', 'legend', 'title', 'annotations', 'tooltip', 'a11y']),
 };
 const results = {};
+const minification = {};
 for (const [name, contents] of Object.entries(fixtures)) {
   const options = {
     stdin: {
@@ -62,6 +63,23 @@ for (const [name, contents] of Object.entries(fixtures)) {
   const raw = await esbuild.build({ ...options, minify: false });
   const min = await esbuild.build({ ...options, minify: true });
   const code = min.outputFiles[0].contents;
+  if (name === 'root') {
+    for (const [variant, flags] of Object.entries({
+      unminified: null,
+      whitespace: { minifyWhitespace: true },
+      syntax: { minifyWhitespace: true, minifySyntax: true },
+      identifiers: { minifyWhitespace: true, minifyIdentifiers: true },
+      full: null,
+    })) {
+      const build = flags
+        ? await esbuild.build({ ...options, ...flags })
+        : variant === 'full'
+          ? min
+          : raw;
+      const bytes = build.outputFiles[0].contents;
+      minification[variant] = { raw: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length };
+    }
+  }
   const inputs = Object.values(min.metafile.outputs).flatMap((output) =>
     Object.entries(output.inputs)
       .filter(([, input]) => input.bytesInOutput > 0)
@@ -76,4 +94,10 @@ for (const [name, contents] of Object.entries(fixtures)) {
     retainedInputs: Object.fromEntries(inputs),
   };
 }
-console.log(JSON.stringify({ node: process.version, esbuild: esbuild.version, results }, null, 2));
+console.log(
+  JSON.stringify(
+    { node: process.version, esbuild: esbuild.version, minification, results },
+    null,
+    2,
+  ),
+);

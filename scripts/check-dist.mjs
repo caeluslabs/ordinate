@@ -306,6 +306,19 @@ const modular = (series, components = []) => {
     'export { Chart };',
   ].join(' ');
 };
+// Check the full export matrix, including compiler leaks between related series.
+const seriesNames = Object.keys(await import('../packages/core/dist/series.js'));
+for (const name of seriesNames) {
+  const code = (await buildVirtual(modular(name), false)).outputFiles[0].text;
+  for (const other of seriesNames) {
+    assert.equal(
+      code.includes(`var ${other}SeriesCompiler`),
+      name === other,
+      `${name} consumer has unexpected compiler set for ${other}`,
+    );
+  }
+}
+
 const fixtures = {
   root: "import { Chart } from '@caelushq/ordinate'; export { Chart };",
   'bar-canvas': modular('bar'),

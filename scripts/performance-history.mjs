@@ -84,6 +84,10 @@ export function historyReport(history, node, browser, sha, bundles, reconcile) {
       gzip[name] = bytes;
       const baseline = median(previous.map((r) => r.bundles.gzip[name]).filter(Number.isFinite));
       const delta = bytes - baseline;
+      if (name === 'root' && bytes >= 60000)
+        warnings.push(
+          `Root consumer is ${bytes} B gzip. Reduce by ${bytes - 59999} B to stay below 60,000 B.`,
+        );
       if (delta > 256) warnings.push(`${name} grew by ${delta} B gzip`);
       summary.push(
         `| ${name} | ${bytes} | ${baseline || '—'} | ${baseline ? (delta > 0 ? '+' : '') + delta : '—'} |`,
@@ -117,6 +121,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else console.log(report.summary);
   for (const warning of report.warnings) {
     const escaped = warning.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-    console.log('::warning title=Performance regression::' + escaped);
+    console.log('::warning title=Performance budget::' + escaped);
   }
 }

@@ -36,13 +36,13 @@ function parseIsoDate(value: string): number {
 function toTimestamp(value: unknown, allowIsoString: boolean, path: string): number {
   if (value instanceof Date) {
     const ms = value.getTime();
-    if (Number.isFinite(ms)) return ms;
+    if (isFiniteNum(ms)) return ms;
     invalidOption('Invalid Date value', path);
   }
   if (isFiniteNum(value)) return value;
   if (allowIsoString && typeof value === 'string') {
     const ms = parseIsoDate(value);
-    if (Number.isFinite(ms)) return ms;
+    if (isFiniteNum(ms)) return ms;
   }
   invalidOption(`Expected a valid time value, got '${String(value)}'`, path);
 }
@@ -248,8 +248,8 @@ class Extent {
   max = -Infinity;
 
   include(low: number, high = low): void {
-    if (Number.isFinite(low) && low < this.min) this.min = low;
-    if (Number.isFinite(high) && high > this.max) this.max = high;
+    if (isFiniteNum(low) && low < this.min) this.min = low;
+    if (isFiniteNum(high) && high > this.max) this.max = high;
   }
 }
 
@@ -289,13 +289,11 @@ function resolveDomain(
   fallback = 0,
 ): readonly [number, number] {
   let lo =
-    min ??
-    (Number.isFinite(shown.min) ? shown.min : Number.isFinite(full.min) ? full.min : fallback);
-  let hi =
-    max ?? (Number.isFinite(shown.max) ? shown.max : Number.isFinite(full.max) ? full.max : lo);
+    min ?? (isFiniteNum(shown.min) ? shown.min : isFiniteNum(full.min) ? full.min : fallback);
+  let hi = max ?? (isFiniteNum(shown.max) ? shown.max : isFiniteNum(full.max) ? full.max : lo);
   if (visible && lo > hi) {
-    if (min !== undefined && max === undefined && Number.isFinite(full.max)) hi = full.max;
-    if (max !== undefined && min === undefined && Number.isFinite(full.min)) lo = full.min;
+    if (min !== undefined && max === undefined && isFiniteNum(full.max)) hi = full.max;
+    if (max !== undefined && min === undefined && isFiniteNum(full.min)) lo = full.min;
   }
   if (lo > hi) {
     invalidOption(`Axis '${axisId}' min exceeds max`, `axes.${axisId}`);
@@ -486,8 +484,8 @@ export function prepareData(
       }
     }
     if (hasBarValueAxis && type === 'linear') {
-      if (Number.isFinite(full.min)) full.include(0);
-      if (Number.isFinite(shown.min)) shown.include(0);
+      if (isFiniteNum(full.min)) full.include(0);
+      if (isFiniteNum(shown.min)) shown.include(0);
     }
 
     const checkNumericBound = (

@@ -89,29 +89,31 @@ export function createAriaOverlay(
     if (disclosure) {
       cells.length = texts.length = count * data.headers.length;
     }
-    // Clone the native row structure off-document. Only text nodes receive data.
-    let template: HTMLTableRowElement | undefined;
-    for (let i = 0; i < count; i++) {
-      const row = rowAt(i);
-      if (!disclosure) {
+    if (data.rowAt) {
+      const template = doc.createElement('tr');
+      for (let j = 0; j < data.headers.length; j++)
+        append(template, 'td').appendChild(doc.createTextNode(''));
+      for (let i = 0; i < count; i++) tbody.appendChild(template.cloneNode(true));
+      // Visit text nodes directly. No cell wrappers or HTML parsing.
+      const walker = doc.createTreeWalker(tbody, 4 /* SHOW_TEXT */);
+      for (let i = 0; i < count; i++) {
+        for (const text of rowAt(i)) {
+          const node = walker.nextNode() as Text;
+          node.data = texts[k] = text;
+          cells[k++] = node;
+        }
+      }
+    } else {
+      for (const row of data.rows) {
         const tr = append(tbody, 'tr');
-        for (const text of row) append(tr, 'td').textContent = text;
-        continue;
+        for (const text of row) {
+          const td = append(tr, 'td');
+          if (disclosure) {
+            texts[k] = text;
+            cells[k++] = td.appendChild(doc.createTextNode(text));
+          } else td.textContent = text;
+        }
       }
-      if (!template || template.childElementCount !== row.length) {
-        template = doc.createElement('tr');
-        for (let j = 0; j < row.length; j++)
-          append(template, 'td').appendChild(doc.createTextNode(''));
-      }
-      const tr = template.cloneNode(true);
-      let td = tr.firstChild;
-      for (const text of row) {
-        const node = td!.firstChild as Text;
-        node.data = texts[k] = text;
-        cells[k++] = node;
-        td = td!.nextSibling;
-      }
-      tbody.appendChild(tr);
     }
     tableEl.appendChild(tbody);
     cells.length = texts.length = k;

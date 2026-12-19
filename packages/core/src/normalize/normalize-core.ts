@@ -80,6 +80,13 @@ function checkField(field: string, keys: readonly string[], path: string): void 
   }
 }
 
+function uniqueId(value: unknown, path: string, kind: string, seen: Set<string>) {
+  const id = checkString(value, path);
+  if (seen.has(id)) fail('duplicate-id', `Duplicate ${kind} id '${id}'`, path);
+  seen.add(id);
+  return id;
+}
+
 function checkRecordIds(rows: readonly AnyRow[], key: string, path: string): void {
   const seen = new Set<string | number>();
   rows.forEach((row, i) => {
@@ -154,7 +161,7 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
     }
     if (+out.min > +out.max) invalidOption('Axis min must be <= max', path);
   }
-  if (out.format !== undefined && isPlainObject(out.format)) {
+  if (isPlainObject(out.format)) {
     const fmtPath = joinPath(path, 'format');
     const fmt = out.format as AnyRow;
     const isDate = 'date' in fmt;
@@ -298,21 +305,20 @@ export function normalizeOptionsCore(
 
   const comp = <T>(name: string, schema: ObjectSchema, defaults: AnyRow, allowAuto = false): T => {
     const value = input[name];
-    const obj =
-      value === undefined
-        ? {}
-        : typeof value === 'boolean' || (allowAuto && value === 'auto')
-          ? { enabled: value }
-          : checkSchema(
-              value,
-              schema,
-              `${name} option`,
-              name,
-              allowAuto
-                ? `Expected boolean, "auto", or ${name} object`
-                : `Expected boolean or ${name} object`,
-            );
-    return { ...defaults, ...obj } as T;
+    if (value === undefined) return defaults as T;
+    if (typeof value === 'boolean' || (allowAuto && value === 'auto')) defaults['enabled'] = value;
+    else
+      Object.assign(
+        defaults,
+        checkSchema(
+          value,
+          schema,
+          `${name} option`,
+          name,
+          `Expected boolean${allowAuto ? ', "auto",' : ''} or ${name} object`,
+        ),
+      );
+    return defaults as T;
   };
 
   const legend = comp<NormalizedLegend>(
@@ -339,13 +345,13 @@ export function normalizeOptionsCore(
   const responsive = comp<NormalizedResponsive>(
     'responsive',
     { aspectRatio: checkPositive, minHeight: vNum0 },
-    { enabled: input['responsive'] !== false },
+    { enabled: true },
   );
   const aria = comp<NormalizedAria>(
     'aria',
     { description: vAnyStr, keyboard: vBool, dataTable: vBool },
     {
-      enabled: input['aria'] !== false,
+      enabled: true,
       keyboard: input['aria'] !== false,
       dataTable: false,
     },
@@ -407,76 +413,73 @@ export function normalizeOptionsCore(
 
   const annotations: NormalizedAnnotation[] = [];
   if (input['annotations'] !== undefined) {
-    const seenAnn = new Set<string>();
+    const seen = new Set<string>();
+    const schema: ObjectSchema = {
+      id: (v, p) => uniqueId(v, p, 'annotation', seen),
+      type: vEnum(['line'], 'annotation type', 'unknown-type'),
+      axis: bindAxis,
+      value: (v, p) => checkNumber(v, p),
+      label: checkString,
+    };
+    const required = words('id type axis value');
     checkArray(input['annotations'], 'annotations').forEach((raw, i) => {
-      const p = `annotations[${i}]`;
-      const ann = checkObj(raw, words('id type axis value label'), 'annotation option', p);
-      const id = checkString(ann['id'], `${p}.id`);
-      if (seenAnn.has(id)) fail('duplicate-id', `Duplicate annotation id '${id}'`, `${p}.id`);
-      seenAnn.add(id);
-      checkEnum(ann['type'], ['line'], 'annotation type', `${p}.type`, 'unknown-type');
-      annotations.push({
-        id,
-        type: 'line',
-        axis: bindAxis(ann['axis'], `${p}.axis`),
-        value: checkNumber(ann['value'], `${p}.value`),
-        ...(ann['label'] !== undefined && { label: checkString(ann['label'], `${p}.label`) }),
-      });
+      annotations.push(
+        checkSchema(
+          raw,
+          schema,
+          'annotation option',
+          `annotations[${i}]`,
+          undefined,
+          required,
+        ) as unknown as NormalizedAnnotation,
+      );
     });
   }
 
-  const rawList: [AnyRow, string][] =
-    mode === 'shorthand'
-      ? input['data'] !== undefined
-        ? [[input, '']]
-        : invalidOption('Series requires a data source', 'data')
-      : Array.isArray(input['series']) && input['series'].length > 0
-        ? input['series'].map((item, i) => [
-            isPlainObject(item) ? item : invalidOption('Expected an object', `series[${i}]`),
-            `series[${i}]`,
-          ])
-        : invalidOption("'series' must be a non-empty array", 'series');
+  const rawSeries = hasType ? [input] : input['series'];
+  if (!Array.isArray(rawSeries) || !rawSeries.length)
+    invalidOption("'series' must be a non-empty array", 'series');
+  if (hasType && input['data'] === undefined)
+    invalidOption('Series requires a data source', 'data');
 
-  const presentNormalizers = new Map<SeriesSpec['type'], SeriesNormalizer>();
-  for (const [raw] of rawList) {
-    const t = raw['type'];
-    if (typeof t === 'string' && (SERIES_TYPES as readonly string[]).includes(t)) {
-      const typed = t as SeriesSpec['type'];
-      if (!presentNormalizers.has(typed)) presentNormalizers.set(typed, getNormalizer(typed));
-    }
-  }
-  if (input['radar'] !== undefined && !presentNormalizers.has('radar')) {
-    invalidOption('Requires radar series', 'radar');
-  }
-  const chartStates = new Map<SeriesSpec['type'], unknown>();
-  const chartCtx = { input, labels, sharedData, legend, tooltip };
-  for (const [t, norm] of presentNormalizers) {
-    if (norm.initChart) chartStates.set(t, norm.initChart(chartCtx));
-  }
-
+  // Share the normalizer and its per-chart state across every series of that type.
+  const families = new Map<SeriesSpec['type'], { norm: SeriesNormalizer; state?: unknown }>();
   const usedIds = new Set<string>();
-  for (const [raw, p] of rawList) {
-    if (raw['id'] !== undefined) {
-      const idPath = joinPath(p, 'id');
-      const id = checkString(raw['id'], idPath);
-      if (usedIds.has(id)) fail('duplicate-id', `Duplicate series id '${id}'`, idPath);
-      usedIds.add(id);
-    }
+  const rawList = rawSeries.map((raw: unknown, i) => {
+    const path = hasType ? '' : `series[${i}]`;
+    if (!isPlainObject(raw)) invalidOption('Expected an object', path);
+    const type = checkEnum(
+      raw['type'],
+      SERIES_TYPES,
+      'series type',
+      joinPath(path, 'type'),
+      'unknown-type',
+    );
+    if (!families.has(type)) families.set(type, { norm: getNormalizer(type) });
+    if (raw['id'] !== undefined) uniqueId(raw['id'], joinPath(path, 'id'), 'series', usedIds);
+    return { raw, path, type };
+  });
+  if (input['radar'] !== undefined && !families.has('radar'))
+    invalidOption('Requires radar series', 'radar');
+  const chartCtx = { input, labels, sharedData, legend, tooltip };
+  let exclusive: SeriesSpec['type'] | undefined;
+  for (const [type, family] of families) {
+    family.state = family.norm.initChart?.(chartCtx);
+    if (family.norm.exclusiveMessage) exclusive ??= type;
   }
+
   let anonCounter = 0;
   const nextAnonId = (): string => {
-    while (usedIds.has(`__series_${anonCounter}`)) anonCounter++;
-    return `__series_${anonCounter++}`;
+    let id: string;
+    do id = `__series_${anonCounter++}`;
+    while (usedIds.has(id));
+    return id;
   };
-
-  const exclusive = [...presentNormalizers].find(([, n]) => n.exclusiveMessage);
-  const pending: PendingSeries[] = rawList.map(([raw, path], index) => {
+  const pending: PendingSeries[] = rawList.map(({ raw, path, type }, index) => {
     const p = (k: string) => joinPath(path, k);
-    const type = checkEnum(raw['type'], SERIES_TYPES, 'series type', p('type'), 'unknown-type');
-    if (exclusive && exclusive[0] !== type) {
-      invalidOption(exclusive[1].exclusiveMessage!, p('type'));
-    }
-    const norm = presentNormalizers.get(type)!;
+    if (exclusive && exclusive !== type)
+      invalidOption(families.get(exclusive)!.norm.exclusiveMessage!, p('type'));
+    const { norm, state: chartState } = families.get(type)!;
     for (const bad of SERIES_EXTRA_KEYS) {
       if (!norm.extraKeys.includes(bad) && raw[bad] !== undefined) {
         invalidOption(`'${bad}' is not supported on '${type}' series`, p(bad));
@@ -523,7 +526,6 @@ export function normalizeOptionsCore(
       }
     }
 
-    const chartState = chartStates.get(type);
     const parsed =
       norm.parseSeries?.({
         raw,
@@ -777,7 +779,7 @@ export function normalizeOptionsCore(
   }
 
   const series = pending.map((s): NormalizedSeries => {
-    const patch = s.normalizer.finalizeSeries?.(s, chartStates.get(s.base.type));
+    const patch = s.normalizer.finalizeSeries?.(s, families.get(s.base.type)!.state);
     const spec = patch?.spec ?? s.spec;
     return defined({
       ...s.base,
@@ -797,7 +799,7 @@ export function normalizeOptionsCore(
     axes,
     legend,
     tooltip,
-    ...normalizeAppearance(input, presentNormalizers.get(series[0].type)),
+    ...normalizeAppearance(input, pending[0]!.normalizer),
     animation,
     responsive,
     aria,
