@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.12.1
+
+### Patch Changes
+
+- 58c3d4f: Keep keyboard chart announcements accessible, support Escape on pointer tooltips, and recognize touch-generated clicks on WebKit. Prevent mixed input and cancelled gestures from triggering unintended zoom changes.
+
 ## 0.12.0
 
 ### Minor Changes
