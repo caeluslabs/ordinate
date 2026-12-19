@@ -125,6 +125,19 @@ Supply at least three labels and one finite, nonnegative score per label in ever
 
 Radar uses item tooltips and must occupy its own chart. Modular builds can import `radar` from `@caelushq/ordinate/series` and register it with `Chart.use([radar, canvas])`.
 
+### Supported chart types & scales
+
+All 13 registered series compilers are available from the root entry or individually via `@caelushq/ordinate/series`: `bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line` (with optional `area`), `pie` (and donut via `innerRadius`), `radar`, `rangeArea`, `rangeBar`, `scatter` (and bubble via `encode.size`), and `waterfall`. Axes support `category`, `linear`, `time`, and base-10 `log` scales (log scales apply to unstacked continuous series).
+
+### Streaming data
+
+Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (defaulting `animation: false`) and push points via `chart.append(data)` or `chart.append(seriesId, data)`. Modular builds can register `stream` from `@caelushq/ordinate/components`.
+
+### Server-side rendering & React
+
+- `@caelushq/ordinate/server` exports DOM-free `renderToSVG`, `compileScene`, and `createApproximateMeasurer` (with optional `minimal` + `use` registration).
+- `@caelushq/ordinate/react` exports `OrdinateChart` (with `ssrSvg` hydration and imperative ref) and `useChart` (`react >= 18` optional peer dependency).
+
 ### Modular subpath imports
 
 For minimal bundles (`sideEffects: false`), register only what you use via `@caelushq/ordinate/core` + `Chart.use(...)`:

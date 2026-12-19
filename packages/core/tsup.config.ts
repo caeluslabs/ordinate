@@ -7,6 +7,8 @@ const entries = {
   components: 'src/entries/components.ts',
   renderers: 'src/entries/renderers.ts',
   all: 'src/entries/all.ts',
+  server: 'src/entries/server.ts',
+  react: 'src/entries/react.ts',
   internal: 'src/internal.ts',
 } as const;
 
@@ -14,6 +16,7 @@ const base = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   clean: false,
   target: 'es2022' as const,
+  external: ['react'],
 };
 
 // Emit JS with `splitting: true` so shared core classes (`Chart`, `OrdinateError`) keep runtime

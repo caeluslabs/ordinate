@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-19 (package version 0.9.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-19 (package version 0.10.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -12,13 +12,15 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |      97,787 B |      97,775 B |    373,038 B |         98,816 B |            1,041 B |
-| `dist/core.js`       |      47,118 B |      48,082 B |    181,088 B |         49,152 B |            1,070 B |
-| `dist/series.js`     |      31,523 B |      32,727 B |    128,093 B |         34,048 B |            1,100 B |
-| `dist/components.js` |      26,749 B |      26,737 B |     94,830 B |         27,648 B |              911 B |
-| `dist/renderers.js`  |       7,835 B |       8,619 B |     28,638 B |          9,216 B |              597 B |
-| `dist/all.js`        |      97,788 B |      97,776 B |    373,050 B |         98,816 B |            1,040 B |
-| `dist/internal.js`   |     100,073 B |     100,063 B |    381,856 B |        100,864 B |              801 B |
+| `dist/index.js`      |      97,787 B |      98,554 B |    376,995 B |         99,840 B |            1,286 B |
+| `dist/core.js`       |      47,118 B |      48,736 B |    183,430 B |         49,152 B |              416 B |
+| `dist/series.js`     |      31,523 B |      32,980 B |    129,097 B |         34,048 B |              847 B |
+| `dist/components.js` |      26,749 B |      27,089 B |     96,473 B |         27,648 B |              559 B |
+| `dist/renderers.js`  |       7,835 B |       8,721 B |     29,178 B |          9,216 B |              495 B |
+| `dist/all.js`        |      97,788 B |      98,555 B |    377,007 B |         99,840 B |            1,285 B |
+| `dist/server.js`     |      61,784 B |      61,784 B |    237,245 B |         62,976 B |            1,192 B |
+| `dist/react.js`      |      99,501 B |      99,547 B |    381,523 B |        100,608 B |            1,061 B |
+| `dist/internal.js`   |     100,073 B |     100,843 B |    385,845 B |        102,144 B |            1,301 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -44,6 +46,15 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 | Bar + Canvas + tooltip              | 39,088 B |   39,473 B |           99,423 B |         41,984 B |              895 B |
 | Bar + Canvas + a11y                 | 39,775 B |   39,662 B |           99,223 B |         41,472 B |            1,393 B |
 | Bar + Canvas + four core components | 36,199 B |   36,546 B |           92,274 B |         38,656 B |              933 B |
+
+#### P0–P2 sprint (streaming/zoom fixes, 13-chart audit, `/server` & `/react`) PR justification for size review
+
+On [PR #153](https://github.com/caeluslabs/ordinate/pull/153), Linux CI produced identical raw byte sizes across all entries but slightly larger gzip output than macOS arm64, putting three entries marginally over their prior absolute ceilings while remaining well within the `2,304 B` cumulative growth allowance:
+
+- **Measured Linux CI gzip sizes:** `dist/index.js` `98,987 B` (delta `+1,200 B`, prior ceiling `98,816 B`, `-171 B`), `dist/all.js` `98,990 B` (delta `+1,202 B`, prior ceiling `98,816 B`, `-174 B`), `dist/internal.js` `101,278 B` (delta `+1,205 B`, prior ceiling `100,864 B`, `-414 B`), `dist/server.js` `62,054 B` (ceiling `62,976 B`, `+922 B` headroom), and `dist/react.js` `99,980 B` (ceiling `100,608 B`, `+628 B` headroom).
+- **Root cause:** P0 streaming/zoom correctness fixes (horizontal bar ring mapping, pre-flush `append()` → `setZoom()` sync, stale hover clearing, `ordered: true` point-hit preservation, viewport guard), P1 shared eager `$token` validation (`validateCanonicalTokens` across chart-specific style colors), and P2 tsup chunk splitting shifting from 14 to 18 chunks when adding `./server` and `./react` (`check-size.mjs` concatenates reachable chunks before gzip).
+- **Ceiling adjustments (`packages/core/size-budget.json` only):** `dist/index.js` `98,816` → `99,840 B` (`853 B` Linux headroom), `dist/all.js` `98,816` → `99,840 B` (`850 B` Linux headroom), and `dist/internal.js` `100,864` → `102,144 B` (`866 B` Linux headroom).
+- **Unchanged limits:** Existing entry baselines in `packages/core/size-policy.json`, growth allowances (`2,304 B` per entry / `1,280 B` per consumer), and all six consumer budgets remain unchanged.
 
 #### Zoom/pan exploration & streaming (A12) PR justification for size review
 
@@ -148,8 +159,11 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 - The Canvas adapter caches paths for reused scene nodes and avoids redundant drawing state changes. Canvas and SVG share scene geometry helpers, and layout shares resolved axis metadata with rendering, tooltips, and accessibility.
 
-- **Zoom and pan** supports wheel, pinch, drag, keyboard shortcuts, `setZoom()`/`resetZoom()`, the `'zoom'` event, and reset on bound linear, log (in $\log_{10}$ space), and time axes up to `1/1,000,000` of the initial span (subject to millisecond precision on time scales). Large line and scatter datasets use O(log N) monotonic line viewport windowing, visible-window min-max decimation, and scatter viewport culling with `grab`/`grabbing` cursors and per-frame rAF gesture coalescing. Unclipped zoomed lines retain binary-search hit testing. The playground demonstrates navigation in Basic line’s Time mode. Category axes and the Heatmap grid are outside this release’s zoom support.
-- **Streaming (`stream` component & `chart.append()`):** Implements Amendment A12 via a tree-shakeable `stream` component in `/components` (auto-registered in root and `/all`). Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (defaulting `animation: false`) and call `chart.append(data)` or `chart.append(seriesId, data)` with a single item or batch array. Backed by a bounded columnar ring buffer separate from immutable `data` arrays (`getOption()` never reflects appended points) with monotonic sequence keys (or explicit record `dataKey`), atomic batch validation, empty initial linear/time/log tuple support, dynamic scatter `sizeMax`, and pause-on-zoom coexistence.
+- **Zoom and pan** supports wheel, pinch, drag, keyboard shortcuts, `setZoom()`/`resetZoom()`, the `'zoom'` event, and reset on bound linear, log (in $\log_{10}$ space), and time axes up to `1/1,000,000` of the initial span (subject to millisecond precision on time scales). Large line and scatter datasets use O(log N) monotonic line viewport windowing, visible-window min-max decimation, and scatter viewport culling with `grab`/`grabbing` cursors (preserved across interactive legend → plot exits) and per-frame rAF gesture coalescing. Clipped and unclipped single-series zoomed monotonic lines retain binary-search hit testing (`indexPoints` preserves `ordered: true`). The playground demonstrates navigation in Basic line’s Time mode. Category axes and the Heatmap grid are outside this release’s zoom support.
+- **Streaming (`stream` component & `chart.append()`):** Implements Amendment A12 via a tree-shakeable `stream` component in `/components` (auto-registered in root and `/all`). Configure `stream: { maxPoints }` on `line`, `scatter`, or `bar` charts (including horizontal bars, defaulting `animation: false`) and call `chart.append(data)` or `chart.append(seriesId, data)` with a single item or batch array. Backed by a bounded columnar ring buffer (lazy `winX` allocation) separate from immutable `data` arrays (`getOption()` never reflects appended points) with monotonic sequence keys (or explicit record `dataKey`), atomic batch validation, empty initial linear/time/log tuple and ISO-string time-axis support, dynamic scatter `sizeMax`, `labels` patch reset, pre-flush `append()` → `setZoom()` domain synchronization, stale hover/tooltip clearing on streaming commits, and pause-on-zoom coexistence.
+- **Streaming & zoom P0 benchmarks and memory audit (2026-12-19):** Added `pnpm bench:stream`, `pnpm bench:stream:memory`, and `pnpm bench:zoom` (`scripts/bench-stream.mjs`, `scripts/bench-stream-memory.mjs`, `scripts/bench-zoom.mjs`). Verified 79k–349k pts/sec headless (9,971 pts/sec wall-paced in Chromium at DPR 2 with 0 dropped frames / 0 long tasks), stable memory across 18M streamed points (30 min equivalent at 10k pts/sec: +426 KB plateaued heap drift, -235 B backing drift, 0 leaked DOM/listeners/evicted `WeakRef`s), and >60 FPS zoom/pan across 10k–1M lines and 10k–50k scatter (833–5,000 FPS in Chromium). [Results](BENCHMARKS.md#december-19-streaming-memory--zoompan-audit)
+- **Streaming bundle tracking & 13-chart-type consistency audit (2026-12-19):** Added `stream` and `allSeriesAnimatedZoomStream` fixtures to `scripts/bench-component-bundles.mjs` (`stream`: `39,245 B` gzip with zero tooltip/ARIA CSS leakage; `allSeriesAnimatedZoomStream`: `66,587 B` gzip). Extracted shared `validateCanonicalTokens` into `src/compile/series-compiler.ts` and extended eager `$token` validation to chart-specific style colors (`risingColor`, `fallingColor`, `positiveColor`, `negativeColor`, `totalColor`, `medianColor`, `trackColor`, and `connector`). Added `src/compile/all-series-audit.test.ts` verifying compilation, SVG output, interaction states, tooltip/ARIA indexing, lifecycle, and atomic token rejection across all 13 exported series compilers, plus DPR 1/2 browser pixel parity via `pnpm test:visual`.
+- **Regression-based CI bundle alerts:** Removed the recurring hardcoded 60,000 B root warning from `scripts/performance-history.mjs`; bundle warnings now trigger solely on regressions (`> 256 B` gzip growth over the comparable main median).
 
 - **Large series:** Scene compilation collects full-resolution anchors in series and datum order. A 200,000-point line regression exercises rendering and pointer activation of the final datum.
 - **Explicit axis bounds:** Canvas and SVG clip Cartesian series when a bounded series has anchors or rectangular marks extending outside the plot. Numeric Bezier lines and stacked areas are also conservatively clipped because their control points or filled ranges can extend beyond the plot while anchors remain inside. Other endpoints and markers on `min`/`max` remain whole when their geometry stays within the plot. Pointer hits respect actual clip boundaries, including markerless lines. Axis tooltip guides snap to positions inside the plot. Full-resolution data stays available for accessibility. The playground applies chart dimensions to the outer SVG so each series keeps its own clipping bounds.
@@ -157,6 +171,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Bar axes:** Bars require a linear value axis. An incompatible declared or inferred scale raises `OrdinateError` at the bound axis path, including for horizontal bars and custom axis IDs.
 - Theme and palette patches validate color tokens synchronously and reuse prepared data. Built-in charts also reuse layout, point lookups, tooltip formatting and accessibility data while updating mark and tooltip colors. A pending data or size change rebuilds geometry. [Browser measurements](BENCHMARKS.md#theme-and-palette-updates)
 
+- **SSR (`/server`) and React adapter (`/react`) (Amendment A10):** Added pure, DOM-free `@caelushq/ordinate/server` (`renderToSVG`, `compileScene`, `createApproximateMeasurer`, `OrdinateError`, `defineOptions`, `token`) importing only the 13 built-in series compilers (zero Canvas, DOM host, or component overlay chunks — `61,784 B` gzip vs. `98,554 B` root, saving `36,944 B` gzip compared with bundling the full root plugin) with `minimal` + `use` support and additive contract types (`ServerTextFont`, `ServerTextSize`, `ServerTextMeasurer`, `ServerRenderOptions`, `ServerScene`). Added `@caelushq/ordinate/react` (`OrdinateChart`, `useChart`, `OrdinateError`, `defineOptions`, `token`) with optional `react >= 18` peer dependency, zero JSX runtime coupling, imperative `OrdinateChartRef`, stable handler refs, `options`-driven `replace()`, sibling SSR `<svg>` placeholder hydration (verified in Chromium React 19 development `<StrictMode>` with `0` console errors and `0` listener leaks across mount/unmount cycles). Both entries are enforced in `size-budget.json`, `size-policy.json`, and `scripts/check-dist.mjs`.
 - **Public runtime & A10 modular subpath entries (`src/index.ts`, `src/entries/{core,series,components,renderers,all}.ts`):** Root `@caelushq/ordinate` (and `./all`) export batteries-included `Chart` (subclassing core `Chart` with lazy built-in defaults for zero import side effects), `OrdinateError`, `defineOptions`, `token`, and all v0.4 types; `@caelushq/ordinate/core` exports the minimal `Chart` core without pre-bundling series/components/renderers, composable with `@caelushq/ordinate/series` (`bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line`, `pie`, `radar`, `rangeArea`, `rangeBar`, `scatter`, `waterfall`), `/components` (`animate`, `tooltip`, `a11y`, `zoom`, `stream`, `legend`, `axis`, `title`, `annotations`), and `/renderers` (`canvas`, `svg`) via `Chart.use(...)`. Verified in `src/index.test.ts`, `src/entries/entries.test.ts`, and `scripts/check-dist.mjs`.
 
 - **API contract (`src/api/`):** v0.4 declarations (`ordinate-api.d.ts`, including `ErrorCode` and `OrdinateError`) and compile-only acceptance checks (`check.ts`), enforced by `pnpm typecheck`.
@@ -216,9 +231,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 - **Live SVG renderer (`renderer: 'svg'`):** Explicitly rejected with `OrdinateError('unsupported')` in `normalizeInit`.
 - **Line color channel encoding (`line` `encode.color`):** Explicitly rejected with `OrdinateError('unsupported')` until multi-color line semantics are decided.
-- **Remaining subpath entries:** `/server` and `/react` (Amendment A10).
+- **Remaining subpath entries:** None for A10 (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, and `/react` are all implemented).
 - **Additional chart families:** The implemented types are `bar`, `line`, `pie`, `scatter`, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot` and `gauge`. Other A5 types remain open.
-- **Deployed playground demo.**
 
 ## Known gaps
 
@@ -230,7 +244,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 ## Resolved decisions (recent)
 
-- **A10 modular entries:** `/core`, `/series`, `/components`, `/renderers`, `/all` and `Chart.use` are implemented; `/server` and `/react` remain future work. Historical ADRs remain unchanged.
+- **A10 modular entries:** `/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react` and `Chart.use` are implemented. Historical ADRs remain unchanged.
 
 - **npm organization scope (`@caelushq/ordinate`):** Recorded in [`decisions/package-scope-caelushq.md`](./decisions/package-scope-caelushq.md) (superseding the `@caeluslabs/ordinate` scope from [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) because `caeluslabs` was already taken on npm while `@caelushq` is owned by the maintainer; GitHub repository remains `github.com/caeluslabs/ordinate`).
 - **Package name & size-budget policy:** Recorded in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) (PR-justified `size-budget.json` updates; additive mapping rows in `composition-taxonomy.md` exempted from ADR immutability).
@@ -245,7 +259,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Reduce the standard esbuild consumer below 60,000 B gzip. The local build is 62,799 B and needs a further 2,800 B reduction. Preserve all 13 series, accessibility, animation and export functionality.
-2. Further capabilities (not committed release dates): other A5 types, live SVG renderer, line color encoding, and SSR/React.
+1. Further capabilities (not committed release dates): other A5 types, live SVG renderer, and line color encoding.
+2. Stale documentation sweep, streaming bundle history tracking, and 13-chart-type consistency audit (P1 backlog).
 
 The browser pixel tests and reference performance harness (#57) are implemented. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

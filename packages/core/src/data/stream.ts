@@ -53,6 +53,16 @@ interface Ring {
 const encOf = (s: NormalizedSeries) =>
   s.spec.encode as { x: string; y: string; color?: string; size?: string };
 
+const horizOf = (s: NormalizedSeries) =>
+  'orientation' in s.spec && s.spec.orientation === 'horizontal';
+
+const ringSig = (s: NormalizedSeries) => {
+  const enc = encOf(s);
+  const isH = horizOf(s);
+  const kF = s.source.kind === 'records' ? s.source.dataKey : undefined;
+  return `${s.source.kind}\0${isH ? 'h' : 'v'}\0${isH ? enc.y : enc.x}\0${isH ? enc.x : enc.y}\0${enc.color ?? ''}\0${enc.size ?? ''}\0${kF ?? ''}`;
+};
+
 const unwrap = (src: Float64Array, dst: Float64Array, head: number, len: number, cap: number) => {
   const first = Math.min(len, cap - head);
   dst.set(src.subarray(head, head + first), 0);
@@ -60,18 +70,28 @@ const unwrap = (src: Float64Array, dst: Float64Array, head: number, len: number,
   return dst.subarray(0, len);
 };
 
-function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
+function createRing(
+  series: NormalizedSeries,
+  cap: number,
+  options: CanonicalOptions,
+  prev?: Ring,
+): Ring {
   const src = series.source;
   const enc = encOf(series);
-  const { x: xF, y: yF, color: cF, size: sF } = enc;
+  const isH = horizOf(series);
+  const catF = isH ? enc.y : enc.x;
+  const valF = isH ? enc.x : enc.y;
+  const catAxisId = isH ? (series.axis?.y ?? 'y') : (series.axis?.x ?? 'x');
+  const catIsTime = options.axes[catAxisId]?.type === 'time';
+  const { color: cF, size: sF } = enc;
   const kF = src.kind === 'records' ? src.dataKey : undefined;
   const extraFields = [cF, sF, kF].filter((f): f is string => f !== undefined);
-  const sig = `${src.kind}\0${xF}\0${yF}\0${cF ?? ''}\0${sF ?? ''}\0${kF ?? ''}`;
+  const sig = ringSig(series);
 
   const yBuf = new Float64Array(cap);
   const raw = new Array<unknown>(cap);
   const winY = [new Float64Array(cap), new Float64Array(cap)];
-  const winX = [new Float64Array(cap), new Float64Array(cap)];
+  let winX: Float64Array[] | null = null;
   const extra: Record<string, unknown[]> | null = extraFields.length
     ? Object.fromEntries(extraFields.map((f) => [f, new Array<unknown>(cap)]))
     : null;
@@ -130,8 +150,14 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
   };
 
   const pushVal = (item: unknown, xv: unknown, yv: unknown, rec?: Record<string, unknown>) => {
-    if (!xMode) xMode = xv instanceof Date ? 2 : typeof xv === 'number' ? 1 : 3;
     const yn = yv == null ? Number.NaN : (yv as number);
+    if (catIsTime) {
+      const ms = toTimestamp(xv, true, `axes.${catAxisId}`);
+      if (!xMode) xMode = xv instanceof Date || typeof xv === 'string' ? 2 : 1;
+      push(item, ms, undefined, yn, rec);
+      return;
+    }
+    if (!xMode) xMode = xv instanceof Date ? 2 : typeof xv === 'number' ? 1 : 3;
     if (xMode === 3 || typeof xv === 'string') {
       toCat();
       push(item, Number.NaN, xv as Category, yn, rec);
@@ -155,21 +181,35 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
     seq = prev.seq + start;
   } else if (src.kind === 'numeric') {
     if (src.labels) xMode = 3;
-    for (let i = 0; i < src.values.length; i++) {
+    const start = Math.max(0, src.values.length - cap);
+    for (let i = start; i < src.values.length; i++) {
       const v = src.values[i];
       push(v, Number.NaN, src.labels?.[i], v === null ? Number.NaN : v!);
     }
+    seq = start;
   } else if (src.kind === 'points') {
-    if (src.columns) {
+    const start = Math.max(0, src.points.length - cap);
+    if (src.columns && src.points.length > 0) {
       xMode = 1;
-      for (let i = 0; i < src.points.length; i++) {
-        push(src.points[i], src.columns[0][i]!, undefined, src.columns[1][i]!);
+      const cCol = isH ? src.columns[1] : src.columns[0];
+      const vCol = isH ? src.columns[0] : src.columns[1];
+      for (let i = start; i < src.points.length; i++) {
+        push(src.points[i], cCol[i]!, undefined, vCol[i]!);
       }
     } else {
-      for (const pt of src.points) pushVal(pt, pt[0], pt[1]);
+      for (let i = start; i < src.points.length; i++) {
+        const pt = src.points[i]!;
+        pushVal(pt, isH ? pt[1] : pt[0], isH ? pt[0] : pt[1]);
+      }
     }
+    seq = start;
   } else if (src.kind === 'records') {
-    for (const row of src.rows) pushVal(row, row[xF], row[yF], row);
+    const start = Math.max(0, src.rows.length - cap);
+    for (let i = start; i < src.rows.length; i++) {
+      const row = src.rows[i]!;
+      pushVal(row, row[catF], row[valF], row);
+    }
+    seq = start;
   }
 
   const ring: Ring = {
@@ -213,14 +253,12 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
           : [payload];
       if (!items.length) return false;
 
-      const xId = s.axis?.x ?? 'x';
-      const yId = s.axis?.y ?? 'y';
-      const xType = axes.get(xId)?.type ?? options.axes[xId]?.type;
-      const yType = axes.get(yId)?.type ?? options.axes[yId]?.type;
+      const cId = isH ? (s.axis?.y ?? 'y') : (s.axis?.x ?? 'x');
+      const vId = isH ? (s.axis?.x ?? 'x') : (s.axis?.y ?? 'y');
+      const catType = axes.get(cId)?.type ?? options.axes[cId]?.type;
+      const valType = axes.get(vId)?.type ?? options.axes[vId]?.type;
       const isScat = s.spec.type === 'scatter';
       const isPct = s.spec.type !== 'pie' && s.spec.stackMode === 'percent';
-      const isH = 'orientation' in s.spec && s.spec.orientation === 'horizontal';
-      const valType = isH ? xType : yType;
       const seen = kF ? new Set<Key>() : null;
       if (seen && kF) {
         const col = extra![kF]!;
@@ -250,35 +288,34 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
           yv = it;
         } else if (isPts) {
           if (!Array.isArray(it) || it.length !== 2) invalidOption('Expected [x, y] tuple', p);
-          xv = it[0];
-          yv = it[1];
-          xp = `${p}[0]`;
-          yp = `${p}[1]`;
+          xv = isH ? it[1] : it[0];
+          yv = isH ? it[0] : it[1];
+          xp = `${p}[${isH ? 1 : 0}]`;
+          yp = `${p}[${isH ? 0 : 1}]`;
         } else {
           if (!isPlainObject(it)) invalidOption('Expected a record object', p);
-          if (!(xF in it)) invalidOption(`Missing field '${xF}'`, `${p}.${xF}`);
-          if (!(yF in it)) invalidOption(`Missing field '${yF}'`, `${p}.${yF}`);
-          xv = it[xF];
-          yv = it[yF];
-          xp = `${p}.${xF}`;
-          yp = `${p}.${yF}`;
+          if (!(catF in it)) invalidOption(`Missing field '${catF}'`, `${p}.${catF}`);
+          if (!(valF in it)) invalidOption(`Missing field '${valF}'`, `${p}.${valF}`);
+          xv = it[catF];
+          yv = it[valF];
+          xp = `${p}.${catF}`;
+          yp = `${p}.${valF}`;
           rec = it;
         }
 
         let xn = Number.NaN;
         let xc: Category | undefined;
         if (src.kind !== 'numeric') {
-          if (xType === 'time') {
-            xn = toTimestamp(xv, options.axes[xId]?.type === 'time', xp);
-            if (!nextMode) nextMode = xv instanceof Date ? 2 : 1;
-            if (xv instanceof Date) xc = xv;
-          } else if (xType === 'log') {
+          if (catType === 'time') {
+            xn = toTimestamp(xv, options.axes[cId]?.type === 'time', xp);
+            if (!nextMode) nextMode = xv instanceof Date || typeof xv === 'string' ? 2 : 1;
+            if (nextMode === 3) xc = xv instanceof Date ? xv : new Date(xn);
+          } else if (catType === 'log') {
             if (!isFiniteNum(xv) || xv <= 0) invalidOption('Expected positive number', xp);
             if (!nextMode) nextMode = 1;
             xn = xv;
-          } else if (isScat || xType === 'linear') {
+          } else if (isScat || catType === 'linear') {
             if (!isFiniteNum(xv)) invalidOption('Expected a finite number', xp);
-            if (isPct && isH && xv < 0) invalidOption('Expected non-negative value', xp);
             if (!nextMode) nextMode = 1;
             if (nextMode === 3) xc = xv;
             else xn = xv;
@@ -296,12 +333,12 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
         if (yv === null) {
           if (isScat) invalidOption('Expected a finite number', yp);
           yn = Number.NaN;
-        } else if (yType === 'time' && !isH) {
-          yn = toTimestamp(yv, options.axes[yId]?.type === 'time', yp);
+        } else if (valType === 'time') {
+          yn = toTimestamp(yv, options.axes[vId]?.type === 'time', yp);
         } else {
           if (!isFiniteNum(yv)) invalidOption('Expected a finite number', yp);
           if (valType === 'log' && yv <= 0) invalidOption('Expected positive number', yp);
-          if (isPct && !isH && yv < 0) invalidOption('Expected non-negative value', yp);
+          if (isPct && yv < 0) invalidOption('Expected non-negative value', yp);
           yn = yv;
         }
 
@@ -333,7 +370,15 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
       dirty = false;
       wi ^= 1;
       const yV = unwrap(yBuf, winY[wi]!, head, len, cap);
-      const xV = xBuf ? unwrap(xBuf, winX[wi]!, head, len, cap) : undefined;
+      const xV = xBuf
+        ? unwrap(
+            xBuf,
+            (winX ??= [new Float64Array(cap), new Float64Array(cap)])[wi]!,
+            head,
+            len,
+            cap,
+          )
+        : undefined;
       const rawData = new Array<unknown>(len);
       const cats = cat ? new Array<Category | undefined>(len) : undefined;
       const exCopy: Record<string, unknown[]> | null = extra
@@ -356,13 +401,13 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
       const mode = xMode;
       const hasNull = nullY > 0;
       const numericColumn: SeriesTable['numericColumn'] = (f) =>
-        f === yF && !hasNull ? yV : f === xF && mode === 1 && xV ? xV : undefined;
+        f === valF && !hasNull ? yV : f === catF && mode === 1 && xV ? xV : undefined;
       const col: SeriesTable['col'] = (f) =>
-        f === yF
+        f === valF
           ? hasNull
             ? (i) => (Number.isNaN(yV[i]!) ? null : yV[i]!)
             : (i) => yV[i]!
-          : f === xF
+          : f === catF
             ? mode === 1 && xV
               ? (i) => xV[i]!
               : mode === 2 && xV
@@ -385,10 +430,12 @@ function createRing(series: NormalizedSeries, cap: number, prev?: Ring): Ring {
         ...(sizeMax !== undefined && { sizeMax }),
         get rows() {
           if (!rows) {
-            const gx = col(xF);
-            const gy = col(yF);
+            const gx = col(catF);
+            const gy = col(valF);
             rows = Array.from({ length: len }, (_, i) =>
-              isPlainObject(rawData[i]) ? (rawData[i] as DataRow) : { [xF]: gx(i), [yF]: gy(i) },
+              isPlainObject(rawData[i])
+                ? (rawData[i] as DataRow)
+                : { [catF]: gx(i), [valF]: gy(i) },
             );
           }
           return rows;
@@ -437,7 +484,7 @@ function buildStore(rings: Map<string, Ring>): StreamStore {
     },
     sync(nextOptions, patchObj) {
       const replaced = new Set<string>();
-      if (patchObj?.['data'] !== undefined) {
+      if (patchObj?.['data'] !== undefined || patchObj?.['labels'] !== undefined) {
         for (const s of nextOptions.series) replaced.add(s.id);
       }
       if (Array.isArray(patchObj?.['series'])) {
@@ -451,16 +498,13 @@ function buildStore(rings: Map<string, Ring>): StreamStore {
       const next = new Map<string, Ring>();
       for (const s of nextOptions.series) {
         const p = rings.get(s.id);
-        const enc = encOf(s);
-        const kF = s.source.kind === 'records' ? s.source.dataKey : undefined;
-        const sig = `${s.source.kind}\0${enc.x}\0${enc.y}\0${enc.color ?? ''}\0${enc.size ?? ''}\0${kF ?? ''}`;
         next.set(
           s.id,
-          p && !replaced.has(s.id) && p.sig === sig
+          p && !replaced.has(s.id) && p.sig === ringSig(s)
             ? p.cap === cap
               ? p
-              : createRing(s, cap, p)
-            : createRing(s, cap),
+              : createRing(s, cap, nextOptions, p)
+            : createRing(s, cap, nextOptions),
         );
       }
       return buildStore(next);
@@ -471,6 +515,6 @@ function buildStore(rings: Map<string, Ring>): StreamStore {
 /** Creates a bounded columnar ring-buffer store backing `stream: { maxPoints }` and `chart.append()`. */
 export function createStreamStore(options: CanonicalOptions): StreamStore {
   return buildStore(
-    new Map(options.series.map((s) => [s.id, createRing(s, options.stream!.maxPoints)])),
+    new Map(options.series.map((s) => [s.id, createRing(s, options.stream!.maxPoints, options)])),
   );
 }

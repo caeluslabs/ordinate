@@ -166,4 +166,88 @@ it('supports Date bounds in applyZoomRanges on time axes', () => {
     ranges: { x: [start.getTime(), end.getTime()] },
     reset: false,
   });
+
+  // Sub-day, sub-5m, and sub-5s ranges trigger finer UTC tick formats
+  const dateFmt = (axes: typeof next) => {
+    const f = axes['x']?.format;
+    return typeof f === 'object' && f !== null && 'date' in f ? f.date : undefined;
+  };
+  const subDay = applyZoomRanges(resolveAxisTicks, options, data, options.axes, {
+    x: [t0.getTime(), t0.getTime() + 3600_000],
+  });
+  expect(dateFmt(subDay)).toMatchObject({ timeZone: 'UTC', hour: '2-digit' });
+  const sub5m = applyZoomRanges(resolveAxisTicks, options, data, options.axes, {
+    x: [t0.getTime(), t0.getTime() + 60_000],
+  });
+  expect(dateFmt(sub5m)).toMatchObject({ second: '2-digit' });
+  const sub5s = applyZoomRanges(resolveAxisTicks, options, data, options.axes, {
+    x: [t0.getTime(), t0.getTime() + 1000],
+  });
+  expect(dateFmt(sub5s)).toMatchObject({ fractionalSecondDigits: 3 });
+
+  // 1ms time floor clamps tightly without collapsing min === max
+  const floor = applyZoomRanges(resolveAxisTicks, options, data, options.axes, {
+    x: [t0.getTime() + 100, t0.getTime() + 100.1],
+  });
+  const [f0, f1] = viewRanges(resolveAxisTicks, options, data, floor).ranges['x']!;
+  expect(f1 - f0).toBeGreaterThanOrEqual(1);
+});
+
+it('validates log bounds, preserves unmentioned axes, and ignores empty ranges', () => {
+  const options = normalizeOptions({
+    type: 'scatter',
+    data: [
+      [1, 10],
+      [1000, 1000],
+    ],
+    zoom: { axes: ['x', 'y'] },
+    axes: {
+      x: { type: 'log', min: 1, max: 1000 },
+      y: { type: 'log', min: 10, max: 1000 },
+    },
+  });
+  const data = prepareData(options);
+  expect(applyZoomRanges(resolveAxisTicks, options, data, options.axes, {})).toBe(options.axes);
+
+  const onlyX = applyZoomRanges(resolveAxisTicks, options, data, options.axes, { x: [10, 100] });
+  const both = applyZoomRanges(resolveAxisTicks, options, data, onlyX, { y: [20, 200] });
+  expect(viewRanges(resolveAxisTicks, options, data, both)).toMatchObject({
+    ranges: {
+      x: [expect.closeTo(10, 10), expect.closeTo(100, 10)],
+      y: [expect.closeTo(20, 10), expect.closeTo(200, 10)],
+    },
+    reset: false,
+  });
+
+  for (const bad of [
+    [0, 10],
+    [-5, 10],
+    [Number.NaN, 10],
+    [10, Infinity],
+    [100, 10],
+  ] as const) {
+    expect(() =>
+      applyZoomRanges(resolveAxisTicks, options, data, options.axes, { x: bad }),
+    ).toThrow();
+  }
+});
+
+it('guards against missing axis layout entries in changeView', () => {
+  const options = normalizeOptions({
+    type: 'line',
+    data: [
+      [0, 0],
+      [10, 10],
+    ],
+    zoom: true,
+    axes: { x: { min: 0, max: 10 }, y: { min: 0, max: 10 } },
+  });
+  const data = prepareData(options);
+  const emptyLayout = {
+    plot: { x: 0, y: 0, width: 100, height: 100 },
+    axes: new Map(),
+  } as unknown as Parameters<typeof changeView>[3];
+  expect(
+    changeView(resolveAxisTicks, options, data, emptyLayout, options.axes, { factor: 0.5 }),
+  ).toBe(options.axes);
 });

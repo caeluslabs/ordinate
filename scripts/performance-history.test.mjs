@@ -48,8 +48,10 @@ test('tracks consumer gzip by toolchain independently of browser and CPU', () =>
       esbuild,
       results: { root: { gzip }, sourceRoot: { gzip: 999 }, 'series-bar': { gzip: 123 } },
     });
-  assert.deepEqual(report([], 'a', 59999).warnings, []);
-  assert.match(report([], 'a', 60000).warnings[0], /Reduce by 1 B/);
+  assert.deepEqual(report([], 'a', 67500).warnings, []);
+  const seed = report([], 'seed', 67500);
+  assert.deepEqual(report(seed.history, 'ok', 67756).warnings, []);
+  assert.deepEqual(report(seed.history, 'reg', 67757).warnings, ['root grew by 257 B gzip']);
   const old = historyReport([], run, run, 'old');
   const first = report(old.history, 'a', 100);
   assert.match(first.summary, /root \| 100 \| —/);

@@ -340,6 +340,28 @@ export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>
 };
 export interface RasterExportOptions { scale?: number; background?: Color; quality?: number; fullResolution?: boolean; }
 export interface SvgExportOptions { background?: Color; fullResolution?: boolean; }
+export interface ServerTextFont { readonly family: string; readonly size: number; readonly weight?: number | string; }
+export interface ServerTextSize { readonly width: number; readonly height: number; readonly ascent?: number; readonly descent?: number; }
+export interface ServerTextMeasurer {
+  measureMax?(labels: readonly string[], font: ServerTextFont): ServerTextSize;
+  measure(text: string, font: ServerTextFont): ServerTextSize;
+}
+export interface ServerRenderOptions {
+  readonly width?: number;
+  readonly height?: number;
+  readonly background?: Color;
+  readonly fullResolution?: boolean;
+  readonly measurer?: ServerTextMeasurer;
+  readonly use?: Usable | readonly Usable[];
+  readonly minimal?: boolean;
+}
+export interface ServerScene {
+  readonly width: number;
+  readonly height: number;
+  readonly background?: string;
+  readonly root: Readonly<Record<string, unknown>>;
+  toSvg(options?: { readonly background?: Color }): string;
+}
 export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
   static use(items: Usable | readonly Usable[]): void;
   constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);

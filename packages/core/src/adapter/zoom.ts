@@ -114,7 +114,7 @@ export function bindZoom(
     'keydown',
     (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === '0') move();
+      if (e.key === '0' && move()) e.preventDefault();
       if (e.key === '+' || e.key === '=' || e.key === '-') {
         if (move({ factor: e.key === '-' ? 2 : 0.5 })) e.preventDefault();
       }

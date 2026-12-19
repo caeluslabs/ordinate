@@ -81,6 +81,26 @@
         "types": "./dist/internal.d.cts",
         "default": "./dist/internal.cjs"
       }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
     }
   },
   "publishConfig": {
@@ -95,6 +115,14 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "size": "node ../../scripts/check-size.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "tsup": "^9.0.0",
