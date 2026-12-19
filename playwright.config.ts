@@ -15,7 +15,10 @@ export default defineConfig({
     deviceScaleFactor: 2,
     reducedMotion: 'no-preference',
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: (['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
+    name: browserName,
+    use: { browserName },
+  })),
   webServer: {
     command: `pnpm --filter playground preview --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: BASE_URL,

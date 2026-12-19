@@ -33,6 +33,7 @@ export function mountExample(slot: HTMLElement, example: Example) {
   description.id = example.slug + '-description';
   description.textContent = example.description;
   host.setAttribute('aria-describedby', description.id);
+  vector.setAttribute('aria-describedby', description.id);
   vector.setAttribute('aria-label', example.title + ' (static SVG)');
 
   const options = example.options();

@@ -94,7 +94,6 @@ export function createBrowserHost(
   let aria: BrowserOverlay<AriaHostState> | undefined;
   let prevPosition: string | null = null;
   let prevCursor: string | null = null;
-  let lastPointerType = '';
   let stopOutside: (() => void) | null = null;
   let zoomSuppress = false;
 
@@ -206,33 +205,29 @@ export function createBrowserHost(
         });
     },
     bindPointer(handlers) {
-      const stamp = (e: Event): Event => {
-        if ('pointerType' in e && typeof (e as PointerEvent).pointerType === 'string') {
-          lastPointerType = (e as PointerEvent).pointerType;
-        }
-        return e;
-      };
+      // WebKit can report a touch-generated click as a mouse event.
+      let downType = '';
       const down = listen('pointerdown', (e) => {
-        if (e.isPrimary !== false) stamp(e);
+        if (e.isPrimary !== false) downType = e.pointerType;
       });
       const click = listen('click', (e) => {
+        const pt = downType || ('pointerType' in e ? (e as PointerEvent).pointerType : '');
+        downType = '';
         if (zoomSuppress) {
           zoomSuppress = false;
           return;
         }
-        const pt =
-          'pointerType' in e && typeof (e as PointerEvent).pointerType === 'string'
-            ? (e as PointerEvent).pointerType
-            : lastPointerType;
         handlers.onClick(...localPoint(e), e, pt);
       });
       const move = listen('pointermove', (e) => {
         if (e.isPrimary === false) return;
-        stamp(e);
         handlers.onMove(...localPoint(e), e);
       });
       const leave = listen('pointerleave', (e) => handlers.onLeave(e));
-      const cancel = listen('pointercancel', (e) => handlers.onLeave(e));
+      const cancel = listen('pointercancel', (e) => {
+        downType = '';
+        handlers.onLeave(e);
+      });
       return () => {
         down();
         click();

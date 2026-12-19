@@ -33,7 +33,12 @@ function inputField(label: string, value: string, apply: (input: HTMLInputElemen
   input.defaultValue = value;
   function validationMessage(message: string) {
     const box = input.closest('[role=tabpanel]')?.querySelector('.field-error');
-    if (box) box.textContent = message;
+    if (box) {
+      box.id = input.closest('[role=tabpanel]')!.id + '-error';
+      box.textContent = message;
+      if (message) input.setAttribute('aria-describedby', box.id);
+      else input.removeAttribute('aria-describedby');
+    }
   }
   function clear() {
     input.removeAttribute('aria-invalid');

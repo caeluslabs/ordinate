@@ -9,6 +9,16 @@ export function createTooltipOverlay(
   let tipEl: HTMLDivElement | null = null;
   let guideEl: HTMLDivElement | null = null;
 
+  // A pointer tooltip must be dismissible even if focus is outside the chart.
+  const hide = () => {
+    if (tipEl) tipEl.style.display = 'none';
+    if (guideEl) guideEl.style.display = 'none';
+    el.ownerDocument.removeEventListener?.('keydown', dismiss);
+  };
+  const dismiss = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') hide();
+  };
+
   const createOverlay = (css: string): HTMLDivElement => {
     const node = appendElement(el, 'div');
     node.setAttribute('aria-hidden', 'true');
@@ -18,11 +28,9 @@ export function createTooltipOverlay(
 
   return {
     set(state) {
-      if (!state) {
-        if (tipEl) tipEl.style.display = 'none';
-        if (guideEl) guideEl.style.display = 'none';
-        return;
-      }
+      if (!state) return hide();
+      if (!tipEl || tipEl.style.display === 'none')
+        el.ownerDocument.addEventListener?.('keydown', dismiss);
       ensureRelativePosition();
       const guide = (guideEl ??= createOverlay('z-index:1;opacity:0.5;'));
       const tip = (tipEl ??= createOverlay(
@@ -95,6 +103,7 @@ export function createTooltipOverlay(
       tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
     },
     dispose() {
+      hide();
       tipEl?.remove();
       guideEl?.remove();
       tipEl = null;

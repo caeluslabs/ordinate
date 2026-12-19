@@ -47,6 +47,10 @@ test.describe('React & SSR playground (/react.html)', () => {
     await slider.fill('55');
     await expect(hook).toContainText('55 ms');
     await expect(hook).toContainText('Points in Alert: 5');
+    await hook.locator('summary').click();
+    await expect(hook.getByRole('cell', { name: 'Alert', exact: true })).toHaveCount(5);
+    await slider.fill('95');
+    await expect(hook.getByRole('cell', { name: 'Alert', exact: true })).toHaveCount(0);
     await hook.getByRole('button', { name: 'Smooth' }).click();
     await hook.getByRole('button', { name: 'Area' }).click();
 

@@ -246,9 +246,17 @@ describe('createBrowserHost', () => {
     el.dispatch('click', clickEvt);
     expect(onClick).toHaveBeenLastCalledWith(35, 60, clickEvt, 'touch');
 
+    const compatibilityClick = { ...clickEvt, pointerType: 'mouse' };
+    el.dispatch('pointerdown', { pointerType: 'touch' });
+    el.dispatch('click', compatibilityClick);
+    expect(onClick).toHaveBeenLastCalledWith(35, 60, compatibilityClick, 'touch');
+    el.dispatch('pointerdown', { pointerType: 'touch' });
+    el.dispatch('pointercancel', cancelEvt);
+    el.dispatch('click', compatibilityClick);
+    expect(onClick).toHaveBeenLastCalledWith(35, 60, compatibilityClick, 'mouse');
     unbind();
     el.dispatch('click', clickEvt);
-    expect(onClick).toHaveBeenCalledTimes(2);
+    expect(onClick).toHaveBeenCalledTimes(4);
   });
 
   it('renders XSS-safe tooltips via textContent, restores inline cursor/position, and handles rAF/reducedMotion', () => {

@@ -85,7 +85,7 @@ function DeclarativeDemo() {
           onPointerEnter={(e) => pushEvent(`enter index=${e.dataIndex}`)}
         />
       </div>
-      <pre className="react-log" aria-label="Declarative event log">
+      <pre className="react-log" role="region" tabIndex={0} aria-label="Declarative event log">
         {events.length ? events.join('\n') : 'Interact with the chart to see events.'}
       </pre>
     </section>
@@ -239,6 +239,10 @@ function SsrHydrationDemo() {
         ) : (
           <div
             data-testid="ssr-preview"
+            role="img"
+            aria-label={options
+              .labels!.map((label, i) => label + ': ' + options.data[i])
+              .join(', ')}
             style={{ width: '100%', height: '100%' }}
             dangerouslySetInnerHTML={{ __html: ssrSvg }}
           />
@@ -264,13 +268,21 @@ const RAW_LATENCY = [
   { t: '16:00', ms: 37 },
 ];
 
-type LatencyRow = { t: string; ms: number; status: string };
+type LatencyRow = { t: string; ms: number; status: keyof typeof statusColors };
 
+const statusColors = { Normal: '#15803d', Elevated: '#a16207', Alert: '#b91c1c' };
 const classify = (threshold: number): LatencyRow[] =>
   RAW_LATENCY.map((p) => ({
     ...p,
     status: p.ms >= threshold ? 'Alert' : p.ms >= threshold - 20 ? 'Elevated' : 'Normal',
   }));
+
+// Encoded palette indices follow the first occurrence of each category.
+function latencyData(threshold: number) {
+  const data = classify(threshold);
+  const palette = [...new Set(data.map((row) => statusColors[row.status]))];
+  return { data, palette };
+}
 
 function UseChartLineColorDemo() {
   const [threshold, setThreshold] = useState(75);
@@ -281,9 +293,8 @@ function UseChartLineColorDemo() {
     () =>
       defineOptions<LatencyRow>({
         type: 'line',
-        data: classify(75),
+        ...latencyData(75),
         encode: { x: 't', y: 'ms', color: 'status' },
-        palette: ['#22c55e', '#f59e0b', '#ef4444'],
         smooth: true,
         area: { style: { opacity: 0.14 } },
         axes: { y: { title: 'ms', min: 0, max: 100 } },
@@ -296,7 +307,7 @@ function UseChartLineColorDemo() {
   useEffect(() => {
     if (!chart) return;
     chart.update({
-      data: classify(threshold),
+      ...latencyData(threshold),
       ...({
         smooth: smooth ? true : false,
         area: area ? { style: { opacity: 0.14 } } : false,
@@ -320,6 +331,7 @@ function UseChartLineColorDemo() {
           Alert threshold: <strong>{threshold} ms</strong>
           <input
             type="range"
+            aria-valuetext={threshold + ' milliseconds'}
             min={35}
             max={95}
             value={threshold}
@@ -337,16 +349,37 @@ function UseChartLineColorDemo() {
         <div ref={ref} style={{ width: '100%', height: '100%' }} />
       </div>
       <div className="react-meta">
-        <span>Points in Alert: {alertCount}</span>
-        <span>Palette: Normal (#22c55e) · Elevated (#f59e0b) · Alert (#ef4444)</span>
+        <span role="status">Points in Alert: {alertCount}</span>
       </div>
+      <details>
+        <summary>Latency by time and status</summary>
+        <table>
+          <caption>Latency and threshold status</caption>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Latency</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {classify(threshold).map((row) => (
+              <tr key={row.t}>
+                <th scope="row">{row.t}</th>
+                <td>{row.ms} ms</td>
+                <td>{row.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </section>
   );
 }
 
 export function App() {
   return (
-    <main className="react-shell">
+    <main className="react-shell" id="demos" tabIndex={-1}>
       <div className="react-hero">
         <h1>React &amp; SSR Interactive Playground</h1>
         <p>

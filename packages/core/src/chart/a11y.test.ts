@@ -150,12 +150,16 @@ describe('buildAriaModel & toAriaHostState', () => {
 
     const idle = toAriaHostState(model, null, () => false);
     expect(idle).toMatchObject({
-      role: 'img',
+      role: 'group',
       roleDescription: 'chart',
       focusable: true,
       announcement: '',
     });
 
+    expect(toAriaHostState({ ...model, keyboard: false }, null, () => false)).toMatchObject({
+      role: 'img',
+      focusable: false,
+    });
     const focused = toAriaHostState(model, 1, (sid, key) => sid === 'sales' && key === 2);
     expect(focused?.announcement).toBe('Mar: 250, selected (2 of 2)');
   });

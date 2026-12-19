@@ -9,6 +9,12 @@ const heading = document.querySelector('h1')!;
 const empty = document.querySelector<HTMLElement>('#empty')!;
 const results = document.querySelector<HTMLElement>('#results')!;
 const help = document.querySelector<HTMLDialogElement>('#help')!;
+const shortcut = document.querySelector<HTMLInputElement>('#search-shortcut')!;
+shortcut.onchange = () => {
+  if (shortcut.checked) search.setAttribute('aria-keyshortcuts', '/');
+  else search.removeAttribute('aria-keyshortcuts');
+  document.querySelector<HTMLElement>('.search kbd')!.hidden = !shortcut.checked;
+};
 const modes = document.querySelectorAll<HTMLButtonElement>('[data-mode]');
 
 const cards = examples.map((example) => {
@@ -111,6 +117,7 @@ document.addEventListener('keydown', (event) => {
     menu.querySelector('summary')!.focus();
   }
   if (
+    shortcut.checked &&
     event.key === '/' &&
     !event.metaKey &&
     !event.ctrlKey &&
