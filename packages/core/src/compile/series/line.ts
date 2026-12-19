@@ -199,7 +199,7 @@ export const lineSeriesCompiler: SeriesCompiler = {
     let visCount = -1;
     let xDir: -1 | 0 | 1 = 0;
     let culled = false;
-    if (ctx.cullToPlot && !lineSpec.stack && xBuilt.kind !== 'band' && len > 2) {
+    if (ctx.cullToPlot && !lineSpec.stack && xBuilt.kind !== 'band' && len > 256) {
       const xCol =
         sourceX ??
         (xBuilt.kind === 'time' && len > 256

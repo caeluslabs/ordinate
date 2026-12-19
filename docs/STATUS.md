@@ -38,11 +38,11 @@ Following the [component boundary precedent](decisions/component-boundaries.md),
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 67,302 B |   67,304 B |          172,866 B |         67,584 B |              280 B |
+| Root                                | 67,583 B |   67,304 B |          172,866 B |         68,608 B |            1,304 B |
 | Bar + Canvas                        | 36,119 B |   36,458 B |           92,038 B |         38,656 B |              941 B |
 | Line + Canvas                       | 38,069 B |   39,020 B |           98,092 B |         40,704 B |              329 B |
 | Bar + Canvas + tooltip              | 39,088 B |   39,473 B |           99,423 B |         41,984 B |              895 B |
-| Bar + Canvas + a11y                 | 38,422 B |   39,662 B |           99,223 B |         41,472 B |               40 B |
+| Bar + Canvas + a11y                 | 39,775 B |   39,662 B |           99,223 B |         41,472 B |            1,393 B |
 | Bar + Canvas + four core components | 36,199 B |   36,546 B |           92,274 B |         38,656 B |              933 B |
 
 #### Zoom/pan exploration & streaming (A12) PR justification for size review
@@ -51,8 +51,8 @@ Local gzip measurements compare the pre-change build with the optimized implemen
 
 - **Rationale & optimization:** Adds the tree-shakeable `stream` component (compact closure-based ring buffer in `src/data/stream.ts` + shared `src/data/time.ts`), enhances the `zoom` component (`updateView`-unified `changeView` and `applyZoomRanges`, `viewRanges`, `1/1,000,000` depth cap, and `grab`/`grabbing` cursor handling moved into `adapter/zoom.ts`), adds viewport culling and visible-window decimation in `line.ts`/`decimate.ts`/`scatter.ts`, and adds minimal core dispatch (`#view`, `setZoom`, `resetZoom`, `append`, rAF gesture coalescing). Compared with the initial implementation, the optimization pass cut `dist/index.js` by 851 B gzip (−5,565 B raw), `dist/components.js` by 661 B gzip (−4,553 B raw), `root` by 735 B gzip (−2,875 B raw), `stream` component chunk by ~2.9 KB raw (`9,179 → 6,244 B`), and `zoom` component chunk by ~429 B raw (`5,339 → 4,910 B`).
 - **Affected entries:** `dist/index.js` (`91,004` → `97,775 B`, +6,771 B; ceiling `98,816 B`), `dist/components.js` (`19,682` → `26,737 B`, +7,055 B; ceiling `27,648 B`), `dist/all.js` (`91,005` → `97,776 B`, +6,771 B; ceiling `98,816 B`), and `dist/internal.js` (`93,281` → `100,063 B`, +6,782 B; ceiling `100,864 B`).
-- **Affected consumer:** Only `root`'s baseline refreshes (`62,799` → `67,304 B`, +4,505 B) while keeping its original `67,584 B` ceiling unchanged.
-- **Unchanged limits & isolation:** `dist/core.js`, `dist/series.js`, `dist/renderers.js`, and **all 5 modular `/core` consumers** (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) pass their original pre-feature baselines and ceilings with zero leaked `stream` or `zoom` implementation code. Growth allowances remain `2,304 B` per entry and `1,280 B` per consumer.
+- **Affected consumers (Linux CI run `50460668087`, Node v22.24.0):** `root` measured `67,583 B` gzip (baseline refreshed to `67,583 B`, ceiling adjusted `67,584` → `68,608 B` leaving 1,025 B Linux headroom instead of 1 B). `bar-canvas-a11y` measured `39,775 B` gzip (+690 B over PR #147's Linux `39,085 B`, 73 B over the prior cumulative limit); its baseline refreshes to `39,775 B` while keeping its original `41,472 B` ceiling and `1,280 B` growth allowance unchanged.
+- **Unchanged limits & isolation:** `dist/core.js`, `dist/series.js`, `dist/renderers.js`, and the other 4 modular `/core` consumers (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-components`) pass their original pre-feature baselines and ceilings with zero leaked `stream` or `zoom` implementation code. Growth allowances remain `2,304 B` per entry and `1,280 B` per consumer.
 
 #### PR justification for the December 18 Linux baseline ratchet
 

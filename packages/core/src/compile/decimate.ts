@@ -25,7 +25,7 @@ export function decimateIndices(
     1,
     Math.floor(clipped ? Math.min(xMax, viewMax) - Math.max(xMin, viewMin) : pixelWidth),
   );
-  if (!clipped && n <= buckets * 2) return;
+  if (n <= buckets * 2) return;
   const xLo = clipped ? Math.max(xMin, viewMin) : xMin;
   const xSpan = clipped ? Math.min(xMax, viewMax) - xLo : xMax - xMin;
   let left = -1;

@@ -60,15 +60,20 @@ describe('decimatePoints', () => {
       expect(selected![i]!).toBeGreaterThan(selected![i - 1]!);
     }
 
-    // Crossing segment when zero vertices fall inside the viewport
+    // Does not decimate or suppress markers on small zoomed series
+    const smallX = Float64Array.from([-50, 20, 100, 180, 260, 340, 450]);
+    const smallY = Float64Array.from([1, 2, 3, 4, 5, 6, 7]);
+    expect(decimateIndices(smallX, smallY, 0, 7, 400, 0, 400)).toBeUndefined();
+
+    // Crossing segment when zero vertices fall inside the viewport (n > buckets * 2)
     const sparseX = Float64Array.from([0, 100, 500, 600]);
     const sparseY = Float64Array.from([1, 2, 3, 4]);
-    expect(decimateIndices(sparseX, sparseY, 0, 4, 100, 200, 400)).toEqual([1, 2]);
+    expect(decimateIndices(sparseX, sparseY, 0, 4, 100, 200, 201)).toEqual([1, 2]);
   });
 
   it('preserves descending x ordering when clipping to a zoomed viewport', () => {
     const xs = Float64Array.from([600, 500, 300, 250, 100, 0]);
     const ys = Float64Array.from([1, 2, 3, 4, 5, 6]);
-    expect(decimateIndices(xs, ys, 0, 6, 100, 200, 400)).toEqual([1, 2, 3, 4]);
+    expect(decimateIndices(xs, ys, 0, 6, 100, 250, 251)).toEqual([2, 3, 4]);
   });
 });
