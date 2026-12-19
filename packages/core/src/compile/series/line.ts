@@ -303,9 +303,6 @@ export const lineSeriesCompiler: SeriesCompiler = {
         ys[totalPoints] = py;
         if (bottoms) bottoms[totalPoints] = y0Px;
         dataIndices[totalPoints] = i;
-        if (pointColors) {
-          pointColors[totalPoints] = ctx.encodeColor(table.rows[i]!, colorField, strokeColor);
-        }
         if (values === activeValues && sourceValues && totalPoints !== i - winStart) {
           values = activeValues.slice();
         }
@@ -314,6 +311,14 @@ export const lineSeriesCompiler: SeriesCompiler = {
       }
     }
     flush();
+
+    // Both projection paths map visible points back to rows after zoom and gap removal.
+    if (pointColors) {
+      const rows = table.rows;
+      for (let k = 0; k < totalPoints; k++) {
+        pointColors[k] = ctx.encodeColor(rows[dataIndices[k]!]!, colorField, strokeColor);
+      }
+    }
 
     const nodes: SceneNode[] = [];
     const allowDecimate =

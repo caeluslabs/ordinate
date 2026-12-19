@@ -3464,3 +3464,46 @@ it('handles descending X, empty zoom gaps, out-of-range zoom, disabled zoom, dep
   expect(cursors.at(-1)).toBe('grab');
   curChart.dispose();
 });
+
+it.each(['linear', 'time'] as const)(
+  'keeps encoded streaming strokes on a %s axis through eviction, zoom and palette updates',
+  async (type) => {
+    const env = createFakeEnv();
+    const x = (i: number) => (type === 'time' ? new Date(1700000000000 + i * 60000) : i);
+    const row = (i: number) => ({ x: x(i), y: i % 5, group: i === 280 ? 'alert' : 'normal' });
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'line',
+        axes: { x: { type } },
+        data: Array.from({ length: 300 }, (_, i) => row(i)),
+        encode: { x: 'x', y: 'y', color: 'group' },
+        palette: ['#114477', '#cc3322'],
+        stream: { maxPoints: 300 },
+        zoom: true,
+        animation: false,
+      },
+      undefined,
+      { adapter: env.adapter, host: env.host },
+    );
+    const check = async (base = '#114477', alert = '#cc3322') => {
+      await chart.flush();
+      const svg = await chart.export('svg');
+      expect(svg.includes(`stroke="${base}"`)).toBe(true);
+      expect(svg.includes(`stroke="${alert}"`)).toBe(true);
+    };
+    try {
+      await check();
+      chart.append(row(300));
+      await check();
+      chart.setZoom({ x: [x(270), x(290)] });
+      await check();
+      chart.update({ palette: ['#112233', '#445566'] });
+      await check('#112233', '#445566');
+      chart.resetZoom();
+      await check('#112233', '#445566');
+    } finally {
+      chart.dispose();
+    }
+  },
+);
