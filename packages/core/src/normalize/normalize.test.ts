@@ -721,15 +721,12 @@ describe('normalizeOptions: strict validation and diagnostics', () => {
         }),
       { code: 'invalid-option', path: 'style.borderRadius' },
     );
-    expectError(
-      () =>
-        normalizeOptions({
-          type: 'line',
-          data: [{ x: 'Jan', y: 10, g: 'A' }],
-          encode: { x: 'x', y: 'y', color: 'g' },
-        }),
-      { code: 'unsupported', path: 'encode.color' },
-    );
+    const coloredLine = normalizeOptions({
+      type: 'line',
+      data: [{ x: 'Jan', y: 10, g: 'A' }],
+      encode: { x: 'x', y: 'y', color: 'g' },
+    });
+    expect(coloredLine.series[0]?.spec.encode).toEqual({ x: 'x', y: 'y', color: 'g' });
     expectError(() => normalizeOptions({ type: 'bar', data: [1, 2], stackMode: 'percent' }), {
       code: 'invalid-option',
       path: 'stackMode',

@@ -27,17 +27,15 @@ export function curveOptions(raw: AnyRow, path: string) {
 export type AnyPoint = readonly [number, number];
 const xy = (x: number, y: number): string => `${round(x)} ${round(y)}`;
 
-/** Builds an SVG path string from points using the resolved composition `Curve` (Amendment A8). */
-export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): string {
+/** Returns one SVG path command per edge `(i - 1) -> i` so colored runs preserve curve tangents. */
+export function curveEdgeCommands(points: readonly AnyPoint[], curve: Curve): string[] {
   const n = points.length;
-  if (n === 0) return '';
-  const p0 = points[0]!;
+  const edges: string[] = [];
+  if (n < 2) return edges;
 
-  const parts = [`M ${xy(p0[0], p0[1])}`];
-
-  if (n === 1 || curve === 'linear') {
-    for (let i = 1; i < n; i++) parts.push(`L ${xy(points[i]![0], points[i]![1])}`);
-    return parts.join(' ');
+  if (curve === 'linear') {
+    for (let i = 1; i < n; i++) edges.push(`L ${xy(points[i]![0], points[i]![1])}`);
+    return edges;
   }
 
   if (curve === 'step' || curve === 'stepBefore' || curve === 'stepAfter') {
@@ -45,15 +43,15 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
       const [x0, y0] = points[i - 1]!;
       const [x1, y1] = points[i]!;
       if (curve === 'stepBefore') {
-        parts.push(`L ${xy(x0, y1)} L ${xy(x1, y1)}`);
+        edges.push(`L ${xy(x0, y1)} L ${xy(x1, y1)}`);
       } else if (curve === 'stepAfter') {
-        parts.push(`L ${xy(x1, y0)} L ${xy(x1, y1)}`);
+        edges.push(`L ${xy(x1, y0)} L ${xy(x1, y1)}`);
       } else {
         const xm = (x0 + x1) / 2;
-        parts.push(`L ${xy(xm, y0)} L ${xy(xm, y1)} L ${xy(x1, y1)}`);
+        edges.push(`L ${xy(xm, y0)} L ${xy(xm, y1)} L ${xy(x1, y1)}`);
       }
     }
-    return parts.join(' ');
+    return edges;
   }
 
   if (curve === 'monotone') {
@@ -82,11 +80,11 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
       const [x0, y0] = points[i]!;
       const [x1, y1] = points[i + 1]!;
       const h = (x1 - x0) / 3;
-      parts.push(
+      edges.push(
         `C ${xy(x0 + h, y0 + tangents[i]! * h)} ${xy(x1 - h, y1 - tangents[i + 1]! * h)} ${xy(x1, y1)}`,
       );
     }
-    return parts.join(' ');
+    return edges;
   }
 
   const t = (curve.smoothing * 0.5) / 3;
@@ -99,9 +97,18 @@ export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): strin
     const cp1y = curr[1] + (next[1] - prev[1]) * t;
     const cp2x = next[0] - (after[0] - curr[0]) * t;
     const cp2y = next[1] - (after[1] - curr[1]) * t;
-    parts.push(`C ${xy(cp1x, cp1y)} ${xy(cp2x, cp2y)} ${xy(next[0], next[1])}`);
+    edges.push(`C ${xy(cp1x, cp1y)} ${xy(cp2x, cp2y)} ${xy(next[0], next[1])}`);
   }
-  return parts.join(' ');
+  return edges;
+}
+
+/** Builds an SVG path string from points using the resolved composition `Curve` (Amendment A8). */
+export function buildCurvePath(points: readonly AnyPoint[], curve: Curve): string {
+  if (points.length === 0) return '';
+  const p0 = points[0]!;
+  const head = `M ${xy(p0[0], p0[1])}`;
+  if (points.length === 1) return head;
+  return `${head} ${curveEdgeCommands(points, curve).join(' ')}`;
 }
 
 /** Close a band along its lower edge in the opposite direction. */
@@ -122,6 +129,7 @@ export function finishPath(
   basePx: number,
   suppressMarkers: boolean,
   ordered = false,
+  pointColors?: readonly string[],
 ): SeriesCompilerResult {
   const { table, series: s, nodeRef, states, theme } = ctx;
   const { xs, ys, values, dataIndices } = columns;
@@ -129,7 +137,8 @@ export function finishPath(
   const len = table.rawData.length;
   const strokeColor = ptBaseStyle.fill!;
   const range = s.type === 'rangeArea';
-  const keys = table.keyed ? new Array<Key>(totalPoints) : undefined;
+  const keyOffset = table.keyOffset;
+  const keys = table.keyed && keyOffset === undefined ? new Array<Key>(totalPoints) : undefined;
   // Gaps and isolated points need a reverse index. Continuous lines use the
   // data index directly, sharing the rounded anchor coordinates.
   const lookupOffset = totalPoints > 0 ? dataIndices[0]! : 0;
@@ -158,7 +167,7 @@ export function finishPath(
             cx,
             cy,
             r: single ? 4 : 3.5,
-            style: ptBaseStyle,
+            style: pointColors ? { ...ptBaseStyle, fill: pointColors[i]! } : ptBaseStyle,
             ref: nodeRef(di),
           });
         } else {
@@ -177,7 +186,9 @@ export function finishPath(
           has,
           get(k: number) {
             const i = position(k);
-            return has(k) ? { x: xs[i]!, y: ys[i]! } : undefined;
+            if (!has(k)) return undefined;
+            const c = pointColors?.[i];
+            return c !== undefined ? { x: xs[i]!, y: ys[i]!, color: c } : { x: xs[i]!, y: ys[i]! };
           },
         }
       : undefined;
@@ -196,6 +207,8 @@ export function finishPath(
       values: values.subarray(0, totalPoints),
       dataIndices: dataIndices.subarray(0, totalPoints),
       ...(keys && { keys }),
+      ...(keyOffset !== undefined && { keyOffset }),
+      ...(pointColors && { colors: pointColors.slice(0, totalPoints) }),
     },
     origin: { horiz: false, basePx: round(basePx) },
     meta: {

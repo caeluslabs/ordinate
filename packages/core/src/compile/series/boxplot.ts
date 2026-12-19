@@ -9,6 +9,7 @@ import {
   isFiniteNum,
   checkArray,
   checkColor,
+  checkGraphicStyle,
   checkLabelCount,
   checkNumber,
   checkPositive,
@@ -161,6 +162,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
     cartesian: true,
     checkStyle: (value, path) =>
       checkSchema(value, BOXPLOT_STYLE_SCHEMA, 'style property', path) as BoxplotStyle,
+    checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'boxplot' ? [spec.encode.low, spec.encode.high] : [],
     initChart: initGroups,
@@ -175,7 +177,8 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       const horiz = parsed.specFields?.['orientation'] === 'horizontal';
 
       if (raw['encode'] !== undefined) {
-        if (labels !== undefined) invalidOption("'labels' requires numeric data", 'labels');
+        if (labels !== undefined && path === '')
+          invalidOption("'labels' requires numeric data", 'labels');
         const { source, fields } = summaryRecords(ctx, BOXPLOT_ENCODE_KEYS, validateBox);
         const { x, min, q1, median, q3, max } = fields;
         return {
@@ -390,7 +393,24 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
               rMax,
               b,
             ]
-          : [a, rMax, b, rMax, center, rMax, center, rQ3, center, rQ1, center, rMin, a, rMin, b];
+          : [
+              a,
+              rMax,
+              b,
+              rMax,
+              center,
+              rMax,
+              center,
+              rQ3,
+              center,
+              rQ1,
+              center,
+              rMin,
+              a,
+              rMin,
+              b,
+              rMin,
+            ];
         const median = horiz ? [rMed, rBoxStart, rMed, rBoxEnd] : [rBoxStart, rMed, rBoxEnd, rMed];
 
         nodes.push(segmentPath(`whisker-${i}`, segments, whiskerStyle, dense));

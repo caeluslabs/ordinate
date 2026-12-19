@@ -1,29 +1,156 @@
-import type { HostEnvironment } from './dom-host.js';
+import type { HostEnvironment, ZoomBindingOptions } from './dom-host.js';
+
+interface ActivePointer {
+  id: number;
+  x: number;
+  y: number;
+  type: string;
+}
+
+const isInteractiveTarget = (target: EventTarget | null): boolean =>
+  typeof Element !== 'undefined' &&
+  target instanceof Element &&
+  target.closest('details,summary,button,a') !== null;
+
+const safeCapture = (el: HTMLElement, id: number): void => {
+  try {
+    el.setPointerCapture?.(id);
+  } catch {
+    // Synthetic or already-released pointers can reject capture.
+  }
+};
+
+const safeRelease = (el: HTMLElement, id: number): void => {
+  try {
+    if (el.hasPointerCapture?.(id)) el.releasePointerCapture(id);
+  } catch {
+    // Already released or detached.
+  }
+};
 
 export function bindZoom(
   el: HTMLElement,
   localPoint: (event: MouseEvent) => [number, number],
   setCursor: (cursor: string) => void,
-  ...[zoom, inside, move]: Parameters<NonNullable<HostEnvironment['bindZoom']>>
+  zoom: Parameters<NonNullable<HostEnvironment['bindZoom']>>[0],
+  inside: Parameters<NonNullable<HostEnvironment['bindZoom']>>[1],
+  move: Parameters<NonNullable<HostEnvironment['bindZoom']>>[2],
+  options?: ZoomBindingOptions,
+  setClickSuppressed?: (suppressed: boolean) => void,
 ) {
   const controller = new AbortController();
   const signal = controller.signal;
   const previous = el.style.touchAction;
-  let drag: PointerEvent | undefined;
-  let second: PointerEvent | undefined;
+  const resolveTouchAction = (): string => {
+    if (options?.touchAction) return options.touchAction;
+    if (!zoom.pan) return 'pan-x pan-y';
+    const axes = zoom.axes ?? [];
+    const layoutAxes = options?.getAxes?.();
+    if (layoutAxes) {
+      let h = false;
+      let v = false;
+      for (const id of axes) {
+        const pos = layoutAxes.get(id)?.position;
+        if (pos === 'top' || pos === 'bottom') h = true;
+        else if (pos === 'left' || pos === 'right') v = true;
+      }
+      if (h !== v) return h ? 'pan-y' : 'pan-x';
+      if (h && v) return 'none';
+    }
+    return axes.length === 1 && axes[0] === 'x' ? 'pan-y' : 'none';
+  };
+  const touchAction = resolveTouchAction();
+  let first: ActivePointer | undefined;
+  let second: ActivePointer | undefined;
   let moved = false;
+  let pinched = false;
+  let claimedDrag = false;
+  let suppressClick = false;
+  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
   let cursor = '';
+
   const set = (next: string) => {
     if (cursor !== next) setCursor((cursor = next));
   };
-  const finish = (e: PointerEvent) => {
-    if (drag?.pointerId === e.pointerId) drag = second;
-    else if (second?.pointerId !== e.pointerId) return;
-    second = undefined;
-    if (!drag && zoom.pan) set(inside(...localPoint(e)) ? 'grab' : '');
-    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+  const clearSuppress = () => {
+    if (suppressTimer !== undefined) {
+      clearTimeout(suppressTimer);
+      suppressTimer = undefined;
+    }
+    suppressClick = false;
+    setClickSuppressed?.(false);
   };
-  if (zoom.wheel)
+  const armSuppress = () => {
+    clearSuppress();
+    suppressClick = true;
+    setClickSuppressed?.(true);
+    suppressTimer = setTimeout(clearSuppress, 0);
+  };
+
+  const finish = (e: PointerEvent, tearingDown = false) => {
+    safeRelease(el, e.pointerId);
+    const isFirst = first?.id === e.pointerId;
+    const isSecond = second?.id === e.pointerId;
+    if (!isFirst && !isSecond) return;
+
+    if (
+      !tearingDown &&
+      e.type === 'pointerup' &&
+      e.pointerType === 'touch' &&
+      isFirst &&
+      !second &&
+      !moved &&
+      !pinched &&
+      inside(...localPoint(e))
+    ) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (
+        now - lastTapTime <= 300 &&
+        Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) <= 32
+      ) {
+        lastTapTime = 0;
+        if (move()) armSuppress();
+      } else {
+        lastTapTime = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+    } else if (isSecond || moved || pinched) {
+      lastTapTime = 0;
+    }
+
+    if (isFirst) {
+      first = second;
+      second = undefined;
+    } else {
+      second = undefined;
+    }
+
+    if (!first) {
+      if (!tearingDown && (moved || pinched)) armSuppress();
+      moved = false;
+      pinched = false;
+      claimedDrag = false;
+      if (
+        !tearingDown &&
+        zoom.pan &&
+        e.type === 'pointerup' &&
+        e.pointerType !== 'touch' &&
+        inside(...localPoint(e))
+      ) {
+        set('grab');
+      } else {
+        set('');
+      }
+    }
+  };
+
+  el.style.touchAction = touchAction;
+
+  if (zoom.wheel) {
     el.addEventListener(
       'wheel',
       (e) => {
@@ -31,78 +158,135 @@ export function bindZoom(
         if (!inside(x, y) || !e.deltaY) return;
         const pixels =
           e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
-        if (move({ x, y, factor: Math.exp(Math.max(-1, Math.min(1, pixels * 0.002))) }))
+        if (move({ x, y, factor: Math.exp(Math.max(-1, Math.min(1, pixels * 0.002))) })) {
           e.preventDefault();
+        }
       },
       { signal, passive: false },
     );
-  if (zoom.pan) {
-    el.style.touchAction = zoom.axes?.length === 1 && zoom.axes[0] === 'x' ? 'pan-y' : 'none';
-    el.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (e.button !== 0) return;
-        if (e.isPrimary) moved = false;
+  }
+
+  el.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
+      if (isInteractiveTarget(e.target)) return;
+      if (!first) {
         if (!inside(...localPoint(e))) return;
-        if (e.isPrimary) drag = e;
-        else if (drag && !second && e.pointerType === 'touch') second = e;
-        else return;
-        el.setPointerCapture(e.pointerId);
-      },
-      { signal },
-    );
-    el.addEventListener(
-      'pointermove',
-      (e) => {
-        if (!drag) {
+        clearSuppress();
+        moved = false;
+        pinched = false;
+        claimedDrag = false;
+        first = { id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType ?? '' };
+        safeCapture(el, e.pointerId);
+      } else if (!second && e.pointerType === 'touch' && e.pointerId !== first.id) {
+        // Accept second touch finger even outside plot bounds for tight mobile layouts.
+        second = { id: e.pointerId, x: e.clientX, y: e.clientY, type: 'touch' };
+        pinched = true;
+        moved = true;
+        options?.onGestureStart?.();
+        safeCapture(el, e.pointerId);
+      }
+    },
+    { signal },
+  );
+
+  el.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!first) {
+        if (zoom.pan && e.pointerType !== 'touch') {
           if (inside(...localPoint(e))) set('grab');
           else if (cursor === 'grab') set('');
+        }
+        return;
+      }
+      if (second) {
+        const firstMoving = first.id === e.pointerId;
+        if (!firstMoving && second.id !== e.pointerId) {
+          e.stopImmediatePropagation();
           return;
         }
-        if (second) {
-          const firstMoving = drag.pointerId === e.pointerId;
-          if (!firstMoving && second.pointerId !== e.pointerId) return;
-          const fixed = firstMoving ? second : drag;
-          const distance = (a: PointerEvent, b: PointerEvent) =>
-            Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-          const before = distance(drag, second),
-            after = distance(e, fixed);
-          const [x, y] = localPoint(fixed);
-          if (firstMoving) drag = e;
-          else second = e;
-          if (before && after) move({ x, y, factor: before / after });
+        const mx0 = (first.x + second.x) * 0.5;
+        const my0 = (first.y + second.y) * 0.5;
+        const d0 = Math.hypot(first.x - second.x, first.y - second.y);
+        if (firstMoving) {
+          first.x = e.clientX;
+          first.y = e.clientY;
         } else {
-          if (drag.pointerId !== e.pointerId) return;
-          const dx = e.clientX - drag.clientX,
-            dy = e.clientY - drag.clientY;
-          if (!moved && Math.hypot(dx, dy) < 4) return;
-          drag = e;
-          set('grabbing');
-          move({ dx, dy, factor: 1 });
+          second.x = e.clientX;
+          second.y = e.clientY;
+        }
+        const mx1 = (first.x + second.x) * 0.5;
+        const my1 = (first.y + second.y) * 0.5;
+        const d1 = Math.hypot(first.x - second.x, first.y - second.y);
+        const dx = mx1 - mx0;
+        const dy = my1 - my0;
+        const factor = d0 >= 12 && d1 >= 12 ? Math.max(0.25, Math.min(4, d0 / d1)) : 1;
+        const [ax, ay] = localPoint({ clientX: mx0, clientY: my0 } as MouseEvent);
+        if (factor !== 1 || dx !== 0 || dy !== 0) {
+          move({ x: ax, y: ay, dx, dy, factor });
         }
         moved = true;
         e.stopImmediatePropagation();
-      },
-      { signal, capture: true },
-    );
-    el.addEventListener(
-      'pointerleave',
-      () => {
-        if (!drag && cursor === 'grab') set('');
-      },
-      { signal },
-    );
-    for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      el.addEventListener(key, finish, { signal });
-    el.addEventListener(
-      'click',
-      (e) => {
-        if (moved && e.detail) e.stopImmediatePropagation();
-        moved = false;
-      },
-      { signal, capture: true },
-    );
+        return;
+      }
+      if (first.id !== e.pointerId) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (!zoom.pan || pinched) {
+        // After a pinch lifts one finger, absorb the remaining finger without panning.
+        first.x = e.clientX;
+        first.y = e.clientY;
+        if (pinched) e.stopImmediatePropagation();
+        return;
+      }
+      const dx = e.clientX - first.x;
+      const dy = e.clientY - first.y;
+      if (!claimedDrag) {
+        const isTouch = e.pointerType === 'touch' || first.type === 'touch';
+        const dist = Math.hypot(dx, dy);
+        const threshold = isTouch && (touchAction === 'pan-y' || touchAction === 'pan-x') ? 6 : 4;
+        if (dist < threshold) return;
+        if (isTouch && touchAction === 'pan-y' && Math.abs(dy) > Math.abs(dx)) return;
+        if (isTouch && touchAction === 'pan-x' && Math.abs(dx) > Math.abs(dy)) return;
+        claimedDrag = true;
+        options?.onGestureStart?.();
+      }
+      first.x = e.clientX;
+      first.y = e.clientY;
+      if (e.pointerType !== 'touch' && first.type !== 'touch') set('grabbing');
+      move({ dx, dy, factor: 1 });
+      moved = true;
+      e.stopImmediatePropagation();
+    },
+    { signal, capture: true },
+  );
+
+  el.addEventListener(
+    'pointerleave',
+    () => {
+      if (!first && cursor === 'grab') set('');
+    },
+    { signal },
+  );
+
+  for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    el.addEventListener(key, (e) => finish(e), { signal });
   }
+
+  el.addEventListener(
+    'click',
+    (e) => {
+      if (suppressClick) {
+        clearSuppress();
+        e.stopImmediatePropagation();
+      }
+    },
+    { signal, capture: true },
+  );
+
   el.addEventListener(
     'dblclick',
     (e) => {
@@ -110,6 +294,7 @@ export function bindZoom(
     },
     { signal },
   );
+
   el.addEventListener(
     'keydown',
     (e) => {
@@ -132,11 +317,15 @@ export function bindZoom(
     },
     { signal, capture: true },
   );
+
   return () => {
     controller.abort();
-    if (second) finish(second);
-    if (drag) finish(drag);
+    clearSuppress();
+    if (second) safeRelease(el, second.id);
+    if (first) safeRelease(el, first.id);
+    first = undefined;
+    second = undefined;
     set('');
-    if (zoom.pan) el.style.touchAction = previous;
+    el.style.touchAction = previous;
   };
 }

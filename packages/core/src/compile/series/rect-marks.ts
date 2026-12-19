@@ -73,7 +73,12 @@ export function rectMarks(
     }
     const radius = barRadii(mask, borderRadius);
     if (colorField !== undefined) fill = encodeColor(table.rows[i]!, colorField, baseColor);
-    const style = fill === undefined ? defaultStyle : { fill, ...explicitStyle };
+    const style =
+      fill === undefined
+        ? defaultStyle
+        : colorField !== undefined
+          ? { ...explicitStyle, fill }
+          : { fill, ...explicitStyle };
     const ref = nodeRef(i);
     nodes.push({
       kind: 'rect',

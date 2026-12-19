@@ -51,6 +51,7 @@ export interface TooltipState {
   readonly text?: string;
   readonly guide?: TooltipGuide;
   readonly theme: TooltipTheme;
+  readonly preferAbove?: boolean;
 }
 
 interface TooltipSeriesMeta extends ReturnType<typeof markFields> {
@@ -302,10 +303,18 @@ export function resolveTooltip(
   y: number,
   hit: HitResult | null,
   onError?: (error: Error) => void,
+  hitRadius = POINT_HIT_RADIUS,
 ): TooltipState | null {
   if (!index.enabled) return null;
 
   if (index.mode === 'axis') {
+    if (hit) {
+      const hitMeta = index.seriesMetaById.get(hit.ref.seriesId);
+      if (hitMeta?.isPie) {
+        const ai = index.byRef.get(hit.ref.seriesId)?.[hit.ref.dataIndex] ?? -1;
+        if (ai >= 0) return finalizeTooltip(index, x, y, [ai], ai, undefined, onError);
+      }
+    }
     const { plot, slots, slotOrders, slotFirst, slotExtra, horizontal, cols, seriesMetaById } =
       index;
     if (slots.length === 0 || plot.width <= 0 || plot.height <= 0 || !containsPoint(plot, x, y)) {
@@ -339,7 +348,7 @@ export function resolveTooltip(
 
   let anchorIdx = hit ? (index.byRef.get(hit.ref.seriesId)?.[hit.ref.dataIndex] ?? -1) : -1;
   if (anchorIdx < 0) {
-    const nearest = findNearestPointHit(index.pointHitIndex, x, y, POINT_HIT_RADIUS);
+    const nearest = findNearestPointHit(index.pointHitIndex, x, y, hitRadius);
     if (nearest) anchorIdx = index.byRef.get(nearest.ref.seriesId)?.[nearest.ref.dataIndex] ?? -1;
   }
   return anchorIdx < 0
@@ -347,7 +356,7 @@ export function resolveTooltip(
     : finalizeTooltip(index, x, y, [anchorIdx], anchorIdx, undefined, onError);
 }
 
-/** Places a tooltip beside `(anchorX, anchorY)`, flipping horizontally and clamping inside bounds. */
+/** Places a tooltip beside (or above for touch) `(anchorX, anchorY)`, clamping inside bounds. */
 export function clampTooltipPosition(
   anchorX: number,
   anchorY: number,
@@ -357,12 +366,20 @@ export function clampTooltipPosition(
   containerHeight: number,
   gap = 12,
   margin = 6,
+  preferAbove = false,
 ): { readonly x: number; readonly y: number } {
+  const maxX = Math.max(margin, containerWidth - tipWidth - margin);
+  const maxY = Math.max(margin, containerHeight - tipHeight - margin);
+  if (preferAbove) {
+    const x = Math.min(maxX, Math.max(margin, anchorX - tipWidth / 2));
+    const above = anchorY - tipHeight - 16;
+    const y =
+      above >= margin ? Math.min(maxY, above) : Math.min(maxY, Math.max(margin, anchorY + 16));
+    return { x: Math.round(x), y: Math.round(y) };
+  }
   let x = anchorX + gap;
   if (x + tipWidth > containerWidth - margin) x = anchorX - gap - tipWidth;
-  const maxX = Math.max(margin, containerWidth - tipWidth - margin);
   x = Math.min(maxX, Math.max(margin, x));
-  const maxY = Math.max(margin, containerHeight - tipHeight - margin);
   const y = Math.min(maxY, Math.max(margin, anchorY - tipHeight / 2));
   return { x: Math.round(x), y: Math.round(y) };
 }

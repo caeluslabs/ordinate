@@ -1,4 +1,4 @@
-import { linearBaseline, cartesianCompiler } from './helpers.js';
+import { linearBaseline, cartesianCompiler, checkBarPieStyle } from './helpers.js';
 import { rectMarks } from './rect-marks.js';
 import type { Category, WaterfallStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
@@ -77,6 +77,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
     cartesian: true,
     checkStyle: (value, path) =>
       checkSchema(value, WATERFALL_STYLE_SCHEMA, 'style property', path) as WaterfallStyle,
+    checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'waterfall'
         ? [(spec.orientation === 'horizontal' ? spec.encode.x2 : spec.encode.y2)!]
@@ -141,7 +142,8 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
       };
 
       if (raw['encode'] !== undefined) {
-        if (labels !== undefined) invalidOption("'labels' requires numeric data", 'labels');
+        if (labels !== undefined && path === '')
+          invalidOption("'labels' requires numeric data", 'labels');
         const { rows, dataKey, field, sourcePath, encoding } =
           ctx.readRecords(WATERFALL_ENCODE_KEYS);
         const xField = field('x');

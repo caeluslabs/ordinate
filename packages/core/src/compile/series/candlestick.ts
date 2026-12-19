@@ -19,7 +19,7 @@ import {
 } from '../../normalize/validate.js';
 import { styleColor } from './style-color.js';
 import { mapCoord, round, type SeriesCompiler } from '../series-compiler.js';
-import { cartesianCompiler, cartesianCompose } from './helpers.js';
+import { cartesianCompiler, cartesianCompose, checkBarPieStyle } from './helpers.js';
 import { initGroups, parseBand, finalizeGroup, bandSlot, spacedBand } from './bands.js';
 
 const CANDLESTICK_ENCODE_KEYS = /* @__PURE__ */ words('x open high low close');
@@ -77,6 +77,7 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
     cartesian: true,
     checkStyle: (value, path) =>
       checkSchema(value, CANDLESTICK_STYLE_SCHEMA, 'style property', path) as CandlestickStyle,
+    checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'candlestick' ? [spec.encode.low, spec.encode.high] : [],
     initChart: initGroups,

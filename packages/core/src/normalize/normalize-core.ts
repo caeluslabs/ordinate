@@ -478,7 +478,7 @@ export function normalizeOptionsCore(
   });
   if (input['radar'] !== undefined && !families.has('radar'))
     invalidOption('Requires radar series', 'radar');
-  const chartCtx = { input, labels, sharedData, legend, tooltip };
+  const chartCtx = { input, labels, sharedData, legend, tooltip, types: [...families.keys()] };
   let exclusive: SeriesSpec['type'] | undefined;
   for (const [type, family] of families) {
     family.state = family.norm.initChart?.(chartCtx);

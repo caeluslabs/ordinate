@@ -254,11 +254,15 @@ describe('boxplot compilation, dodging, orientation, and interaction', () => {
         data: Array.from({ length: 600 }, () => raw),
       });
       const paths = flatten(out.scene.root).filter(
-        (n): n is PathNode => n.kind === 'path' && !!n.segments,
+        (n): n is PathNode =>
+          n.kind === 'path' &&
+          !!n.segments &&
+          !!(n.id?.startsWith('whisker-') || n.id?.startsWith('median-')),
       );
       expect(paths).toHaveLength(1200);
       const svg = toSvg(out.scene);
       for (const path of paths.slice(0, 2)) {
+        expect(path.d).not.toContain('undefined');
         expect(path.d.match(/-?[\d.]+/g)?.map(Number)).toEqual(path.segments);
         expect(svg).toContain(`d="${path.d}"`);
         expect(structuredClone(path)).toEqual(path);

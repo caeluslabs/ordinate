@@ -1,15 +1,37 @@
 // DOM-free SSR entry for `@caelushq/ordinate/server` (Amendment A10).
 import type {
+  BoxplotSummary,
+  CandlestickDatum,
   ChartOptions,
   FullOptions,
+  GaugeData,
+  NumericData,
   OrdinateError as OrdinateErrorContract,
+  PieData,
+  PointData,
+  RangePointData,
   ServerRenderOptions,
   ServerScene,
   ServerTextMeasurer,
   ShorthandOptions,
+  WaterfallItem,
   defineOptions as defineOptionsContract,
   token as tokenContract,
 } from '../api/ordinate-api.js';
+
+type InferData<Row> = {
+  data?:
+    | readonly Row[]
+    | NumericData
+    | PointData
+    | PieData
+    | RangePointData
+    | readonly CandlestickDatum[]
+    | readonly WaterfallItem[]
+    | readonly (readonly number[])[]
+    | readonly BoxplotSummary[]
+    | GaugeData;
+};
 import { compileSceneCore } from '../compile/compile-scene-core.js';
 import { validateCanonicalTokens, type SeriesCompiler } from '../compile/series-compiler.js';
 import { prepareData } from '../data/engine.js';
@@ -147,6 +169,11 @@ export function compileScene<
   Row = never,
   const A extends string = never,
   const I extends string = string,
+>(options: ShorthandOptions<Row, A, I> & InferData<Row>, config?: ServerRenderOptions): ServerScene;
+export function compileScene<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
 >(options: ShorthandOptions<Row, A, I>, config?: ServerRenderOptions): ServerScene;
 export function compileScene<
   Row = never,
@@ -179,6 +206,11 @@ export function renderToSVG<
   const A extends string = never,
   const I extends string = string,
 >(options: FullOptions<Row, A, I>, config?: ServerRenderOptions): string;
+export function renderToSVG<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(options: ShorthandOptions<Row, A, I> & InferData<Row>, config?: ServerRenderOptions): string;
 export function renderToSVG<
   Row = never,
   const A extends string = never,

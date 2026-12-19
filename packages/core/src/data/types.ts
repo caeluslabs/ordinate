@@ -15,6 +15,10 @@ export interface SeriesTable {
   readonly rawData: readonly unknown[];
   /** Present for dense numeric snapshots. A missing field falls back to col. */
   readonly numericColumn?: (field: string) => Float64Array | undefined;
+  /** Present for dense timestamp snapshots (epoch ms). */
+  readonly timeColumn?: (field: string) => Float64Array | undefined;
+  /** Starting sequence offset when keyed by `keyOffset + index` without materializing `keys`. */
+  readonly keyOffset?: number;
   /** Optional dynamic maximum for scatter bubble `encode.size` (e.g. streaming ring buffer). */
   readonly sizeMax?: number;
   /** Columnar reader to avoid lazy row materialization. */

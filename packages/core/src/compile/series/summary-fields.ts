@@ -1,4 +1,4 @@
-import { checkNumber, defined, isFiniteNum } from '../../normalize/validate.js';
+import { checkCategory, checkNumber, defined, isFiniteNum } from '../../normalize/validate.js';
 import type { AnyRow, NormalizedDataSource } from '../../normalize/types.js';
 import type { SeriesNormalizer, SeriesTraits } from '../series-compiler.js';
 
@@ -14,7 +14,12 @@ export function summaryRecords<K extends string>(
   const { rows, dataKey, sourcePath, field } = ctx.readRecords(channels);
   const fields = {} as Record<K, string>;
   for (const channel of channels) fields[channel] = field(channel);
-  for (let i = 0; i < rows.length; i++) validate(rows[i]!, fields, `${sourcePath}[${i}]`);
+  const xField = (fields as Record<string, string>)['x'];
+  for (let i = 0; i < rows.length; i++) {
+    const p = `${sourcePath}[${i}]`;
+    if (xField !== undefined) checkCategory(rows[i]![xField], `${p}.${xField}`);
+    validate(rows[i]!, fields, p);
+  }
   return { fields, source: defined({ kind: 'records', rows, dataKey }) as NormalizedDataSource };
 }
 

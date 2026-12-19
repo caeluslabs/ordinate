@@ -188,16 +188,16 @@ Generate deterministic vector SVG on the server with zero DOM globals via `@cael
 import { renderToSVG, compileScene } from '@caelushq/ordinate/server';
 
 const svg = renderToSVG(
-  { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] },
+  { type: 'bar', locale: 'en-US', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] },
   { width: 600, height: 320, background: '#ffffff' },
 );
 ```
 
-Pass `minimal: true` with `use: [bar]` for smaller server bundles, or provide a custom `measurer` for exact font metrics.
+Pass `minimal: true` with `use: [bar]` for smaller server bundles, or provide a custom `measurer` for exact font metrics. See the full [React and SSR integration guide](docs/guides/react-and-ssr.md).
 
 ### React adapter
 
-Use `@caelushq/ordinate/react` (`react >= 18` optional peer dependency) for declarative lifecycle management, imperative refs, and SSR hydration:
+Use `@caelushq/ordinate/react` (`react >= 18` optional peer dependency) for declarative lifecycle management, imperative refs (`OrdinateChartRef`), `useChart`, and SSR hydration:
 
 ```tsx
 import { OrdinateChart, useChart } from '@caelushq/ordinate/react';
@@ -207,7 +207,7 @@ export function SalesChart({ options, ssrSvg }) {
 }
 ```
 
-Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts.
+Only pass trusted SVG from `renderToSVG` to `ssrSvg`. React inserts this markup directly. Use the same options and SVG for the server render and the first client render. The placeholder is removed when the chart mounts. Memoize `options` (reference changes call `replace()`) or use `ref.current.update()` / `append()`. See the [React and SSR integration guide](docs/guides/react-and-ssr.md) for Next.js, Remix, Vite SSR, and modular tree-shaking recipes.
 
 ### Colors and themes
 

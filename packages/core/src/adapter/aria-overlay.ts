@@ -149,20 +149,26 @@ export function createAriaOverlay(
   };
 
   let prevAriaAttrs: (string | null)[] | undefined;
+  let lastApplied: (string | null | undefined)[] | undefined;
+  let lastAnnouncement: string | undefined;
   const setAttrs = (values: readonly (string | null | undefined)[]): void => {
     ARIA_ATTRS.forEach((attr, i) => {
       const value = values[i];
+      if (lastApplied && lastApplied[i] === value) return;
       if (value == null) el.removeAttribute(attr);
       else el.setAttribute(attr, value);
     });
+    lastApplied = [...values];
   };
 
   const restoreAria = (): void => {
     liveEl?.remove();
     liveEl = null;
+    lastAnnouncement = undefined;
     syncTable(undefined);
     if (prevAriaAttrs) setAttrs(prevAriaAttrs);
     prevAriaAttrs = undefined;
+    lastApplied = undefined;
   };
 
   return {
@@ -187,11 +193,16 @@ export function createAriaOverlay(
           liveEl.setAttribute('aria-live', 'polite');
           liveEl.setAttribute('aria-atomic', 'true');
           liveEl.style.cssText = SR_ONLY_CSS;
+          lastAnnouncement = undefined;
         }
-        liveEl.textContent = state.announcement;
+        if (lastAnnouncement !== state.announcement) {
+          liveEl.textContent = state.announcement;
+          lastAnnouncement = state.announcement;
+        }
       } else if (liveEl) {
         liveEl.remove();
         liveEl = null;
+        lastAnnouncement = undefined;
       }
 
       syncTable(state.dataTable);

@@ -65,9 +65,12 @@ export function decimateIndices(
     }
   }
   flushBucket();
-  if (!clipped || (first >= viewMin && first <= viewMax)) out.unshift(start);
+  const prefix: number[] = [];
+  const needStart = !clipped || (first >= viewMin && first <= viewMax);
+  if (left >= 0 && (!needStart || left !== start) && out[0] !== left) prefix.push(left);
+  if (needStart && out[0] !== start) prefix.push(start);
   if (!clipped || (last >= viewMin && last <= viewMax)) out.push(end - 1);
-  if (left >= 0 && out[0] !== left) out.unshift(left);
   if (right >= 0 && out[out.length - 1] !== right) out.push(right);
-  return out.length < n ? out : undefined;
+  const result = prefix.length ? [...prefix, ...out] : out;
+  return result.length < n ? result : undefined;
 }

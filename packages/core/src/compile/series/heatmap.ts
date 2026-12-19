@@ -23,7 +23,10 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
       if (palette && palette.length < 2) {
         invalidOption('Heatmap needs at least two colors', 'palette');
       }
-      return { theme, palette: palette ?? HEATMAP_PALETTE };
+      if (isPlainObject(theme) && Array.isArray(theme['palette']) && theme['palette'].length < 2) {
+        invalidOption('Heatmap needs at least two colors', 'theme.palette');
+      }
+      return { theme, palette };
     },
     initChart({ input, labels, sharedData, legend, tooltip }): HeatmapChartState {
       if (!labels?.length) invalidOption('Heatmap needs column labels', 'labels');
@@ -72,7 +75,10 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
     if (s.spec.type !== 'heatmap' || !s.heatmap) return { nodes, anchors };
     const { encode } = s.spec;
     const { min, max, legend } = s.heatmap;
-    const colors = theme.palette;
+    const colors = theme.hasPalette ? theme.palette : HEATMAP_PALETTE;
+    if (colors.length < 2) {
+      invalidOption('Heatmap needs at least two colors', 'theme.palette');
+    }
     const missing = theme.tokens['border'] ?? '#e2e8f0';
     const width = (text: string) => measurer.measure(text, LABEL_FONT).width;
     const left = Math.min(64, plot.width * 0.21);

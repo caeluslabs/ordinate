@@ -85,7 +85,7 @@ export interface SeriesInteractionMeta {
   readonly baseLineStroke?: string;
   readonly backgroundColor?: string;
   readonly markerlessAnchors?: Pick<
-    ReadonlyMap<number, { readonly x: number; readonly y: number }>,
+    ReadonlyMap<number, { readonly x: number; readonly y: number; readonly color?: string }>,
     'size' | 'get' | 'has'
   >;
 }
@@ -146,6 +146,8 @@ export interface SeriesAnchorColumns {
   /** Projected x coordinates are monotone across the entire series. */
   readonly ordered?: boolean;
   readonly keys?: readonly Key[];
+  readonly keyOffset?: number;
+  readonly colors?: readonly string[];
 }
 
 export interface AnchorColumns {
@@ -166,6 +168,7 @@ export interface AnchorColumns {
   readonly seriesColors: readonly string[];
   readonly colors?: readonly (string | undefined)[];
   readonly keys?: readonly (Key | undefined)[];
+  readonly keyOffset?: number;
   readonly pieTotals?: Float64Array;
 }
 
@@ -185,6 +188,7 @@ export interface ChartNormalizeContext {
   readonly sharedData?: readonly AnyRow[] | undefined;
   readonly legend: NormalizedLegend;
   readonly tooltip: NormalizedTooltip;
+  readonly types?: readonly string[];
 }
 
 export interface SeriesNormalizeContext {

@@ -28,7 +28,7 @@ export function createTooltipOverlay(
       const tip = (tipEl ??= createOverlay(
         'z-index:10;padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
           'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
-          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:260px;',
+          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:min(260px,calc(100% - 12px));overflow:hidden;',
       ));
       if (state.guide) {
         const g = state.guide;
@@ -54,7 +54,8 @@ export function createTooltipOverlay(
         tip.style.whiteSpace = 'pre-line';
         tip.textContent = state.text;
       } else {
-        tip.style.whiteSpace = 'nowrap';
+        tip.style.whiteSpace = 'normal';
+        tip.style.overflowWrap = 'anywhere';
         if (state.title !== undefined) {
           const head = appendElement(tip, 'div');
           head.style.cssText = 'font-weight:600;margin-bottom:3px;';
@@ -73,7 +74,8 @@ export function createTooltipOverlay(
             lbl.textContent = r.label;
           }
           const val = appendElement(line, 'span');
-          val.style.cssText = 'margin-left:auto;font-weight:600;padding-left:8px;';
+          val.style.cssText =
+            'margin-left:auto;font-weight:600;padding-left:8px;white-space:nowrap;';
           val.textContent = r.value;
         }
       }
@@ -86,6 +88,9 @@ export function createTooltipOverlay(
         tip.offsetHeight,
         state.width,
         state.height,
+        12,
+        6,
+        state.preferAbove,
       );
       tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
     },

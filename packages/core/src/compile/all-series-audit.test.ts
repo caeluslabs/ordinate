@@ -304,10 +304,110 @@ describe('all 13 chart types consistency audit', () => {
       await chart.flush();
       const exported = await chart.export('svg');
       expect(exported).toContain('<svg');
+      expect(exported).not.toMatch(/\bundefined\b|\bNaN\b/);
       chart.dispose();
       expect(type.length).toBeGreaterThan(0);
     },
   );
+
+  it('enforces consistent Chart API validation, Date immutability, ISO ranges, heatmap theme palette, and states checks', async () => {
+    // 1. Vertical boxplot whiskers contain no undefined/NaN coordinates
+    const bp = makeHeadlessChart({
+      type: 'boxplot',
+      labels: ['A'],
+      data: [[1, 2, 3, 4, 5]],
+      animation: false,
+    });
+    const bpSvg = await bp.chart.export('svg');
+    expect(bpSvg).not.toMatch(/\bundefined\b|\bNaN\b/);
+    bp.chart.dispose();
+
+    // 2. rangeArea & rangeBar accept ISO strings on time value axes (record encode)
+    const ra = makeHeadlessChart({
+      type: 'rangeArea',
+      data: [
+        { x: 'A', lo: '2026-01-01T00:00:00Z', hi: '2026-01-02T00:00:00Z' },
+        { x: 'B', lo: '2026-01-03T00:00:00Z', hi: '2026-01-04T00:00:00Z' },
+      ],
+      encode: { x: 'x', low: 'lo', high: 'hi' },
+      axes: { y: { type: 'time' } },
+      animation: false,
+    } as never);
+    expect(await ra.chart.export('svg')).toContain('<path');
+    ra.chart.dispose();
+
+    // 3. Rejects invalid states style keys on candlestick/boxplot/waterfall/gauge
+    expect(() =>
+      makeHeadlessChart({
+        type: 'candlestick',
+        data: [['Mon', 10, 15, 8, 13]],
+        states: { hover: { risingColor: '$missing' } },
+      } as never),
+    ).toThrow(/unknown|invalid|risingColor/i);
+
+    // 4. Rejects invalid event names, export options, shorthand type change, and category annotations
+    const bar = makeHeadlessChart({
+      type: 'bar',
+      labels: ['A', 'B'],
+      data: [10, 20],
+      animation: false,
+    });
+    expect(() => bar.chart.on('hover' as never, () => {})).toThrow(/event/i);
+    await expect(bar.chart.export('svg', { scale: 2 } as never)).rejects.toThrow(/scale|export/i);
+    await expect(bar.chart.export('svg', null as never)).rejects.toThrow();
+    expect(() => bar.chart.update({ type: 'line' } as never)).toThrow(/replace/);
+    expect(() =>
+      bar.chart.update({ annotations: [{ id: 'a1', type: 'line', axis: 'x', value: 1 }] }),
+    ).toThrow(/category/i);
+    bar.chart.dispose();
+
+    // 5. Heatmap honors inline theme.palette
+    const hm = makeHeadlessChart({
+      labels: ['C1', 'C2'],
+      theme: { palette: ['#111111', '#eeeeee'] },
+      series: [{ type: 'heatmap', data: [0, 10] }],
+      animation: false,
+    });
+    const hmSvg = await hm.chart.export('svg');
+    expect(hmSvg).toContain('#111111');
+    expect(hmSvg).toContain('#eeeeee');
+    hm.chart.dispose();
+
+    // 6. Pie-only rejects axes; line rejects string y values
+    expect(() =>
+      makeHeadlessChart({
+        type: 'pie',
+        data: [{ name: 'A', value: 10 }],
+        axes: { x: { title: 'Nope' } },
+      } as never),
+    ).toThrow(/axes/i);
+    expect(() =>
+      makeHeadlessChart({
+        type: 'line',
+        data: [{ x: 'A', y: 'bad' }],
+        encode: { x: 'x', y: 'y' },
+      } as never),
+    ).toThrow(/linear or log/i);
+
+    // 7. Combo chart with labels + encoded waterfall/boxplot succeeds
+    const combo = makeHeadlessChart({
+      labels: ['A', 'B'],
+      series: [
+        { type: 'bar', data: [10, 20] },
+        {
+          type: 'waterfall',
+          data: [
+            { s: 'A', d: 5 },
+            { s: 'B', d: 10 },
+          ],
+          encode: { x: 's', y: 'd' },
+        },
+      ],
+      animation: false,
+    } as never);
+    expect(await combo.chart.export('svg')).toContain('<svg');
+    combo.chart.dispose();
+  });
 
   it.each(ALL_FIXTURES)(
     '$type eagerly rejects missing color tokens in constructor and atomically preserves previous model on update()',

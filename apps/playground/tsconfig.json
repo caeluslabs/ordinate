@@ -1,9 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
     "paths": {
       "@caelushq/ordinate": ["../../packages/core/src/index.ts"],
-      "@caelushq/ordinate/internal": ["../../packages/core/src/internal.ts"]
+      "@caelushq/ordinate/internal": ["../../packages/core/src/internal.ts"],
+      "@caelushq/ordinate/react": ["../../packages/core/src/entries/react.ts"],
+      "@caelushq/ordinate/server": ["../../packages/core/src/entries/server.ts"],
+      "@caelushq/ordinate/core": ["../../packages/core/src/entries/core.ts"],
+      "@caelushq/ordinate/series": ["../../packages/core/src/entries/series.ts"],
+      "@caelushq/ordinate/components": ["../../packages/core/src/entries/components.ts"],
+      "@caelushq/ordinate/renderers": ["../../packages/core/src/entries/renderers.ts"]
     }
   },
   "include": ["src"]

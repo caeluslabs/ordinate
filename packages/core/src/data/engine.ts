@@ -327,6 +327,16 @@ export function prepareData(
       invalidOption(`Histogram requires linear axes, got '${type}'`, `axes.${axisId}.type`);
     }
     if (
+      type !== 'linear' &&
+      type !== 'log' &&
+      bindings.some((b) => b.isValue && b.series.type === 'line')
+    ) {
+      invalidOption(
+        `Line values require a linear or log axis, got '${type}'`,
+        `axes.${axisId}.type`,
+      );
+    }
+    if (
       type === 'log' &&
       bindings.some((b) => b.isValue && b.series.spec.type !== 'pie' && b.series.spec.stack)
     ) {
@@ -480,6 +490,15 @@ export function prepareData(
       throw new OrdinateError('unsupported', 'Zoom needs a bound time, linear, or log axis', {
         path: `zoom.axes[${i}]`,
       });
+  });
+  options.annotations.forEach((ann, i) => {
+    if (axes.get(ann.axis)?.type === 'category') {
+      throw new OrdinateError(
+        'unsupported',
+        `Line annotations are not supported on category axis '${ann.axis}'`,
+        { path: `annotations[${i}].axis` },
+      );
+    }
   });
   return { tables, axes, adjustments };
 }
