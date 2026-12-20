@@ -1,4 +1,4 @@
-import { disposedError, OrdinateError } from '../diagnostics/errors.js';
+import { disposedError, fail, OrdinateError } from '../diagnostics/errors.js';
 import { arcPath, markerPath, normalizeCornerRadii } from '../scene/geometry.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { RectNode, Scene, SceneNode } from '../scene/types.js';
@@ -233,7 +233,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
     measurer,
     mount(container: HTMLElement, init: AdapterInit) {
       live();
-      if (canvas) throw new OrdinateError('invalid-option', 'This adapter is already mounted');
+      if (canvas) fail('invalid-option', 'This adapter is already mounted');
       dpr = init.devicePixelRatio > 0 ? init.devicePixelRatio : 1;
       canvas = makeCanvas();
       canvas.style.display = 'block';
@@ -270,7 +270,7 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
     async toBlob(request: RasterRequest) {
       live();
       const source = request.scene ?? scene;
-      if (!source) throw new OrdinateError('not-rendered', 'Nothing has been rendered yet');
+      if (!source) fail('not-rendered', 'Nothing has been rendered yet');
       const out = makeCanvas();
       out.width = px(source.width, request.scale);
       out.height = px(source.height, request.scale);
@@ -312,6 +312,6 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const context = canvas.getContext('2d');
-  if (!context) throw new OrdinateError('unsupported', 'Canvas 2D is not available');
+  if (!context) fail('unsupported', 'Canvas 2D is not available');
   return context;
 }

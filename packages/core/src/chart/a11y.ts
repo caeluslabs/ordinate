@@ -33,6 +33,11 @@ export interface AriaDataTable {
 
 /** Renderer-agnostic ARIA state applied to the container element by `HostEnvironment`. */
 export interface AriaHostState {
+  legend?: {
+    items: import('../layout/types.js').LegendLayout['items'];
+    hidden: ReadonlySet<string>;
+    activate: (x: number, y: number) => void;
+  };
   readonly role: 'img' | 'group' | 'region';
   readonly roleDescription: string;
   readonly label: string;

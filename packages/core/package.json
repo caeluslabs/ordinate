@@ -6,7 +6,10 @@
   "type": "module",
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/api/check.ts"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

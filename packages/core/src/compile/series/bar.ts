@@ -1,7 +1,7 @@
 import { rectMarks } from './rect-marks.js';
 import { categoryKey } from '../../data/category.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { isFiniteNum, words } from '../../normalize/validate.js';
+import { isFiniteNum } from '../../normalize/validate.js';
 import type { SeriesCompiler } from '../series-compiler.js';
 import {
   linearBaseline,
@@ -10,22 +10,17 @@ import {
   CART_ENCODE_KEYS,
   checkBarPieStyle,
 } from './helpers.js';
-import { initGroups, parseBand, finalizeGroup, bandSlot } from './bands.js';
+import { bandNormalizer, bandSlot } from './bands.js';
 
 /** Registered Scene IR compiler for cartesian `bar` series (vertical, horizontal, dodged, stacked). */
 export const barSeriesCompiler: SeriesCompiler = {
   type: 'bar',
-  normalizer: {
-    extraKeys: /* @__PURE__ */ words('color style encode axis orientation stack stackMode'),
+  normalizer: /* @__PURE__ */ bandNormalizer('bar', {
     traits: { dodge: true, includeZero: true, linearValue: true },
-    cartesian: true,
     stackable: true,
     encodeKeys: CART_ENCODE_KEYS,
     allowPoints: true,
     checkStyle: checkBarPieStyle,
-    initChart: initGroups,
-    parseSeries: (ctx) => parseBand(ctx, 'bar'),
-    finalizeSeries: finalizeGroup,
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'bar' }>;
       const horiz = spec.orientation === 'horizontal';
@@ -45,7 +40,7 @@ export const barSeriesCompiler: SeriesCompiler = {
         horiz,
       );
     },
-  },
+  }),
   compile: /* @__PURE__ */ cartesianCompiler('bar', (ctx, barSpec, catBuilt, valBuilt, horiz) => {
     const { table, series: s, adjustments } = ctx;
     if (valBuilt.kind !== 'linear') return;

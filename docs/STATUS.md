@@ -2,11 +2,13 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-20 (package version 0.12.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-20 (package version 0.12.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Accessibility and browser compatibility
+
+Interactive legends expose native toggle buttons when keyboard accessibility is enabled. Tab reaches each item, and Enter or Space toggles it while preserving focus even if all items are hidden. Pointer tooltips support hover and Escape. The gallery offers a higher contrast categorical palette on white. The default theme stays unchanged. See the [performance follow-up](BENCHMARKS.md#post-0121-performance-review) for the latest measurements.
 
 The [WCAG 2.2 readiness audit](accessibility-audit.md) records the cross-browser results and outstanding manual checks. The gallery and React demos include skip links, visible focus, accessible error feedback and additional chart alternatives. The library dismisses pointer tooltips with Escape and recognizes touch clicks on WebKit. Mixed and cancelled gestures no longer trigger accidental zoom. See the [Linux performance history review](BENCHMARKS.md#december-20-linux-performance-history-review) for the release bundle increase and timing comparisons.
 
@@ -20,19 +22,21 @@ The [30-minute Chromium run](BENCHMARKS.md#0110-real-time-streaming-verification
 
 ## Bundle size (`pnpm size`)
 
+The [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
+
 Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. Root and `/all` include transitions. For `/core`, register `animate` from `/components` to enable transitions. Explicitly enabling animation without registration raises an error at `animation`. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     102,860 B |     103,025 B |    396,923 B |        103,936 B |              911 B |
-| `dist/core.js`       |      50,335 B |      50,310 B |    190,821 B |         51,200 B |              890 B |
-| `dist/series.js`     |      34,082 B |      34,103 B |    134,183 B |         34,816 B |              713 B |
-| `dist/components.js` |      28,651 B |      28,810 B |    103,907 B |         29,440 B |              630 B |
-| `dist/renderers.js`  |       7,835 B |       8,931 B |     30,087 B |          9,216 B |              285 B |
-| `dist/all.js`        |     102,863 B |     103,028 B |    396,935 B |        103,936 B |              908 B |
-| `dist/server.js`     |      63,662 B |      63,688 B |    245,572 B |         64,512 B |              824 B |
-| `dist/react.js`      |     103,940 B |     104,102 B |    401,628 B |        104,960 B |              858 B |
-| `dist/internal.js`   |     105,179 B |     105,343 B |    405,773 B |        106,240 B |              897 B |
+| `dist/index.js`      |     102,860 B |      99,685 B |    363,322 B |        103,936 B |            4,251 B |
+| `dist/core.js`       |      50,335 B |      48,616 B |    174,625 B |         51,200 B |            2,584 B |
+| `dist/series.js`     |      34,082 B |      33,215 B |    123,636 B |         34,816 B |            1,601 B |
+| `dist/components.js` |      28,651 B |      27,978 B |     95,407 B |         29,440 B |            1,462 B |
+| `dist/renderers.js`  |       7,835 B |       8,637 B |     27,568 B |          9,216 B |              579 B |
+| `dist/all.js`        |     102,863 B |      99,687 B |    363,334 B |        103,936 B |            4,249 B |
+| `dist/server.js`     |      63,662 B |      61,650 B |    225,627 B |         64,512 B |            2,862 B |
+| `dist/react.js`      |     103,940 B |     100,719 B |    367,755 B |        104,960 B |            4,241 B |
+| `dist/internal.js`   |     105,179 B |     101,930 B |    371,953 B |        106,240 B |            4,310 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -61,12 +65,12 @@ Measured locally on macOS arm64 (Node v22.23.5, esbuild 0.28.2, gzip level 9) af
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 70,585 B |   70,700 B |          183,000 B |         71,680 B |              980 B |
-| Bar + Canvas                        | 37,904 B |   37,879 B |           96,475 B |         39,936 B |            1,305 B |
-| Line + Canvas                       | 41,020 B |   41,022 B |          103,774 B |         43,008 B |            1,278 B |
-| Bar + Canvas + tooltip              | 41,070 B |   41,099 B |          104,481 B |         43,008 B |            1,251 B |
-| Bar + Canvas + a11y                 | 41,220 B |   41,194 B |          103,939 B |         43,264 B |            1,306 B |
-| Bar + Canvas + four core components | 37,989 B |   37,955 B |           96,711 B |         39,936 B |            1,314 B |
+| Root                                | 70,585 B |   71,001 B |          182,671 B |         71,680 B |              679 B |
+| Bar + Canvas                        | 37,904 B |   37,903 B |           96,168 B |         39,936 B |            1,281 B |
+| Line + Canvas                       | 41,020 B |   41,077 B |          103,502 B |         43,008 B |            1,223 B |
+| Bar + Canvas + tooltip              | 41,070 B |   41,180 B |          104,396 B |         43,008 B |            1,170 B |
+| Bar + Canvas + a11y                 | 41,220 B |   41,445 B |          104,227 B |         43,264 B |            1,055 B |
+| Bar + Canvas + four core components | 37,989 B |   37,989 B |           96,404 B |         39,936 B |            1,280 B |
 
 #### P0–P2 sprint (streaming/zoom fixes, 13-chart audit, `/server` & `/react`) PR justification for size review
 
@@ -92,7 +96,7 @@ Local gzip measurements compare the pre-change build with the optimized implemen
 
 #### Standalone browser build
 
-`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies a byte-for-byte round trip and enforces **less than 66,560 B**. The local gzip copy is **65,188 B**, leaving 1,372 B below 66,560 B. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, gzip file and license. The npm consumer check still uses esbuild and Node gzip level 9.
+`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies that both compressed variants round-trip to the original JavaScript. The local gzip copy measures **65,578 B**, leaving 982 B below the 66,560 B limit. The Brotli copy measures **59,079 B**. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, compressed copies and license. The npm consumer check still uses esbuild and Node gzip level 9.
 
 #### December 18 lifecycle and performance follow-up
 
@@ -245,7 +249,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Chart controller (`src/chart/chart.ts`, `patch.ts`):** `Chart`, `defineOptions`, synchronous atomic `update()` (including eager `$token` validation across `series[].states`, dynamic `ResizeObserver` & keyboard listener sync, and shorthand `null`-reset patching tested in `patch.test.ts`), `replace()`, `getOption()`, scoped `on()` returning idempotent unsubscribe (no `off()`), `resize()`, `flush()`, `export('svg' | 'png' | 'jpeg' | 'webp')`, `dispose()`.
 - **Canvas adapter & host (`src/adapter/`):** `GraphicsAdapter` contract, `createCanvasAdapter` / `drawScene` (DPR scaling + dynamic DPR backing-store refresh via `resize(w, h, dpr)`, `roundRect` + `arcTo` fallback, rotated text, raster export), `createBrowserHost` (DOM isolation, dynamic `observeDpr` re-arming `(resolution: <dpr>dppx)` media queries across DPR increases/decreases while respecting explicit `init.devicePixelRatio` overrides, inline cursor restoration on `setCursor('')` and `dispose()`). Both `canvas-adapter.ts` and `dom-host.ts` have headless unit tests (`canvas-adapter.test.ts`, `dom-host.test.ts`).
 - **Registry (`src/registry/`):** Instance-based `createRegistry()` with transactional batches and nested plugin savepoints; shared `Chart.use(...)` reserves built-in IDs across package entries, expands each successful plugin once, and synchronizes only committed registrations to chart instances (#48). Identical definitions remain idempotent; standalone registries are independent; no implicit registrations on import.
-- **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball; ESM code splitting preserves `Chart`/`OrdinateError` runtime identity across `.`, `./core`, `./all`, and `./internal` while emitting standalone per-entry `.d.{ts,cts}` without private hashed DTS chunks; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies exact public ESM/CJS/DTS exports, checks for internal type leaks, exercises runtime bindings, and verifies `esbuild` consumer bundle tree-shaking.
+- **Packaging & CI checks:** `packages/core/README.md` + `packages/core/LICENSE` included in npm tarball; ESM code splitting preserves `Chart`/`OrdinateError` runtime identity across `.`, `./core`, `./all`, and `./internal` while emitting per-entry `.d.{ts,cts}` files with stable relative imports and no hashed declaration chunks; `scripts/check-dist.mjs` (`pnpm check:dist`) verifies exact public ESM/CJS/DTS exports, checks for internal type leaks, exercises runtime bindings, and verifies `esbuild` consumer bundle tree-shaking.
 - **Browser performance and pixel regression (#57):** Built-ESM Chromium geometry baselines at DPR 1/2, independent winding/color perturbations and modular accessibility checks; opt-in 1k/10k/100k (1M stress) real Canvas workload with commit, frame-opportunity, readback, long-task and post-GC heap observations. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).
 - **Real-browser smoke suite (`e2e/*.spec.ts`):** Playwright tests in Chromium, Firefox and WebKit (`pnpm test:e2e`; CI job `browser` runs the full suite on Chromium and the engine-sensitive specs `accessibility`, `mobile-touch`, `fill-rule` and `react-playground` on WebKit (PRs) and Firefox (pushes to `main`), with packed React 18/19 checks inside Chromium) verifying gallery filters, data edits and palette cycling, rounded pie and donut rendering, live streaming (`stream.maxPoints`, single/batch `append()`, window editing), dense 5,000-point zoom presets (`setZoom()`, `resetZoom()`, `'zoom'` event readout), code copying, responsive previews in light mode, live Canvas 2D pixel output at `2×` DPR, dynamic DPR decrease/increase (`2×` → `1×` → `3×`) backing-store refresh & CSS hit testing, zero console/page errors, curve toggle (`smooth` → `step` → `linear`), hover tooltips + crosshair clamping, multi/single selection & `states`, legend toggling, Canvas ↔ SVG parity without layout shift, real PNG (`toBlob`) & SVG downloads, ARIA roles/`dataTable`/keyboard navigation, and `prefers-reduced-motion`. `@playwright/test` is a root `devDependency` only (core remains zero runtime dependencies).
 - **Golden-master fixtures & benchmark suite (`src/compile/golden-master.test.ts`, `scripts/bench.mjs`, `docs/BENCHMARKS.md`):** 45 frozen deterministic SVG snapshot fixtures across all supported chart types/components, separate Scene IR semantic checks, and reproducible `1k`/`10k`/`100k` benchmarks (`pnpm bench`).
@@ -284,8 +288,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Verify keyboard alternatives for interactive legends, hover content, mark contrast and physical device behavior using the accessibility audit checklist.
-2. Profile shared core and Canvas bundle growth, million-point resize and replacement. Recheck streaming and zoom after three comparable prior main builds are available. Only one matched the release.
+1. Verify assistive technology announcements for legend buttons, magnified hover content, adjacent mark contrast and physical device behavior using the accessibility audit checklist.
+2. Profile shared core and Canvas bundle growth, million-point resize and replacement. Recheck streaming and zoom after three comparable prior main builds are available. Two prior samples matched the latest run.
 3. Further capabilities under consideration include other A5 types and a live SVG renderer.
 
 The browser pixel tests and reference performance harness (#57) are implemented. The hover benchmark dispatches a primary mouse pointer so the multi-touch filter accepts it. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

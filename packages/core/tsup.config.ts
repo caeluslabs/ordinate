@@ -1,3 +1,5 @@
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { defineConfig } from 'tsup';
 
 const entries = {
@@ -19,14 +21,36 @@ const base = {
   external: ['react'],
 };
 
-// Emit JS with `splitting: true` so shared core classes (`Chart`, `OrdinateError`) keep runtime
-// identity across subpaths while unregistered compilers tree-shake cleanly, and generate each `.d.{ts,cts}`
-// independently so zero private hashed `.d.ts` chunks leak.
+// Share runtime classes across subpaths. Give the declaration bundler a stable,
+// private entry for the common contract so ESM and CJS can each reuse it.
 export default defineConfig([
-  { ...base, splitting: true, dts: false, sourcemap: true, entry: { ...entries } },
-  ...Object.entries(entries).map(([name, path]) => ({
+  {
+    ...base,
+    minifySyntax: true,
+    splitting: true,
+    dts: false,
+    sourcemap: true,
+    // ESM and CJS maps resolve the same packaged TypeScript files.
+    esbuildOptions(options) {
+      options.sourcesContent = false;
+    },
+    entry: { ...entries },
+    // tsup's CJS splitter embeds the absolute build path for its generated wrapper.
+    async onSuccess() {
+      for (const name of await readdir('dist')) {
+        if (!name.endsWith('.cjs.map')) continue;
+        const path = 'dist/' + name;
+        const map = JSON.parse(await readFile(path, 'utf8')) as { file: string; sources: string[] };
+        const file = basename(map.file);
+        map.sources = map.sources.map((source) => (source === map.file ? file : source));
+        map.file = file;
+        await writeFile(path, JSON.stringify(map));
+      }
+    },
+  },
+  {
     ...base,
     dts: { only: true },
-    entry: { [name]: path },
-  })),
+    entry: { ...entries, contract: 'src/api/ordinate-api.d.ts' },
+  },
 ]);

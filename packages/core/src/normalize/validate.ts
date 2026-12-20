@@ -1,5 +1,5 @@
 import type { Category, Color, GraphicStyle, ThemeOptions } from '../api/ordinate-api.js';
-import { invalidOption, OrdinateError, type ErrorCode } from '../diagnostics/errors.js';
+import { invalidOption, fail, type ErrorCode } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { isPlainObject } from './option-object.js';
 import type { AnyRow, ParsedColorToken } from './types.js';
@@ -19,9 +19,7 @@ export function defined<T extends object>(value: T): T {
   return value;
 }
 
-export function fail(code: ErrorCode, message: string, path?: string): never {
-  throw new OrdinateError(code, message, path ? { path } : {});
-}
+export { fail };
 
 export function checkEnum<T extends string>(
   value: unknown,
@@ -165,9 +163,11 @@ export const GRAPHIC_STYLE_SCHEMA: ObjectSchema = {
   ...BASE_STYLE_SCHEMA,
 };
 
-export function checkGraphicStyle(value: unknown, path: string): GraphicStyle {
-  return checkSchema(value, GRAPHIC_STYLE_SCHEMA, 'style property', path) as GraphicStyle;
+export function styleValidator<T = GraphicStyle>(schema: ObjectSchema) {
+  return (value: unknown, path: string) => checkSchema(value, schema, 'style property', path) as T;
 }
+
+export const checkGraphicStyle = /* @__PURE__ */ styleValidator(GRAPHIC_STYLE_SCHEMA);
 
 export function checkStyleOption(
   value: unknown,

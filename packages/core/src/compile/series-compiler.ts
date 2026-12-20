@@ -143,6 +143,8 @@ export interface SeriesAnchorColumns {
   readonly dataIndices: Int32Array;
   /** Single uninterrupted series in source order. */
   readonly identity?: boolean;
+  /** Computed during coordinate rounding against the current plot. */
+  readonly overflows?: boolean;
   /** Projected x coordinates are monotone across the entire series. */
   readonly ordered?: boolean;
   readonly keys?: readonly Key[];

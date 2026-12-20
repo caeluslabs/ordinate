@@ -18,9 +18,13 @@ export class OrdinateError extends Error {
   }
 }
 
+export function fail(code: ErrorCode, message: string, path?: string, cause?: unknown): never {
+  throw new OrdinateError(code, message, { ...(path && { path }), cause });
+}
+
 /** Report an invalid option at its original path, including any validation cause. */
 export function invalidOption(message: string, path?: string, cause?: unknown): never {
-  throw new OrdinateError('invalid-option', message, { ...(path && { path }), cause });
+  fail('invalid-option', message, path, cause);
 }
 
 export const disposedError = () => new OrdinateError('disposed', 'The chart has been disposed');

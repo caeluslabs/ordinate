@@ -2,6 +2,55 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Distribution size review
+
+These local measurements compare the same working tree before and after the distribution changes, including the accessibility and geometry work in both builds. The npm tarball includes declarations and debugging files. The consumer rows measure JavaScript bundled into an application.
+
+| Measurement              |      Before |       After |
+| ------------------------ | ----------: | ----------: |
+| npm tarball              |   684,973 B |   551,408 B |
+| Unpacked package         | 2,892,706 B | 2,134,190 B |
+| Reachable root ESM, gzip |    99,915 B |    99,685 B |
+| Minified root            |   184,051 B |   182,671 B |
+| Minified root, gzip      |    71,129 B |    71,001 B |
+| Bar + Canvas, gzip       |    37,967 B |    37,903 B |
+| Line + Canvas, gzip      |    41,144 B |    41,077 B |
+| Standalone, gzip         |    65,667 B |    65,578 B |
+| Standalone, Brotli       |           — |    59,079 B |
+
+Reproduce with `pnpm build`, `npm pack --dry-run --ignore-scripts --json` inside `packages/core`, then `pnpm size`, `pnpm check:dist`, `node scripts/bench-component-bundles.mjs` and `pnpm build:standalone` at the root. Keep the package's `src` directory alongside `dist` when copying source maps for debugging. Brotli savings require HTTP content negotiation.
+
+Sharing the type contract and source files accounts for most of the tarball savings. Consolidating validation, series normalization, streaming and lifecycle code reduced all 13 single-chart Canvas fixtures by 46–90 B gzip. A second Terser pass increased the root to 71,277 B gzip. An alternative minifier configuration retained extra code in the bar fixture, increasing it to 56,452 B. Both experiments were discarded. The earlier roughly 3 KB increase in the full consumer import remains largely unresolved.
+
+## Post-0.12.1 performance review
+
+[Linux run 50613748717](https://github.com/caeluslabs/ordinate/actions/runs/50613748717) ends at `7da5db6` and contains 29 main builds. Four earlier builds match the Linux AMD EPYC 9V74, Node 22.24.0 and Chromium 160.0.8195.19 environment. No timing or memory measure with three prior samples crossed the warning threshold.
+
+| Workload                       | Prior median |    Latest | Prior samples |
+| ------------------------------ | -----------: | --------: | ------------: |
+| Million-point resize           |     50.75 ms |   50.2 ms |             4 |
+| Million-point replacement      |      45.7 ms |   45.5 ms |             4 |
+| Million-point line compilation |     36.48 ms |  34.22 ms |             4 |
+| Mounted heap                   |    86.02 MiB | 86.04 MiB |             4 |
+| Reorder 20k marks              |      7.24 ms |   8.29 ms |             3 |
+| Scatter wheel zoom p95         |      4.35 ms |    5.4 ms |             2 |
+| Streaming commit p95           |       1.9 ms |    1.9 ms |             2 |
+
+Watch the 14% reconciliation increase and the 24% scatter wheel increase. Scatter has only two earlier comparable samples. The root consumer measured 70,987 B gzip, 106 B above the 0.12.0 Linux reading.
+
+### Local experiments
+
+The local Apple M4 comparison uses `node scripts/bench-browser.mjs --stress` on a clean build of `7da5db6` and the revised line compiler. Each run uses one warmup and five samples. Dense markerless lines now check clip bounds while rounding, avoiding a second coordinate scan. Min/max sampling keeps extrema in local variables. The full-resolution interaction columns remain available.
+
+| Million-point commit | Before p50 | After p50 | Before p95 | After p95 |
+| -------------------- | ---------: | --------: | ---------: | --------: |
+| Resize               |    15.8 ms |   12.3 ms |    17.2 ms |   16.1 ms |
+| Replacement          |    16.5 ms |   17.4 ms |    19.5 ms |   17.5 ms |
+
+Repeating in reverse order yielded resize p50 of 14.0 → 12.1 ms and p95 of 14.9 → 12.6 ms. Replacement p50 moved from 15.8 to 14.5 ms and p95 from 18.3 to 17.9 ms. Resize improved both times. The replacement median varied in direction, so there is no consistent median improvement. Both local medians were already below target. Remeasure on comparable Linux hardware before concluding either target has been reached there.
+
+Syntax minification alone reduced local reachable root ESM from 103,025 to 99,482 B gzip. After the accessibility and geometry changes, before the distribution work, the result was 99,915 B, saving 3,110 B. The separately bundled npm root moved from 70,700 to 70,652 B with syntax minification alone and to 71,129 B including the new behavior. The consumer already minifies its inputs. Its earlier ~3 KB growth remains unresolved. All fixtures, limits and baselines remain unchanged.
+
 ## December 20 Linux performance history review
 
 Reviewed the 25 successful main builds in [run 50538573202](https://github.com/caeluslabs/ordinate/actions/runs/50538573202), ending with the 0.12.0 release commit `a60df25`. Download the `performance-history` artifact and read `history.json`. For timings, filter by the latest entry's exact environment and exclude its SHA. The three earlier matches were `5f7cef3`, `686babb` and `2cf4c2c` on AMD EPYC 9V74, Linux x64, Node 22.24.0 and Chromium 160.0.8195.19.

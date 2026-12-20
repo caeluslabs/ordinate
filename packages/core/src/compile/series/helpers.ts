@@ -7,7 +7,7 @@ import {
   BASE_STYLE_SCHEMA,
   checkNumber,
   defined,
-  checkSchema,
+  styleValidator,
   checkStyleOption,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
@@ -113,15 +113,14 @@ const BAR_PIE_STYLE_SCHEMA: ObjectSchema = {
   borderRadius: vNum0,
 };
 
-export function checkBarPieStyle(value: unknown, path: string): BarStyle {
-  return checkSchema(value, BAR_PIE_STYLE_SCHEMA, 'style property', path) as BarStyle;
-}
+export const checkBarPieStyle = /* @__PURE__ */ styleValidator<BarStyle>(BAR_PIE_STYLE_SCHEMA);
+const checkStroke = /* @__PURE__ */ styleValidator<LineStyle>(BASE_STYLE_SCHEMA);
 
 export function checkLineStyle(value: unknown, path: string): LineStyle {
   if (isPlainObject(value) && value['fill'] !== undefined) {
     invalidOption("Use 'area.style.fill' for lines", joinPath(path, 'fill'));
   }
-  return checkSchema(value, BASE_STYLE_SCHEMA, 'style property', path) as LineStyle;
+  return checkStroke(value, path);
 }
 
 export function normalizeArea(

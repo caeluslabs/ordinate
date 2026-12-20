@@ -8,7 +8,7 @@ import {
   checkColor,
   checkString,
   checkNumber,
-  checkSchema,
+  styleValidator,
   checkUnknownKeys,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
@@ -64,8 +64,7 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
         return `${format(v, fmt)} (${pct}%)`;
       },
     },
-    checkStyle: (value, path) =>
-      checkSchema(value, GAUGE_STYLE_SCHEMA, 'style property', path) as GaugeStyle,
+    checkStyle: /* @__PURE__ */ styleValidator(GAUGE_STYLE_SCHEMA),
     checkStateStyle: checkBarPieStyle,
     initChart({ input, sharedData, tooltip }) {
       if (input['axes'] !== undefined) invalidOption('Gauge does not support axes', 'axes');

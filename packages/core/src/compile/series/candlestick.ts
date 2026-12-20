@@ -10,7 +10,7 @@ import {
   checkColor,
   checkNumber,
   checkPositive,
-  checkSchema,
+  styleValidator,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
@@ -20,7 +20,7 @@ import {
 import { styleColor } from './style-color.js';
 import { mapCoord, round, type SeriesCompiler } from '../series-compiler.js';
 import { cartesianCompiler, cartesianCompose, checkBarPieStyle } from './helpers.js';
-import { initGroups, parseBand, finalizeGroup, bandSlot, spacedBand } from './bands.js';
+import { bandNormalizer, bandSlot, spacedBand } from './bands.js';
 
 const CANDLESTICK_ENCODE_KEYS = /* @__PURE__ */ words('x open high low close');
 
@@ -66,23 +66,17 @@ function validateOhlc(
 /** Registered Scene IR compiler for cartesian `candlestick` series. */
 export const candlestickSeriesCompiler: SeriesCompiler = {
   type: 'candlestick',
-  normalizer: {
-    extraKeys: /* @__PURE__ */ words('color style encode axis'),
+  normalizer: /* @__PURE__ */ bandNormalizer('candlestick', {
     traits: {
       dodge: true,
       clipBounded: true,
       valueHeader: 'OHLC',
       formatCell: /* @__PURE__ */ summaryCell('candlestick', CANDLESTICK_ENCODE_KEYS, 'O H L C'),
     },
-    cartesian: true,
-    checkStyle: (value, path) =>
-      checkSchema(value, CANDLESTICK_STYLE_SCHEMA, 'style property', path) as CandlestickStyle,
+    checkStyle: /* @__PURE__ */ styleValidator(CANDLESTICK_STYLE_SCHEMA),
     checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'candlestick' ? [spec.encode.low, spec.encode.high] : [],
-    initChart: initGroups,
-    parseSeries: (ctx) => parseBand(ctx, 'candlestick'),
-    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
       const { raw, path } = ctx;
       const p = (k: string) => joinPath(path, k);
@@ -139,7 +133,7 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
         spec.grouped ? [{ type: 'dodge' }] : [],
       );
     },
-  },
+  }),
   compile: /* @__PURE__ */ cartesianCompiler('candlestick', (ctx, csSpec, xBuilt, yBuilt) => {
     const { table, series: s, plot } = ctx;
     if (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log') return;

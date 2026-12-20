@@ -1,4 +1,4 @@
-import { OrdinateError } from '../diagnostics/errors.js';
+import { fail } from '../diagnostics/errors.js';
 import { words } from '../normalize/validate.js';
 import type { Registration } from './registry.js';
 
@@ -23,6 +23,6 @@ export function validateBuiltinRegistration({ kind, id, definition }: Registrati
   if (!isReserved) return;
   const marker = (definition as { [identity]?: BuiltinIdentity } | null | undefined)?.[identity];
   if (marker?.key !== `${kind}:${id}` || marker.definition !== definition) {
-    throw new OrdinateError('duplicate-id', `A ${kind} named '${id}' is reserved for Ordinate`);
+    fail('duplicate-id', `A ${kind} named '${id}' is reserved for Ordinate`);
   }
 }

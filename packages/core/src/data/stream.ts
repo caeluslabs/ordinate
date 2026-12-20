@@ -1,5 +1,5 @@
 import type { Category, Key } from '../api/ordinate-api.js';
-import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, fail } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { isPlainObject } from '../normalize/option-object.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
@@ -80,6 +80,8 @@ function createRing(
   const src = series.source;
   const enc = encOf(series);
   const isH = horizOf(series);
+  const catIndex = isH ? 1 : 0;
+  const valIndex = 1 - catIndex;
   const catF = isH ? enc.y : enc.x;
   const valF = isH ? enc.x : enc.y;
   const catAxisId = isH ? (series.axis?.y ?? 'y') : (series.axis?.x ?? 'x');
@@ -93,9 +95,11 @@ function createRing(
   const raw = new Array<unknown>(cap);
   const winY = [new Float64Array(cap), new Float64Array(cap)];
   let winX: Float64Array[] | null = null;
-  const extra: Record<string, unknown[]> | null = extraFields.length
-    ? Object.fromEntries(extraFields.map((f) => [f, new Array<unknown>(cap)]))
-    : null;
+  const extraColumns = (length: number): Record<string, unknown[]> | null =>
+    extraFields.length
+      ? Object.fromEntries(extraFields.map((f) => [f, new Array<unknown>(length)]))
+      : null;
+  const extra = extraColumns(cap);
 
   let head = 0;
   let len = 0;
@@ -192,15 +196,15 @@ function createRing(
     const start = Math.max(0, src.points.length - cap);
     if (src.columns && src.points.length > 0) {
       xMode = 1;
-      const cCol = isH ? src.columns[1] : src.columns[0];
-      const vCol = isH ? src.columns[0] : src.columns[1];
+      const cCol = src.columns[catIndex]!;
+      const vCol = src.columns[valIndex]!;
       for (let i = start; i < src.points.length; i++) {
         push(src.points[i], cCol[i]!, undefined, vCol[i]!);
       }
     } else {
       for (let i = start; i < src.points.length; i++) {
         const pt = src.points[i]!;
-        pushVal(pt, isH ? pt[1] : pt[0], isH ? pt[0] : pt[1]);
+        pushVal(pt, pt[catIndex], pt[valIndex]);
       }
     }
     seq = start;
@@ -243,13 +247,8 @@ function createRing(
       if (isPts && !Array.isArray(payload)) {
         invalidOption('Expected [x, y] tuple or array of tuples', 'append');
       }
-      const items: unknown[] = isPts
-        ? (payload as unknown[]).length === 0
-          ? []
-          : Array.isArray((payload as unknown[])[0])
-            ? (payload as unknown[])
-            : [payload]
-        : Array.isArray(payload)
+      const items: unknown[] =
+        Array.isArray(payload) && (!isPts || !payload.length || Array.isArray(payload[0]))
           ? payload
           : [payload];
       if (!items.length) return false;
@@ -290,10 +289,10 @@ function createRing(
           yv = it;
         } else if (isPts) {
           if (!Array.isArray(it) || it.length !== 2) invalidOption('Expected [x, y] tuple', at(i));
-          xv = isH ? it[1] : it[0];
-          yv = isH ? it[0] : it[1];
-          xS = `[${isH ? 1 : 0}]`;
-          yS = `[${isH ? 0 : 1}]`;
+          xv = it[catIndex];
+          yv = it[valIndex];
+          xS = `[${catIndex}]`;
+          yS = `[${valIndex}]`;
         } else {
           if (!isPlainObject(it)) invalidOption('Expected a record object', at(i));
           if (!(catF in it)) invalidOption(`Missing field '${catF}'`, at(i, `.${catF}`));
@@ -353,9 +352,7 @@ function createRing(
             invalidOption(`Invalid key '${kF}'`, at(i, `.${kF}`));
           }
           if (seen!.has(k)) {
-            throw new OrdinateError('duplicate-id', `Duplicate dataKey '${String(k)}'`, {
-              path: at(i, `.${kF}`),
-            });
+            fail('duplicate-id', `Duplicate dataKey '${String(k)}'`, at(i, `.${kF}`));
           }
           seen!.add(k);
         }
@@ -383,12 +380,10 @@ function createRing(
         : undefined;
       const rawData = new Array<unknown>(len);
       const cats = cat ? new Array<Category | undefined>(len) : undefined;
-      const exCopy: Record<string, unknown[]> | null = extra
-        ? Object.fromEntries(extraFields.map((f) => [f, new Array<unknown>(len)]))
-        : null;
+      const exCopy = extraColumns(len);
       let sizeMax = sF ? 0 : undefined;
       for (let i = 0; i < len; i++) {
-        const s = (head + i) % cap;
+        const s = slot(i);
         rawData[i] = raw[s];
         if (cats && cat) cats[i] = cat[s];
         if (exCopy && extra) {
@@ -473,17 +468,15 @@ function buildStore(rings: Map<string, Ring>): StreamStore {
         if (args.length < 2) invalidOption('Expected data to append', 'append');
         const ids = options.series.map((s) => s.id);
         if (!ids.includes(a)) {
-          throw new OrdinateError('invalid-binding', unknownMessage('series', a, ids), {
-            path: 'series',
-          });
+          fail('invalid-binding', unknownMessage('series', a, ids), 'series');
         }
         return append(a, b, options, axes);
       }
       if (options.series.length !== 1) {
-        throw new OrdinateError(
+        fail(
           'invalid-binding',
           'Specify a series id when appending to a multi-series chart',
-          { path: 'series' },
+          'series',
         );
       }
       return append(options.series[0]!.id, a, options, axes);

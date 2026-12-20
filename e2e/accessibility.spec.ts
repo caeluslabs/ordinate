@@ -131,8 +131,14 @@ test('skip navigation, opt out of slash, operate chart from keyboard and return 
 test('dismiss hover without moving the pointer or focusing the chart', async ({ page }) => {
   await page.goto('/');
   const card = page.locator('#basic-line');
-  await card.locator('canvas').hover();
+  await card.locator('canvas').scrollIntoViewIfNeeded();
+  const box = (await card.locator('canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   const tip = card.locator('.stage-layer [aria-hidden="true"]').filter({ hasText: /\d/ }).first();
+  await expect(tip).toBeVisible();
+  const message = await tip.innerText();
+  await tip.hover();
+  await expect(tip).toHaveText(message, { useInnerText: true });
   await expect(tip).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tip).toBeHidden();
@@ -158,4 +164,61 @@ test('zoom and pan without dragging using keyboard and buttons', async ({ page }
   await expect(status).not.toHaveText(before);
   await host.press('0');
   await expect(status).toHaveText('Full view');
+});
+
+for (const slug of ['grouped-bars', 'donut-devices']) {
+  test(
+    'keyboard legend hides and restores every item in ' + slug,
+    async ({ page, browserName }) => {
+      await page.goto('/');
+      const card = page.locator('#' + slug);
+      await card.getByRole('button', { name: 'Expand chart' }).click();
+      const host = card.locator('.stage-layer').first();
+      const buttons = host.getByRole('button');
+      await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
+      const count = await buttons.count();
+      expect(count).toBeGreaterThan(1);
+      await host.focus();
+      for (let i = 0; i < count; i++) {
+        await page.keyboard.press(
+          browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab',
+        );
+        const button = buttons.nth(i);
+        await expect(button).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await expect(button).toBeFocused();
+      }
+      await page.keyboard.press('Enter');
+      await expect(buttons.last()).toHaveAttribute('aria-pressed', 'true');
+      await expect(card.locator('.error')).toBeEmpty();
+    },
+  );
+}
+
+test('higher contrast colors can be applied and restored', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('#grouped-bars');
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await card.locator('[data-tab=palette]').click();
+  const colors = card.locator('.colors input[type=color]');
+  const first = await colors.first().inputValue();
+  await card.getByRole('button', { name: 'High contrast on white' }).click();
+  await expect(colors.first()).not.toHaveValue(first);
+  const palette = await colors.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLInputElement).value),
+  );
+  expect(palette).toHaveLength(10);
+  for (const hex of palette) {
+    const [r, g, b] = hex
+      .slice(1)
+      .match(/../g)!
+      .map((pair) => {
+        const c = parseInt(pair, 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    expect(1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)).toBeGreaterThanOrEqual(4.5);
+  }
+  await card.getByRole('button', { name: 'Restore palette' }).click();
+  await expect(colors.first()).toHaveValue(first);
 });

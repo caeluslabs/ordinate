@@ -461,7 +461,8 @@ export function compileSceneCore(
               typeof spec.smooth === 'number' ||
               (s.area?.enabled && spec.stack))) ||
             s.traits?.clipBounded ||
-            anchorChunkOverflows(chunk, plot) ||
+            (('count' in chunk ? chunk.overflows : undefined) ??
+              anchorChunkOverflows(chunk, plot)) ||
             result.nodes.some((node) => rectangleOverflowsPlot(node, plot)));
         nodes.push({
           kind: 'group',

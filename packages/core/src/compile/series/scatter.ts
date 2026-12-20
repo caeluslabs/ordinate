@@ -4,7 +4,7 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkPositive,
-  checkSchema,
+  styleValidator,
   GRAPHIC_STYLE_SCHEMA,
   vEnum,
   words,
@@ -35,7 +35,7 @@ export const scatterSeriesCompiler: SeriesCompiler = {
     encodeKeys: SCATTER_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
-    checkStyle: (v, p) => checkSchema(v, SCATTER_STYLE_SCHEMA, 'style property', p),
+    checkStyle: /* @__PURE__ */ styleValidator(SCATTER_STYLE_SCHEMA),
     checkStateStyle: checkGraphicStyle,
     initChart: () => ({ sizeMax: 0 }),
     validateRow(row, enc, prefix, chartState) {
