@@ -161,7 +161,29 @@ export function createAriaOverlay(
     lastApplied = [...values];
   };
 
+  // Keep the same native controls through redraws, including the all-hidden state.
+  const buttons: HTMLButtonElement[] = [];
+  const syncLegend = (legend?: AriaHostState['legend']) => {
+    while (buttons.length > (legend?.items.length ?? 0)) buttons.pop()!.remove();
+    if (!legend) return;
+    ensureRelativePosition();
+    legend.items.forEach(({ x, y, width, height, id, label }, i) => {
+      const button = (buttons[i] ??= append(el, 'button'));
+      button.type = 'button';
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String(!legend.hidden.has(id ?? label)));
+      button.style.cssText = `position:absolute;pointer-events:none;background:transparent;border:0;padding:0;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+      button.onkeydown = (e) => {
+        if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
+      };
+      button.onclick = (e) => {
+        e.stopPropagation();
+        legend.activate(x + width / 2, y + height / 2);
+      };
+    });
+  };
   const restoreAria = (): void => {
+    syncLegend();
     liveEl?.remove();
     liveEl = null;
     lastAnnouncement = undefined;
@@ -179,7 +201,7 @@ export function createAriaOverlay(
       }
       prevAriaAttrs ??= ARIA_ATTRS.map((attr) => el.getAttribute(attr));
       setAttrs([
-        state.role,
+        state.legend && state.role === 'img' ? 'group' : state.role,
         state.roleDescription,
         state.label,
         state.description || null,
@@ -205,6 +227,7 @@ export function createAriaOverlay(
         lastAnnouncement = undefined;
       }
 
+      syncLegend(state.legend);
       syncTable(state.dataTable);
     },
     dispose: restoreAria,

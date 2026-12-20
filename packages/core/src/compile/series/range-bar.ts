@@ -1,6 +1,5 @@
 import { rectMarks } from './rect-marks.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { words } from '../../normalize/validate.js';
 import { mapCoord, type SeriesCompiler } from '../series-compiler.js';
 import { cartesianCompiler, cartesianCompose, checkBarPieStyle } from './helpers.js';
 import {
@@ -9,28 +8,23 @@ import {
   rangeMidpoint,
   readRangeValue,
 } from './range-helpers.js';
-import { initGroups, parseBand, finalizeGroup, bandSlot } from './bands.js';
+import { bandNormalizer, bandSlot } from './bands.js';
 
 /** Registered Scene IR compiler for cartesian `rangeBar` series (vertical, horizontal, dodged). */
 export const rangeBarSeriesCompiler: SeriesCompiler = {
   type: 'rangeBar',
-  normalizer: {
-    extraKeys: /* @__PURE__ */ words('color style encode axis orientation'),
+  normalizer: /* @__PURE__ */ bandNormalizer('rangeBar', {
     traits: {
       dodge: true,
       valueHeader: 'Range',
       readValue: readRangeValue,
       formatCell: formatRangeCell,
     },
-    cartesian: true,
     checkStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'rangeBar'
         ? [(spec.orientation === 'horizontal' ? spec.encode.x2 : spec.encode.y2)!]
         : [],
-    initChart: initGroups,
-    parseSeries: (ctx) => parseBand(ctx, 'rangeBar'),
-    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
       return parseRangeSource(ctx, {
         allowColor: true,
@@ -46,7 +40,7 @@ export const rangeBarSeriesCompiler: SeriesCompiler = {
         horiz,
       );
     },
-  },
+  }),
   compile: /* @__PURE__ */ cartesianCompiler(
     'rangeBar',
     (ctx, rbSpec, catBuilt, valBuilt, horiz) => {

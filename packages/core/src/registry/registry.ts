@@ -1,4 +1,4 @@
-import { OrdinateError } from '../diagnostics/errors.js';
+import { fail } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { registerThemeDefinition } from '../theme/theme.js';
 
@@ -74,7 +74,7 @@ export function createRegistry(
       const map = bucket(kind);
       if (map.has(id)) {
         if (map.get(id)!.source === definition) return; // same definition is a no-op
-        throw new OrdinateError('duplicate-id', `A ${kind} named '${id}' is already registered`);
+        fail('duplicate-id', `A ${kind} named '${id}' is already registered`);
       }
       validate?.(registration);
       const value = kind === 'theme' ? registerThemeDefinition(id, definition) : definition;
@@ -87,7 +87,7 @@ export function createRegistry(
     require<T>(kind: RegistryKind, id: string): T {
       const map = bucket(kind);
       if (!map.has(id)) {
-        throw new OrdinateError('unknown-type', unknownMessage(kind, id, [...map.keys()].sort()));
+        fail('unknown-type', unknownMessage(kind, id, [...map.keys()].sort()));
       }
       return map.get(id)!.value as T;
     },
@@ -106,7 +106,7 @@ export function createRegistry(
           const existing = plugins.get(id);
           if (existing === item) continue;
           if (existing) {
-            throw new OrdinateError('duplicate-id', `A plugin named '${id}' is already installed`);
+            fail('duplicate-id', `A plugin named '${id}' is already installed`);
           }
           plugins.set(id, item);
           pluginIds.push(id);

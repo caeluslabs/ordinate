@@ -15,7 +15,7 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkObj,
-  checkSchema,
+  styleValidator,
   defined,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
@@ -26,7 +26,7 @@ import {
 import type { SceneNode } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
 import { resolveStyleColors, round, type SeriesCompiler } from '../series-compiler.js';
-import { initGroups, parseBand, finalizeGroup, bandSlot } from './bands.js';
+import { bandNormalizer, bandSlot } from './bands.js';
 
 const WATERFALL_ENCODE_KEYS = /* @__PURE__ */ words('x y total');
 const WATERFALL_ITEM_KEYS = /* @__PURE__ */ words('name value total');
@@ -43,8 +43,7 @@ const WATERFALL_STYLE_SCHEMA: ObjectSchema = {
 /** Registered Scene IR compiler for cartesian `waterfall` series. */
 export const waterfallSeriesCompiler: SeriesCompiler = {
   type: 'waterfall',
-  normalizer: {
-    extraKeys: /* @__PURE__ */ words('color style encode axis orientation'),
+  normalizer: /* @__PURE__ */ bandNormalizer('waterfall', {
     traits: {
       dodge: true,
       includeZero: true,
@@ -74,17 +73,12 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         return `${sign}${format(delta, fmt)} (Total ${format(end, fmt)})`;
       },
     },
-    cartesian: true,
-    checkStyle: (value, path) =>
-      checkSchema(value, WATERFALL_STYLE_SCHEMA, 'style property', path) as WaterfallStyle,
+    checkStyle: /* @__PURE__ */ styleValidator(WATERFALL_STYLE_SCHEMA),
     checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'waterfall'
         ? [(spec.orientation === 'horizontal' ? spec.encode.x2 : spec.encode.y2)!]
         : [],
-    initChart: initGroups,
-    parseSeries: (ctx) => parseBand(ctx, 'waterfall'),
-    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
       const { raw, path, parsed, labels } = ctx;
       const horiz = parsed.specFields?.['orientation'] === 'horizontal';
@@ -231,7 +225,7 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         ],
       };
     },
-  },
+  }),
   compile: /* @__PURE__ */ cartesianCompiler(
     'waterfall',
     (ctx, wfSpec, catBuilt, valBuilt, horiz) => {

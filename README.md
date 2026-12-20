@@ -285,7 +285,7 @@ pnpm exec playwright install --with-deps --only-shell chromium
 pnpm exec playwright install --with-deps firefox webkit
 pnpm test:e2e        # after pnpm build, all three browser engines
 pnpm test:visual     # built-artifact Canvas/SVG pixel tests
-pnpm build:standalone  # single browser module and precompressed gzip copy
+pnpm build:standalone  # single browser module with Brotli and gzip copies
 pnpm bench --json    # headless correctness and CPU-side measurements
 pnpm bench:browser   # opt-in Chromium profile
 pnpm bench:stream    # streaming throughput benchmark (add --browser for DPR 2 rAF)
@@ -294,7 +294,7 @@ pnpm bench:zoom      # zoom/pan FPS benchmark (add --browser for DPR 2 gestures)
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. To serve the precompressed file, configure your server to return the `.gz` copy at the JavaScript URL for clients accepting gzip, with `Content-Type: text/javascript`, `Content-Encoding: gzip` and `Vary: Accept-Encoding`. Use a single copy of the library on the page so registrations share the same chart class.
+For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. For precompressed delivery, serve the `.br` or `.gz` copy at the same JavaScript URL when the client accepts it. Set `Content-Encoding` to `br` or `gzip` respectively. Serve the original file without that header for clients that accept neither. Use `Content-Type: text/javascript` and `Vary: Accept-Encoding` for all variants. Use a single copy of the library on the page so registrations share the same chart class.
 
 Open any of the 26 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
 

@@ -1,12 +1,13 @@
-// Zero-dependency built-artifact smoke test + consumer tree-shaking verification. Verifies:
+// Built-artifact smoke test + consumer tree-shaking verification. Verifies:
 // 1. Package metadata files required for npm tarballs exist (README.md, LICENSE, package.json).
 // 2. All public entries (`.`, `./core`, `./series`, `./components`, `./renderers`, `./all`, `./server`, `./react`) and `./internal`
-//    expose exact expected runtime exports in both ESM and CJS and match standalone `.d.{ts,cts}`.
+//    expose exact expected runtime exports in both ESM and CJS and match their `.d.{ts,cts}`.
 // 3. Public `.d.{ts,cts}` files never leak internal types or private hashed `.d.ts` chunks.
 // 4. Runtime class/error identity holds across `.`, `./core`, `./all`, and `./internal`.
 // 5. Real bundler tree-shaking (`@caelushq/ordinate/core` + `bar` + `canvas`) drops unused `line`/`pie`/tooltip/a11y/svg.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -20,24 +21,18 @@ for (const required of ['README.md', 'LICENSE', 'package.json']) {
   assert.ok(existsSync(target), `Missing required package file: packages/core/${required}`);
 }
 
-/** Extracts non-type value export identifiers from a bundled `.d.ts` / `.d.cts` file. */
-function declaredValueExports(dts) {
-  const names = new Set();
-  const braceRe = /^export\s+\{([^}]+)\}(?:\s*from\s*['"][^'"]+['"])?;?$/gm;
-  let m;
-  while ((m = braceRe.exec(dts)) !== null) {
-    for (const part of m[1].split(',')) {
-      const trimmed = part.trim();
-      if (!trimmed || trimmed.startsWith('type ')) continue;
-      const asParts = trimmed.split(/\s+as\s+/);
-      names.add((asParts[1] ?? asParts[0]).trim());
-    }
+const dist = new URL('dist/', coreDir);
+const files = readdirSync(dist);
+for (const file of files.filter((name) => name.endsWith('.map'))) {
+  const map = JSON.parse(readFileSync(new URL(file, dist), 'utf8'));
+  assert.ok(!map.sourcesContent, file + ' duplicates packaged sources');
+  for (const source of map.sources) {
+    assert.ok(
+      source.startsWith('../src/') || (source === map.file && source === file.slice(0, -4)),
+      'Unexpected source ' + source,
+    );
+    assert.ok(existsSync(new URL(source, dist)), 'Missing source ' + source);
   }
-  const declRe = /^export\s+(?:declare\s+)?(?:class|function|const|let|var|enum)\s+(\w+)/gm;
-  while ((m = declRe.exec(dts)) !== null) {
-    names.add(m[1]);
-  }
-  return [...names].sort();
 }
 
 const PUBLIC_ENTRIES = [
@@ -108,6 +103,46 @@ const FORBIDDEN_INTERNAL_TYPES = [
   'Registry',
 ];
 
+const declarations = files.filter((file) => /\.d\.c?ts$/.test(file));
+const program = ts.createProgram(
+  declarations.map((file) => fileURLToPath(new URL(file, dist))),
+  {
+    noEmit: true,
+    strict: true,
+    exactOptionalPropertyTypes: true,
+    types: [],
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext,
+  },
+);
+const diagnostics = ts.getPreEmitDiagnostics(program);
+assert.equal(
+  diagnostics.length,
+  0,
+  ts.formatDiagnostics(diagnostics, {
+    getCurrentDirectory: () => process.cwd(),
+    getCanonicalFileName: (file) => file,
+    getNewLine: () => '\n',
+  }),
+);
+const checker = program.getTypeChecker();
+// Shared declarations can re-export types and values in one statement. Resolve
+// the actual symbols, including aliases, instead of treating all names as values.
+function declaredValueExports(path) {
+  const file = program.getSourceFile(fileURLToPath(new URL(path, coreDir)));
+  const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(file));
+  return exports
+    .filter((symbol) => {
+      if (!(symbol.flags & ts.SymbolFlags.Alias)) return symbol.flags & ts.SymbolFlags.Value;
+      return (
+        !checker.getTypeOnlyAliasDeclaration(symbol) &&
+        checker.getAliasedSymbol(symbol).flags & ts.SymbolFlags.Value
+      );
+    })
+    .map((symbol) => symbol.name)
+    .sort();
+}
+
 const loadedEsm = {};
 const loadedCjs = {};
 
@@ -130,8 +165,10 @@ for (const entry of PUBLIC_ENTRIES) {
 
   for (const ext of ['d.ts', 'd.cts']) {
     const dtsFile = `dist/${entry.name}.${ext}`;
-    const dts = readFileSync(new URL(dtsFile, coreDir), 'utf8');
-    const valueExports = declaredValueExports(dts);
+    const dts = [dtsFile, 'dist/contract.' + ext]
+      .map((path) => readFileSync(new URL(path, coreDir), 'utf8'))
+      .join('\n');
+    const valueExports = declaredValueExports(dtsFile);
     assert.deepEqual(
       valueExports,
       entry.exports,
@@ -259,6 +296,8 @@ for (const [label, mods] of [
 
 const internalEsm = await import(new URL('dist/internal.js', coreDir).href);
 const internalCjs = requireFromCore(fileURLToPath(new URL('dist/internal.cjs', coreDir)));
+assert.deepEqual(declaredValueExports('dist/internal.d.ts'), Object.keys(internalEsm).sort());
+assert.deepEqual(declaredValueExports('dist/internal.d.cts'), Object.keys(internalCjs).sort());
 for (const internal of [internalEsm, internalCjs]) {
   assert.ok(!('makeLazyArrayView' in internal));
 }

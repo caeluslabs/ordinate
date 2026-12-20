@@ -5,7 +5,7 @@ import type { FrameRequestFn } from '../animate/reconciler.js';
 import type { AriaHostState } from '../chart/a11y.js';
 import type { TooltipState } from '../chart/tooltip.js';
 import type { Registry } from '../registry/registry.js';
-import { OrdinateError } from '../diagnostics/errors.js';
+import { fail } from '../diagnostics/errors.js';
 
 export interface PointerHandlers {
   onClick(x: number, y: number, event?: Event, pointerType?: string): void;
@@ -77,16 +77,16 @@ export function createBrowserHost(
   let element: HTMLElement | null;
   if (typeof container === 'string') {
     if (typeof document === 'undefined') {
-      throw new OrdinateError('unsupported', 'CSS selector container requires a DOM document');
+      fail('unsupported', 'CSS selector container requires a DOM document');
     }
     element = document.querySelector<HTMLElement>(container);
     if (!element) {
-      throw new OrdinateError('invalid-option', `Container element '${container}' was not found`);
+      fail('invalid-option', `Container element '${container}' was not found`);
     }
   } else if (container && typeof container === 'object') {
     element = container;
   } else {
-    throw new OrdinateError('invalid-option', 'Container must be a CSS selector or HTMLElement');
+    fail('invalid-option', 'Container must be a CSS selector or HTMLElement');
   }
 
   const el = element;

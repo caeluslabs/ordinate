@@ -164,6 +164,8 @@ export function createEditor(
       : grid?.slices
         ? 'Add a slice in the next palette color'
         : 'Add a dataset in the next palette color';
+    // A categorical palette cannot represent the ordered heatmap scale.
+    action('contrast-colors').hidden = Boolean(grid?.heatmap);
     action('default-colors').disabled = !options.palette;
     const pie = options.type === 'pie';
     get('.slice-controls').hidden = !pie;
@@ -406,6 +408,23 @@ export function createEditor(
   action('undo').onclick = () => restore(undo, redo);
   action('redo').onclick = () => restore(redo, undo);
   action('reset').onclick = () => perform(() => chart.replace(initial), undefined, true);
+  action('contrast-colors').onclick = () =>
+    perform(() =>
+      chart.update({
+        palette: [
+          '#1d4ed8',
+          '#b91c1c',
+          '#047857',
+          '#854d0e',
+          '#7e22ce',
+          '#0e7490',
+          '#be185d',
+          '#374151',
+          '#4338ca',
+          '#9a3412',
+        ],
+      }),
+    );
   action('default-colors').onclick = () => perform(() => chart.update({ palette: null }));
   action('randomize').onclick = () =>
     perform(() => {

@@ -34,6 +34,9 @@ export function decimateIndices(
   let curBucket = -1;
   let minIdx = -1;
   let maxIdx = -1;
+  // Keep extrema in registers instead of re-reading two indirect coordinates per sample.
+  let low = 0;
+  let high = 0;
   const flushBucket = () => {
     if (minIdx < 0) return;
     const a = Math.min(minIdx, maxIdx);
@@ -55,13 +58,18 @@ export function decimateIndices(
     }
     const bucket =
       xSpan === 0 ? 0 : Math.min(buckets - 1, Math.floor(((x - xLo) / xSpan) * buckets));
+    const y = ys[i]!;
     if (bucket !== curBucket) {
       flushBucket();
       curBucket = bucket;
       minIdx = maxIdx = i;
-    } else {
-      if (ys[i]! < ys[minIdx]!) minIdx = i;
-      if (ys[i]! > ys[maxIdx]!) maxIdx = i;
+      low = high = y;
+    } else if (y < low) {
+      minIdx = i;
+      low = y;
+    } else if (y > high) {
+      maxIdx = i;
+      high = y;
     }
   }
   flushBucket();

@@ -13,7 +13,7 @@ import {
   checkLabelCount,
   checkNumber,
   checkPositive,
-  checkSchema,
+  styleValidator,
   checkUnknownKeys,
   GRAPHIC_STYLE_SCHEMA,
   joinPath,
@@ -24,7 +24,7 @@ import type { PathNode, SceneStyle } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
 import { mapCoord, round, type SeriesCompiler } from '../series-compiler.js';
 import { cartesianCompiler, cartesianCompose } from './helpers.js';
-import { initGroups, parseBand, finalizeGroup, bandSlot, spacedBand } from './bands.js';
+import { bandNormalizer, bandSlot, spacedBand } from './bands.js';
 
 // Keep the path serializable and expose the same SVG data to animation and
 // export, without allocating strings or closures per box on a Canvas draw.
@@ -150,8 +150,7 @@ function parseSummaryObject(raw: AnyRow, path: string): BoxplotSummary {
 /** Registered Scene IR compiler for cartesian `boxplot` series. */
 export const boxplotSeriesCompiler: SeriesCompiler = {
   type: 'boxplot',
-  normalizer: {
-    extraKeys: /* @__PURE__ */ words('color style encode axis orientation'),
+  normalizer: /* @__PURE__ */ bandNormalizer('boxplot', {
     traits: {
       dodge: true,
       clipBounded: true,
@@ -159,15 +158,10 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       valueHeader: 'Summary',
       formatCell: /* @__PURE__ */ summaryCell('boxplot', BOXPLOT_ENCODE_KEYS, 'Min Q1 Med Q3 Max'),
     },
-    cartesian: true,
-    checkStyle: (value, path) =>
-      checkSchema(value, BOXPLOT_STYLE_SCHEMA, 'style property', path) as BoxplotStyle,
+    checkStyle: /* @__PURE__ */ styleValidator(BOXPLOT_STYLE_SCHEMA),
     checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'boxplot' ? [spec.encode.low, spec.encode.high] : [],
-    initChart: initGroups,
-    parseSeries: (ctx) => parseBand(ctx, 'boxplot'),
-    finalizeSeries: finalizeGroup,
     parseSource(ctx) {
       const { raw, path, parsed, labels } = ctx;
       const p = (k: string) => joinPath(path, k);
@@ -284,7 +278,7 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
         horiz,
       );
     },
-  },
+  }),
   compile: /* @__PURE__ */ cartesianCompiler(
     'boxplot',
     (ctx, bpSpec, catBuilt, valBuilt, horiz) => {

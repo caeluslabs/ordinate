@@ -36,8 +36,11 @@ export function createTooltipOverlay(
       const tip = (tipEl ??= createOverlay(
         'z-index:10;padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
           'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
-          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:min(260px,calc(100% - 12px));overflow:hidden;',
+          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:min(260px,calc(100% - 12px));overflow-wrap:anywhere;',
       ));
+      // Pointer movement over the tooltip must not retarget the plot underneath.
+      tip.style.pointerEvents = state.preferAbove ? 'none' : 'auto';
+      tip.onpointermove = (event) => event.stopPropagation();
       if (state.guide) {
         const g = state.guide;
         const vert = g.orientation === 'vertical';
@@ -100,6 +103,12 @@ export function createTooltipOverlay(
         6,
         state.preferAbove,
       );
+      // Extend the hover target across the gap so slow pointer travel also works.
+      if (!state.preferAbove) {
+        const side = pos.x > state.x ? 'right' : 'left';
+        appendElement(tip, 'span').style.cssText =
+          `position:absolute;top:0;bottom:0;width:13px;${side}:100%`;
+      }
       tip.style.transform = `translate3d(${pos.x}px,${pos.y}px,0)`;
     },
     dispose() {

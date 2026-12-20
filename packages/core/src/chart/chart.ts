@@ -49,7 +49,7 @@ import type { StreamComponentDefinition, StreamStore } from '../data/stream.js';
 import { containsPoint } from '../scene/bounds.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
-import { invalidOption, disposedError, OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, disposedError, fail } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
 import { hitTestLegend, resolveAxisTicks } from '../layout/layout.js';
 import { pieLegendId } from '../layout/legend.js';
@@ -259,11 +259,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#initCfg = normalizeInit(init);
     const rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     const canonical = this.#normalize(rawOptions);
-    const streamStore = canonical.stream
-      ? this.#registry
-          .require<StreamComponentDefinition>('component', 'stream')
-          .createStreamStore(canonical)
-      : null;
+    const streamStore = this.#prepareStream(canonical);
     const dataResult = prepareData(canonical, undefined, streamStore?.tables());
     this.#streamStore = streamStore;
     const adapterFactory = services.adapter
@@ -371,10 +367,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return changed;
   }
 
-  #syncZoom() {
-    this.#stopZoom?.();
+  #cancelZoomFrame() {
     this.#pendingZoomFrame?.();
     this.#pendingZoomFrame = null;
+  }
+
+  #syncZoom() {
+    this.#stopZoom?.();
+    this.#cancelZoomFrame();
     this.#viewAxes = undefined;
     const zoom = this.#canonical.zoom;
     this.#stopZoom = zoom.enabled
@@ -398,7 +398,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     defer = false,
   ): boolean {
     if (!this.#canonical.zoom.enabled) {
-      throw new OrdinateError('unsupported', 'Zoom is not enabled', { path: 'zoom' });
+      fail('unsupported', 'Zoom is not enabled', 'zoom');
     }
     if (this.#streamDirty && this.#streamStore) this.#syncStreamData();
     const z = this.#registry.require<ZoomComponentDefinition>('component', 'zoom');
@@ -414,12 +414,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (defer && this.#host.requestFrame) {
       this.#pendingZoomFrame ??= this.#host.requestFrame(() => {
         this.#pendingZoomFrame = null;
-        if (!this.#disposed) this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+        this.#redrawLayout();
       });
     } else {
-      this.#pendingZoomFrame?.();
-      this.#pendingZoomFrame = null;
-      this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+      this.#cancelZoomFrame();
+      this.#redrawLayout();
     }
     this.#emit('zoom', z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next));
     return true;
@@ -441,12 +440,16 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#viewAxes ? { ...this.#canonical, axes: this.#viewAxes } : this.#canonical;
   }
 
+  #redrawLayout() {
+    if (!this.#disposed) this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+  }
+
   #handleFontsLoaded(): void {
     if (this.#disposed) return;
     const m = this.#adapter.measurer as { clear?: () => void };
     m.clear?.();
     this.#skipNextAnimation = true;
-    this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    this.#redrawLayout();
   }
 
   #hasHoverVisualState(): boolean {
@@ -566,10 +569,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       canonical.animation.enabled &&
       !registry.has('component', 'animate')
     ) {
-      throw new OrdinateError(
+      fail(
         'unknown-type',
         "Unknown component 'animate'. Register it with Chart.use(animate)",
-        { path: 'animation' },
+        'animation',
       );
     }
     if (canonical.zoom.enabled) registry.require('component', 'zoom');
@@ -587,11 +590,18 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!this.#ariaModel) return;
     const a11yComp = this.#registry.get<A11yComponentDefinition>('component', 'a11y');
     if (!a11yComp) return;
-    this.#host.setAria?.(
-      a11yComp.toAriaHostState(this.#ariaModel, this.#focusedIndex, (sid, key) =>
-        this.#selectedKeys.has(selectionToken(sid, key)),
-      ),
+    const state = a11yComp.toAriaHostState(this.#ariaModel, this.#focusedIndex, (sid, key) =>
+      this.#selectedKeys.has(selectionToken(sid, key)),
     );
+    const legend = this.#layout?.legend;
+    if (state && legend && this.#ariaModel.keyboard && this.#canonical.legend.interactive) {
+      state.legend = {
+        items: legend.items,
+        hidden: this.#hiddenLegend[legend.scope ?? 'series'],
+        activate: (x, y) => this.#handleClick(x, y),
+      };
+    }
+    this.#host.setAria?.(state);
   }
 
   #lineCache: ReadonlyMap<string, SeriesCompilerResult> | undefined;
@@ -610,13 +620,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #invalidateResize(): void {
-    this.#pendingZoomFrame?.();
-    this.#pendingZoomFrame = null;
+    this.#cancelZoomFrame();
     this.#invalidateGeometry();
     this.#skipNextAnimation = true;
     this.#hideTooltip();
     this.#emit('resize', { ...this.#size });
-    this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    this.#redrawLayout();
   }
 
   #compileScene(fullResolution = false, reuseLayout = true) {
@@ -861,8 +870,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#hovered = null;
         this.#focusedIndex = null;
         this.#hideTooltip();
-        this.#pendingZoomFrame?.();
-        this.#pendingZoomFrame = null;
+        this.#cancelZoomFrame();
         const hadZoom = this.#viewAxes !== undefined;
         this.#viewAxes = undefined;
         this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
@@ -1069,6 +1077,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
+  #prepareStream(options: CanonicalOptions, prior?: StreamStore | null, patch?: AnyRow) {
+    if (!options.stream) return null;
+    return prior
+      ? prior.sync(options, patch)
+      : this.#registry
+          .require<StreamComponentDefinition>('component', 'stream')
+          .createStreamStore(options);
+  }
+
   #commitOptions(
     candidateRaw: AnyRow,
     replacing: boolean,
@@ -1078,13 +1095,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const candidateCanonical = this.#normalize(candidateRaw, onlyTheme);
     let nextStreamStore: StreamStore | null = this.#streamStore;
     if (!onlyTheme) {
-      nextStreamStore = candidateCanonical.stream
-        ? !replacing && this.#streamStore
-          ? this.#streamStore.sync(candidateCanonical, patchObj)
-          : this.#registry
-              .require<StreamComponentDefinition>('component', 'stream')
-              .createStreamStore(candidateCanonical)
-        : null;
+      nextStreamStore = this.#prepareStream(
+        candidateCanonical,
+        replacing ? null : this.#streamStore,
+        patchObj,
+      );
       const full = prepareData(candidateCanonical, undefined, nextStreamStore?.tables());
       const hidden = replacing
         ? createHiddenLegend()
@@ -1197,10 +1212,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       }
       const seriesIds = this.#canonical.series.map((s) => s.id);
       if (!seriesIds.includes(selectorOrHandler.series)) {
-        throw new OrdinateError(
-          'invalid-binding',
-          unknownMessage('series', selectorOrHandler.series, seriesIds),
-        );
+        fail('invalid-binding', unknownMessage('series', selectorOrHandler.series, seriesIds));
       }
       if (typeof maybeHandler !== 'function') {
         invalidOption('Event handler must be a function');
@@ -1252,7 +1264,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   append(...args: unknown[]): this {
     this.#assertAlive();
     if (!this.#streamStore) {
-      throw new OrdinateError('unsupported', 'Streaming is not enabled', { path: 'stream' });
+      fail('unsupported', 'Streaming is not enabled', 'stream');
     }
     if (this.#streamStore.appendArgs(args, this.#canonical, this.#dataResult.axes)) {
       this.#streamDirty = true;
@@ -1266,9 +1278,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   /** Waits for the currently scheduled revision to commit (does not wait for future updates). */
   flush(): Promise<void> {
     if (this.#pendingZoomFrame) {
-      this.#pendingZoomFrame();
-      this.#pendingZoomFrame = null;
-      if (!this.#disposed) this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+      this.#cancelZoomFrame();
+      this.#redrawLayout();
     }
     return this.#scheduler.flush();
   }
@@ -1282,34 +1293,28 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   ): Promise<Blob | string> {
     this.#assertAlive();
     if (!EXPORT_FORMATS.includes(format)) {
-      throw new OrdinateError(
-        'unsupported',
-        unknownMessage('export format', format, EXPORT_FORMATS as string[]),
-      );
+      fail('unsupported', unknownMessage('export format', format, EXPORT_FORMATS as string[]));
     }
-    if (options !== undefined) {
-      checkObj(
-        options,
-        format === 'svg' ? SVG_EXPORT_KEYS : RASTER_EXPORT_KEYS,
-        'export option',
-        'export',
-      );
-    }
-    const opts = options ?? {};
+    checkObj(
+      options,
+      format === 'svg' ? SVG_EXPORT_KEYS : RASTER_EXPORT_KEYS,
+      'export option',
+      'export',
+    );
     await this.flush();
     this.#assertAlive();
-    if (!this.#scene) throw new OrdinateError('not-rendered', 'Nothing has been rendered yet');
+    if (!this.#scene) fail('not-rendered', 'Nothing has been rendered yet');
 
     const bg =
-      opts.background !== undefined
+      options.background !== undefined
         ? resolveColor(
-            opts.background,
+            options.background,
             resolveTheme(this.#canonical.theme, this.#canonical.palette, this.#registry).tokens,
             'export.background',
           )
         : undefined;
 
-    const fullResolution = checkBool(opts.fullResolution, false, 'export.fullResolution');
+    const fullResolution = checkBool(options.fullResolution, false, 'export.fullResolution');
     let exportScene = this.#scene;
     if (fullResolution && this.#layout) {
       const compiled = this.#compileScene(true);
@@ -1322,14 +1327,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return renderSvg(target);
     }
 
-    const scale = checkPositive(opts.scale ?? 1, 'export.scale');
-    if (opts.quality !== undefined) checkNumber(opts.quality, 'export.quality', 0, 1);
+    const scale = checkPositive(options.scale ?? 1, 'export.scale');
+    if (options.quality !== undefined) checkNumber(options.quality, 'export.quality', 0, 1);
     return this.#adapter.toBlob({
       format: format as 'png' | 'jpeg' | 'webp',
       scale,
       ...(bg !== undefined && { background: bg }),
-      ...(opts.quality !== undefined && { quality: opts.quality }),
-      ...((this.#animator?.active || opts.fullResolution) && { scene: exportScene }),
+      ...(options.quality !== undefined && { quality: options.quality }),
+      ...((this.#animator?.active || options.fullResolution) && { scene: exportScene }),
     });
   }
 
@@ -1343,8 +1348,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#scheduler.dispose();
     this.#stopZoom?.();
     this.#stopZoom = undefined;
-    this.#pendingZoomFrame?.();
-    this.#pendingZoomFrame = null;
+    this.#cancelZoomFrame();
     this.#streamStore = null;
     this.#stopResize?.();
     this.#stopResize = null;

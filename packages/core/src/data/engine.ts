@@ -1,6 +1,6 @@
 import { isFiniteNum } from '../normalize/validate.js';
 import type { AxisType, Key } from '../api/ordinate-api.js';
-import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, fail } from '../diagnostics/errors.js';
 import type { CanonicalOptions, NormalizedSeries } from '../normalize/types.js';
 import { computeChartAdjustments } from './adjustments.js';
 import { categoryKey } from './category.js';
@@ -340,9 +340,7 @@ export function prepareData(
       type === 'log' &&
       bindings.some((b) => b.isValue && b.series.spec.type !== 'pie' && b.series.spec.stack)
     ) {
-      throw new OrdinateError('unsupported', 'Log scale is not supported for stacked series', {
-        path: `axes.${axisId}.type`,
-      });
+      fail('unsupported', 'Log scale is not supported for stacked series', `axes.${axisId}.type`);
     }
 
     if (type === 'category') {
@@ -487,16 +485,14 @@ export function prepareData(
   options.zoom.axes?.forEach((id, i) => {
     const axis = axes.get(id);
     if (!axis || axis.type === 'category')
-      throw new OrdinateError('unsupported', 'Zoom needs a bound time, linear, or log axis', {
-        path: `zoom.axes[${i}]`,
-      });
+      fail('unsupported', 'Zoom needs a bound time, linear, or log axis', `zoom.axes[${i}]`);
   });
   options.annotations.forEach((ann, i) => {
     if (axes.get(ann.axis)?.type === 'category') {
-      throw new OrdinateError(
+      fail(
         'unsupported',
         `Line annotations are not supported on category axis '${ann.axis}'`,
-        { path: `annotations[${i}].axis` },
+        `annotations[${i}].axis`,
       );
     }
   });

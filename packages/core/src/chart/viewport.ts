@@ -1,6 +1,6 @@
 import type { AxisOptions, ZoomEvent, ZoomRanges } from '../api/ordinate-api.js';
 import type { DataEngineResult } from '../data/types.js';
-import { invalidOption, OrdinateError } from '../diagnostics/errors.js';
+import { invalidOption, fail } from '../diagnostics/errors.js';
 import type { resolveAxisTicks } from '../layout/layout.js';
 import type { ChartLayout } from '../layout/types.js';
 import { isPlainObject } from '../normalize/option-object.js';
@@ -163,9 +163,7 @@ export function applyZoomRanges(
   const zoomAxes = options.zoom.axes ?? [];
   for (const [id, raw] of Object.entries(ranges)) {
     if (raw !== undefined && !zoomAxes.includes(id)) {
-      throw new OrdinateError('invalid-binding', `Axis '${id}' is not enabled for zoom`, {
-        path: `zoom.${id}`,
-      });
+      fail('invalid-binding', `Axis '${id}' is not enabled for zoom`, `zoom.${id}`);
     }
   }
   return updateView(

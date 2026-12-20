@@ -1,7 +1,7 @@
 import { categoryKey } from '../../data/category.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { checkEnum, fail, joinPath } from '../../normalize/validate.js';
+import { checkEnum, fail, joinPath, words } from '../../normalize/validate.js';
 import {
   mapCoord,
   type BuiltAxisScale,
@@ -13,8 +13,23 @@ import {
 type BandSeries = 'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick';
 
 /** A chart state is scoped to a single series family. Stacks occupy their own slots. */
-export const initGroups = () => new Map<string, number>();
-export function parseBand(
+export function bandNormalizer(
+  type: BandSeries,
+  options: Omit<SeriesNormalizer, 'extraKeys'>,
+): SeriesNormalizer {
+  const keys =
+    type === 'candlestick' ? '' : type === 'bar' ? ' orientation stack stackMode' : ' orientation';
+  return {
+    extraKeys: words('color style encode axis' + keys),
+    cartesian: true,
+    initChart: () => new Map<string, number>(),
+    parseSeries: (ctx) => parseBand(ctx, type),
+    finalizeSeries: finalizeGroup,
+    ...options,
+  };
+}
+
+function parseBand(
   { raw, path, axes, axis, stack, chartState }: SeriesNormalizeContext,
   type: BandSeries,
 ) {
@@ -49,7 +64,7 @@ export function parseBand(
       orientation === 'horizontal' && { numericEncode: { x: '__value', y: '__category' } }),
   };
 }
-export const finalizeGroup: NonNullable<SeriesNormalizer['finalizeSeries']> = (
+const finalizeGroup: NonNullable<SeriesNormalizer['finalizeSeries']> = (
   { spec, base },
   chartState,
 ) => {

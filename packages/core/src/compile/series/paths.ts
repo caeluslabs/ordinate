@@ -1,3 +1,4 @@
+import { containsPoint } from '../../scene/bounds.js';
 import type { Key } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { Curve } from '../../model/composition.js';
@@ -147,11 +148,14 @@ export function finishPath(
       ? new Int32Array(dataIndices[totalPoints - 1]! - lookupOffset + 1).fill(-1)
       : undefined;
   let size = 0;
+  let overflows: boolean | undefined;
   if (suppressMarkers && !keys && segments.length === 1 && totalPoints > 1) {
     size = totalPoints;
+    overflows = false;
     for (let i = 0; i < totalPoints; i++) {
       xs[i] = round(xs[i]!);
       ys[i] = round(ys[i]!);
+      if (!containsPoint(ctx.plot, xs[i]!, ys[i]!)) overflows = true;
     }
   } else {
     for (const [start, end] of segments) {
@@ -200,6 +204,7 @@ export function finishPath(
       color: strokeColor,
       kindCode: 1,
       count: totalPoints,
+      ...(overflows !== undefined && { overflows }),
       identity: totalPoints === len,
       ordered,
       xs: xs.subarray(0, totalPoints),

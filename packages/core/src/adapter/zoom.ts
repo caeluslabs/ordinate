@@ -63,7 +63,6 @@ export function bindZoom(
   const touchAction = resolveTouchAction();
   let first: ActivePointer | undefined;
   let second: ActivePointer | undefined;
-  let moved = false;
   let pinched = false;
   let claimedDrag = false;
   let suppressClick = false;
@@ -91,19 +90,18 @@ export function bindZoom(
     suppressTimer = setTimeout(clearSuppress, 0);
   };
 
-  const finish = (e: PointerEvent, tearingDown = false) => {
+  const finish = (e: PointerEvent) => {
     safeRelease(el, e.pointerId);
     const isFirst = first?.id === e.pointerId;
     const isSecond = second?.id === e.pointerId;
     if (!isFirst && !isSecond) return;
 
     if (
-      !tearingDown &&
       e.type === 'pointerup' &&
       e.pointerType === 'touch' &&
       isFirst &&
       !second &&
-      !moved &&
+      !claimedDrag &&
       !pinched &&
       inside(...localPoint(e))
     ) {
@@ -123,20 +121,14 @@ export function bindZoom(
       lastTapTime = -Infinity;
     }
 
-    if (isFirst) {
-      first = second;
-      second = undefined;
-    } else {
-      second = undefined;
-    }
+    if (isFirst) first = second;
+    second = undefined;
 
     if (!first) {
-      if (!tearingDown && (moved || pinched)) armSuppress();
-      moved = false;
+      if (claimedDrag || pinched) armSuppress();
       pinched = false;
       claimedDrag = false;
       if (
-        !tearingDown &&
         zoom.pan &&
         e.type === 'pointerup' &&
         e.pointerType !== 'touch' &&
@@ -175,9 +167,6 @@ export function bindZoom(
       if (!first) {
         if (!inside(...localPoint(e))) return;
         clearSuppress();
-        moved = false;
-        pinched = false;
-        claimedDrag = false;
         first = { id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType ?? '' };
         safeCapture(el, e.pointerId);
       } else if (
@@ -189,7 +178,6 @@ export function bindZoom(
         // Accept second touch finger even outside plot bounds for tight mobile layouts.
         second = { id: e.pointerId, x: e.clientX, y: e.clientY, type: 'touch' };
         pinched = true;
-        moved = true;
         options?.onGestureStart?.();
         safeCapture(el, e.pointerId);
       }
@@ -208,33 +196,23 @@ export function bindZoom(
         return;
       }
       if (second) {
-        const firstMoving = first.id === e.pointerId;
-        if (!firstMoving && second.id !== e.pointerId) {
-          e.stopImmediatePropagation();
-          return;
-        }
+        e.stopImmediatePropagation();
+        const moving = first.id === e.pointerId ? first : second;
+        if (moving.id !== e.pointerId) return;
         const mx0 = (first.x + second.x) * 0.5;
         const my0 = (first.y + second.y) * 0.5;
         const d0 = Math.hypot(first.x - second.x, first.y - second.y);
-        if (firstMoving) {
-          first.x = e.clientX;
-          first.y = e.clientY;
-        } else {
-          second.x = e.clientX;
-          second.y = e.clientY;
-        }
-        const mx1 = (first.x + second.x) * 0.5;
-        const my1 = (first.y + second.y) * 0.5;
+        // One pointer moved, so the midpoint travels half its displacement.
+        const dx = (e.clientX - moving.x) * 0.5;
+        const dy = (e.clientY - moving.y) * 0.5;
+        moving.x = e.clientX;
+        moving.y = e.clientY;
         const d1 = Math.hypot(first.x - second.x, first.y - second.y);
-        const dx = mx1 - mx0;
-        const dy = my1 - my0;
         const factor = d0 >= 12 && d1 >= 12 ? Math.max(0.25, Math.min(4, d0 / d1)) : 1;
         const [ax, ay] = localPoint({ clientX: mx0, clientY: my0 } as MouseEvent);
         if (factor !== 1 || dx !== 0 || dy !== 0) {
           move({ x: ax, y: ay, dx, dy, factor });
         }
-        moved = true;
-        e.stopImmediatePropagation();
         return;
       }
       if (first.id !== e.pointerId) {
@@ -250,8 +228,8 @@ export function bindZoom(
       }
       const dx = e.clientX - first.x;
       const dy = e.clientY - first.y;
+      const isTouch = e.pointerType === 'touch' || first.type === 'touch';
       if (!claimedDrag) {
-        const isTouch = e.pointerType === 'touch' || first.type === 'touch';
         const dist = Math.hypot(dx, dy);
         const threshold = isTouch && (touchAction === 'pan-y' || touchAction === 'pan-x') ? 6 : 4;
         if (dist < threshold) return;
@@ -262,9 +240,8 @@ export function bindZoom(
       }
       first.x = e.clientX;
       first.y = e.clientY;
-      if (e.pointerType !== 'touch' && first.type !== 'touch') set('grabbing');
+      if (!isTouch) set('grabbing');
       move({ dx, dy, factor: 1 });
-      moved = true;
       e.stopImmediatePropagation();
     },
     { signal, capture: true },
@@ -279,7 +256,7 @@ export function bindZoom(
   );
 
   for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-    el.addEventListener(key, (e) => finish(e), { signal });
+    el.addEventListener(key, finish, { signal });
   }
 
   el.addEventListener(
