@@ -1,5 +1,13 @@
 # @caelushq/ordinate
 
+## 0.12.2
+
+### Patch Changes
+
+- 8fb9db9: Reduce downloads by sharing declarations and source map inputs across package entries. Trim shared runtime code and provide a precompressed Brotli copy of the standalone browser module.
+- 8fb9db9: Use Tab to reach interactive legend items and Space or Enter to toggle a series or pie slice when keyboard accessibility is enabled. Pointer tooltips stay open when hovered. Dense lines check plot bounds while rounding coordinates, and the distribution uses more compact JavaScript syntax.
+- 034ba53: Wrap long tooltip values within narrow charts. Reduce allocation during zoom and pan by sharing visible point coordinates, and read dense numeric columns directly when computing axis extents.
+
 ## 0.12.1
 
 ### Patch Changes
