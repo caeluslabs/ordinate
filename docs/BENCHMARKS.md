@@ -2,6 +2,28 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Zoom and streaming follow-up
+
+Compared with `8fb9db9` on Apple M4, macOS arm64, Node 22.23.5 and Chromium 160.0.8195.19. Each column reports the median of three separate runs of each revision, in milliseconds. Browser commit times use one warmup and five samples per size. The headless zoom cascade changes window size on each step, so its p95 includes work near the full domain. These local runs cannot replace the Linux main history.
+
+| Workload                               | Before p50 | After p50 | Before p95 | After p95 |
+| -------------------------------------- | ---------: | --------: | ---------: | --------: |
+| Chromium 1M resize commit              |       12.8 |      13.1 |       14.5 |      14.3 |
+| Chromium 1M replacement commit         |       14.3 |      15.4 |       17.6 |      18.1 |
+| Headless 1M zoom cascade               |      2.029 |     0.781 |     43.817 |    24.689 |
+| Headless 1M pan at 10×                 |      4.966 |     2.635 |      8.947 |     4.088 |
+| Headless tuple stream, 50k cap, commit |      0.401 |     0.374 |      0.618 |     0.571 |
+
+A clipped line now shares contiguous visible coordinates with the point index. Accessibility navigation checks source ordering over the visible points, avoiding a million-entry reverse lookup and scan on each pan. The median for deep pan fell from 0.933 to 0.045 ms. Noncontiguous clipping still requires compaction. Dense extent scans read numeric columns directly and retain validation. Sparse data and nulls continue through the general reader.
+
+Resize and replacement show no consistent speedup. Replacement p95 varied from 15.4 to 29.6 ms in the revised runs. These fixed-domain cases already skip tuple extent inference and still project and round every anchor. Retain both workloads for regression tracking. A separate experiment changing bucket transitions failed to improve either workload and was discarded.
+
+A browser streaming run emitted 30,000 points in 3.02 seconds with 1.4 ms p95 commit, no long tasks and no frame gaps over 33.3 ms. Browser wheel p95 was 2.3 ms for 100k line points and 2.0 ms for 10k scatter points, with no leaked listeners. Reproduce after `pnpm build` with `node scripts/bench-browser.mjs --stress`, `pnpm bench:zoom`, `pnpm bench:stream` and both latter scripts with `--browser`.
+
+### Shared code and Canvas
+
+The minified gzip fixtures from `node scripts/bench-component-bundles.mjs` use esbuild 0.28.2. Core alone grew from 33,289 to 33,504 B. Core with Canvas grew from 35,769 to 35,977 B. The incremental cost of Canvas moved from 2,480 to 2,473 B. The increase is concentrated in shared indexing and data handling. Bar with Canvas grew from 37,903 to 38,085 B, line with Canvas from 41,077 to 41,266 B and the root from 71,001 to 71,289 B. The root has 391 B of headroom. Budgets and baselines are unchanged.
+
 ## Distribution size review
 
 These local measurements compare the same working tree before and after the distribution changes, including the accessibility and geometry work in both builds. The npm tarball includes declarations and debugging files. The consumer rows measure JavaScript bundled into an application.

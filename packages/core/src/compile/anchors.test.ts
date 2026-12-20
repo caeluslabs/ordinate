@@ -44,6 +44,38 @@ function makeChunk(
 }
 
 describe('mergeAnchorChunks', () => {
+  it('shares contiguous zoom columns while keeping source indices and pointer clipping', () => {
+    const chunk = makeChunk('s', 1, [
+      [-1, 5, 10],
+      [1, 5, 20],
+      [9, 5, 30],
+      [11, 5, 40],
+    ]);
+    const clip = { x: 0, y: 0, width: 10, height: 10 };
+    const cols = mergeAnchorChunks([{ ...chunk, identity: true, ordered: true }], clip);
+    expect(cols.xs.buffer).toBe(chunk.xs.buffer);
+    expect(cols.identity).toBeFalsy();
+    expect(materializeAnchor(cols, 0)).toMatchObject({ dataIndex: 1, value: 20 });
+    const index = indexPoints(cols, {
+      width: 10,
+      height: 10,
+      root: { kind: 'group', children: [{ kind: 'group', id: 'series-s', clip, children: [] }] },
+    });
+    const options = normalizeOptions({
+      type: 'line',
+      id: 's',
+      data: [10, 20, 30, 40],
+      aria: { dataTable: true },
+    });
+    const aria = indexAria(options, prepareData(options), undefined, cols);
+    expect(aria.count).toBe(2);
+    expect(aria.itemAt(0)?.dataIndex).toBe(1);
+    expect(aria.dataTable?.rows.map((row) => row[1])).toEqual(['20', '30']);
+    expect(index.xs).toBe(cols.xs);
+    expect(findNearestPointHit(index, -1, 5)).toBeNull();
+    expect(findNearestPointHit(index, 9, 5)?.ref.dataIndex).toBe(2);
+  });
+
   it.each([
     { kindCode: 0 as const, kind: 'rect' as const },
     { kindCode: 1 as const, kind: 'circle' as const },
@@ -136,6 +168,24 @@ describe('mergeAnchorChunks', () => {
       }
     },
   );
+
+  it('keeps keyboard and table order when projected x order differs from source order', () => {
+    const options = normalizeOptions({
+      type: 'line',
+      id: 's',
+      data: [10, 20, 30],
+      aria: { dataTable: true },
+    });
+    const chunk = makeChunk('s', 1, [
+      [1, 5, 30],
+      [9, 5, 10],
+    ]);
+    const cols = mergeAnchorChunks([{ ...chunk, ordered: true, dataIndices: Int32Array.of(2, 0) }]);
+    const aria = indexAria(options, prepareData(options), undefined, cols);
+    expect(aria.itemAt(0)?.dataIndex).toBe(0);
+    expect(aria.itemAt(1)?.dataIndex).toBe(2);
+    expect(aria.dataTable?.rows.map((row) => row[1])).toEqual(['10', '30']);
+  });
 
   it('omits seriesIndices and kinds on single-series clipped column chunks', () => {
     const chunk = makeChunk('s1', 1, [

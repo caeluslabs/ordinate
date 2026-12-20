@@ -213,16 +213,14 @@ class Extent {
   }
 }
 
-function numericExtent(
-  getVal: (i: number) => unknown,
-  count: number,
-  axisId: string,
-  type: AxisType,
-) {
+function numericExtent(table: SeriesTable, field: string, axisId: string, type: AxisType) {
+  const column = table.numericColumn?.(field);
+  const getVal = table.col(field);
+  const count = table.rawData.length;
   let low = Infinity;
   let high = -Infinity;
   for (let i = 0; i < count; i++) {
-    const val = getVal(i);
+    const val = column ? column[i] : getVal(i);
     if (val === null || val === undefined) continue;
     if (!isFiniteNum(val)) {
       invalidOption(
@@ -430,7 +428,7 @@ export function prepareData(
         (b.field === '__x' || b.field === '__y')
       )
         continue;
-      const [low, high] = numericExtent(b.table.col(b.field), b.table.rawData.length, axisId, type);
+      const [low, high] = numericExtent(b.table, b.field, axisId, type);
       full.include(low, high);
       if (active) shown.include(low, high);
     }

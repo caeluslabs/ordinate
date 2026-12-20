@@ -411,17 +411,18 @@ export function createEditor(
   action('contrast-colors').onclick = () =>
     perform(() =>
       chart.update({
+        // Alternate luminance so successive opaque marks also contrast with each other.
         palette: [
-          '#1d4ed8',
-          '#b91c1c',
-          '#047857',
-          '#854d0e',
-          '#7e22ce',
+          '#08153a',
+          '#cf2434',
+          '#002018',
+          '#996000',
+          '#240d35',
           '#0e7490',
-          '#be185d',
-          '#374151',
-          '#4338ca',
-          '#9a3412',
+          '#350618',
+          '#64748b',
+          '#101633',
+          '#b74a10',
         ],
       }),
     );

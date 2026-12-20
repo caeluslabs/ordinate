@@ -176,16 +176,18 @@ for (const slug of ['grouped-bars', 'donut-devices']) {
       const host = card.locator('.stage-layer').first();
       const buttons = host.getByRole('button');
       await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
-      const count = await buttons.count();
-      expect(count).toBeGreaterThan(1);
+      const names = slug === 'grouped-bars' ? ['2025', '2026'] : ['Desktop', 'Mobile', 'Tablet'];
+      await expect(buttons).toHaveCount(names.length);
       await host.focus();
-      for (let i = 0; i < count; i++) {
+      for (const [i, name] of names.entries()) {
         await page.keyboard.press(
           browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab',
         );
         const button = buttons.nth(i);
         await expect(button).toBeFocused();
+        await expect(host.getByRole('button', { name, exact: true, pressed: true })).toBeFocused();
         await page.keyboard.press('Space');
+        await expect(host.getByRole('button', { name, exact: true, pressed: false })).toBeFocused();
         await expect(button).toHaveAttribute('aria-pressed', 'false');
         await expect(button).toBeFocused();
       }
@@ -198,7 +200,7 @@ for (const slug of ['grouped-bars', 'donut-devices']) {
 
 test('higher contrast colors can be applied and restored', async ({ page }) => {
   await page.goto('/');
-  const card = page.locator('#grouped-bars');
+  const card = page.locator('#stacked-bars');
   await card.getByRole('button', { name: 'Expand chart' }).click();
   await card.locator('[data-tab=palette]').click();
   const colors = card.locator('.colors input[type=color]');
@@ -209,7 +211,7 @@ test('higher contrast colors can be applied and restored', async ({ page }) => {
     nodes.map((node) => (node as HTMLInputElement).value),
   );
   expect(palette).toHaveLength(10);
-  for (const hex of palette) {
+  const levels = palette.map((hex) => {
     const [r, g, b] = hex
       .slice(1)
       .match(/../g)!
@@ -217,8 +219,115 @@ test('higher contrast colors can be applied and restored', async ({ page }) => {
         const c = parseInt(pair, 16) / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
-    expect(1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)).toBeGreaterThanOrEqual(4.5);
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05;
+  });
+  for (const [i, level] of levels.entries()) {
+    const next = levels[(i + 1) % levels.length]!;
+    expect(1.05 / level).toBeGreaterThanOrEqual(4.5);
+    expect(Math.max(level, next) / Math.min(level, next)).toBeGreaterThanOrEqual(3);
+  }
+  // Verify that the tested fills actually touch in the rendered first stack.
+  await card.getByRole('button', { name: 'Show SVG' }).click();
+  const svg = card.locator('.stage-layer > svg');
+  const segments = palette
+    .slice(0, 3)
+    .map((color) => svg.locator(`:is(rect,path)[fill="${color}" i]:not([width="10"])`).first());
+  const boxes = [];
+  for (const segment of segments) {
+    await expect(segment).toBeVisible();
+    boxes.push((await segment.boundingBox())!);
+  }
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i]!.x).toBeCloseTo(boxes[0]!.x, 1);
+    expect(boxes[i]!.y + boxes[i]!.height).toBeCloseTo(boxes[i - 1]!.y, 1);
   }
   await card.getByRole('button', { name: 'Restore palette' }).click();
   await expect(colors.first()).toHaveValue(first);
+});
+
+test('hover content fits at 320 CSS pixels with enlarged values', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  const card = page.locator('#basic-line');
+  const canvas = card.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  await page.addStyleTag({
+    content:
+      '#basic-line .stage-layer div[aria-hidden=true] {font-size: 24px !important; max-width: 120px !important;}',
+  });
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const tip = card.locator('.stage-layer div[aria-hidden=true]').filter({ hasText: /\d/ }).first();
+  await expect(tip).toBeVisible();
+  // Measure glyphs separately from the transparent pointer bridge outside the box.
+  const overflow = await tip.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let excess = Math.max(-rect.left, rect.right - innerWidth);
+    while (walker.nextNode()) {
+      range.selectNodeContents(walker.currentNode);
+      const text = range.getBoundingClientRect();
+      excess = Math.max(
+        excess,
+        rect.left - text.left,
+        text.right - rect.right,
+        rect.top - text.top,
+        text.bottom - rect.bottom,
+      );
+    }
+    return excess;
+  });
+  expect(overflow).toBeLessThanOrEqual(1);
+  await tip.hover();
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+});
+
+test('Chromium exposes legend toggles and live point values to assistive technology', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Native accessibility tree inspection requires CDP');
+  await page.goto('/');
+  const card = page.locator('#grouped-bars');
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  const host = card.locator('.stage-layer').first();
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Accessibility.enable');
+    const tree = async () =>
+      (await session.send('Accessibility.getFullAXTree')).nodes.filter((n) => !n.ignored);
+    await host.focus();
+    await host.press('Home');
+    const live = host.locator('[aria-live=polite]');
+    await expect(live).toHaveText(/85.*\(1 of /);
+    const message = await live.innerText();
+    await expect
+      .poll(async () => {
+        const nodes = await tree();
+        const text = nodes.find((n) => n.role?.value === 'StaticText' && n.name?.value === message);
+        const region = nodes.find((n) => n.nodeId === text?.parentId);
+        return region?.properties?.find((p) => p.name === 'live')?.value.value;
+      })
+      .toBe('polite');
+    await page.keyboard.press('Tab');
+    const pressed = async () =>
+      (await tree())
+        .find(
+          (n) =>
+            n.role?.value === 'button' &&
+            n.name?.value === '2025' &&
+            n.properties?.some((p) => p.name === 'focused' && p.value.value),
+        )
+        ?.properties?.find((p) => p.name === 'pressed')?.value.value;
+    await expect.poll(pressed).toBe('true');
+    await page.keyboard.press('Space');
+    await expect.poll(pressed).toBe('false');
+    await page.keyboard.press('Enter');
+    await expect.poll(pressed).toBe('true');
+  } finally {
+    await session.detach();
+  }
 });

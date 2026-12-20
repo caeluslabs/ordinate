@@ -1,7 +1,12 @@
 import type { Key } from '../api/ordinate-api.js';
 import type { Rect } from '../layout/types.js';
 import { containsPoint } from '../scene/bounds.js';
-import type { AnchorChunk, AnchorColumns, DatumAnchor } from './series-compiler.js';
+import type {
+  AnchorChunk,
+  AnchorColumns,
+  DatumAnchor,
+  SeriesAnchorColumns,
+} from './series-compiler.js';
 
 const KIND_NAMES = ['rect', 'circle', 'arc'] as const;
 
@@ -32,26 +37,56 @@ export function anchorChunkOverflows(chunk: AnchorChunk, plot: Rect): boolean {
   return false;
 }
 
+function singleSeries(chunk: SeriesAnchorColumns): AnchorColumns {
+  return {
+    ...chunk,
+    allCircle: chunk.kindCode === 1,
+    seriesIds: [chunk.seriesId],
+    seriesColors: [chunk.color],
+  };
+}
+
 export function mergeAnchorChunks(chunks: readonly AnchorChunk[], plot?: Rect): AnchorColumns {
   const first = chunks[0];
-  if (!plot && chunks.length === 1 && first && 'count' in first) {
-    return {
-      ...first,
-      allCircle: first.kindCode === 1,
-      seriesIds: [first.seriesId],
-      seriesColors: [first.color],
-    };
-  }
+  const singleChunk = chunks.length === 1 && first && 'count' in first ? first : undefined;
+  if (!plot && singleChunk) return singleSeries(singleChunk);
 
   let count = 0;
+  let start = -1;
+  let end = 0;
   for (const chunk of chunks) {
     if (!plot) count += 'count' in chunk ? chunk.count : chunk.length;
     else if ('count' in chunk) {
       for (let i = 0; i < chunk.count; i++)
-        if (containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) count++;
+        if (containsPoint(plot, chunk.xs[i]!, chunk.ys[i]!)) {
+          if (!count) start = i;
+          end = i + 1;
+          count++;
+        }
     } else for (const a of chunk) if (containsPoint(plot, a.x, a.y)) count++;
   }
-  const singleChunk = chunks.length === 1 && first && 'count' in first ? first : undefined;
+  // Zoom commonly clips just the connector at each edge. Share the visible
+  // columns only when no interior points or per-row metadata would be lost.
+  if (
+    plot &&
+    singleChunk &&
+    count &&
+    end - start === count &&
+    !singleChunk.keys &&
+    !singleChunk.colors &&
+    singleChunk.keyOffset === undefined
+  ) {
+    const { xs, ys, values, dataIndices } = singleChunk;
+    return singleSeries({
+      ...singleChunk,
+      count,
+      identity: false,
+      xs: xs.subarray(start, end),
+      ys: ys.subarray(start, end),
+      values: values.subarray(start, end),
+      dataIndices: dataIndices.subarray(start, end),
+    });
+  }
   const xs = new Float64Array(count);
   const ys = new Float64Array(count);
   const values = new Float64Array(count);

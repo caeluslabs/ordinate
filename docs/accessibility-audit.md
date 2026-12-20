@@ -2,6 +2,20 @@
 
 Reviewed December 20, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers the built gallery, expanded editor, React demos, Canvas interaction layer and SVG previews. This is a readiness assessment. Conformance remains unverified, especially for essential mark contrast, screen-reader navigation of legends and physical touch behavior. Embedding applications control their data, labels, palettes and surrounding actions.
 
+## December 20 follow-up
+
+The accessibility suite checks the accessible names and pressed states of all five legend buttons in Grouped bars and Donut. A Chromium DevTools Protocol test reads the browser accessibility tree. It checks that the first grouped value (85) reaches a polite live region and that the focused 2025 toggle exposes pressed, released and pressed again. This checks what the browser exposes. Actual speech and announcement order still require a screen reader.
+
+At a 320 CSS pixel viewport the Basic line test enlarges the tooltip font to 24 px, constrains its width to 120 px and measures every text range against the tooltip bounds. It also checks hover persistence and Escape. The transparent pointer bridge extends outside those bounds by design. This reflow test does not simulate an OS magnifier.
+
+| Remaining manual run                        | Steps and expected result                                                                                                                                                                                                                                                          | Status     |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| VoiceOver with Safari and NVDA with Firefox | Expand Grouped bars, focus the chart and press Home. Confirm 2025, Q1, 85 and position are spoken. Tab to 2025. Space and Enter should announce both state changes without losing focus or replaying a stale value. Repeat with Desktop in Donut.                                  | Unverified |
+| Browser zoom and OS magnifier               | At 400% move slowly from a mark to its tooltip at each plot edge. Read all labels and values, dismiss with Escape and check focus visibility. Repeat with forced colors.                                                                                                           | Unverified |
+| Physical iOS and Android                    | In Safari with VoiceOver and Chrome with TalkBack, test chart exploration, legend activation, page scrolling and magnification in both orientations. With speech off repeat tap, pinch, pan, cancellation and double tap on Dense zoom. Verify no unwanted selection after a drag. | Unverified |
+
+Record device, OS, browser and assistive technology versions, input method, expected and observed behavior for each run.
+
 ## Evidence and remaining work
 
 The follow-up macOS suite passed 283 tests across three engines with two Chromium-only cases skipped on the other engines. It covers keyboard toggling through an empty chart and back, palette contrast and restoration, and moving onto a visible tooltip before dismissing it. No physical mobile device or screen-reader session was available.
@@ -31,7 +45,7 @@ Measured opaque colors in `packages/core/src/theme/theme.ts` against their theme
 | Light on white  | 10.35 |       4.76 | 2.54, 3.11, 1.76, 1.42, 2.04, 2.11, 2.72, 2.33, 3.12, 2.52 |
 | Dark on #1e293b | 11.87 |       5.71 | 4.90, 7.86, 8.76, 5.52, 5.75, 5.38                         |
 
-Eight light colors fall below 3:1 on white. Default colors are retained for compatibility. In the gallery, choose **Palette → High contrast on white** for categorical charts. Browser tests verify that all ten opaque swatches reach 4.5:1 against white and that Restore palette returns to the default. This does not guarantee contrast between neighbors or after applying opacity. Heatmaps keep their ordered scale. For a light background, try opaque `palette: ['#1d4ed8', '#b91c1c', '#15803d', '#854d0e']` with `aria: { keyboard: true, dataTable: true }`. Check adjacent segments separately. Decorative grid lines cannot be used as the only way to read a value.
+Eight light colors fall below 3:1 on white. Default colors are retained for compatibility. In the gallery, choose **Palette → High contrast on white** for categorical charts. Browser tests verify that all ten opaque swatches reach 4.5:1 against white and that Restore palette returns to the default. The preset alternates dark and lighter swatches. The test verifies at least 3:1 for each consecutive pair, including the last and first. The Stacked bars SVG test checks that the first three fills meet at the expected segment boundaries. Filtering, reordering, partial palettes, compositing and opacity can create different neighbors or colors. Check the rendered result in those cases. Heatmaps keep their ordered scale. For a light background, try opaque `palette: ['#1d4ed8', '#b91c1c', '#15803d', '#854d0e']` with `aria: { keyboard: true, dataTable: true }`. Check adjacent segments separately. Decorative grid lines cannot be used as the only way to read a value.
 
 ## Manual acceptance before claiming conformance
 
