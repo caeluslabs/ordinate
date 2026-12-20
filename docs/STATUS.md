@@ -22,21 +22,21 @@ The [30-minute Chromium run](BENCHMARKS.md#0110-real-time-streaming-verification
 
 ## Bundle size (`pnpm size`)
 
-The [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
+The [latest profile](BENCHMARKS.md#zoom-and-streaming-follow-up) measured 71,289 B for the minified gzip root import, up 288 B. The earlier [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
 
 Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. Root and `/all` include transitions. For `/core`, register `animate` from `/components` to enable transitions. Explicitly enabling animation without registration raises an error at `animation`. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     102,860 B |      99,685 B |    363,322 B |        103,936 B |            4,251 B |
-| `dist/core.js`       |      50,335 B |      48,616 B |    174,625 B |         51,200 B |            2,584 B |
+| `dist/index.js`      |     102,860 B |     100,110 B |    365,035 B |        103,936 B |            3,826 B |
+| `dist/core.js`       |      50,335 B |      48,921 B |    175,923 B |         51,200 B |            2,279 B |
 | `dist/series.js`     |      34,082 B |      33,215 B |    123,636 B |         34,816 B |            1,601 B |
-| `dist/components.js` |      28,651 B |      27,978 B |     95,407 B |         29,440 B |            1,462 B |
+| `dist/components.js` |      28,651 B |      28,405 B |     97,032 B |         29,440 B |            1,035 B |
 | `dist/renderers.js`  |       7,835 B |       8,637 B |     27,568 B |          9,216 B |              579 B |
-| `dist/all.js`        |     102,863 B |      99,687 B |    363,334 B |        103,936 B |            4,249 B |
-| `dist/server.js`     |      63,662 B |      61,650 B |    225,627 B |         64,512 B |            2,862 B |
-| `dist/react.js`      |     103,940 B |     100,719 B |    367,755 B |        104,960 B |            4,241 B |
-| `dist/internal.js`   |     105,179 B |     101,930 B |    371,953 B |        106,240 B |            4,310 B |
+| `dist/all.js`        |     102,863 B |     100,112 B |    365,047 B |        103,936 B |            3,824 B |
+| `dist/server.js`     |      63,662 B |      61,820 B |    226,284 B |         64,512 B |            2,692 B |
+| `dist/react.js`      |     103,940 B |     101,153 B |    369,468 B |        104,960 B |            3,807 B |
+| `dist/internal.js`   |     105,179 B |     102,361 B |    373,666 B |        106,240 B |            3,879 B |
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
@@ -65,12 +65,12 @@ Measured locally on macOS arm64 (Node v22.23.5, esbuild 0.28.2, gzip level 9) af
 
 | Fixture                             | Baseline | Local gzip | Local minified raw | Absolute ceiling | Effective headroom |
 | ----------------------------------- | -------: | ---------: | -----------------: | ---------------: | -----------------: |
-| Root                                | 70,585 B |   71,001 B |          182,671 B |         71,680 B |              679 B |
-| Bar + Canvas                        | 37,904 B |   37,903 B |           96,168 B |         39,936 B |            1,281 B |
-| Line + Canvas                       | 41,020 B |   41,077 B |          103,502 B |         43,008 B |            1,223 B |
-| Bar + Canvas + tooltip              | 41,070 B |   41,180 B |          104,396 B |         43,008 B |            1,170 B |
-| Bar + Canvas + a11y                 | 41,220 B |   41,445 B |          104,227 B |         43,264 B |            1,055 B |
-| Bar + Canvas + four core components | 37,989 B |   37,989 B |           96,404 B |         39,936 B |            1,280 B |
+| Root                                | 70,585 B |   71,289 B |          183,507 B |         71,680 B |              391 B |
+| Bar + Canvas                        | 37,904 B |   38,085 B |           96,756 B |         39,936 B |            1,099 B |
+| Line + Canvas                       | 41,020 B |   41,266 B |          104,090 B |         43,008 B |            1,034 B |
+| Bar + Canvas + tooltip              | 41,070 B |   41,370 B |          104,995 B |         43,008 B |              980 B |
+| Bar + Canvas + a11y                 | 41,220 B |   41,728 B |          105,056 B |         43,264 B |              772 B |
+| Bar + Canvas + four core components | 37,989 B |   38,174 B |           96,998 B |         39,936 B |            1,095 B |
 
 #### P0–P2 sprint (streaming/zoom fixes, 13-chart audit, `/server` & `/react`) PR justification for size review
 
@@ -96,7 +96,7 @@ Local gzip measurements compare the pre-change build with the optimized implemen
 
 #### Standalone browser build
 
-`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies that both compressed variants round-trip to the original JavaScript. The local gzip copy measures **65,578 B**, leaving 982 B below the 66,560 B limit. The Brotli copy measures **59,079 B**. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, compressed copies and license. The npm consumer check still uses esbuild and Node gzip level 9.
+`pnpm build:standalone` bundles the root into a single ESM file with the playground’s Vite toolchain. The pinned playground dev dependency `@gfx/zopfli` replaces the platform gzip executable to compress the HTTP asset reproducibly and recover headroom without runtime dependencies. The build verifies that both compressed variants round-trip to the original JavaScript. The local gzip copy measures **65,848 B**, leaving 712 B below the 66,560 B limit. The Brotli copy measures **59,303 B**. CI compares Canvas and SVG output for all 13 chart types at DPR 1 and 2 before uploading the module, compressed copies and license. The npm consumer check still uses esbuild and Node gzip level 9.
 
 #### December 18 lifecycle and performance follow-up
 
@@ -288,8 +288,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Verify assistive technology announcements for legend buttons, magnified hover content, adjacent mark contrast and physical device behavior using the accessibility audit checklist.
-2. Profile shared core and Canvas bundle growth, million-point resize and replacement. Recheck streaming and zoom after three comparable prior main builds are available. Two prior samples matched the latest run.
+1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Browser checks cover accessible legend names and states, Chromium live-region exposure, enlarged tooltip text and consecutive swatches of the optional high-contrast palette. Verify actual speech, magnification, rendered mark combinations and physical devices.
+2. Repeat the [local performance profile](BENCHMARKS.md#zoom-and-streaming-follow-up) on comparable Linux main builds. Zoom shares contiguous visible anchor columns and reuses clipped point coordinates. Keyboard navigation over ordered line windows skips the full-data scan. Dense extent scans read numeric columns directly. Track shared core growth, million-point resize and replacement, streaming and zoom. Two prior samples matched the latest run.
 3. Further capabilities under consideration include other A5 types and a live SVG renderer.
 
 The browser pixel tests and reference performance harness (#57) are implemented. The hover benchmark dispatches a primary mouse pointer so the multi-touch filter accepts it. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

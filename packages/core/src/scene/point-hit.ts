@@ -36,6 +36,29 @@ export function indexPoints(cols: AnchorColumns, scene?: Scene): PointGeometry {
   const seriesClips = hasClips ? cols.seriesIds.map((id) => clips.get(id)) : undefined;
   const { kinds, seriesIndices: colSeriesIndices } = cols;
   const hasCircle = kinds !== undefined || (cols.kindCode ?? (cols.allCircle ? 1 : 0)) === 1;
+  // Anchors may already be clipped by the zoom compiler. Keep the pointer
+  // clip, but avoid allocating a second index for the same coordinates.
+  if (cols.allCircle && seriesClips) {
+    let i = 0;
+    for (; i < cols.count; i++) {
+      const clip = seriesClips[colSeriesIndices?.[i] ?? 0];
+      if (clip && !containsPoint(clip, cols.xs[i]!, cols.ys[i]!)) break;
+    }
+    if (i === cols.count) {
+      const { count, xs, ys, dataIndices, seriesIds, ordered } = cols;
+      return {
+        count,
+        xs,
+        ys,
+        dataIndices,
+        seriesIds,
+        ...(ordered && { ordered }),
+        ...(colSeriesIndices && { seriesIndices: colSeriesIndices }),
+        seriesClips,
+        clips,
+      };
+    }
+  }
   const kept: number[] = [];
   if (hasCircle) {
     for (let i = 0; i < cols.count; i++) {

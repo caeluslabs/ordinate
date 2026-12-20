@@ -36,7 +36,7 @@ export function createTooltipOverlay(
       const tip = (tipEl ??= createOverlay(
         'z-index:10;padding:7px 10px;border-radius:8px;border:1px solid transparent;' +
           'font:12px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;' +
-          'box-shadow:0 8px 20px rgba(15,23,42,0.22);max-width:min(260px,calc(100% - 12px));overflow-wrap:anywhere;',
+          'box-shadow:0 8px 20px rgba(15,23,42,0.22);box-sizing:border-box;max-width:min(260px,calc(100% - 12px));overflow-wrap:anywhere;',
       ));
       // Pointer movement over the tooltip must not retarget the plot underneath.
       tip.style.pointerEvents = state.preferAbove ? 'none' : 'auto';
@@ -85,8 +85,7 @@ export function createTooltipOverlay(
             lbl.textContent = r.label;
           }
           const val = appendElement(line, 'span');
-          val.style.cssText =
-            'margin-left:auto;font-weight:600;padding-left:8px;white-space:nowrap;';
+          val.style.cssText = 'margin-left:auto;font-weight:600;padding-left:8px;';
           val.textContent = r.value;
         }
       }

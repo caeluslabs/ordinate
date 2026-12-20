@@ -113,7 +113,25 @@ export function indexAria(
   const kind = chartKindLabel(options);
   const label = title ? (subtitle ? `${title.text} — ${subtitle.text}` : title.text) : kind;
 
-  const byRef = refsBySeries ?? indexAnchorRefs(cols, data);
+  // A clipped line can still be in source order. Avoid building and scanning
+  // a full-data reverse index for a small visible window.
+  let direct = !!cols.identity;
+  if (
+    !direct &&
+    cols.ordered &&
+    !cols.seriesIndices &&
+    cols.seriesIds.length === 1 &&
+    series.some((s) => s.id === cols.seriesIds[0] && s.spec.type === 'line')
+  ) {
+    direct = true;
+    for (let i = 1; i < cols.count; i++) {
+      if (cols.dataIndices[i]! <= cols.dataIndices[i - 1]!) {
+        direct = false;
+        break;
+      }
+    }
+  }
+  const byRef = direct ? undefined : (refsBySeries ?? indexAnchorRefs(cols, data));
 
   const format = createValueFormatter(options.locale);
   // Default en-US groups thousands and rounds to three fractional digits.
@@ -137,7 +155,7 @@ export function indexAria(
   };
   const multiSeries = series.length > 1;
 
-  const order = cols.identity ? cols.dataIndices : new Uint32Array(cols.count);
+  const order = direct ? undefined : new Uint32Array(cols.count);
   let itemCount = 0;
   const handlers = new Map<
     string,
@@ -153,8 +171,8 @@ export function indexAria(
   const hasCart = series.some((s) => s.spec.type !== 'pie');
   for (const s of series) {
     const table = data.tables.get(s.id);
-    const refs = byRef.get(s.id);
-    if (!table || !refs) continue;
+    const refs = byRef?.get(s.id);
+    if (!table || (direct ? s.id !== cols.seriesIds[0] : !refs)) continue;
     const len = table.rawData.length;
     const keyAt = (i: number) => (table.keyed ? table.keys[i]! : i);
     const fields = markFields(s, table, axisFormats);
@@ -191,10 +209,10 @@ export function indexAria(
       announce,
       cells: multiSeries ? (i) => [sLabel || s.id, ...texts(i)] : texts,
     });
-    if (cols.identity) itemCount = cols.count;
+    if (!order) itemCount = cols.count;
     else {
       for (let i = 0; i < len; i++) {
-        const ai = refs[i]!;
+        const ai = refs![i]!;
         if (ai < 0 || !visible(i) || (pie && !getVal(i))) continue;
         order[itemCount++] = ai;
       }
@@ -205,7 +223,7 @@ export function indexAria(
   const seriesAt = (ai: number) => cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
   const itemAt = (idx: number) => {
     if (idx < 0 || idx >= itemCount) return;
-    const ai = order[idx]!;
+    const ai = order?.[idx] ?? idx;
     const sid = seriesAt(ai);
     const h = handlers.get(sid)!;
     const di = cols.dataIndices[ai]!;
@@ -257,7 +275,7 @@ export function indexAria(
       cols.identity && itemCount
         ? handlers.get(seriesAt(0))!.cells
         : (i: number) => {
-            const ai = order[i]!;
+            const ai = order?.[i] ?? i;
             return handlers.get(seriesAt(ai))!.cells(cols.dataIndices[ai]!);
           };
     // Cache mixed-width rows and callback results. Reopening a disclosure
