@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 0.13.0
+
+### Minor Changes
+
+- d75f4cf: Choose `{ renderer: 'svg' }` when creating a chart to render interactive SVG with animation, responsive sizing and vector or raster export. Canvas remains the default. Modular builds can register `svg` from `@caelushq/ordinate/renderers` for both live SVG and SVG export.
+
 ## 0.12.2
 
 ### Patch Changes
