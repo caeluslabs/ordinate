@@ -33,7 +33,7 @@ export interface Registry {
   has(kind: RegistryKind, id: string): boolean;
   get<T = unknown>(kind: RegistryKind, id: string): T | undefined;
   /** Like `get`, but throws an `unknown-type` error that suggests the closest registered id. */
-  require<T = unknown>(kind: RegistryKind, id: string): T;
+  require<T = unknown>(kind: RegistryKind, id: string, path?: string): T;
   list(kind: RegistryKind): readonly string[];
   /** `Chart.use([...])`: accepts registrations and plugins, one or many. */
   use(items: Usable | readonly Usable[]): void;
@@ -84,10 +84,10 @@ export function createRegistry(
     },
     has: (kind, id) => bucket(kind).has(id),
     get: <T>(kind: RegistryKind, id: string) => bucket(kind).get(id)?.value as T | undefined,
-    require<T>(kind: RegistryKind, id: string): T {
+    require<T>(kind: RegistryKind, id: string, path?: string): T {
       const map = bucket(kind);
       if (!map.has(id)) {
-        fail('unknown-type', unknownMessage(kind, id, [...map.keys()].sort()));
+        fail('unknown-type', unknownMessage(kind, id, [...map.keys()].sort()), path);
       }
       return map.get(id)!.value as T;
     },

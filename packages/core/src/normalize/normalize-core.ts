@@ -190,22 +190,19 @@ const INIT_DIM = (v: unknown, p: string): number | 'auto' =>
   v === 'auto' ? 'auto' : checkPositive(v, p);
 
 const INIT_SCHEMA: ObjectSchema = {
-  renderer: (v, p) => {
-    if (v === 'svg') fail('unsupported', "Use 'canvas' with export('svg')", p);
-    return checkEnum(v, ['canvas', 'svg'], 'renderer', p);
-  },
+  renderer: /* @__PURE__ */ vEnum(['canvas', 'svg'], 'renderer'),
   width: INIT_DIM,
   height: INIT_DIM,
   devicePixelRatio: checkPositive,
 };
 
-/** Validates `InitOptions`. Rejects live `'svg'` renderer explicitly rather than falling back. */
+/** Validates init options before the chart looks up the requested renderer. */
 export function normalizeInit(init?: unknown): NormalizedInit {
   return {
+    renderer: 'canvas',
     width: 'auto',
     height: 'auto',
     ...(init !== undefined && checkSchema(init, INIT_SCHEMA, 'init option', 'init')),
-    renderer: 'canvas',
   } as NormalizedInit;
 }
 

@@ -1,5 +1,12 @@
 import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type ServerRenderOptions, type ServerScene, type Usable } from './ordinate-api.js';
 import { animate } from '../entries/components.js';
+import { svg } from '../entries/renderers.js';
+Chart.use(svg);
+new Chart('#c', {type:'bar', data:[1]}, {renderer:'svg'});
+// @ts-expect-error renderer names belong in the constructor's init argument
+new Chart('#c', {type:'bar', data:[1], renderer:'svg'});
+// @ts-expect-error only Canvas and SVG are supported
+new Chart('#c', {type:'bar', data:[1]}, {renderer:'webgl'});
 Chart.use(animate);
 // @ts-expect-error a registration is not an animation configuration
 new Chart('#c', {type:'bar', data:[1], animation:animate});

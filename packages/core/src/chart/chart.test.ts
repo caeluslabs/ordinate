@@ -548,17 +548,20 @@ describe('Chart', () => {
     chart.dispose();
   });
 
-  it('rejects live svg renderer without falling back', () => {
+  it('mounts SVG in CSS pixels without observing backing-store changes', async () => {
     const env = createFakeEnv();
-    expect(
-      () =>
-        new Chart(
-          '#chart',
-          { type: 'bar', data: [1, 2] },
-          { renderer: 'svg' },
-          { adapter: env.adapter, host: env.host },
-        ),
-    ).toThrow(OrdinateError);
+    const observeDpr = vi.fn(() => () => {});
+    const chart = new Chart(
+      '#chart',
+      { type: 'bar', data: [1, 2] },
+      { renderer: 'svg' },
+      { adapter: env.adapter, host: { ...env.host, observeDpr } },
+    );
+    await chart.flush();
+    expect(env.mountedInit).toMatchObject({ renderer: 'svg', devicePixelRatio: 1 });
+    expect(observeDpr).not.toHaveBeenCalled();
+    expect(await chart.export('svg')).toContain('viewBox="0 0 400 260"');
+    chart.dispose();
   });
 
   it('applies update() patches atomically, supports null resets, and preserves model on error', async () => {

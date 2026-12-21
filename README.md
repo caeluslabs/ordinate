@@ -24,6 +24,20 @@ new Chart('#chart', {
 });
 ```
 
+### Live SVG
+
+Canvas is the default. Pass `renderer` in the third argument to draw an interactive SVG chart.
+
+```ts
+const chart = new Chart(
+  '#chart',
+  { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] },
+  { renderer: 'svg' },
+);
+```
+
+SVG keeps the same chart controls, animations and export formats. It creates a DOM element for each mark, so prefer Canvas for dense plots with many individual marks. Both renderers use a detached Canvas 2D context for font metrics and raster downloads.
+
 ### Modular tree-shakable imports
 
 For minimal bundles, import from `@caelushq/ordinate/core` and register only the series, components, and renderers you use via `Chart.use(...)` (the package is `sideEffects: false`):
@@ -39,7 +53,9 @@ const chart = new Chart('#chart', { type: 'bar', labels: ['Jan', 'Feb'], data: [
 
 The root and `/all` entries include transitions. Starting in 0.7.3, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
 
-With `/core`, register a series and Canvas renderer; register `tooltip`, `zoom` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md). The `svg` registration enables vector export, not a live SVG adapter.
+For live SVG, import `svg` from `@caelushq/ordinate/renderers`, call `Chart.use([bar, svg])` and pass `{ renderer: 'svg' }`. To use `chart.export('svg')` on a Canvas chart, register both `canvas` and `svg`.
+
+With `/core`, register `tooltip`, `zoom` and `a11y` from `/components` when explicitly enabling those options. Tooltip and ARIA registrations include their browser overlays, which are tree-shaken when omitted. Axis, legend, title and annotation registrations are compatibility descriptors: these features remain core behavior even without registration, so omitting those descriptors does not remove their implementations. See [component boundaries](docs/decisions/component-boundaries.md).
 
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
@@ -250,7 +266,7 @@ The contract lives in [`packages/core/src/api`](packages/core/src/api) and is ch
 
 ## Design in one paragraph
 
-Chart types are compositions of marks, coordinates and adjustments, not classes. A composition becomes a renderer-independent scene, which a graphics adapter draws (our own Canvas adapter first) or which is replayed as SVG. Zero runtime dependencies.
+Chart types are compositions of marks, coordinates and adjustments, not classes. The Canvas and SVG adapters and the SVG exporter draw from the same renderer-independent scene. Zero runtime dependencies.
 
 ## Status
 
@@ -259,7 +275,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
 - [x] End-to-end headless pipeline: normalization, composition model (all 13 series: `bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
-- [x] `Chart` controller, microtask scheduler, Canvas 2D adapter, browser host, SVG/raster export
+- [x] `Chart` controller, microtask scheduler, Canvas 2D and live SVG adapters, browser host, SVG/raster export
 - [x] Interactive tooltip, interactive legend toggling, zoom/pan, streaming (`stream` + `chart.append()`), and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
@@ -270,7 +286,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
 - [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 26 interactive examples)
-- [ ] additional A5 chart families, live SVG renderer (`renderer: 'svg'`)
+- [ ] additional A5 chart families
 
 ## Development
 

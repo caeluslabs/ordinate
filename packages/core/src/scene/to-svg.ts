@@ -1,35 +1,26 @@
 import { arcPath, markerPath, n, normalizeCornerRadii } from './geometry.js';
-import type { RectNode, Scene, SceneNode, SceneStyle } from './types.js';
+import type { RectNode, Scene, SceneNode } from './types.js';
 
 export { arcPath, markerPath, normalizeCornerRadii } from './geometry.js';
 
-const escapeXml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-function styleAttrs(style: SceneStyle | undefined, shape: boolean): string {
-  const parts: string[] = [];
-  const fill = style?.fill ?? (shape ? 'none' : undefined);
-  if (fill !== undefined) parts.push(`fill="${escapeXml(fill)}"`);
-  if (style?.stroke !== undefined) parts.push(`stroke="${escapeXml(style.stroke)}"`);
-  if (style?.strokeWidth !== undefined) parts.push(`stroke-width="${n(style.strokeWidth)}"`);
-  if (style?.opacity !== undefined) parts.push(`opacity="${n(style.opacity)}"`);
-  if (style?.lineDash?.length) {
-    parts.push(`stroke-dasharray="${style.lineDash.map(n).join(' ')}"`);
-  }
-  return parts.length ? ' ' + parts.join(' ') : '';
-}
+const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escapeXml = (value: string) =>
+  /[&<>"]/.test(value) ? value.replace(/[&<>"]/g, (ch) => entities[ch]!) : value;
 
 /** SVG path data for a rectangle with per-corner rounded radii `[tl, tr, br, bl]`. */
-export function roundedRectPath(rect: RectNode): string {
-  const { x, y, width: w, height: h } = rect;
-  const [tl, tr, br, bl] = normalizeCornerRadii(rect.radius, w, h);
+export function roundedRectPath(
+  { x, y, width: w, height: h, radius }: RectNode,
+  [tl, tr, br, bl] = normalizeCornerRadii(radius, w, h),
+): string {
   const x1 = x + w;
   const y1 = y + h;
   const eps = 1e-4;
-  const parts = [`M ${n(x + tl)} ${n(y)}`];
-  const line = (px: number, py: number) => parts.push(`L ${n(px)} ${n(py)}`);
+  let path = `M ${n(x + tl)} ${n(y)}`;
+  const line = (px: number, py: number) => {
+    path += ` L ${n(px)} ${n(py)}`;
+  };
   const arc = (r: number, px: number, py: number) => {
-    if (r > 0) parts.push(`A ${n(r)} ${n(r)} 0 0 1 ${n(px)} ${n(py)}`);
+    if (r > 0) path += ` A ${n(r)} ${n(r)} 0 0 1 ${n(px)} ${n(py)}`;
   };
   if (x1 - tr > x + tl + eps) line(x1 - tr, y);
   arc(tr, x1, y + tr);
@@ -39,70 +30,107 @@ export function roundedRectPath(rect: RectNode): string {
   arc(bl, x, y1 - bl);
   if (y1 - bl > y + tl + eps) line(x, y + tl);
   arc(tl, x + tl, y);
-  parts.push('Z');
-  return parts.join(' ');
+  return path + ' Z';
 }
 
-const SVG_BASELINE = {
-  alphabetic: 'alphabetic',
-  middle: 'central',
-  hanging: 'hanging',
-} as const;
+export const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function renderNode(node: SceneNode): string {
-  const attrs = styleAttrs(node.style, node.kind !== 'group' && node.kind !== 'text');
+type Attributes = Record<string, string>;
+
+function geometry(node: SceneNode, attrs: Attributes) {
   switch (node.kind) {
-    case 'group': {
-      const children = node.children.map(renderNode).join('');
-      if (node.clip) {
-        const { x, y, width, height } = node.clip;
-        // A nested viewport clips in scene coordinates without document-global SVG IDs.
-        return `<svg x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" viewBox="${n(x)} ${n(y)} ${n(width)} ${n(height)}" overflow="hidden"${attrs}>${children}</svg>`;
-      }
-      return `<g${attrs}>${children}</g>`;
-    }
+    case 'group':
     case 'rect': {
-      const [tl, tr, br, bl] = normalizeCornerRadii(node.radius, node.width, node.height);
-      if (tl !== tr || tr !== br || br !== bl)
-        return `<path d="${roundedRectPath(node)}"${attrs}/>`;
-      return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}"${tl > 0 ? ` rx="${n(tl)}"` : ''}${attrs}/>`;
+      const box = node.kind === 'group' ? node.clip : node;
+      if (!box) return 'g';
+      const { x, y, width, height } = box;
+      let radius = 0;
+      if (node.kind === 'rect' && node.radius) {
+        const radii = normalizeCornerRadii(node.radius, width, height);
+        const [tl, tr, br, bl] = radii;
+        if (tl !== tr || tr !== br || br !== bl) {
+          attrs['d'] = roundedRectPath(node, radii);
+          return 'path';
+        }
+        radius = tl;
+      }
+      attrs['x'] = n(x);
+      attrs['y'] = n(y);
+      attrs['width'] = n(width);
+      attrs['height'] = n(height);
+      if (radius > 0) attrs['rx'] = n(radius);
+      if (node.kind === 'rect') return 'rect';
+      // A nested viewport clips in scene coordinates without document-global SVG IDs.
+      attrs['viewBox'] = `${attrs['x']} ${attrs['y']} ${attrs['width']} ${attrs['height']}`;
+      attrs['overflow'] = 'hidden';
+      return 'svg';
     }
     case 'circle':
-      if (node.shape && node.shape !== 'circle') return `<path d="${markerPath(node)}"${attrs}/>`;
-      return `<circle cx="${n(node.cx)}" cy="${n(node.cy)}" r="${n(node.r)}"${attrs}/>`;
-    case 'path': {
-      const fillRule = node.style?.fill !== undefined ? ' fill-rule="evenodd"' : '';
-      return `<path d="${escapeXml(node.d)}"${fillRule}${attrs}/>`;
-    }
+      if (node.shape && node.shape !== 'circle') {
+        attrs['d'] = markerPath(node);
+        return 'path';
+      }
+      attrs['cx'] = n(node.cx);
+      attrs['cy'] = n(node.cy);
+      attrs['r'] = n(node.r);
+      return 'circle';
+    case 'path':
     case 'arc':
-      return `<path d="${arcPath(node)}" fill-rule="evenodd"${attrs}/>`;
-    case 'text': {
-      const extra: string[] = [];
-      if (node.anchor) extra.push(`text-anchor="${node.anchor}"`);
-      if (node.baseline) extra.push(`dominant-baseline="${SVG_BASELINE[node.baseline]}"`);
-      if (node.fontSize !== undefined) extra.push(`font-size="${n(node.fontSize)}"`);
-      if (node.fontFamily) extra.push(`font-family="${escapeXml(node.fontFamily)}"`);
-      if (node.fontWeight !== undefined)
-        extra.push(`font-weight="${escapeXml(String(node.fontWeight))}"`);
+      attrs['d'] = node.kind === 'path' ? node.d : arcPath(node);
+      if (node.kind === 'arc' || node.style?.fill !== undefined) attrs['fill-rule'] = 'evenodd';
+      return 'path';
+    case 'text':
+      attrs['x'] = n(node.x);
+      attrs['y'] = n(node.y);
+      if (node.anchor) attrs['text-anchor'] = node.anchor;
+      if (node.baseline)
+        attrs['dominant-baseline'] = node.baseline === 'middle' ? 'central' : node.baseline;
+      if (node.fontSize !== undefined) attrs['font-size'] = n(node.fontSize);
+      if (node.fontFamily) attrs['font-family'] = node.fontFamily;
+      if (node.fontWeight !== undefined) attrs['font-weight'] = String(node.fontWeight);
       if (node.rotation && Number.isFinite(node.rotation)) {
         const deg = (node.rotation * 180) / Math.PI;
-        extra.push(`transform="rotate(${n(deg)} ${n(node.x)} ${n(node.y)})"`);
+        attrs['transform'] = `rotate(${n(deg)} ${attrs['x']} ${attrs['y']})`;
       }
-      const more = extra.length ? ' ' + extra.join(' ') : '';
-      return `<text x="${n(node.x)}" y="${n(node.y)}"${more}${attrs}>${escapeXml(node.text)}</text>`;
-    }
+      return 'text';
   }
+}
+
+/** Raw attribute values shared by the DOM adapter and the XML writer. Only the writer escapes. */
+export function svgNode(node: SceneNode, attrs: Attributes) {
+  const tag = geometry(node, attrs);
+  const style = node.style;
+  const fill = style?.fill ?? (node.kind === 'group' || node.kind === 'text' ? undefined : 'none');
+  if (fill !== undefined) attrs['fill'] = fill;
+  if (style?.stroke !== undefined) attrs['stroke'] = style.stroke;
+  if (style?.strokeWidth !== undefined) attrs['stroke-width'] = n(style.strokeWidth);
+  if (style?.opacity !== undefined) attrs['opacity'] = n(style.opacity);
+  if (style?.lineDash?.length) attrs['stroke-dasharray'] = style.lineDash.map(n).join(' ');
+  return tag;
+}
+
+function renderNode(node: SceneNode): string {
+  const attrs: Attributes = {};
+  const tag = svgNode(node, attrs);
+  let start = '<' + tag;
+  for (const name of Object.keys(attrs)) {
+    start += ` ${name}="${escapeXml(attrs[name]!)}"`;
+  }
+  if (node.kind === 'group') return `${start}>${node.children.map(renderNode).join('')}</${tag}>`;
+  if (node.kind === 'text') return `${start}>${escapeXml(node.text)}</text>`;
+  return start + '/>';
 }
 
 /** Replays the scene as vector SVG markup. Pure and deterministic: used for export and tests. */
 export function toSvg(scene: Scene): string {
-  const { width, height } = scene;
+  const width = n(scene.width);
+  const height = n(scene.height);
   const background =
     scene.background !== undefined
-      ? `<rect width="${n(width)}" height="${n(height)}" fill="${escapeXml(scene.background)}"/>`
+      ? `<rect width="${width}" height="${height}" fill="${escapeXml(scene.background)}"/>`
       : '';
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
-    `viewBox="0 0 ${n(width)} ${n(height)}">${background}${renderNode(scene.root)}</svg>`
+    `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" ` +
+    `viewBox="0 0 ${width} ${height}">${background}${renderNode(scene.root)}</svg>`
   );
 }

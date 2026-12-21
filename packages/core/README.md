@@ -22,6 +22,22 @@ new Chart('#chart', {
 });
 ```
 
+### Live SVG
+
+Canvas is the default. Pass `renderer` in the third argument to draw an interactive SVG chart.
+
+```ts
+const chart = new Chart(
+  '#chart',
+  { type: 'bar', labels: ['Jan', 'Feb', 'Mar'], data: [100, 200, 150] },
+  { renderer: 'svg' },
+);
+```
+
+SVG keeps the same chart controls, animations and export formats. It creates a DOM element for each mark, so prefer Canvas for dense plots with many individual marks. Both renderers use a detached Canvas 2D context for font metrics and raster downloads.
+
+With `/core`, import `svg` from `@caelushq/ordinate/renderers` and register it alongside the series with `Chart.use([bar, svg])`. Register both `canvas` and `svg` to export a Canvas chart as SVG.
+
 The root and `/all` entries include transitions. Starting in 0.7.3, `/core` renders immediately by default. To keep transitions in a modular chart, import `animate` from `@caelushq/ordinate/components` and call `Chart.use(animate)` before creating the chart. Explicit `animation: true` or an animation options object requires this registration. You can omit it when using `animation: false`.
 
 ### Scatter plots

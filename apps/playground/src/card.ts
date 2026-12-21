@@ -1,4 +1,5 @@
-import { Chart } from '@caelushq/ordinate';
+import { Chart } from '@caelushq/ordinate/internal';
+import { previewAdapter } from './preview-adapter.js';
 import type { Example, ExampleRow } from './examples.js';
 import { createEditor } from './editor.js';
 
@@ -20,7 +21,6 @@ export function mountExample(slot: HTMLElement, example: Example) {
   const action = (name: string) =>
     card.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
   const host = card.querySelector<HTMLElement>('.stage-layer')!;
-  const vector = card.querySelector<HTMLElement>('.stage-layer + .stage-layer')!;
   const menu = card.querySelector('details')!;
   const error = card.querySelector<HTMLElement>('.error')!;
 
@@ -33,41 +33,33 @@ export function mountExample(slot: HTMLElement, example: Example) {
   description.id = example.slug + '-description';
   description.textContent = example.description;
   host.setAttribute('aria-describedby', description.id);
-  vector.setAttribute('aria-describedby', description.id);
-  vector.setAttribute('aria-label', example.title + ' (static SVG)');
 
+  const preview = previewAdapter(host);
   const options = example.options();
   // Narrow the two public constructor overloads without erasing the example types.
   const chart = options.series
-    ? new Chart<ExampleRow, string>(host, options)
-    : new Chart<ExampleRow, string>(host, options);
+    ? new Chart<ExampleRow, string>(host, options, undefined, preview)
+    : new Chart<ExampleRow, string>(host, options, undefined, preview);
 
   function report(err: unknown): void {
     error.textContent = err instanceof Error ? err.message : String(err);
   }
 
-  async function syncSvg(): Promise<void> {
-    if (vector.hidden || slot.hidden) return;
+  let svgMode = false;
+  function setSvgMode(svg: boolean): void {
     try {
-      vector.innerHTML = await chart.export('svg');
+      preview.show(svg ? 'svg' : 'canvas');
+      svgMode = svg;
+      action('view').textContent = svg ? 'Show Canvas' : 'Show SVG';
     } catch (err) {
       report(err);
     }
-  }
-
-  function setSvgMode(svg: boolean): void {
-    // Keep the Canvas host measurable so the exported scene tracks resizing in SVG mode.
-    host.style.visibility = svg ? 'hidden' : 'visible';
-    vector.hidden = !svg;
-    action('view').textContent = svg ? 'Show Canvas' : 'Show SVG';
-    void syncSvg();
   }
 
   setSvgMode(false);
   chart.on('error', ({ error }) => report(error));
   chart.on('rendered', ({ revision }) => {
     card.dataset['renderedRevision'] = String(revision);
-    void syncSvg();
   });
   chart.on('pointerenter', (event) => {
     card.dataset['hover'] = `${event.seriesId}:${event.dataIndex}`;
@@ -110,7 +102,7 @@ export function mountExample(slot: HTMLElement, example: Example) {
   const editor = createEditor(card, example, chart, options);
 
   function expand(trigger: HTMLButtonElement): void {
-    const wasSvg = !vector.hidden;
+    const wasSvg = svgMode;
     // Move the live instance, retaining legend state, selections and data edits.
     slot.style.height = card.getBoundingClientRect().height + 'px';
     action('open').disabled = true;
@@ -143,6 +135,6 @@ export function mountExample(slot: HTMLElement, example: Example) {
     });
   }
   action('close').addEventListener('click', () => dialog.close());
-  action('view').addEventListener('click', () => setSvgMode(vector.hidden));
+  action('view').addEventListener('click', () => setSvgMode(!svgMode));
   return { setSvgMode };
 }

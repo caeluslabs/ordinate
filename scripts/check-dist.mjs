@@ -374,9 +374,26 @@ for (const excluded of [
   'function createAriaOverlay',
   'function clampTooltipPosition',
   'function toSvg',
+  'function createSvgAdapter',
+  'function svgNode',
 ]) {
   assert.ok(!minCoreBarCode.includes(excluded), `tree-shaken core+bar+canvas leaked ${excluded}`);
 }
+
+const svgOnly = await buildVirtual(
+  `
+  import { Chart } from '@caelushq/ordinate/core';
+  import { bar } from '@caelushq/ordinate/series';
+  import { svg } from '@caelushq/ordinate/renderers';
+  Chart.use([bar, svg]);
+  new Chart('#c', { type: 'bar', data: [1, 2, 3] }, { renderer: 'svg' });
+  `,
+  false,
+);
+const svgOnlyCode = svgOnly.outputFiles[0].text;
+assert.ok(svgOnlyCode.includes('function createSvgAdapter'));
+assert.ok(svgOnlyCode.includes('function toSvg'));
+assert.ok(!svgOnlyCode.includes('function createCanvasAdapter'));
 
 // Consumer fixtures retain identical Chart usage and differ only in explicit registrations.
 const modular = (series, components = []) => {

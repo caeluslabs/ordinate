@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createApproximateMeasurer,
-  createCanvasMeasurer,
-  fontToCss,
-  withCache,
-  type TextMeasurer,
-} from './measurer.js';
+import { createApproximateMeasurer, type TextMeasurer } from './measurer.js';
+import { createCanvasMeasurer, fontToCss, withCache } from '../adapter/canvas-measurer.js';
 
 const font = { family: 'Inter, sans-serif', size: 10 };
 

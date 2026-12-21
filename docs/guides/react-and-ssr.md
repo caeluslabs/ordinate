@@ -40,14 +40,14 @@ export function RevenueChart({ values }: { values: number[] }) {
 
 ### Key props (`OrdinateChartProps`)
 
-| Prop                                                                                                    | Type                      | Behavior                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`                                                                                               | `ChartOptions<Row, A, I>` | Chart configuration. Reference changes trigger `chart.replace(options)` (resetting zoom/legend/selection). Memoize it, or use `ref.current.update(patch)`.    |
-| `init`                                                                                                  | `InitOptions`             | Renderer/sizing/DPR config. Changing `renderer`, `width`, `height`, or `devicePixelRatio` tears down and recreates the `Chart` instance.                      |
-| `chartClass`                                                                                            | `typeof Chart`            | Pass `Chart` from `@caelushq/ordinate/core` for tree-shaken modular builds. Changing it recreates the instance.                                               |
-| `ssrSvg`                                                                                                | `string`                  | **Trusted** pre-rendered SVG markup from `@caelushq/ordinate/server`. Rendered in a sibling placeholder removed on mount without reparenting the live Canvas. |
-| `className`, `style`, `id`                                                                              | standard                  | Applied to the outer container `<div>`. Give it an explicit height (or configure `responsive.aspectRatio`).                                                   |
-| `onClick`, `onPointerEnter`, `onPointerLeave`, `onRendered`, `onResize`, `onZoom`, `onError`, `onReady` | callbacks                 | Stored in a ref so inline arrow functions **never** recreate the chart. If `onReady` throws, the chart cleans up and disposes immediately.                    |
+| Prop                                                                                                    | Type                      | Behavior                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `options`                                                                                               | `ChartOptions<Row, A, I>` | Chart configuration. Reference changes trigger `chart.replace(options)` (resetting zoom/legend/selection). Memoize it, or use `ref.current.update(patch)`.   |
+| `init`                                                                                                  | `InitOptions`             | Renderer/sizing/DPR config. Changing `renderer`, `width`, `height`, or `devicePixelRatio` tears down and recreates the `Chart` instance.                     |
+| `chartClass`                                                                                            | `typeof Chart`            | Pass `Chart` from `@caelushq/ordinate/core` for tree-shaken modular builds. Changing it recreates the instance.                                              |
+| `ssrSvg`                                                                                                | `string`                  | **Trusted** pre-rendered SVG markup from `@caelushq/ordinate/server`. Rendered in a sibling placeholder removed on mount without reparenting the live chart. |
+| `className`, `style`, `id`                                                                              | standard                  | Applied to the outer container `<div>`. Give it an explicit height (or configure `responsive.aspectRatio`).                                                  |
+| `onClick`, `onPointerEnter`, `onPointerLeave`, `onRendered`, `onResize`, `onZoom`, `onError`, `onReady` | callbacks                 | Stored in a ref so inline arrow functions **never** recreate the chart. If `onReady` throws, the chart cleans up and disposes immediately.                   |
 
 ### Imperative ref (`OrdinateChartRef`)
 
@@ -145,7 +145,9 @@ export function MinimalBarChart({ options }) {
 }
 ```
 
-Remember: `/core` renders immediately unless you also register `animate` from `@caelushq/ordinate/components`.
+For a live SVG chart, import `svg` from `@caelushq/ordinate/renderers`, register `Chart.use([bar, svg, tooltip])` and pass `init={{ renderer: 'svg' }}` to `<OrdinateChart>`. The optional `ssrSvg` placeholder works with either renderer.
+
+`/core` renders immediately unless you also register `animate` from `@caelushq/ordinate/components`.
 
 ---
 
@@ -192,7 +194,7 @@ Use `compileScene(options, config)` when you need the plain-data Scene IR (`scen
 > Only pass **trusted** SVG markup produced by `renderToSVG` / `scene.toSvg()` into `ssrSvg`. React injects `ssrSvg` via `dangerouslySetInnerHTML`. Never pass unsanitized user-provided markup.
 
 1. **Match initial options and dimensions** between server `renderToSVG()` and client `<OrdinateChart options={...} ssrSvg={svg} />` to prevent visual flash or layout shift during hydration.
-2. **Sibling placeholder lifecycle:** `<OrdinateChart>` latches whether `ssrSvg` was provided on first render and renders it inside an absolute-positioned sibling `<div>` (`pointer-events: none`) that unmounts once the live Canvas mounts. Adding or removing `ssrSvg` on later renders never reparents or destroys the live Canvas.
+2. **Sibling placeholder lifecycle:** `<OrdinateChart>` latches whether `ssrSvg` was provided on first render and renders it inside an absolute-positioned sibling `<div>` (`pointer-events: none`) that unmounts once the live chart mounts. Adding or removing `ssrSvg` on later renders never reparents or destroys the live chart.
 3. **Direct-child SVG CSS selector:** Exported/SSR SVGs use nested `<svg>` elements for plot clipping. When styling an inline SVG in CSS, target `.chart-host > svg` (not `.chart-host svg`).
 4. **Deterministic dates and numbers:** Always pass `locale` and UTC formatting (`timeZone: 'UTC'`) on time axes so server and client render identical labels.
 

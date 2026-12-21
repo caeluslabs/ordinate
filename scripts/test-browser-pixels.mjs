@@ -1,4 +1,4 @@
-/* global document, Image, Blob */
+/* global document, Image, Blob, DOMParser, createImageBitmap, requestAnimationFrame, performance */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { withBrowser } from './browser-harness.mjs';
@@ -42,7 +42,6 @@ await withBrowser(async ({ newPage, url }) => {
             rangeArea,
             rangeBar,
             waterfall,
-            canvas,
             svg,
             axis,
             tooltip,
@@ -271,6 +270,118 @@ await withBrowser(async ({ newPage, url }) => {
               data: [{ name: 'Load', value: 72 }],
             },
           };
+          const host = document.querySelector('#host');
+          const waitForFrame = async (ready, message) => {
+            const deadline = performance.now() + 2000;
+            while (!ready() && performance.now() < deadline) {
+              await new Promise(requestAnimationFrame);
+            }
+            check(ready(), message);
+          };
+          // Before registering Canvas, verify that svg alone supplies the live
+          // surface, the vector serializer and the offscreen raster export.
+          const modular = new Chart(host, cases.bars, { renderer: 'svg' });
+          try {
+            await modular.flush();
+            const root = host.querySelector(':scope > svg');
+            check(root?.getAttribute('viewBox') === '0 0 800 400', 'modular SVG size');
+            check(!host.querySelector('canvas'), 'SVG mounted a canvas');
+            const label = '<script>alert(1)</script> & "quoted"';
+            modular.update({ title: label });
+            await modular.flush();
+            check(
+              root.textContent.includes(label) && !root.querySelector('script'),
+              'unsafe SVG text',
+            );
+            check((await modular.export('svg')).includes('&lt;script&gt;'), 'SVG text export');
+            const png = await modular.export('png', { scale: 2, background: '#123456' });
+            const image = await createImageBitmap(png);
+            check(image.width === 1600 && image.height === 800, 'SVG raster scale');
+            const pixel = document.createElement('canvas').getContext('2d');
+            pixel.drawImage(image, 0, 0);
+            image.close();
+            check(
+              pixel.getImageData(0, 0, 1, 1).data.join() === '18,52,86,255',
+              'raster background',
+            );
+            check(host.querySelector('svg') === root, 'raster export replaced SVG');
+            host.style.width = '620px';
+            await waitForFrame(
+              () => root.getAttribute('viewBox') === '0 0 620 400',
+              'responsive SVG viewport',
+            );
+            check(root.getBoundingClientRect().width === 620, 'responsive SVG width');
+            check(
+              (await modular.export('svg')).includes('viewBox="0 0 620 400"'),
+              'resized SVG export',
+            );
+            check(host.querySelector('svg') === root, 'resize replaced SVG');
+          } finally {
+            modular.dispose();
+            host.style.width = '';
+          }
+          check(host.children.length === 0, 'modular SVG disposal');
+          Chart.use(canvas);
+
+          // Compare every live mark, clip and text node with the deterministic
+          // serializer after changing chart families on the same surface.
+          const full = await import(standalone ? '/ordinate.min.js' : '/index.js');
+          const live = new full.Chart(host, cases.bars, { renderer: 'svg', width, height });
+          try {
+            const root = host.querySelector(':scope > svg');
+            for (const [name, options] of Object.entries(cases)) {
+              live.replace(options);
+              const xml = new DOMParser().parseFromString(
+                await live.export('svg'),
+                'image/svg+xml',
+              );
+              const expected = xml.documentElement;
+              check(root === host.querySelector(':scope > svg'), name + ': replaced SVG root');
+              check(
+                root.getAttribute('viewBox') === expected.getAttribute('viewBox'),
+                name + ': viewport',
+              );
+              check(
+                root.childElementCount === expected.childElementCount,
+                name + ': unexpected nodes',
+              );
+              check(
+                root.firstElementChild.isEqualNode(expected.firstElementChild),
+                name + ': background',
+              );
+              check(
+                root.lastElementChild.isEqualNode(expected.lastElementChild),
+                name + ': live/export mismatch',
+              );
+            }
+          } finally {
+            live.dispose();
+          }
+          // The first synchronous frame is collapsed. Exports already use the target.
+          const animated = new full.Chart(
+            host,
+            {
+              ...common,
+              type: 'bar',
+              data: [10],
+              animation: { reducedMotion: 'never', duration: 100 },
+            },
+            { renderer: 'svg', width, height },
+          );
+          try {
+            await animated.flush();
+            const selector = 'rect[fill="#2563eb"]';
+            const mark = host.querySelector(selector);
+            check(mark.getAttribute('height') === '0', 'SVG enter frame');
+            const target = new DOMParser()
+              .parseFromString(await animated.export('svg'), 'image/svg+xml')
+              .querySelector(selector);
+            check(Number(target.getAttribute('height')) > 0, 'SVG animation export');
+            await waitForFrame(() => mark.isEqualNode(target), 'SVG animation completion');
+            check(mark === host.querySelector(selector), 'SVG animation replaced the bar');
+          } finally {
+            animated.dispose();
+          }
           if (standalone) {
             const bundled = await import('/ordinate.min.js');
             const reference = await import('/index.js');
@@ -460,7 +571,6 @@ await withBrowser(async ({ newPage, url }) => {
             }
           }
           // Exercise actual modular built entry imports, Canvas export, and keyboard events.
-          const host = document.querySelector('#host');
           const chart = new Chart('#host', {
             ...common,
             type: 'bar',

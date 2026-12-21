@@ -65,7 +65,7 @@
           </div>
           <div class="switch" role="group" aria-label="Preview all charts">
             <button data-mode="canvas" aria-pressed="true">Canvas</button>
-            <button data-mode="svg" aria-pressed="false" title="Static SVG preview">SVG</button>
+            <button data-mode="svg" aria-pressed="false" title="Live SVG renderer">SVG</button>
           </div>
         </div>
         <div id="grid"></div>
@@ -135,7 +135,6 @@
             <p class="description detail"></p>
             <div class="stage">
               <div class="stage-layer"></div>
-              <div class="stage-layer" role="img" hidden></div>
             </div>
             <div class="controls detail">
               <div class="variants" hidden>
@@ -364,8 +363,8 @@
         <label><input type="checkbox" id="search-shortcut" checked /> Enable / to search</label>
       </p>
       <p>
-        On Mac, use Command in place of Ctrl. Use Canvas to explore data and toggle legend items.
-        SVG shows a static preview of the export.
+        On Mac, use Command in place of Ctrl. Use either Canvas or SVG to explore data and toggle
+        legend items.
       </p>
     </dialog>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

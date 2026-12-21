@@ -96,6 +96,15 @@ describe('A10 modular subpath entries and Chart.use', () => {
 
     const barOnly = createRegistry();
     barOnly.use([bar as never, canvas as never]);
+    expect(
+      () =>
+        new InternalCoreChart(
+          '#chart',
+          { type: 'bar', data: [10, 20] },
+          { renderer: 'svg' },
+          { registry: barOnly, host: env.host },
+        ),
+    ).toThrow(expect.objectContaining({ code: 'unknown-type', path: 'init.renderer' }));
     const chart = new InternalCoreChart(
       '#chart',
       { type: 'bar', labels: ['A', 'B'], data: [10, 20] },

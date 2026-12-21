@@ -974,13 +974,15 @@ test('dense zoom presets navigate a 5,000-point signal and reset cleanly', async
   await expect(reading).toHaveText('Full view');
 
   await action('Show SVG').click();
-  const initialSvg = await svg.innerHTML();
+  // Reused elements may acquire attributes in a different order after a zoom.
+  const initialSvg = await svg.evaluateHandle((node) => node.cloneNode(true));
+  const restored = () => svg.evaluate((node, initial) => node.isEqualNode(initial), initialSvg);
   await expect(svg.locator('circle[fill="#5AA5FF"]')).toHaveCount(0);
 
   await action('Spike 1').click();
   await expect(reading).toContainText('1,150');
   await expect(reading).toContainText('1,400');
-  await expect.poll(() => svg.innerHTML()).not.toEqual(initialSvg);
+  await expect.poll(restored).toBe(false);
 
   await action('Deep 500×').click();
   await expect(reading).toContainText('1,245');
@@ -988,7 +990,8 @@ test('dense zoom presets navigate a 5,000-point signal and reset cleanly', async
 
   await action('Reset zoom').click();
   await expect(reading).toHaveText('Full view');
-  await expect.poll(() => svg.innerHTML()).toEqual(initialSvg);
+  await expect.poll(restored).toBe(true);
+  await initialSvg.dispose();
 
   await tab('Code');
   const source = await code.inputValue();

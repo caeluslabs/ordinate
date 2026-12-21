@@ -58,12 +58,25 @@ export {
 export { defineOptions, type ChartOptions, type ChartServices } from './chart/chart.js';
 export { Chart } from './entries/builtin-chart.js';
 export * from './scene/types.js';
-export * from './scene/to-svg.js';
+export {
+  arcPath,
+  markerPath,
+  normalizeCornerRadii,
+  roundedRectPath,
+  toSvg,
+} from './scene/to-svg.js';
 export { hitTest, type HitResult } from './scene/hit-test.js';
 export { linkHitTestScene } from './scene/link-hit-test.js';
 export { findNearestPointHit, POINT_HIT_RADIUS } from './scene/point-hit.js';
 export * from './text/measurer.js';
+export * from './adapter/canvas-measurer.js';
 export * from './adapter/graphics-adapter.js';
 export type { HostEnvironment, KeyboardHandlers, PointerHandlers } from './adapter/dom-host.js';
 export { createBrowserHost } from './adapter/full-browser-host.js';
-export * from './adapter/canvas-adapter.js';
+export {
+  createCanvasAdapter,
+  drawScene,
+  type CanvasAdapterOptions,
+  type DrawOptions,
+} from './adapter/canvas-adapter.js';
+export { createSvgAdapter } from './adapter/svg-adapter.js';

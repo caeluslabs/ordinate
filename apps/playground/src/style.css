@@ -398,11 +398,6 @@ h2 button {
 html {
   scroll-padding-top: calc(var(--header) + 8px);
 }
-.stage-layer > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
 .error:not(:empty) {
   margin: 8px;
   color: #be3131;
