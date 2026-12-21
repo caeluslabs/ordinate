@@ -129,12 +129,15 @@ export function createBrowserHost(
     return () => el.removeEventListener(type, handler);
   }
 
+  const readDpr = () => {
+    const dpr = globalThis.window?.devicePixelRatio;
+    return dpr > 0 ? dpr : 1;
+  };
+
   return {
     element: el,
     get devicePixelRatio() {
-      return typeof window !== 'undefined' && window.devicePixelRatio > 0
-        ? window.devicePixelRatio
-        : 1;
+      return readDpr();
     },
     measure(aspectRatio = 16 / 9, minHeight = 0) {
       const rect = el.getBoundingClientRect();
@@ -153,22 +156,15 @@ export function createBrowserHost(
     },
     observeDpr(callback) {
       if (typeof window === 'undefined') return () => {};
-      const readDpr = (): number => (window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
       let current = readDpr();
-      let mql: MediaQueryList | null = null;
-      let dpRo: ResizeObserver | null = null;
+      let mql: MediaQueryList | undefined;
+      let dpRo: ResizeObserver | undefined;
       let active = true;
-      const detachMql = (): void => {
-        if (mql) {
-          mql.removeEventListener?.('change', check);
-          mql = null;
-        }
-      };
+      const detachMql = () => mql?.removeEventListener?.('change', check);
       const armMql = (): void => {
         detachMql();
-        if (!active || typeof window.matchMedia !== 'function') return;
-        mql = window.matchMedia(`(resolution: ${current}dppx)`);
-        mql.addEventListener?.('change', check);
+        mql = window.matchMedia?.(`(resolution: ${current}dppx)`);
+        mql?.addEventListener?.('change', check);
       };
       function check(): void {
         if (!active) return;
@@ -186,14 +182,13 @@ export function createBrowserHost(
           dpRo.observe(el, { box: 'device-pixel-content-box' });
         } catch {
           dpRo?.disconnect();
-          dpRo = null;
+          dpRo = undefined;
         }
       }
       return () => {
         active = false;
         detachMql();
         dpRo?.disconnect();
-        dpRo = null;
         window.removeEventListener?.('resize', check);
       };
     },

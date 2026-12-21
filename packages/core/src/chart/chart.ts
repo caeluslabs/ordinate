@@ -257,27 +257,25 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     this.#initCfg = normalizeInit(init);
+    const { renderer, devicePixelRatio } = this.#initCfg;
     const rawOptions = cloneOptionSnapshot(options as unknown as AnyRow);
     const canonical = this.#normalize(rawOptions);
     const streamStore = this.#prepareStream(canonical);
     const dataResult = prepareData(canonical, undefined, streamStore?.tables());
     this.#streamStore = streamStore;
-    const adapterFactory = services.adapter
-      ? undefined
-      : this.#registry.require<() => GraphicsAdapter>('renderer', this.#initCfg.renderer);
-    this.#session = {
-      rawOptions,
-      canonical,
-      dataResult,
-      host: services.host ?? createBrowserHost(container, this.#registry),
-      adapter: services.adapter ?? adapterFactory!(),
-    };
+    const adapter =
+      services.adapter ??
+      this.#registry
+        .require<{ createAdapter(): GraphicsAdapter }>('renderer', renderer, 'init.renderer')
+        .createAdapter();
+    const host = services.host ?? createBrowserHost(container, this.#registry);
+    this.#session = { rawOptions, canonical, dataResult, host, adapter };
 
     this.#size = this.#resolveSize();
     this.#dpr = this.#resolveDpr();
 
-    this.#adapter.mount(this.#host.element, {
-      renderer: this.#initCfg.renderer,
+    adapter.mount(host.element, {
+      renderer,
       width: Math.max(1, this.#size.width),
       height: Math.max(1, this.#size.height),
       devicePixelRatio: this.#dpr,
@@ -290,15 +288,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.#syncBindings();
     this.#syncZoom();
-    if (this.#initCfg.devicePixelRatio === undefined && this.#host.observeDpr) {
-      this.#teardowns.push(this.#host.observeDpr(() => this.#syncSize('dpr')));
+    if (renderer === 'canvas' && devicePixelRatio === undefined && host.observeDpr) {
+      this.#teardowns.push(host.observeDpr(() => this.#syncSize('dpr')));
     }
-    if (this.#host.onFontsReady) {
-      this.#teardowns.push(this.#host.onFontsReady(() => this.#handleFontsLoaded()));
+    if (host.onFontsReady) {
+      this.#teardowns.push(host.onFontsReady(() => this.#handleFontsLoaded()));
     }
 
     this.#teardowns.push(
-      this.#host.bindPointer({
+      host.bindPointer({
         onClick: (x, y, event, pointerType) => this.#handleClick(x, y, event, pointerType),
         onMove: (x, y, event) => this.#handlePointerMove(x, y, event),
         onLeave: (event) => this.#handlePointerLeave(event),
@@ -313,8 +311,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #resolveDpr(): number {
-    if (this.#initCfg.devicePixelRatio !== undefined) return this.#initCfg.devicePixelRatio;
-    return this.#host.devicePixelRatio > 0 ? this.#host.devicePixelRatio : 1;
+    if (this.#initCfg.renderer === 'svg') return 1;
+    const dpr = this.#initCfg.devicePixelRatio ?? this.#host.devicePixelRatio;
+    return dpr > 0 ? dpr : 1;
   }
 
   get #autoSize() {
@@ -324,9 +323,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #resolveSize(): { width: number; height: number } {
     const { aspectRatio, minHeight } = this.#canonical.responsive;
     const measured = this.#host.measure(aspectRatio, minHeight);
-    const width = this.#initCfg.width === 'auto' ? measured.width : this.#initCfg.width;
-    const height = this.#initCfg.height === 'auto' ? measured.height : this.#initCfg.height;
-    return { width: Math.max(0, width), height: Math.max(0, height) };
+    const { width, height } = this.#initCfg;
+    return {
+      width: width === 'auto' ? Math.max(0, measured.width) : width,
+      height: height === 'auto' ? Math.max(0, measured.height) : height,
+    };
   }
 
   #syncBindings(): void {
@@ -1322,9 +1323,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
 
     if (format === 'svg') {
-      const renderSvg = this.#registry.require<(scene: Scene) => string>('renderer', 'svg');
+      const { toSvg } = this.#registry.require<{ toSvg(scene: Scene): string }>('renderer', 'svg');
       const target = bg !== undefined ? { ...exportScene, background: bg } : exportScene;
-      return renderSvg(target);
+      return toSvg(target);
     }
 
     const scale = checkPositive(options.scale ?? 1, 'export.scale');

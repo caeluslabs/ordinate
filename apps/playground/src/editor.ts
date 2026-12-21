@@ -182,7 +182,6 @@ export function createEditor(
       get<HTMLOutputElement>('.slice-controls output').value = size + ' px';
     }
     action('open').textContent = title;
-    get('.stage-layer + .stage-layer').setAttribute('aria-label', title + ' (static SVG)');
     display.sync();
     buttons();
   }

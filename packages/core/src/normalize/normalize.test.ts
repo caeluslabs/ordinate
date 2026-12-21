@@ -59,10 +59,11 @@ describe('normalizeInit', () => {
     });
   });
 
-  it('rejects live svg renderer with unsupported error rather than falling back', () => {
-    expectError(() => normalizeInit({ renderer: 'svg' }), {
-      code: 'unsupported',
-      path: 'init.renderer',
+  it('preserves the requested SVG renderer', () => {
+    expect(normalizeInit({ renderer: 'svg' })).toEqual({
+      renderer: 'svg',
+      width: 'auto',
+      height: 'auto',
     });
   });
 

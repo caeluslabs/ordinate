@@ -3,7 +3,7 @@
   "dist/core.js": 51200,
   "dist/series.js": 34816,
   "dist/components.js": 29440,
-  "dist/renderers.js": 9216,
+  "dist/renderers.js": 9728,
   "dist/all.js": 103936,
   "dist/server.js": 64512,
   "dist/react.js": 104960,

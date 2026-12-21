@@ -14,8 +14,8 @@
   },
   "consumers": {
     "root": {
-      "baseline": 70585,
-      "ceiling": 71680
+      "baseline": 71289,
+      "ceiling": 72704
     },
     "bar-canvas": {
       "baseline": 37904,

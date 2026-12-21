@@ -203,7 +203,7 @@ export interface CanonicalOptions {
 }
 
 export interface NormalizedInit {
-  readonly renderer: 'canvas';
+  readonly renderer: 'canvas' | 'svg';
   readonly width: number | 'auto';
   readonly height: number | 'auto';
   readonly devicePixelRatio?: number;

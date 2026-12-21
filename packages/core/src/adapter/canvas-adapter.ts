@@ -1,13 +1,8 @@
-import { disposedError, fail, OrdinateError } from '../diagnostics/errors.js';
+import { disposedError, fail } from '../diagnostics/errors.js';
 import { arcPath, markerPath, normalizeCornerRadii } from '../scene/geometry.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { RectNode, Scene, SceneNode } from '../scene/types.js';
-import {
-  createCanvasMeasurer,
-  fontToCss,
-  withCache,
-  type CachedMeasurer,
-} from '../text/measurer.js';
+import { createCanvasMeasurer, fontToCss, withCache } from './canvas-measurer.js';
 import type { AdapterInit, GraphicsAdapter, RasterRequest } from './graphics-adapter.js';
 
 export interface DrawOptions {
@@ -123,8 +118,7 @@ function paint(
         for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i]!, p[i + 1]!);
         ctx.stroke();
       }
-    } else if (node.kind === 'path' && node.segments && stroked && !filled) {
-      const line = node.segments;
+    } else if (line && stroked && !filled) {
       ctx.beginPath();
       for (let i = 0; i < line.length; i += 4) {
         ctx.moveTo(line[i]!, line[i + 1]!);
@@ -203,68 +197,84 @@ export interface CanvasAdapterOptions extends DrawOptions {
   readonly document?: Document;
 }
 
+type Paint = (ctx: CanvasRenderingContext2D, scene: Scene) => void;
+
+interface Surface {
+  element: HTMLCanvasElement | SVGSVGElement;
+  resize(width: number, height: number, dpr: number): void;
+  draw(scene: Scene): void;
+}
+
 export function createCanvasAdapter(options: CanvasAdapterOptions = {}): GraphicsAdapter {
-  const makeCanvas = () => (options.document ?? document).createElement('canvas');
+  return createBrowserAdapter(options, (doc, draw) => {
+    const element = doc.createElement('canvas');
+    const ctx = context2d(element);
+    return {
+      element,
+      resize(width, height, dpr) {
+        element.width = px(width, dpr);
+        element.height = px(height, dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      },
+      draw: (scene) => draw(ctx, scene),
+    };
+  });
+}
+
+/** Both surfaces use identical font metrics, scene hit tests and offscreen raster exports. */
+export function createBrowserAdapter(
+  options: CanvasAdapterOptions,
+  createSurface: (doc: Document, draw: Paint) => Surface,
+): GraphicsAdapter {
+  let doc = options.document;
+  const makeCanvas = () => (doc ?? document).createElement('canvas');
   const createPath = options.createPath ?? makePath;
-  const pathCache = new WeakMap<SceneNode, Path2D>();
-  let canvas: HTMLCanvasElement | null = null;
-  let ctx: CanvasRenderingContext2D | null = null;
+  let pathCache: WeakMap<SceneNode, Path2D> | undefined;
+  const draw: Paint = (ctx, scene) => paint(ctx, scene, createPath, (pathCache ??= new WeakMap()));
+  let surface: Surface | null = null;
   let scene: Scene | null = null;
   let dpr = 1;
   let disposed = false;
   let measuringContext: CanvasRenderingContext2D | null = null;
 
-  const measurer: CachedMeasurer = withCache(
-    createCanvasMeasurer(() => {
-      measuringContext ??= context2d(makeCanvas());
-      return measuringContext;
-    }),
+  const measurer = withCache(
+    createCanvasMeasurer(() => (measuringContext ??= context2d(makeCanvas()))),
   );
 
   const live = (): void => {
     if (disposed) throw disposedError();
   };
 
-  const draw = (): void => {
-    if (ctx && scene) paint(ctx, scene, createPath, pathCache);
-  };
-
   const adapter: GraphicsAdapter = {
     measurer,
     mount(container: HTMLElement, init: AdapterInit) {
       live();
-      if (canvas) fail('invalid-option', 'This adapter is already mounted');
-      dpr = init.devicePixelRatio > 0 ? init.devicePixelRatio : 1;
-      canvas = makeCanvas();
-      canvas.style.display = 'block';
-      canvas.style.userSelect = 'none';
-      const style = canvas.style as CSSStyleDeclaration & {
-        webkitUserSelect?: string;
-        webkitTouchCallout?: string;
-        webkitTapHighlightColor?: string;
-      };
-      style.webkitUserSelect = 'none';
-      style.webkitTouchCallout = 'none';
-      style.webkitTapHighlightColor = 'transparent';
-      ctx = context2d(canvas);
-      container.appendChild(canvas);
-      adapter.resize(init.width, init.height);
+      if (surface) fail('invalid-option', 'This adapter is already mounted');
+      doc ??= container.ownerDocument ?? document;
+      surface = createSurface(doc, draw);
+      Object.assign(surface.element.style, {
+        display: 'block',
+        userSelect: 'none',
+        webkitUserSelect: 'none',
+        webkitTouchCallout: 'none',
+        webkitTapHighlightColor: 'transparent',
+      });
+      container.appendChild(surface.element);
+      adapter.resize(init.width, init.height, init.devicePixelRatio);
     },
     render(next: Scene) {
       live();
+      surface?.draw(next);
       scene = next;
-      draw();
     },
     resize(width: number, height: number, nextDpr?: number) {
       live();
-      if (!canvas || !ctx) return;
-      if (nextDpr && nextDpr > 0) dpr = nextDpr;
-      canvas.width = px(width, dpr);
-      canvas.height = px(height, dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw();
+      if (!surface) return;
+      if (nextDpr !== undefined && nextDpr > 0) dpr = nextDpr;
+      surface.element.style.width = `${width}px`;
+      surface.element.style.height = `${height}px`;
+      surface.resize(width, height, dpr);
+      if (scene) surface.draw(scene);
     },
     hitTest: (x, y) => (scene ? hitTest(scene, x, y) : null),
     async toBlob(request: RasterRequest) {
@@ -276,34 +286,24 @@ export function createCanvasAdapter(options: CanvasAdapterOptions = {}): Graphic
       out.height = px(source.height, request.scale);
       const outCtx = context2d(out);
       outCtx.scale(request.scale, request.scale);
-      paint(
+      draw(
         outCtx,
         request.background === undefined ? source : { ...source, background: request.background },
-        createPath,
-        pathCache,
       );
       const mime = `image/${request.format}`;
-      return new Promise<Blob>((resolve, reject) => {
-        out.toBlob(
-          (blob) => {
-            // Browsers silently fall back to PNG for formats they cannot encode.
-            if (blob && blob.type === mime) resolve(blob);
-            else {
-              reject(
-                new OrdinateError('unsupported', `This browser cannot encode ${request.format}`),
-              );
-            }
-          },
-          mime,
-          request.quality,
-        );
-      });
+      // Browsers may silently return PNG when an encoder is unavailable.
+      const blob =
+        out.toBlob &&
+        (await new Promise<Blob | null>((resolve) => out.toBlob(resolve, mime, request.quality)));
+      if (blob?.type !== mime) fail('unsupported', `This browser cannot encode ${request.format}`);
+      return blob;
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      canvas?.remove();
-      canvas = ctx = scene = measuringContext = null;
+      surface?.element.remove();
+      surface = scene = measuringContext = null;
+      doc = pathCache = undefined;
       measurer.clear();
     },
   };

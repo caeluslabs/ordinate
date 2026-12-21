@@ -185,9 +185,8 @@ test.describe('Ordinate playground browser smoke', () => {
     await page.mouse.click(barBox.x + b0x, barBox.y + b0y);
     await expect(barCard).toHaveAttribute('data-click', /^y2025:/);
     await page.mouse.click(barBox.x + b1x, barBox.y + b1y);
-    // Export flushes pending selection updates.
 
-    // Inspect exported SVG while 2 of 8 bars are selected -> remaining 6 dimmed (opacity="0.35")
+    // Switch to live SVG while 2 of 8 bars are selected -> remaining 6 dimmed (opacity="0.35")
     await barCard.locator('[data-action="view"]').click();
     await expect(barCard.locator('svg path[opacity="0.35"]')).toHaveCount(6);
     await barCard.locator('[data-action="view"]').click();
@@ -696,11 +695,14 @@ test.describe('Playground gallery', () => {
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
             await expect(svg).toBeVisible();
-            const before = await svg.innerHTML();
+            // DOM equality covers every mark, attribute and label independent of attribute order.
+            const before = await svg.evaluateHandle((node) => node.cloneNode(true));
+            const restored = () =>
+              svg.evaluate((node, original) => node.isEqualNode(original), before);
             const randomize = card.getByRole('button', { name: 'Randomize data' });
             const add = card.getByRole('button', { name: 'Add dataset' });
             await randomize.click();
-            await expect.poll(() => svg.innerHTML()).not.toEqual(before);
+            await expect.poll(restored).toBe(false);
             if (example.category === 'Heatmap') {
               await add.click();
               await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
@@ -720,7 +722,8 @@ test.describe('Playground gallery', () => {
               for (const color of colors.slice(0, count + 2))
                 expect(await svg.innerHTML()).toContain(color);
             await card.getByRole('button', { name: 'Reset', exact: true }).click();
-            await expect.poll(() => svg.innerHTML()).toEqual(before);
+            await expect.poll(restored).toBe(true);
+            await before.dispose();
             await expect(card.locator('.error')).toBeEmpty();
             await card.getByRole('button', { name: 'Close example' }).click();
             await expect(page.getByRole('dialog')).toHaveCount(0);

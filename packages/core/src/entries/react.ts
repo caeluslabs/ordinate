@@ -159,7 +159,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
   useEffect(() => {
     handlersRef.current = handlers;
   });
-  // Adding or dropping a placeholder later must never reparent a live canvas.
+  // Adding or dropping a placeholder later must never reparent the live surface.
   const [hasPlaceholder] = useState(Boolean(ssrSvg));
 
   const iKey = initKey(init);
@@ -241,7 +241,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     return createElement('div', { ref: containerRef, id, className, style });
   }
 
-  // Keep the SSR SVG in a sibling element so React never clears `containerRef`'s live Canvas DOM.
+  // Keep the SSR SVG in a sibling so React never clears the live surface.
   return createElement(
     'div',
     { id, className, style: { position: 'relative', ...style } },

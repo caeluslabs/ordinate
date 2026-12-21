@@ -166,6 +166,50 @@ test('zoom and pan without dragging using keyboard and buttons', async ({ page }
   await expect(status).toHaveText('Full view');
 });
 
+test('live SVG shares pointer targets, keyboard selection and legend controls', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const card = page.locator('#grouped-bars');
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await card.getByRole('button', { name: 'Show SVG' }).click();
+  const host = card.locator('.stage-layer');
+  const svg = host.locator(':scope > svg');
+  await expect(host.locator('canvas')).toHaveCount(0);
+  await expect(host).toHaveAccessibleName('Bar chart');
+  await expect(svg).toHaveAttribute('aria-hidden', 'true');
+
+  const bar = svg.locator('path[fill="#5AA5FF"]').first();
+  const original = await bar.elementHandle();
+  await bar.hover();
+  await expect(bar).toHaveAttribute('stroke-width', '1.5');
+  await expect(host.locator('div[aria-hidden="true"]').filter({ hasText: '85' })).toBeVisible();
+  await bar.click();
+  await expect(card).toHaveAttribute('data-click', 'y2025:0');
+  await card.locator('h2').hover();
+  await expect(svg.locator('path[opacity="0.35"]')).toHaveCount(7);
+  await host.press('Home');
+  const live = host.locator('[aria-live="polite"]');
+  await expect(live).toHaveText('2025, Q1: 85, selected (1 of 8)');
+  await host.press('Enter');
+  await expect(live).toHaveText('2025, Q1: 85 (1 of 8)');
+  // Leave keyboard hover so it no longer dims the other seven bars.
+  await host.blur();
+  await expect(svg.locator('path[opacity="0.35"]')).toHaveCount(0);
+  expect(await bar.evaluate((node, old) => node === old, original)).toBe(true);
+  await original.dispose();
+
+  const button = host.getByRole('button', { name: '2025' });
+  await button.press('Space');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(svg.locator('path[fill="#5AA5FF"]')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Show Canvas' }).click();
+  await expect(svg).toHaveCount(0);
+  await expect(host.locator('canvas')).toBeVisible();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
 for (const slug of ['grouped-bars', 'donut-devices']) {
   test(
     'keyboard legend hides and restores every item in ' + slug,

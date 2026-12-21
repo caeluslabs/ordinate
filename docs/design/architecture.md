@@ -13,13 +13,15 @@ Public API (shorthand | canonical)                  src/api                    �
               Series geometry                       model ✓ compose, curve · compile ✓ (line, area, bar, pie)
                 Scene IR                            scene ✓ types, toSvg, hitTest
                   Reconciler / animator             animate ✓ (easing, stagger, reduced motion)
-                    Graphics adapter                adapter ✓ contract, Canvas
-                      Canvas (own) ✓ | SVG live → | ZRender, WebGL (optional, later)
+                    Graphics adapter                adapter ✓ contract, browser host
+                      Canvas (own) ✓ | SVG live ✓ | ZRender, WebGL (optional, later)
 
 Cross-cutting: registry ✓ · diagnostics ✓ · text measurement ✓ · theme resolution ✓ · Chart controller ✓
 ```
 
 The pipeline is dependency-driven, not a full pass on every update. Data changes invalidate dependent stages; theme changes invalidate styles; font changes invalidate text measurement and layout; resize invalidates layout and geometry; hover avoids recomputing data.
+
+The SVG adapter and the deterministic SVG exporter share a pure mapping from scene nodes to SVG elements and attributes. The live adapter reuses matching elements in paint order, skips unchanged subtrees and updates text and attributes through DOM methods. The exporter escapes raw values when writing XML.
 
 Everything above the adapter works on plain values and is tested without a browser.
 
@@ -33,7 +35,4 @@ Everything above the adapter works on plain values and is tested without a brows
 
 ## Known gaps
 
-See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplemented features and deferred options. Current architecture-level gaps:
-
-- `renderer: 'svg'` (live) is not implemented yet and is rejected with `OrdinateError('unsupported')`, not faked.
-- A10 `Chart.use` and `/core`, `/series`, `/components`, `/renderers`, `/all` are implemented; `/server` and `/react` remain planned. Axis, legend, title and annotations remain core behavior; tooltip and ARIA browser overlays belong to their optional registrations (#60). See [component boundaries](../decisions/component-boundaries.md).
+See [`../STATUS.md`](../STATUS.md) for the live status and full list of unimplemented features and deferred options.

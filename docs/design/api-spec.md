@@ -53,7 +53,7 @@ Category axes automatically thin displayed tick labels using the measured maximu
 
 | Option | Default |
 |---|---|
-| Renderer | Canvas; live `renderer: 'svg'` is unsupported (SVG export is supported) |
+| Renderer | Canvas by default. Pass `{ renderer: 'svg' }` in the third constructor argument for live SVG. |
 | Theme | `light` |
 | Locale | Environment locale (set explicitly for deterministic SSR/exports) |
 | Legend | `auto`: multiple named series or meaningful pie categories |
@@ -62,6 +62,8 @@ Category axes automatically thin displayed tick labels using the measured maximu
 | Responsive | On; ResizeObserver, with manual resize fallback |
 | Aria | On; semantic descriptions and keyboard access where supported |
 | Zoom | Off |
+
+SVG uses a CSS-pixel viewport and ignores device pixel ratio for drawing. Raster exports use the requested export scale on either renderer. With `/core`, register `svg` from `/renderers` for live SVG or SVG export and `canvas` for Canvas display.
 
 `color` is semantic: fill for bars, stroke for lines, default sector color for pie; explicit styles override semantic color, while supported `encode.color` mappings take precedence over the constant color. On `line`, `encode.color` splits the continuous curve into contiguous colored runs preserving tangents, coloring markers and tooltip swatches per datum (see [line-color-encoding.md](../decisions/line-color-encoding.md)). Palette controls categorical colors; `style.fill` is not a line style (use `area.style`). Theme color references use `$token` or `$token/50` for 50% opacity. Token names are case-sensitive letters, numbers, hyphens and underscores, starting with a letter; opacity is 0–100 and multiplies existing alpha. `token(name, opacity)` accepts a typed token name and opacity 0–1. All color-valued options accept literal CSS colors or tokens; no CSS chart rendering is required. Raw strings need runtime validation, so module augmentation alone cannot reject misspelled token literals. Missing tokens and cycles are invalid. Inline themes and registered named themes extend `light`. Register a `ThemeRegistration` (`kind: 'theme'`, a non-empty trimmed `id`, and `definition: ThemeOptions`) with `Chart.use` before selecting the ID; root, `/core` and `/all` share registrations. `light` and `dark` are reserved. Registration validates token references, palettes and options eagerly and snapshots the definition. Chart-level `palette` overrides the theme palette. Unknown names fail with suggestions; injected registries remain isolated. Named themes do not inherit other named themes.
 
