@@ -52,6 +52,13 @@ import {
   type SeriesCompilerResult,
 } from '../compile/series-compiler.js';
 import type { applyZoomRanges, changeView, ViewGesture, viewRanges } from './viewport.js';
+import type {
+  buildSliderNodes,
+  hitTestSlider,
+  resolveSliderState,
+  sliderDragRange,
+  SliderState,
+} from './zoom-slider.js';
 import type { StreamComponentDefinition, StreamStore } from '../data/stream.js';
 import { containsPoint } from '../scene/bounds.js';
 import type { Rect } from '../layout/types.js';
@@ -105,6 +112,10 @@ interface ZoomComponentDefinition {
   readonly changeView: typeof changeView;
   readonly applyZoomRanges: typeof applyZoomRanges;
   readonly viewRanges: typeof viewRanges;
+  readonly resolveSliderState?: typeof resolveSliderState;
+  readonly buildSliderNodes?: typeof buildSliderNodes;
+  readonly hitTestSlider?: typeof hitTestSlider;
+  readonly sliderDragRange?: typeof sliderDragRange;
 }
 
 export type { ChartOptions } from '../api/ordinate-api.js';
@@ -266,6 +277,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     moved: boolean;
   } | null = null;
   #dragCursor = false;
+  #sliderDrag: {
+    readonly part: 'left' | 'right' | 'window';
+    readonly startX: number;
+    readonly state: SliderState;
+  } | null = null;
+  #sliderCursor = '';
   #touchTooltipPinned = false;
   #skipNextAnimation = false;
   #disposed = false;
@@ -791,6 +808,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       ...((series.size || slices.size) && { hidden: series, hiddenSlices: slices }),
       ...(this.#drillPaths.size > 0 && { drillPaths: this.#drillPaths }),
       ...(this.#nodeOffsets.size > 0 && { nodeOffsets: this.#nodeOffsets }),
+      ...(this.#viewAxes && { fullAxes: this.#canonical.axes }),
       ...(fullResolution && { fullResolution }),
     });
   }
@@ -949,11 +967,31 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #clearLegendHover(): void {
-    if (!this.#legendHovered && !this.#drillHovered && !this.#dragCursor) return;
+    if (!this.#legendHovered && !this.#drillHovered && !this.#dragCursor && !this.#sliderCursor)
+      return;
     this.#legendHovered = false;
     this.#drillHovered = false;
     this.#dragCursor = false;
+    this.#sliderCursor = '';
     this.#host.setCursor?.('');
+  }
+
+  #sliderHit(x: number, y: number) {
+    const slider = this.#layout?.slider;
+    if (!this.#canonical.zoom.enabled || !this.#canonical.zoom.slider || !slider) return null;
+    const z = this.#registry.get<ZoomComponentDefinition>('component', 'zoom');
+    if (!z?.resolveSliderState || !z.hitTestSlider || !z.sliderDragRange) return null;
+    const state = z.resolveSliderState(
+      resolveAxisTicks,
+      this.#canonical,
+      this.#dataResult,
+      this.#layout!,
+      this.#canonical.axes,
+      this.#viewAxes ?? this.#canonical.axes,
+    );
+    if (!state) return null;
+    const part = z.hitTestSlider(slider, state, x, y);
+    return part ? { z, slider, state, part } : null;
   }
 
   #hitLinkTarget(x: number, y: number): LinkHitTarget | null {
@@ -988,6 +1026,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handlePointerDown(x: number, y: number): boolean {
     if (this.#disposed) return false;
+    const sh = this.#sliderHit(x, y);
+    if (sh) {
+      if (sh.part === 'track') {
+        const ranges = sh.z.sliderDragRange!(sh.state, 'track', x, x, sh.slider);
+        if (ranges) {
+          this.#view((zc, cur) =>
+            zc.applyZoomRanges(resolveAxisTicks, this.#canonical, this.#dataResult, cur, ranges),
+          );
+        }
+        return true;
+      }
+      this.#sliderDrag = { part: sh.part, startX: x, state: sh.state };
+      this.#hideTooltip();
+      this.#sliderCursor = sh.part === 'window' ? 'grabbing' : 'ew-resize';
+      this.#host.setCursor?.(this.#sliderCursor);
+      return true;
+    }
     const hit = this.#hitTestWithAnchors(x, y);
     if (!hit) return false;
     const series = this.#canonical.series.find((s) => s.id === hit.ref.seriesId);
@@ -1010,6 +1065,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #handlePointerUp(): void {
+    if (this.#sliderDrag) {
+      this.#sliderDrag = null;
+      this.#sliderCursor = '';
+      this.#host.setCursor?.('');
+    }
     if (!this.#dragState) return;
     this.#dragState = null;
     this.#dragCursor = false;
@@ -1199,6 +1259,24 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handlePointerMove(x: number, y: number, event?: Event): void {
     if (this.#disposed) return;
+    if (this.#sliderDrag && this.#layout?.slider) {
+      const z = this.#registry.get<ZoomComponentDefinition>('component', 'zoom');
+      const ranges = z?.sliderDragRange?.(
+        this.#sliderDrag.state,
+        this.#sliderDrag.part,
+        this.#sliderDrag.startX,
+        x,
+        this.#layout.slider,
+      );
+      if (ranges) {
+        this.#view(
+          (zc, cur) =>
+            zc.applyZoomRanges(resolveAxisTicks, this.#canonical, this.#dataResult, cur, ranges),
+          true,
+        );
+      }
+      return;
+    }
     if (this.#dragState) {
       const ds = this.#dragState;
       const dx = x - ds.startX;
@@ -1216,6 +1294,24 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     const isTouch = (event as PointerEvent | undefined)?.pointerType === 'touch';
+    if (!isTouch) {
+      const sh = this.#sliderHit(x, y);
+      if (sh) {
+        const nextCursor =
+          sh.part === 'window' ? 'grab' : sh.part === 'track' ? 'pointer' : 'ew-resize';
+        if (this.#sliderCursor !== nextCursor) {
+          this.#sliderCursor = nextCursor;
+          this.#host.setCursor?.(nextCursor);
+        }
+        this.#setHovered(null, x, y, event);
+        this.#hideTooltip();
+        return;
+      }
+      if (this.#sliderCursor) {
+        this.#sliderCursor = '';
+        this.#host.setCursor?.('');
+      }
+    }
     if (this.#focusedIndex !== null) {
       this.#focusedIndex = null;
       this.#syncAriaHost();
@@ -1334,6 +1430,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     this.#clearLegendHover();
+    this.#sliderDrag = null;
     this.#dragState = null;
     if (this.#hoveredLink) this.#setHoveredLink(null);
     this.#hideTooltip();
@@ -1438,7 +1535,13 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#linkTargets = [];
         this.#hoveredLink = null;
         this.#dragState = null;
+        this.#sliderDrag = null;
+        this.#sliderCursor = '';
       } else {
+        if (!candidateCanonical.zoom.slider) {
+          this.#sliderDrag = null;
+          this.#sliderCursor = '';
+        }
         if (this.#drillPaths.size > 0) {
           for (const [sid, path] of [...this.#drillPaths]) {
             const s = candidateCanonical.series.find((item) => item.id === sid);
@@ -1807,6 +1910,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#linkTargets = [];
     this.#hoveredLink = null;
     this.#dragState = null;
+    this.#sliderDrag = null;
     this.#clearLegendHover();
     this.#hideTooltip();
     this.#host.setAria?.(null);

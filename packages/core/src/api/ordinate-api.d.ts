@@ -163,7 +163,7 @@ export interface CommonOptions<Row, A extends string> {
   responsive?: boolean | { aspectRatio?: number; minHeight?: number };
   aria?: boolean | { description?: string; keyboard?: boolean; dataTable?: boolean };
   /** Defaults to the x axis when enabled. Each selected axis must be linear, log, or time. */
-  zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean };
+  zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean; slider?: boolean | { height?: number } };
   /** Enables bounded columnar ring-buffer streaming via append(). Defaults animation to false. */
   stream?: StreamOptions;
   axisPointer?: 'x' | 'y' | 'cross';

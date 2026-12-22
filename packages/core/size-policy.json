@@ -2,21 +2,21 @@
   "entryGrowthBytes": 2304,
   "consumerGrowthBytes": 1280,
   "entries": {
-    "dist/index.js": 115182,
-    "dist/core.js": 56476,
+    "dist/index.js": 117863,
+    "dist/core.js": 57377,
     "dist/series.js": 38234,
-    "dist/components.js": 28651,
+    "dist/components.js": 32009,
     "dist/renderers.js": 7835,
-    "dist/all.js": 115184,
+    "dist/all.js": 117866,
     "dist/server.js": 69278,
-    "dist/react.js": 116218,
-    "dist/internal.js": 117532,
+    "dist/react.js": 118925,
+    "dist/internal.js": 120271,
     "dist/webgl.js": 9008
   },
   "consumers": {
     "root": {
-      "baseline": 81865,
-      "ceiling": 83200
+      "baseline": 83840,
+      "ceiling": 85248
     },
     "bar-canvas": {
       "baseline": 43538,

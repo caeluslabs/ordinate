@@ -1,4 +1,5 @@
 import { dataLabels } from './data-labels.js';
+import type { buildSliderNodes } from '../chart/zoom-slider.js';
 import type { Format } from '../api/ordinate-api.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
@@ -125,6 +126,8 @@ export interface CompileSceneConfig {
   readonly registry?: Registry;
   /** Bypass adaptive screen-space decimation and marker suppression (used for high-res exports). */
   readonly fullResolution?: boolean;
+  /** Unzoomed canonical axes used to render full-domain zoom sliders. */
+  readonly fullAxes?: CanonicalOptions['axes'];
   /** Active hierarchical drill-down paths keyed by series ID. */
   readonly drillPaths?: ReadonlyMap<string, readonly string[]>;
   /** User-dragged Sankey node offsets keyed by series ID -> node dataIndex -> [dx, dy]. */
@@ -531,6 +534,23 @@ export function compileSceneCore(
         };
       });
       nodes.push({ kind: 'group', id: 'legend', children: legendNodes });
+    }
+
+    // 7. Data zoom slider (optional, registered on the modular `zoom` component)
+    if (options.zoom.enabled && options.zoom.slider && layout.slider) {
+      const z = registry.get<{ buildSliderNodes?: typeof buildSliderNodes }>('component', 'zoom');
+      const sliderNodes = z?.buildSliderNodes?.(
+        resolveAxisTicks,
+        options,
+        data,
+        layout,
+        theme,
+        config.fullAxes ?? options.axes,
+        options.axes,
+      );
+      if (sliderNodes?.length) {
+        nodes.push({ kind: 'group', id: 'zoom-slider', children: sliderNodes });
+      }
     }
   }
 

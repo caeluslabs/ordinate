@@ -71,6 +71,7 @@ export interface LayoutInput {
   readonly subtitle?: NormalizedTitle;
   readonly axes?: readonly LayoutAxisInput[];
   readonly legend?: LayoutLegendInput;
+  readonly sliderHeight?: number;
   readonly typography?: LayoutTypography;
 }
 
@@ -113,6 +114,7 @@ export interface ChartLayout {
   readonly title?: TitleLayout;
   readonly subtitle?: TitleLayout;
   readonly legend?: LegendLayout;
+  readonly slider?: Rect;
   readonly axes: ReadonlyMap<string, AxisLayout>;
   readonly plot: Rect;
   readonly targetTicks?: number;

@@ -2,6 +2,12 @@ import { createAnimator, shouldAnimate } from '../animate/reconciler.js';
 import { bindInspection } from '../adapter/inspection.js';
 import { bindZoom } from '../adapter/zoom.js';
 import { applyZoomRanges, changeView, viewRanges } from '../chart/viewport.js';
+import {
+  buildSliderNodes,
+  hitTestSlider,
+  resolveSliderState,
+  sliderDragRange,
+} from '../chart/zoom-slider.js';
 import { createStreamStore } from '../data/stream.js';
 import { builtin } from '../registry/builtin.js';
 import { createAriaOverlay } from '../adapter/aria-overlay.js';
@@ -28,6 +34,10 @@ export const zoom: Registration = /* @__PURE__ */ builtin('component', 'zoom', {
   changeView,
   applyZoomRanges,
   viewRanges,
+  resolveSliderState,
+  buildSliderNodes,
+  hitTestSlider,
+  sliderDragRange,
 });
 
 export const stream: Registration = /* @__PURE__ */ builtin('component', 'stream', {
