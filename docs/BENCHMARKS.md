@@ -2,6 +2,21 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Dense scatter rendering
+
+Run `pnpm --filter @caelushq/ordinate build` and `node scripts/bench-draw.mjs` with Playwright Chromium installed. On December 22 the local Apple M4 run used Chromium 160.0.8195.19 with software WebGL 2 through ANGLE/SwiftShader. Each 800 × 400 chart at DPR 1 used 100,000 deterministic samples. A moving X window spanned 95,000 sample intervals. Each run discarded five warmups and measured 30 updates with animation off. The table reports the median of three runs for each statistic in milliseconds.
+
+| Workload              | Draw submission p50 | Update p50 | Update p95 | Frame interval p50 |
+| --------------------- | ------------------: | ---------: | ---------: | -----------------: |
+| Canvas line           |                 0.1 |        2.2 |        2.6 |               16.7 |
+| Canvas scatter        |                81.9 |       90.4 |      103.5 |               98.0 |
+| Canvas cached disk    |               123.4 |      131.9 |      152.7 |              134.0 |
+| WebGL 2 point sprites |                16.8 |       26.5 |       34.5 |               27.1 |
+
+The script times adapter submission inside the full `setZoom()` through `flush()` update, then waits for the next animation frame. Submission time includes the Canvas compositor and can exclude asynchronous GPU work. The final frame differed from Canvas by more than 32 in any RGB channel at 0.025% of pixels in each WebGL run. The cached disk control matched Canvas on this fixture.
+
+Drawing dominated Canvas scatter. Point sprites improved median update time by 3.4× and the observed frame interval also fell. The 27.1 ms interval still exceeds the 16.7 ms target for 60 Hz. Canvas already submits the decimated line quickly. The optional WebGL entry targets filled circular marks, with no speed claim for other geometry, browsers or devices.
+
 ## Zoom and streaming follow-up
 
 Compared with `8fb9db9` on Apple M4, macOS arm64, Node 22.23.5 and Chromium 160.0.8195.19. Each column reports the median of three separate runs of each revision, in milliseconds. Browser commit times use one warmup and five samples per size. The headless zoom cascade changes window size on each step, so its p95 includes work near the full domain. These local runs cannot replace the Linux main history.

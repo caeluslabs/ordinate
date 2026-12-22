@@ -541,6 +541,7 @@ select {
   gap: 8px;
 }
 .stream-reading,
+.brush-reading,
 .zoom-reading {
   font-size: 12px;
   color: var(--muted);
@@ -837,6 +838,10 @@ h2 button:disabled {
 }
 .table-scroll td:has(.swatch) {
   padding-left: 22px;
+}
+.table-scroll td.structure-label {
+  padding: 6px 12px 6px 35px;
+  overflow-wrap: anywhere;
 }
 .table-scroll td .swatch {
   position: absolute;

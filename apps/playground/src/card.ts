@@ -58,7 +58,15 @@ export function mountExample(slot: HTMLElement, example: Example) {
 
   setSvgMode(false);
   chart.on('error', ({ error }) => report(error));
+  const selection = card.querySelector<HTMLElement>('.brush-reading')!;
   chart.on('rendered', ({ revision }) => {
+    if (
+      !selection.hidden &&
+      host.querySelector<HTMLElement>('[data-ordinate="brush"]')?.style.display !== 'block'
+    ) {
+      selection.hidden = true;
+      delete card.dataset['brushed'];
+    }
     card.dataset['renderedRevision'] = String(revision);
   });
   chart.on('pointerenter', (event) => {
@@ -66,6 +74,11 @@ export function mountExample(slot: HTMLElement, example: Example) {
   });
   chart.on('pointerleave', () => {
     delete card.dataset['hover'];
+  });
+  chart.on('brush', ({ bounds, items }) => {
+    card.dataset['brushed'] = String(items.length);
+    selection.hidden = !bounds;
+    selection.textContent = bounds ? items.length.toLocaleString() + ' selected' : '';
   });
   chart.on('click', (event) => {
     card.dataset['click'] = `${event.seriesId}:${event.key}`;
@@ -87,7 +100,12 @@ export function mountExample(slot: HTMLElement, example: Example) {
     menu.querySelector('summary')!.focus();
     error.textContent = '';
     try {
-      if (button === action('svg')) {
+      const format = button.dataset['action'];
+      if (format === 'csv' || format === 'json') {
+        const data = await chart.export(format);
+        const mime = format === 'csv' ? 'text/csv' : 'application/json';
+        download(new Blob([data], { type: mime + ';charset=utf-8' }), example.slug + '.' + format);
+      } else if (button === action('svg')) {
         const svg = await chart.export('svg');
         download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), example.slug + '.svg');
       } else {

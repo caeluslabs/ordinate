@@ -109,7 +109,7 @@ jobs:
       # Other engines run the engine-sensitive specs; UI state logic is covered by Chromium.
       - run: >-
           pnpm exec playwright test --project=${{ matrix.browser }}
-          e2e/accessibility.spec.ts e2e/mobile-touch.spec.ts e2e/fill-rule.spec.ts e2e/react-playground.spec.ts
+          e2e/accessibility.spec.ts e2e/inspection.spec.ts e2e/mobile-touch.spec.ts e2e/fill-rule.spec.ts e2e/react-playground.spec.ts
         if: steps.changes.outputs.run == 'true' && matrix.browser != 'chromium'
       - run: pnpm --filter @caelushq/ordinate build
         if: steps.changes.outputs.run == 'true' && matrix.browser == 'chromium'

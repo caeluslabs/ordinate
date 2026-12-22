@@ -7,6 +7,7 @@ const entries = {
   core: 'src/entries/core.ts',
   series: 'src/entries/series.ts',
   components: 'src/entries/components.ts',
+  webgl: 'src/entries/webgl.ts',
   renderers: 'src/entries/renderers.ts',
   all: 'src/entries/all.ts',
   server: 'src/entries/server.ts',

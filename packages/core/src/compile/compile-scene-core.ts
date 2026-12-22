@@ -1,3 +1,4 @@
+import { dataLabels } from './data-labels.js';
 import type { Format } from '../api/ordinate-api.js';
 import type { SeriesOrigin } from '../animate/reconciler.js';
 import { computeChartAdjustments } from '../data/adjustments.js';
@@ -521,6 +522,8 @@ export function compileSceneCore(
     root: { kind: 'group', children: nodes },
   };
   const anchors = mergeAnchorChunks(anchorChunks, options.zoom.enabled ? plot : undefined);
+  if (options.series.some((s) => s.dataLabels))
+    nodes.push(dataLabels(options, anchors, plot, config.measurer, textColor, theme.background));
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
   return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats, lines };

@@ -34,6 +34,20 @@ describe('cloneOptionSnapshot', () => {
 });
 
 describe('applyChartPatch', () => {
+  it('replaces hierarchy and graph data atomically on a series', () => {
+    const branch = { name: 'Total', children: [{ name: 'A', value: 10 }] };
+    const leaf = { name: 'New total', value: 12 };
+    const current = { series: [{ type: 'treemap', id: 's', data: branch }] };
+    const next = applyChartPatch(current, { series: [{ id: 's', data: leaf }] });
+    expect(next).toEqual({ series: [{ type: 'treemap', id: 's', data: leaf }] });
+    expect(normalizeOptions(next).series).toHaveLength(1);
+    const chart = { type: 'sankey', data: { nodes: [], links: [] } };
+    const invalid = applyChartPatch(chart, { data: { nodes: [] } });
+    expect(() => normalizeOptions(invalid)).toThrow(
+      expect.objectContaining({ path: 'data.links' }),
+    );
+  });
+
   it('deletes keys reset with null during shorthand series patches (curve toggle regression)', () => {
     const current = {
       type: 'line',

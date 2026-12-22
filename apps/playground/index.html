@@ -112,6 +112,8 @@
               <svg aria-hidden="true"><use href="#download" /></svg>
             </summary>
             <div class="formats">
+              <button data-action="csv">CSV <span>Visible data</span></button>
+              <button data-action="json">JSON <span>Visible data</span></button>
               <button data-action="svg">SVG <span>Vector</span></button>
               <button data-scale="2">PNG 2× <span></span></button>
               <button data-scale="4">PNG 4× <span></span></button>
@@ -188,6 +190,7 @@
                   <span class="stream-reading"></span>
                 </div>
                 <div class="zoom-presets" hidden></div>
+                <span class="brush-reading" role="status" hidden></span>
                 <span class="zoom-reading" role="status" hidden>Full view</span>
                 <button class="button" data-action="reset-zoom" hidden>Reset zoom</button>
                 <div class="switch stacking" role="group" aria-label="Stacking" hidden>
@@ -385,6 +388,10 @@
       </symbol>
       <symbol id="Histogram" viewBox="0 0 24 24">
         <path d="M3 20h18M4 20v-4h3v4m0 0v-9h3v9m0 0V5h4v15m0 0v-7h3v7m0 0v-3h3v3" />
+      </symbol>
+      <symbol id="Hierarchy" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM12 4v16M12 12h9" /></symbol>
+      <symbol id="Flow" viewBox="0 0 24 24">
+        <path d="M3 4v16m18-16v16M3 7c9 0 9 10 18 10M3 15c9 0 9-10 18-10" />
       </symbol>
       <symbol id="Distribution" viewBox="0 0 24 24">
         <path

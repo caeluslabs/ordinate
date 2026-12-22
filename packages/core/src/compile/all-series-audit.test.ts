@@ -56,6 +56,48 @@ const ALL_FIXTURES: ReadonlyArray<{
   }>;
 }> = [
   {
+    type: 'treemap',
+    options: {
+      type: 'treemap',
+      id: 's',
+      data: {
+        name: 'total',
+        children: [
+          { name: 'A', value: 4 },
+          { name: 'B', value: 2 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'sunburst',
+    options: {
+      type: 'sunburst',
+      id: 's',
+      data: {
+        name: 'total',
+        children: [
+          { name: 'A', value: 4 },
+          { name: 'B', value: 2 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'sankey',
+    options: {
+      type: 'sankey',
+      id: 's',
+      data: { nodes: [{ id: 'A' }, { id: 'B' }], links: [{ source: 'A', target: 'B', value: 6 }] },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
     type: 'bar',
     options: {
       type: 'bar',
@@ -226,12 +268,12 @@ const ALL_FIXTURES: ReadonlyArray<{
   },
 ];
 
-describe('all 13 chart types consistency audit', () => {
+describe('all 16 chart types consistency audit', () => {
   it('covers every series exported from @caelushq/ordinate/series', () => {
     const exported = Object.keys(seriesEntry).sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(13);
+    expect(audited).toHaveLength(16);
   });
 
   it.each(ALL_FIXTURES)(

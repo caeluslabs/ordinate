@@ -268,6 +268,19 @@ test.describe('Ordinate playground browser smoke', () => {
       lineCard.locator('[data-action="svg"]').click(),
     ]);
     expect(svgDownload.suggestedFilename()).toBe('line-area.svg');
+    for (const format of ['csv', 'json']) {
+      await lineCard.locator('summary').click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        lineCard.locator('[data-action="' + format + '"]').click(),
+      ]);
+      expect(download.suggestedFilename()).toBe('line-area.' + format);
+      const stream = await download.createReadStream();
+      let text = '';
+      for await (const chunk of stream) text += chunk.toString();
+      if (format === 'json') expect(JSON.parse(text)).toHaveLength(12);
+      else expect(text.split('\r\n')).toHaveLength(13);
+    }
 
     await lineCard.locator('summary').click();
     const [pngDownload] = await Promise.all([
@@ -690,7 +703,13 @@ test.describe('Playground gallery', () => {
           await test.step(example.title, async () => {
             const options = example.options();
             const count =
-              options.type === 'pie' ? options.data.length : (options.series?.length ?? 1);
+              options.type === 'pie'
+                ? options.data.length
+                : options.type === 'sankey'
+                  ? options.data.nodes.length
+                  : options.type === 'treemap' || options.type === 'sunburst'
+                    ? options.data.children!.length
+                    : (options.series?.length ?? 1);
             const card = await expand(page, example.slug);
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
@@ -703,7 +722,12 @@ test.describe('Playground gallery', () => {
             const add = card.getByRole('button', { name: 'Add dataset' });
             await randomize.click();
             await expect.poll(restored).toBe(false);
-            if (example.category === 'Heatmap') {
+            if (example.category === 'Flow') {
+              for (const name of ['Node 6', 'Node 7']) {
+                await add.click();
+                await expect(card.locator('.structure-label').last()).toContainText(name);
+              }
+            } else if (example.category === 'Heatmap') {
               await add.click();
               await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
               await add.click();

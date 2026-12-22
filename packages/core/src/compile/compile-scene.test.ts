@@ -798,7 +798,10 @@ describe('compileScene', () => {
       'radar',
       'rangeArea',
       'rangeBar',
+      'sankey',
       'scatter',
+      'sunburst',
+      'treemap',
       'waterfall',
     ]);
 

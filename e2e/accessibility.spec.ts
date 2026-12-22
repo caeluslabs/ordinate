@@ -129,11 +129,14 @@ test('skip navigation, opt out of slash, operate chart from keyboard and return 
 });
 
 test('dismiss hover without moving the pointer or focusing the chart', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const card = page.locator('#basic-line');
-  await card.locator('canvas').scrollIntoViewIfNeeded();
-  const box = (await card.locator('canvas').boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const canvas = card.locator('canvas');
+  await canvas.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
   const tip = card.locator('.stage-layer [aria-hidden="true"]').filter({ hasText: /\d/ }).first();
   await expect(tip).toBeVisible();
   const message = await tip.innerText();

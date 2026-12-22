@@ -11,6 +11,7 @@ Task briefs live here as numbered Markdown files (`NNNN-short-slug.md`) copied f
 
 ## Index
 
-| File                                                             | Description                                          | Status                          |
-| ---------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------- |
-| [`0001-animation-reconciler.md`](./0001-animation-reconciler.md) | Filled-in example task: Scene IR reconciler/animator | Example (implemented in PR #19) |
+| File                                                                               | Description                                                          | Status                          |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------- |
+| [`0001-animation-reconciler.md`](./0001-animation-reconciler.md)                   | Filled-in example task: Scene IR reconciler/animator                 | Example (implemented in PR #19) |
+| [`0002-data-interaction-and-families.md`](./0002-data-interaction-and-families.md) | Visible data export, labels, inspection, hierarchy, Sankey and WebGL | Implemented                     |

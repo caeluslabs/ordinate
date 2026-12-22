@@ -66,7 +66,34 @@ await withBrowser(async ({ newPage, url }) => {
             theme: { background: '#ffffff', palette: ['#2563eb', '#f97316', '#dc2626'] },
             legend: false,
           };
+          const hierarchy = {
+            name: 'Root',
+            children: [
+              {
+                name: 'A',
+                children: [
+                  { name: 'a1', value: 25 },
+                  { name: 'a2', value: 15 },
+                ],
+              },
+              { name: 'B', value: 60 },
+            ],
+          };
           const cases = {
+            treemap: { ...common, type: 'treemap', data: hierarchy },
+            sunburst: { ...common, type: 'sunburst', data: hierarchy },
+            sankey: {
+              ...common,
+              type: 'sankey',
+              data: {
+                nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+                links: [
+                  { source: 'a', target: 'b', value: 25 },
+                  { source: 'a', target: 'c', value: 75 },
+                ],
+              },
+            },
+
             bars: {
               ...common,
               labels: ['A', 'B', 'C'],
@@ -356,6 +383,60 @@ await withBrowser(async ({ newPage, url }) => {
             }
           } finally {
             live.dispose();
+          }
+          if (!standalone) {
+            const { webgl } = await import('/webgl.js');
+            const options = {
+              ...common,
+              type: 'scatter',
+              data: [
+                [1, 1],
+                [2, 2],
+                [3, 1],
+              ],
+              style: { radius: 10 },
+              axes: { x: { min: 0, max: 4 }, y: { min: 0, max: 3 } },
+            };
+            let rejected = false;
+            try {
+              new full.Chart(host, options, { renderer: 'webgl' });
+            } catch (error) {
+              rejected = error.code === 'unknown-type' && error.path === 'init.renderer';
+            }
+            check(rejected, 'missing WebGL registration');
+            full.Chart.use(webgl);
+            const gpu = new full.Chart(host, options, { renderer: 'webgl' });
+            try {
+              await gpu.flush();
+              const canvas = host.querySelector('canvas');
+              const sample = () =>
+                canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+              const pixels = sample();
+              const blob = await createImageBitmap(await gpu.export('png', { scale: dpr }));
+              const reference = document.createElement('canvas');
+              reference.width = blob.width;
+              reference.height = blob.height;
+              const ctx = reference.getContext('2d');
+              ctx.drawImage(blob, 0, 0);
+              blob.close();
+              const expected = ctx.getImageData(0, 0, reference.width, reference.height).data;
+              let marks = 0,
+                mismatches = 0;
+              for (let i = 0; i < pixels.length; i += 4) {
+                if (pixels[i] === 37 && pixels[i + 1] === 99 && pixels[i + 2] === 235) marks++;
+                if (Math.abs(pixels[i] - expected[i]) > 32) mismatches++;
+              }
+              check(marks > 500 * dpr * dpr && mismatches < 200 * dpr, 'WebGL point geometry');
+              gpu.update({ data: [[2, 1]] });
+              await gpu.flush();
+              check(
+                sample().some((v, i) => v !== pixels[i]),
+                'stale WebGL points',
+              );
+            } finally {
+              gpu.dispose();
+            }
+            check(host.children.length === 0, 'WebGL disposal');
           }
           // The first synchronous frame is collapsed. Exports already use the target.
           const animated = new full.Chart(

@@ -43,11 +43,18 @@ function rectPath(ctx: CanvasRenderingContext2D, node: RectNode): void {
   }
 }
 
-function paint(
+export type Batch = (
+  ctx: CanvasRenderingContext2D,
+  children: readonly SceneNode[],
+  start: number,
+  alpha: number,
+) => number;
+export function paint(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
   createPath: (d: string) => Path2D,
   pathCache?: WeakMap<SceneNode, Path2D>,
+  batch?: Batch,
 ): void {
   let state: DrawState = {};
   const set = <K extends TrackedKey>(k: K, v: CanvasRenderingContext2D[K]): void => {
@@ -64,7 +71,17 @@ function paint(
         ctx.rect(clip.x, clip.y, clip.width, clip.height);
         ctx.clip();
       }
-      for (const child of node.children) drawNode(child, alpha);
+      const children = node.children;
+      for (let i = 0; i < children.length;) {
+        if (batch && children[i]!.kind === 'circle') {
+          const end = batch(ctx, children, i, alpha);
+          if (end > i) {
+            i = end;
+            continue;
+          }
+        }
+        drawNode(children[i++]!, alpha);
+      }
       if (clip) {
         ctx.restore();
         state = {};
@@ -203,6 +220,7 @@ interface Surface {
   element: HTMLCanvasElement | SVGSVGElement;
   resize(width: number, height: number, dpr: number): void;
   draw(scene: Scene): void;
+  dispose?(): void;
 }
 
 export function createCanvasAdapter(options: CanvasAdapterOptions = {}): GraphicsAdapter {
@@ -301,6 +319,7 @@ export function createBrowserAdapter(
     dispose() {
       if (disposed) return;
       disposed = true;
+      surface?.dispose?.();
       surface?.element.remove();
       surface = scene = measuringContext = null;
       doc = pathCache = undefined;

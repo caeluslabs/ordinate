@@ -1,3 +1,5 @@
+import { exportData } from './data-export.js';
+import type { AnchorColumns } from '../compile/series-compiler.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import type {
@@ -16,6 +18,8 @@ import type {
   Datum,
   EventMap,
   FullOptions,
+  HierarchyNode,
+  SankeyData,
   GaugeData,
   InitOptions,
   Key,
@@ -104,6 +108,8 @@ type InferData<Row> = {
     | readonly WaterfallItem[]
     | readonly (readonly number[])[]
     | readonly BoxplotSummary[]
+    | HierarchyNode
+    | SankeyData
     | GaugeData;
 };
 
@@ -132,9 +138,9 @@ export interface ChartServices {
 
 const DATA_EVENTS = new Set<string>(/* @__PURE__ */ words('click pointerenter pointerleave'));
 const ALL_EVENTS: readonly string[] = /* @__PURE__ */ words(
-  'click pointerenter pointerleave rendered resize zoom error dispose',
+  'click pointerenter pointerleave rendered resize zoom brush error dispose',
 );
-const EXPORT_FORMATS: readonly string[] = /* @__PURE__ */ words('svg png jpeg webp');
+const EXPORT_FORMATS: readonly string[] = /* @__PURE__ */ words('svg png jpeg webp csv json');
 const SVG_EXPORT_KEYS = /* @__PURE__ */ words('background fullResolution');
 const RASTER_EXPORT_KEYS = /* @__PURE__ */ words('scale background quality fullResolution');
 
@@ -195,6 +201,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#session!.adapter;
   }
 
+  #inspection: ReturnType<NonNullable<HostEnvironment['bindInspection']>> | undefined;
+  #anchors: AnchorColumns | null = null;
   #layout: ChartLayout | null = null;
   #baseScene: Scene | null = null;
   #interactionMeta: CompiledInteractionMeta | null = null;
@@ -288,7 +296,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.#syncBindings();
     this.#syncZoom();
-    if (renderer === 'canvas' && devicePixelRatio === undefined && host.observeDpr) {
+    if (renderer !== 'svg' && devicePixelRatio === undefined && host.observeDpr) {
       this.#teardowns.push(host.observeDpr(() => this.#syncSize('dpr')));
     }
     if (host.onFontsReady) {
@@ -374,6 +382,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #syncZoom() {
+    this.#inspection?.dispose();
     this.#stopZoom?.();
     this.#cancelZoomFrame();
     this.#viewAxes = undefined;
@@ -384,6 +393,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           (x, y) => !!this.#layout && containsPoint(this.#layout.plot, x, y),
           (gesture) => this.#navigate(gesture),
           {
+            brush: !!this.#canonical.brush,
             getAxes: () => this.#layout?.axes,
             onGestureStart: () => {
               this.#touchTooltipPinned = false;
@@ -392,6 +402,31 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           },
         )
       : undefined;
+    const options = this.#canonical;
+    this.#inspection =
+      options.axisPointer || options.brush
+        ? this.#host.bindInspection?.({
+            options,
+            plot: () => this.#layout?.plot,
+            hideTooltip: () => this.#handlePointerLeave(),
+            commit: (bounds) => {
+              const items = [];
+              const cols = this.#anchors;
+              if (bounds && cols)
+                for (let i = 0; i < cols.count; i++) {
+                  if (!containsPoint(bounds, cols.xs[i]!, cols.ys[i]!)) continue;
+                  const seriesId = cols.seriesIds[cols.seriesIndices?.[i] ?? 0]!,
+                    dataIndex = cols.dataIndices[i]!;
+                  items.push({
+                    seriesId,
+                    dataIndex,
+                    key: cols.keys?.[i] ?? (cols.keyOffset ?? 0) + dataIndex,
+                  });
+                }
+              this.#emit('brush', { bounds: bounds && { ...bounds }, items });
+            },
+          })
+        : undefined;
   }
 
   #view(
@@ -576,6 +611,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         'animation',
       );
     }
+    if (canonical.axisPointer) registry.require('component', 'axisPointer', 'axisPointer');
+    if (canonical.brush) registry.require('component', 'brush', 'brush');
     if (canonical.zoom.enabled) registry.require('component', 'zoom');
     if (canonical.stream) registry.require('component', 'stream');
     if (raw['tooltip'] !== undefined && canonical.tooltip.enabled) {
@@ -679,7 +716,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const structural = layoutChanged || (flags & Dirty.STYLE) !== 0 || !this.#baseScene;
     if (structural) {
       const compiled = this.#compileScene(false, !layoutChanged);
+      if (layoutChanged) this.#inspection?.reset();
       this.#layout = compiled.layout;
+      this.#anchors = compiled.anchors;
       if (!this.#customRegistry) this.#lineCache = compiled.lines;
       this.#baseScene = compiled.scene;
       this.#interactionMeta = compiled.interactionMeta;
@@ -1285,9 +1324,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#scheduler.flush();
   }
 
-  /** Flushes pending updates and exports the committed final scene as vector SVG or raster Blob. */
+  /** Flushes pending updates and exports the committed scene or its visible data. */
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
+  export(format: 'csv' | 'json'): Promise<string>;
   async export(
     format: string,
     options: RasterExportOptions & SvgExportOptions = {},
@@ -1296,9 +1336,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (!EXPORT_FORMATS.includes(format)) {
       fail('unsupported', unknownMessage('export format', format, EXPORT_FORMATS as string[]));
     }
+    const isData = format === 'csv' || format === 'json';
     checkObj(
       options,
-      format === 'svg' ? SVG_EXPORT_KEYS : RASTER_EXPORT_KEYS,
+      isData ? [] : format === 'svg' ? SVG_EXPORT_KEYS : RASTER_EXPORT_KEYS,
       'export option',
       'export',
     );
@@ -1306,6 +1347,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#assertAlive();
     if (!this.#scene) fail('not-rendered', 'Nothing has been rendered yet');
 
+    if (isData)
+      return exportData(
+        format,
+        this.#canonical,
+        this.#dataResult,
+        this.#anchors!,
+        this.#layout!.plot,
+      );
     const bg =
       options.background !== undefined
         ? resolveColor(
@@ -1347,6 +1396,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#animator?.reset();
     this.#animator = null;
     this.#scheduler.dispose();
+    this.#inspection?.dispose();
+    this.#inspection = undefined;
     this.#stopZoom?.();
     this.#stopZoom = undefined;
     this.#cancelZoomFrame();
@@ -1368,6 +1419,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#interactionMeta = null;
     this.#cachedSelectedMarks = undefined;
     this.#scene = null;
+    this.#anchors = null;
     this.#layout = null;
     this.#ariaModel = null;
     this.#hovered = null;

@@ -104,6 +104,86 @@ Scroll over the plot or pinch to zoom. Drag to pan and double-click to reset. Wi
 
 For modular builds, import `zoom` from `@caelushq/ordinate/components` and register it with `Chart.use([zoom])` alongside the series and renderer.
 
+### Data labels, crosshairs and brush selection
+
+```ts
+const chart = new Chart('#sales', {
+  type: 'bar',
+  labels: ['Jan', 'Feb', 'Mar'],
+  data: [100, 200, 150],
+  dataLabels: true,
+  axisPointer: 'cross',
+  brush: 'x',
+});
+
+chart.on('brush', ({ bounds, items }) => {
+  console.log(
+    bounds,
+    items.map(({ seriesId, key }) => [seriesId, key]),
+  );
+});
+
+const csv = await chart.export('csv');
+const rows = JSON.parse(await chart.export('json'));
+```
+
+Set `dataLabels: true` on individual bar, line, scatter or pie series. Labels that would overlap are skipped. Labels appear in image exports and server SVG.
+
+On charts with Cartesian axes, `axisPointer` draws a vertical guide for `'x'`, a horizontal guide for `'y'` or both for `'cross'`. Drag to select along `'x'`, `'y'` or both (`'xy'`). When panning is enabled, use Shift-drag to select. Press Escape to clear. With `/core`, register the enabled components from `@caelushq/ordinate/components` using `Chart.use([axisPointer, brush])`.
+
+The `brush` event (React `onBrush`) reports chart-relative bounds in CSS pixels and the `seriesId`, `dataIndex` and `key` of each enclosed datum. Clearing sends `bounds: null` and an empty list. A layout change resets the overlay. Brushing leaves the visible data unchanged.
+
+### Downloading visible data
+
+Both data formats return a promise for a string. Each row includes `seriesId`, `seriesName`, `dataIndex`, `key`, `value` and the series' encoded channels, such as `x` and `y` or a pie slice's `label`. Dates use ISO strings. CSV quotes fields as needed and prefixes formula-like strings with an apostrophe.
+
+Exports include data whose anchor falls inside the visible plot, including line samples skipped by visual decimation. They exclude hidden series and slices, missing marks, expired stream samples and unrelated record fields. Hierarchy charts export visible leaves or sectors. Sankey exports node totals. The playground download menu saves either format directly.
+
+### Hierarchies and flows
+
+```ts
+const data = {
+  name: 'Sales',
+  children: [
+    { name: 'Retail', value: 35 },
+    {
+      name: 'Online',
+      children: [
+        { name: 'Web', value: 45 },
+        { name: 'App', value: 20 },
+      ],
+    },
+  ],
+};
+new Chart('#areas', { type: 'treemap', data });
+new Chart('#rings', { type: 'sunburst', data });
+
+new Chart('#flows', {
+  type: 'sankey',
+  data: {
+    nodes: [
+      { id: 'solar', name: 'Solar' },
+      { id: 'grid', name: 'Grid' },
+    ],
+    links: [{ source: 'solar', target: 'grid', value: 80 }],
+  },
+});
+```
+
+Give each branch at least one child and each leaf a finite nonnegative value. Sankey links must have positive weights, refer to unique node IDs and form an acyclic graph. Every node needs a link. Keep each family in its own chart and supply data on the series. The three series are available individually from `@caelushq/ordinate/series`.
+
+### WebGL for dense scatter plots
+
+```ts
+import { webgl } from '@caelushq/ordinate/webgl';
+
+Chart.use(webgl);
+const points = Array.from({ length: 100_000 }, (_, i) => [i, Math.sin(i / 20)] as const);
+new Chart('#cloud', { type: 'scatter', data: points, animation: false }, { renderer: 'webgl' });
+```
+
+Register WebGL explicitly even with the root entry. This hybrid adapter batches solid circular markers with WebGL 2 and uses Canvas 2D for compositing, text, paths, outlined markers and raster exports. It reports an error if WebGL 2 is unavailable. Performance depends on the device and marker styles. The default remains Canvas.
+
 ### Heatmaps
 
 Use one series per row. Shared labels run left to right, and rows follow the series order.
@@ -143,7 +223,7 @@ Radar uses item tooltips and must occupy its own chart. Modular builds can impor
 
 ### Supported chart types & scales
 
-All 13 registered series compilers are available from the root entry or individually via `@caelushq/ordinate/series`: `bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line` (with optional `area`), `pie` (and donut via `innerRadius`), `radar`, `rangeArea`, `rangeBar`, `scatter` (and bubble via `encode.size`), and `waterfall`. Axes support `category`, `linear`, `time`, and base-10 `log` scales (log scales apply to unstacked continuous series).
+All 16 registered series compilers are available from the root entry or individually via `@caelushq/ordinate/series`: `bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line` (with optional `area`), `pie` (and donut via `innerRadius`), `radar`, `rangeArea`, `rangeBar`, `scatter` (and bubble via `encode.size`), `waterfall`, `treemap`, `sunburst` and `sankey`. Axes support `category`, `linear`, `time`, and base-10 `log` scales (log scales apply to unstacked continuous series).
 
 ### Streaming data
 

@@ -102,6 +102,11 @@ export function bindZoom(
       isFirst &&
       !second &&
       !claimedDrag &&
+      !(
+        options?.brush &&
+        !zoom.pan &&
+        Math.hypot(e.clientX - first!.x, e.clientY - first!.y) >= 4
+      ) &&
       !pinched &&
       inside(...localPoint(e))
     ) {
@@ -162,6 +167,8 @@ export function bindZoom(
   el.addEventListener(
     'pointerdown',
     (e) => {
+      // With panning disabled the first touch can become a two-finger pinch.
+      if (options?.brush && (zoom.pan ? e.shiftKey : e.pointerType !== 'touch')) return;
       if (e.pointerType !== 'touch' && e.button !== 0) return;
       if (isInteractiveTarget(e.target)) return;
       if (!first) {
@@ -219,6 +226,7 @@ export function bindZoom(
         e.stopImmediatePropagation();
         return;
       }
+      if (options?.brush && !zoom.pan && !pinched) return;
       if (!zoom.pan || pinched) {
         // After a pinch lifts one finger, absorb the remaining finger without panning.
         first.x = e.clientX;

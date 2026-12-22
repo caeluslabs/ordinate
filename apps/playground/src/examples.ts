@@ -45,7 +45,9 @@ export interface Example {
     | 'Histogram'
     | 'Range'
     | 'Financial'
-    | 'Distribution';
+    | 'Distribution'
+    | 'Hierarchy'
+    | 'Flow';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -82,7 +84,7 @@ function denseSignal(count = 5000): readonly (readonly [number, number])[] {
   });
 }
 
-export const examples: readonly Example[] = [
+const tabularExamples: readonly Example[] = [
   {
     slug: 'line-area',
     range: [60, 370],
@@ -116,6 +118,7 @@ export const examples: readonly Example[] = [
           id: 'y2025',
           name: '2025',
           type: 'bar',
+          dataLabels: true,
           data: [85, 110, 96, 140],
           style: { borderRadius: 4 },
           states: {
@@ -127,6 +130,7 @@ export const examples: readonly Example[] = [
           id: 'y2026',
           name: '2026',
           type: 'bar',
+          dataLabels: true,
           data: [105, 132, 128, 175],
           style: { borderRadius: 4 },
           states: {
@@ -820,7 +824,7 @@ export const examples: readonly Example[] = [
     category: 'Line',
     range: [10, 95],
     description:
-      '5,000-point signal with visible-window decimation, wheel/drag navigation, setZoom() presets, and reset.',
+      'Explore 5,000 samples. Scroll to zoom, drag to pan, Shift-drag to select and press Escape to clear.',
     zoomPresets: [
       { label: 'Spike 1', range: [1150, 1400] },
       { label: 'Spike 2', range: [3360, 3600] },
@@ -829,12 +833,82 @@ export const examples: readonly Example[] = [
     options: () => ({
       type: 'line',
       id: 'signal',
+      axisPointer: 'cross',
+      brush: 'x',
       name: 'Sensor signal',
       data: denseSignal(5000),
       animation: false,
       zoom: true,
       axes: { x: { title: 'Sample' }, y: { title: 'Amplitude' } },
       aria: { keyboard: true },
+    }),
+  },
+];
+
+const portfolio = {
+  name: 'Portfolio',
+  children: [
+    {
+      name: 'Digital',
+      children: [
+        { name: 'Web', value: 42 },
+        { name: 'Mobile', value: 24 },
+        { name: 'Cloud', value: 18 },
+      ],
+    },
+    {
+      name: 'Retail',
+      children: [
+        { name: 'Stores', value: 35 },
+        { name: 'Partners', value: 20 },
+      ],
+    },
+    {
+      name: 'Services',
+      children: [
+        { name: 'Support', value: 16 },
+        { name: 'Training', value: 10 },
+      ],
+    },
+  ],
+};
+export const examples: readonly Example[] = [
+  ...tabularExamples,
+  {
+    slug: 'treemap',
+    title: 'Treemap',
+    category: 'Hierarchy',
+    range: [1, 50],
+    description:
+      'Revenue by division and product. Each rectangle represents a product, grouped by division color.',
+    options: () => ({ type: 'treemap', data: portfolio }),
+  },
+  {
+    slug: 'sunburst',
+    title: 'Sunburst',
+    category: 'Hierarchy',
+    range: [1, 50],
+    description: 'Revenue by division in the inner ring and by product in the outer ring.',
+    options: () => ({ type: 'sunburst', data: portfolio }),
+  },
+  {
+    slug: 'sankey',
+    title: 'Sankey',
+    category: 'Flow',
+    range: [1, 50],
+    description:
+      'Energy from sources through the grid to end users. Ribbon width represents consumption.',
+    options: () => ({
+      type: 'sankey',
+      data: {
+        nodes: ['Solar', 'Wind', 'Grid', 'Homes', 'Industry'].map((id) => ({ id })),
+        links: [
+          { source: 'Solar', target: 'Grid', value: 45 },
+          { source: 'Wind', target: 'Grid', value: 55 },
+          { source: 'Grid', target: 'Homes', value: 60 },
+          { source: 'Grid', target: 'Industry', value: 40 },
+        ],
+      },
     }),
   },
 ];

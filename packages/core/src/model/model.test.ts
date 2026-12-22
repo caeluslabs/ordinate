@@ -312,3 +312,11 @@ it('maps candlestick and waterfall (vertical, horizontal, dodged)', () => {
     marks: [{ type: 'arc', encode: { angle: '__value', group: '__name' } }],
   });
 });
+
+it.each(['treemap', 'sunburst', 'sankey'] as const)('maps %s to its family composition', (type) => {
+  const model = compose({ type, encode: { x: 'name', y: 'value' } });
+  expect(model.coordinate.type).toBe(type === 'sunburst' ? 'polar' : 'cartesian');
+  expect(model.marks.map((m) => m.type)).toEqual(
+    type === 'sunburst' ? ['arc'] : type === 'sankey' ? ['area', 'rect'] : ['rect'],
+  );
+});

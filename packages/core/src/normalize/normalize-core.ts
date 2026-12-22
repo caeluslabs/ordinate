@@ -67,9 +67,9 @@ const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
   'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle',
 );
-const SERIES_KEYS = [...words('id name type data dataKey states'), ...SERIES_EXTRA_KEYS];
+const SERIES_KEYS = [...words('id name type data dataKey states dataLabels'), ...SERIES_EXTRA_KEYS];
 const COMMON_KEYS = /* @__PURE__ */ words(
-  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom stream interaction annotations labels radar',
+  'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom stream axisPointer brush interaction annotations labels radar',
 );
 
 const vAnyStr: Validator<string> = (v, p) =>
@@ -190,7 +190,7 @@ const INIT_DIM = (v: unknown, p: string): number | 'auto' =>
   v === 'auto' ? 'auto' : checkPositive(v, p);
 
 const INIT_SCHEMA: ObjectSchema = {
-  renderer: /* @__PURE__ */ vEnum(['canvas', 'svg'], 'renderer'),
+  renderer: /* @__PURE__ */ vEnum(['canvas', 'svg', 'webgl'], 'renderer'),
   width: INIT_DIM,
   height: INIT_DIM,
   devicePixelRatio: checkPositive,
@@ -475,6 +475,14 @@ export function normalizeOptionsCore(
   });
   if (input['radar'] !== undefined && !families.has('radar'))
     invalidOption('Requires radar series', 'radar');
+  const inspect = <T extends string>(key: string, values: T[]) => {
+    if (input[key] === undefined) return;
+    for (const { norm } of families.values())
+      if (!norm.cartesian) invalidOption('Requires Cartesian axes', key);
+    return checkEnum(input[key], values, key, key);
+  };
+  const axisPointer = inspect('axisPointer', ['x', 'y', 'cross']);
+  const brush = inspect('brush', ['x', 'y', 'xy']);
   const chartCtx = { input, labels, sharedData, legend, tooltip, types: [...families.keys()] };
   let exclusive: SeriesSpec['type'] | undefined;
   for (const [type, family] of families) {
@@ -511,6 +519,9 @@ export function normalizeOptionsCore(
     const opt = <T>(key: string, fn: (v: unknown, fp: string) => T) =>
       raw[key] === undefined ? undefined : fn(raw[key], p(key));
 
+    const dataLabels = opt('dataLabels', (v, p) => vBool(v, p, raw));
+    if (dataLabels !== undefined && !['line', 'bar', 'pie', 'scatter'].includes(type))
+      invalidOption('Data labels require bar, line, scatter or pie', p('dataLabels'));
     const explicitName = opt('name', checkString);
     const color = opt('color', checkColor);
     const style = opt('style', styleChecker) as BarStyle | undefined;
@@ -712,6 +723,7 @@ export function normalizeOptionsCore(
       base: {
         id,
         explicitId,
+        dataLabels,
         name: explicitName ?? parsed.name,
         type,
         color,
@@ -819,6 +831,8 @@ export function normalizeOptionsCore(
 
   return defined({
     mode,
+    axisPointer,
+    brush,
     title,
     subtitle,
     locale,

@@ -5,8 +5,9 @@ Chart.use(svg);
 new Chart('#c', {type:'bar', data:[1]}, {renderer:'svg'});
 // @ts-expect-error renderer names belong in the constructor's init argument
 new Chart('#c', {type:'bar', data:[1], renderer:'svg'});
-// @ts-expect-error only Canvas and SVG are supported
-new Chart('#c', {type:'bar', data:[1]}, {renderer:'webgl'});
+new Chart('#c', {type:'scatter',data:[[0,1]]}, {renderer:'webgl'});
+// @ts-expect-error unknown renderer
+new Chart('#c', {type:'bar', data:[1]}, {renderer:'gpu'});
 Chart.use(animate);
 // @ts-expect-error a registration is not an animation configuration
 new Chart('#c', {type:'bar', data:[1], animation:animate});
@@ -480,3 +481,37 @@ const ssrSvg: string = ssrScene.toSvg({ background: token('background') });
 void ssrSvg;
 // @ts-expect-error ServerScene dimensions are readonly
 ssrScene.width = 100;
+
+const csvExport: Promise<string> = c.export('csv');
+const jsonExport: Promise<string> = c.export('json');
+void [csvExport, jsonExport];
+// @ts-expect-error data exports use the visible window and have no image options
+void c.export('csv', {fullResolution:true});
+
+new Chart('#c', {type:'bar',data:[2],dataLabels:true});
+// @ts-expect-error pie and point labels are not available on gauge
+new Chart('#c', {type:'gauge',data:[2],dataLabels:true});
+
+const tree = {name:'Root',children:[{name:'A',value:1}]};
+const treeChart = new Chart('#c',{series:[{id:'sales',type:'treemap',data:tree}]});
+treeChart.update({series:[{id:'sales',data:{name:'sales',value:5}}]});
+// @ts-expect-error replace the entire tree when updating series data
+treeChart.update({series:[{id:'sales',data:{name:'incomplete'}}]});
+new Chart('#c',{type:'sunburst',data:tree});
+new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]}});
+// @ts-expect-error a branch cannot also be a leaf
+new Chart('#c',{type:'treemap',data:{...tree,value:2}});
+// @ts-expect-error sunburst needs nested data
+new Chart('#c',{type:'sunburst',data:[1]});
+// @ts-expect-error link weights are required
+new Chart('#c',{type:'sankey',data:{nodes:[],links:[{source:'a',target:'b'}]}});
+
+new Chart('#c',{type:'line',data:[4],brush:'xy',axisPointer:'cross'}).on('brush',e=>void e.items);
+// @ts-expect-error brush selects along physical axes
+new Chart('#c',{type:'line',data:[4],brush:'radial'});
+// @ts-expect-error pointer mode must be x, y or cross
+new Chart('#c',{type:'line',data:[4],axisPointer:true});
+// @ts-expect-error pie has no Cartesian axes
+new Chart('#c',{type:'pie',data:[4],brush:'x'});
+// @ts-expect-error a hierarchy uses its own coordinate system
+new Chart('#c',{type:'sunburst',data:tree,axisPointer:'cross'});

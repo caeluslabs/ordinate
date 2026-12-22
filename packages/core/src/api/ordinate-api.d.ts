@@ -151,6 +151,8 @@ export interface CommonOptions<Row, A extends string> {
   zoom?: boolean | { axes?: readonly AxisRef<NoInfer<A>>[]; wheel?: boolean; pan?: boolean };
   /** Enables bounded columnar ring-buffer streaming via append(). Defaults animation to false. */
   stream?: StreamOptions;
+  axisPointer?: 'x' | 'y' | 'cross';
+  brush?: 'x' | 'y' | 'xy';
   interaction?: { hover?: boolean; selection?: 'none' | 'single' | 'multiple' };
   annotations?: readonly { id: string; type: 'line'; axis: AxisRef<NoInfer<A>>; value: number; label?: string }[];
 }
@@ -187,7 +189,7 @@ type CartesianSource<Row> = RecordSource<Row, CartesianEncoding<Row>> | Position
 type PieSource<Row> = RecordSource<Row, PieEncoding<Row>> | PositionalSource<NumericData | PieData>;
 export type BarSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, BarStyle> & CartesianSource<Row> & {
-    type: 'bar'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
+    type: 'bar'; dataLabels?: boolean; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
     stack?: string; stackMode?: 'normal' | 'percent'; smooth?: never; step?: never; area?: never;
     innerRadius?: never;
   };
@@ -198,14 +200,14 @@ export type CurveOption =
   | { step: StepPosition; smooth?: never };
 export type LineSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, LineStyle> & CartesianSource<Row> & CurveOption & {
-    type: 'line'; axis?: AxisBinding<A>;
+    type: 'line'; dataLabels?: boolean; axis?: AxisBinding<A>;
     area?: boolean | { style?: GraphicStyle }; stack?: string; stackMode?: 'normal' | 'percent';
     decimation?: 'auto' | 'off';
     orientation?: never; innerRadius?: never;
   };
 export type ScatterSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, GraphicStyle> & (RecordSource<Row, ScatterEncoding<Row>> | PositionalSource<ScatterData>) & {
-    type: 'scatter'; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
+    type: 'scatter'; dataLabels?: boolean; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     orientation?: never; innerRadius?: never; outerRadius?: never;
   };
@@ -221,7 +223,7 @@ export type RadarSeriesOption<I extends string = string> = SeriesBase<I, LineSty
   decimation?: never; innerRadius?: never; outerRadius?: never;
 };
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
-  type: 'pie'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+  type: 'pie'; dataLabels?: boolean; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
 export type HistogramSeriesOption<Row, A extends string = string, I extends string = string> =
@@ -268,9 +270,28 @@ export type GaugeSeriesOption<I extends string = string> =
     axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; bins?: never;
   };
+export type HierarchyNode = { readonly name:string } & (
+  | { readonly value:number; readonly children?:never }
+  | { readonly children:readonly HierarchyNode[]; readonly value?:never }
+);
+export interface SankeyNode { readonly id:string; readonly name?:string; }
+export interface SankeyLink { readonly source:string; readonly target:string; readonly value:number; }
+export interface SankeyData { readonly nodes:readonly SankeyNode[]; readonly links:readonly SankeyLink[]; }
+interface FamilyOption<I extends string,T extends string,D> extends SeriesBase<I,GraphicStyle> {
+  type:T; data:D; area?:never; stack?:never; stackMode?:never; axis?:never; orientation?:never; smooth?:never; step?:never; dataKey?:never; encode?:never; labels?:never;
+}
+/** Built-ins live on the registry itself so ESM and CJS consumers can both augment it. */
+export interface SeriesTypeRegistry<I extends string> {
+  treemap: FamilyOption<I,'treemap',HierarchyNode>;
+  sunburst: FamilyOption<I,'sunburst',HierarchyNode>;
+  sankey: FamilyOption<I,'sankey',SankeyData>;
+}
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I>;
-type RequireData<S> = S extends RadarSeriesOption | HeatmapSeriesOption ? S & { labels: readonly Category[] } : S extends unknown ? S & { data: NonNullable<S extends { data?: infer D } ? D : never> } : never;
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
+type RequireData<S> = S extends unknown ? S &
+  (S extends RadarSeriesOption | HeatmapSeriesOption ? { labels: readonly Category[] } : { data: NonNullable<S extends { data?: infer D } ? D : never> }) &
+  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' } ? { axisPointer?: never; brush?: never } : unknown)
+  : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
     series?: never; labels?: readonly Category[];
@@ -286,7 +307,7 @@ export type ChartOptions<Row = never, A extends string = string, I extends strin
   ShorthandOptions<Row, A, I> | FullOptions<Row, A, I>;
 // Separate inference anchor: row type is inferred from shared or shorthand record data.
 // Local record series can be explicitly typed by the caller in this initial contract.
-type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | GaugeData };
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData };
 export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
   options: FullOptions<Row, A, I>
 ): FullOptions<Row, A, I>;
@@ -294,14 +315,19 @@ export declare function defineOptions<Row = never, const A extends string = neve
   options: ShorthandOptions<Row, A, I> & InferData<Row>
 ): ShorthandOptions<Row, A, I>;
 export interface InitOptions {
-  renderer?: 'canvas' | 'svg';
+  renderer?: 'canvas' | 'svg' | 'webgl';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem;
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | HierarchyNode | SankeyNode;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };
+export interface BrushEvent {
+  readonly bounds: { readonly x:number; readonly y:number; readonly width:number; readonly height:number } | null;
+  readonly items: readonly { readonly seriesId:string; readonly dataIndex:number; readonly key:Key }[];
+}
 export interface EventMap<Row> {
+  brush: BrushEvent;
   click: DataEvent<Row>;
   pointerenter: DataEvent<Row>;
   pointerleave: DataEvent<Row>;
@@ -314,12 +340,13 @@ export interface EventMap<Row> {
 export type DataEventName = 'click' | 'pointerenter' | 'pointerleave';
 export type Selector<I extends string> = { series: I; key?: Key };
 export type Unsubscribe = () => void;
-// Objects patch recursively; arrays, functions and Date values are atomic.
-export type ResetPatch<T> = T extends readonly unknown[] | Date | ((...args: never[]) => unknown)
+// Data, arrays, functions and Date values are atomic. Other objects patch recursively.
+export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
+  dataLabels?: boolean;
   name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle>['states'];
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | GaugeData; dataKey?: Field<Row>;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row>>;
   axis?: AxisBinding<A>; bins?: number | readonly number[]; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
@@ -333,7 +360,8 @@ export type SeriesPatch<Row, A extends string> =
   | ({ id: string; type?: never; remove?: never } & ResetPatch<SeriesFields<Row, A>>)
   | (SeriesOption<Row, A> & { id: string; remove?: never });
 export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | GaugeData | null | undefined;
+  dataLabels?: boolean | null | undefined;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;
   series?: readonly SeriesPatch<Row, A>[] | undefined;
@@ -378,6 +406,7 @@ export declare class Chart<Row = never, const A extends string = never, const I 
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
   flush(): Promise<void>;
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
+  export(format: 'csv' | 'json'): Promise<string>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
   dispose(): void;
 }

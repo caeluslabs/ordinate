@@ -1,3 +1,4 @@
+import { familyCompiler } from '../compile/series/family.js';
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
@@ -83,3 +84,21 @@ export const boxplot: Registration = /* @__PURE__ */ builtin(
 
 /** Polar KPI dial series registration for `Chart.use(gauge)`. */
 export const gauge: Registration = /* @__PURE__ */ builtin('series', 'gauge', gaugeSeriesCompiler);
+const treemapSeriesCompiler = /* @__PURE__ */ familyCompiler('treemap');
+export const treemap: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'treemap',
+  treemapSeriesCompiler,
+);
+const sunburstSeriesCompiler = /* @__PURE__ */ familyCompiler('sunburst');
+export const sunburst: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'sunburst',
+  sunburstSeriesCompiler,
+);
+const sankeySeriesCompiler = /* @__PURE__ */ familyCompiler('sankey');
+export const sankey: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'sankey',
+  sankeySeriesCompiler,
+);

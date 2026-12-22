@@ -553,7 +553,7 @@ for (let start = 0; start < examples.length; start += 4)
           const { card, action, rows, tab } = await open(page, example.slug);
           const count = await rows.count();
           const points = card.getByRole('slider', { name: 'Data points' });
-          if (example.category === 'Pie') {
+          if (['Pie', 'Hierarchy', 'Flow'].includes(example.category)) {
             await tab('Display');
             await expect(points).toHaveCount(0);
             await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
@@ -1004,4 +1004,85 @@ test('dense zoom presets navigate a 5,000-point signal and reset cleanly', async
   await tab('Data');
   await expect(card.locator('.data-note')).toContainText('1–40 of 5000');
   await expect(card.locator('.error')).toBeEmpty();
+});
+
+for (const slug of ['treemap', 'sunburst', 'sankey']) {
+  test(slug + ' renders in both modes and accepts edits in Code', async ({ page }) => {
+    const { card, tab, action, code, svg } = await open(page, slug);
+    await expect(card.locator('.stage-layer > canvas')).toBeVisible();
+    await action('Show SVG').click();
+    await expect(svg).toBeVisible();
+    const mark = slug === 'treemap' ? 'rect[fill="#5AA5FF"]' : 'path[fill="#5AA5FF"]';
+    await expect(svg.locator(mark).first()).toBeVisible();
+    await tab('Code');
+    const original = await code.inputValue();
+    const value = slug === 'sankey' ? '45' : '42';
+    expect(original).toContain(value);
+    const before = await svg.innerHTML();
+    await code.fill(original.replace(value, '72'));
+    await expect.poll(() => svg.innerHTML()).not.toBe(before);
+    await expect(card.locator('.error')).toBeEmpty();
+    await action('Reset').click();
+    await expect(code).toHaveValue(original);
+  });
+}
+
+for (const slug of ['treemap', 'sunburst', 'sankey']) {
+  test(
+    slug + ' edits weights and removes complete branches or flows down to one',
+    async ({ page }) => {
+      const { card, action, rows, tab, code } = await open(page, slug);
+      const flow = slug === 'sankey';
+      const first = rows.first().locator('.numeric');
+      await expect(rows).toHaveCount(flow ? 4 : 7);
+      await expect(rows.first()).toContainText(flow ? 'Solar → Grid' : 'Digital › Web');
+      await first.fill(flow ? '0' : '-1');
+      await expect(first).toHaveAttribute('aria-invalid', 'true');
+      await first.fill('24');
+      await tab('Code');
+      const original = await code.inputValue();
+      await action('Add dataset').click();
+      await expect(code).toHaveValue(flow ? /Node 6/ : /Group 4/);
+      await action('Remove dataset').click();
+      await expect(code).toHaveValue(original);
+      for (let i = 0; i < (flow ? 3 : 2); i++) await action('Remove dataset').click();
+      await expect(action('Remove dataset')).toBeDisabled();
+      await expect(code).not.toHaveValue(flow ? /Wind|Homes|Industry/ : /Retail|Services/);
+      await action('Add dataset').click();
+      await action('Randomize data').click();
+      await tab('Data');
+      await expect(rows).toHaveCount(flow ? 2 : 4);
+      await expect(card.locator('.error')).toBeEmpty();
+    },
+  );
+}
+
+test('sunburst keeps all division and product labels readable in the card and dialog', async ({
+  page,
+}) => {
+  const card = page.locator('#sunburst');
+  await page.locator('[data-mode=svg]').click();
+  const labels = card.locator('.stage-layer svg text');
+  const verify = async () => {
+    await expect(labels).toHaveCount(10);
+    for (const name of ['Services', 'Support', 'Training']) {
+      await expect(card.locator('.stage-layer').getByText(name, { exact: true })).toBeVisible();
+    }
+    const boxes = await labels.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    );
+    for (const [i, box] of boxes.entries()) {
+      for (const other of boxes.slice(i + 1)) {
+        expect(
+          box.right <= other.left ||
+            box.left >= other.right ||
+            box.bottom <= other.top ||
+            box.top >= other.bottom,
+        ).toBe(true);
+      }
+    }
+  };
+  await verify();
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await verify();
 });
