@@ -285,6 +285,20 @@ export type GaugeSeriesOption<I extends string = string> =
     axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; bins?: never;
   };
+export type FunnelSeriesOption<Row, I extends string = string> =
+  SeriesBase<I, GraphicStyle> & PieSource<Row> & {
+    type: 'funnel'; axis?: never; orientation?: never; stack?: never; stackMode?: never;
+    smooth?: never; step?: never; area?: never; decimation?: never;
+    innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
+  };
+export type PolarBarSeriesOption<Row, I extends string = string> =
+  SeriesBase<I, PieStyle> & PieSource<Row> & {
+    type: 'polarBar'; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+    axis?: never; orientation?: never; stack?: never; stackMode?: never;
+    smooth?: never; step?: never; area?: never; decimation?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
+  };
 export type HierarchyNode = { readonly name:string } & (
   | { readonly value:number; readonly children?:never }
   | { readonly children:readonly HierarchyNode[]; readonly value?:never }
@@ -302,10 +316,10 @@ export interface SeriesTypeRegistry<I extends string> {
   sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never; draggable?: boolean };
 }
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | FunnelSeriesOption<Row, I> | PolarBarSeriesOption<Row, I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
 type RequireData<S> = S extends unknown ? S &
   (S extends RadarSeriesOption | HeatmapSeriesOption ? { labels: readonly Category[] } : { data: NonNullable<S extends { data?: infer D } ? D : never> }) &
-  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' } ? { axisPointer?: never; brush?: never } : unknown)
+  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' | 'funnel' | 'polarBar' } ? { axisPointer?: never; brush?: never } : unknown)
   : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
