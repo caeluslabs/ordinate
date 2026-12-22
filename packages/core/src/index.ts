@@ -30,6 +30,7 @@ export type {
   DataLabelPosition,
   DataLabelShow,
   Datum,
+  DrilldownEvent,
   TextStyle,
   Easing,
   ErrorCode,

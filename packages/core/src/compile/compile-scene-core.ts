@@ -34,6 +34,7 @@ import {
   type CompiledInteractionMeta,
   type AnchorChunk,
   type AnchorColumns,
+  type DrillTarget,
   type ResolvedSeriesStates,
   type SeriesCompiler,
   type SeriesCompilerResult,
@@ -44,6 +45,7 @@ export type {
   BuiltAxisScale,
   CompiledInteractionMeta,
   DatumAnchor,
+  DrillTarget,
   ResolvedSeriesStates,
   SeriesCompiler,
   SeriesCompilerContext,
@@ -120,6 +122,8 @@ export interface CompileSceneConfig {
   readonly registry?: Registry;
   /** Bypass adaptive screen-space decimation and marker suppression (used for high-res exports). */
   readonly fullResolution?: boolean;
+  /** Active hierarchical drill-down paths keyed by series ID. */
+  readonly drillPaths?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface CompiledScene {
@@ -130,6 +134,7 @@ export interface CompiledScene {
   readonly interactionMeta: CompiledInteractionMeta;
   readonly anchors: AnchorColumns;
   readonly axisFormats: ReadonlyMap<string, Format | undefined>;
+  readonly drillTargets: readonly DrillTarget[];
 }
 
 /**
@@ -160,6 +165,7 @@ export function compileSceneCore(
   const origins = new Map<string, SeriesOrigin>();
   const seriesMeta = new Map<string, SeriesInteractionMeta>();
   const anchorChunks: AnchorChunk[] = [];
+  const drillTargets: DrillTarget[] = [];
   const offsets = new Map<string, number>();
   const baselineOffset = (size: number, weight?: number) => {
     const key = `${weight ?? 400}:${size}`;
@@ -420,8 +426,10 @@ export function compileSceneCore(
       const compiler = registry.require<SeriesCompiler>('series', type);
       const isPie = spec.type === 'pie';
       const hiddenItems = isPie ? hiddenSlices : hidden;
+      const drillPath = config.drillPaths?.get(id);
       const result = compiler.compile({
         previous: config.previousLines?.get(id),
+        ...(drillPath !== undefined && { drillPath }),
         series: s,
         seriesIndex: seriesIdx,
         table,
@@ -444,6 +452,7 @@ export function compileSceneCore(
       if (type === 'line') lines.set(id, result);
       if (result.origin) origins.set(id, result.origin);
       if (result.meta) seriesMeta.set(id, result.meta);
+      if (result.drillTargets?.length) drillTargets.push(...result.drillTargets);
       const chunk = result.anchors;
       if ('count' in chunk ? chunk.count : chunk.length) anchorChunks.push(chunk);
       if (result.legendColors && isPie === sliceLegend) {
@@ -537,7 +546,17 @@ export function compileSceneCore(
     );
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
-  return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats, lines };
+  return {
+    scene,
+    layout,
+    theme,
+    origins,
+    interactionMeta,
+    anchors,
+    axisFormats,
+    lines,
+    drillTargets,
+  };
 }
 
 function applyMarkStateStyle(

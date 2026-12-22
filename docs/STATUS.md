@@ -10,7 +10,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, and optional Cartesian crosshairs and brush selection. The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
 
-Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
+Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Treemap and sunburst support opt-in interactive hierarchical drill-down (`drilldown: true`, `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, `drilldown` event, clickable breadcrumb pills, and a center back circle on drilled sunbursts; see [A18](design/v0.4-amendments.md#a18-hierarchical-drill-down)). Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
 
 The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured a median update of 26.5 ms against Canvas at 90.4 ms on one Chromium configuration. Both exceeded a 60 Hz frame budget.
 
@@ -36,16 +36,20 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     110,619 B |     110,619 B |    402,556 B |        111,616 B |              997 B |
-| `dist/core.js`       |      53,496 B |      53,496 B |    192,225 B |         54,528 B |            1,032 B |
-| `dist/series.js`     |      36,369 B |      36,762 B |    136,574 B |         37,376 B |              614 B |
+| `dist/index.js`      |     113,197 B |     113,197 B |    412,795 B |        114,176 B |              979 B |
+| `dist/core.js`       |      54,737 B |      54,737 B |    197,363 B |         55,808 B |            1,071 B |
+| `dist/series.js`     |      38,002 B |      38,002 B |    141,675 B |         39,168 B |            1,166 B |
 | `dist/components.js` |      28,651 B |      30,165 B |    103,684 B |         30,720 B |              555 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
 | `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
-| `dist/all.js`        |     110,621 B |     110,621 B |    402,568 B |        111,616 B |              995 B |
-| `dist/server.js`     |      67,127 B |      67,123 B |    245,028 B |         68,096 B |              973 B |
-| `dist/react.js`      |     111,665 B |     111,665 B |    406,987 B |        112,640 B |              975 B |
-| `dist/internal.js`   |     112,981 B |     112,981 B |    411,519 B |        114,176 B |            1,195 B |
+| `dist/all.js`        |     113,199 B |     113,199 B |    412,807 B |        114,176 B |              977 B |
+| `dist/server.js`     |      68,597 B |      68,597 B |    250,685 B |         69,632 B |            1,035 B |
+| `dist/react.js`      |     114,230 B |     114,230 B |    417,226 B |        115,200 B |              970 B |
+| `dist/internal.js`   |     115,557 B |     115,557 B |    421,774 B |        116,736 B |            1,179 B |
+
+### PR justification for hierarchical drill-down
+
+Compared with `c9e7e59` on the same locked toolchain, adding opt-in hierarchical drill-down for `treemap` and `sunburst` (`drilldown: true`, `chart.drillTo()`, `chart.drillUp()`, `drilldown` event, clickable breadcrumb pills, and sunburst center back circle) adds 1,241 B gzip to `core`, 1,633 B to `series`, 1,470 B to `server`, and 2,565–2,578 B to combined entries (`index`, `all`, `react`, `internal`). Drill-down hooks live behind optional `SeriesCompiler.resolveDrill` / `nextDrill` methods so `/core` and modular Cartesian consumers never bundle `family.ts` (`bar-canvas` retains `chunk-VU7DZN4X.js` at 4,933 B vs 60,319 B in `root`). Minified consumers measure: `root` 78,566 → 80,292 B (+1,726 B), `bar-canvas` 41,179 → 42,129 B (+950 B), `line-canvas` 44,398 → 45,309 B (+911 B), `bar-canvas-tooltip` 44,519 → 45,457 B (+938 B), `bar-canvas-a11y` 44,839 → 45,791 B (+952 B), and `bar-canvas-components` 41,267 → 42,211 B (+944 B); standalone Zopfli gzip grows from 72,923 to 74,488 B (+1,565 B, ceiling 75,264 B). Entry and consumer baselines/ceilings are updated to the measured values with headroom for Linux CI gzip variance. `components`, `renderers` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 ### PR justification for linked charts (`linkCharts`)
 

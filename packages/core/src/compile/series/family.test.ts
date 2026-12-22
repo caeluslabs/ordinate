@@ -169,3 +169,24 @@ it('suppresses labels on crowded sunbursts without dropping the sectors', () => 
   expect(svg.match(/<path /g)).toHaveLength(500);
   expect(svg).not.toContain('>Part ');
 });
+
+it('validates drilldown option on series types and values', () => {
+  expect(() =>
+    normalizeOptions({ type: 'sankey', data: { nodes, links: [link] }, drilldown: true }),
+  ).toThrow(expect.objectContaining({ path: 'drilldown' }));
+  expect(() => normalizeOptions({ type: 'bar', data: [1, 2], drilldown: true })).toThrow(
+    expect.objectContaining({ path: 'drilldown' }),
+  );
+  expect(() => normalizeOptions({ type: 'pie', data: [1, 2], drilldown: true })).toThrow(
+    expect.objectContaining({ path: 'drilldown' }),
+  );
+  expect(() =>
+    normalizeOptions({ type: 'treemap', data: tree, drilldown: 'yes' as unknown as boolean }),
+  ).toThrow(expect.objectContaining({ path: 'drilldown' }));
+  expect(
+    normalizeOptions({ type: 'treemap', data: tree, drilldown: true }).series[0].drilldown,
+  ).toBe(true);
+  expect(
+    normalizeOptions({ type: 'sunburst', data: tree, drilldown: false }).series[0].drilldown,
+  ).toBe(false);
+});

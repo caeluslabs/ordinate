@@ -10,7 +10,12 @@ import {
 } from '../../normalize/validate.js';
 import type { Rect } from '../../layout/types.js';
 import type { SceneNode } from '../../scene/types.js';
-import { resolveStyleColors, type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import {
+  resolveStyleColors,
+  type DatumAnchor,
+  type DrillTarget,
+  type SeriesCompiler,
+} from '../series-compiler.js';
 import { LABEL_FONT, middleTextNode, TAU } from './helpers.js';
 
 type Family = 'treemap' | 'sunburst' | 'sankey';
@@ -19,44 +24,73 @@ type Vertex = {
   name: string;
   value: number;
   level: number;
+  parent: number;
   children: number[];
   links: { target: number; weight: number }[];
 };
-function vertex(name: string, level = 0): Vertex {
-  return { name, level, value: 0, children: [], links: [] };
+function vertex(name: string, level = 0, parent = -1): Vertex {
+  return { name, level, parent, value: 0, children: [], links: [] };
+}
+
+function vertexPath(rows: readonly Vertex[], index: number): string[] {
+  const path: string[] = [];
+  for (let i = index; i > 0; i = rows[i]!.parent) {
+    path.push(rows[i]!.name);
+  }
+  return path.reverse();
+}
+
+function resolveDrill(rawRows: readonly unknown[], path: readonly string[]): number {
+  const rows = rawRows as readonly Vertex[];
+  if (!rows.length) return -1;
+  let cur = 0;
+  for (const seg of path) {
+    const next = rows[cur]!.children.find(
+      (j) => rows[j]!.name === seg && rows[j]!.children.length > 0,
+    );
+    if (next === undefined) return -1;
+    cur = next;
+  }
+  return cur;
 }
 
 function hierarchy(input: unknown, path: string, rows: Vertex[], raw: unknown[]) {
   // Explicit enter/leave frames preserve preorder identity and compute totals
   // postorder. Keep only the active path in the set so siblings can share data.
   const ancestors = new Set<unknown>();
-  type Frame = { source: unknown; path: string; parent?: Vertex; leave?: Vertex };
+  type Frame = { source: unknown; path: string; parent?: number; leave?: Vertex };
   const stack: Frame[] = [{ source: input, path }];
   while (stack.length) {
     const { source, path: p, parent, leave } = stack.pop()!;
     if (leave) {
       ancestors.delete(source);
       checkNumber(leave.value, p + '.children');
-      if (parent) parent.value += leave.value;
+      if (parent !== undefined) rows[parent]!.value += leave.value;
       continue;
     }
     if (ancestors.has(source)) invalidOption('Cyclic hierarchy', p);
     const item = checkObj(source, ['name', 'value', 'children'], 'tree field', p);
-    const row = vertex(checkString(item['name'], p + '.name'), parent ? parent.level + 1 : 0);
-    parent?.children.push(rows.length);
+    const parentRow = parent !== undefined ? rows[parent] : undefined;
+    const row = vertex(
+      checkString(item['name'], p + '.name'),
+      parentRow ? parentRow.level + 1 : 0,
+      parent ?? -1,
+    );
+    const index = rows.length;
+    parentRow?.children.push(index);
     rows.push(row);
     raw.push(source);
     if (item['children'] === undefined) {
       row.value = checkNumber(item['value'], p + '.value', 0);
-      if (parent) parent.value += row.value;
+      if (parentRow) parentRow.value += row.value;
     } else {
       if (item['value'] !== undefined) invalidOption('Only leaves have values', p + '.value');
       const children = checkArray(item['children'], p + '.children');
       if (!children.length) invalidOption('Expected child nodes', p + '.children');
       ancestors.add(source);
-      stack.push({ source, path: p, leave: row, ...(parent && { parent }) });
+      stack.push({ source, path: p, leave: row, ...(parent !== undefined && { parent }) });
       for (let i = children.length - 1; i >= 0; i--) {
-        stack.push({ source: children[i], path: p + '.children[' + i + ']', parent: row });
+        stack.push({ source: children[i], path: p + '.children[' + i + ']', parent: index });
       }
     }
   }
@@ -156,11 +190,35 @@ export function familyCompiler(type: Family): SeriesCompiler {
             };
       },
     },
+    ...(!flow && {
+      resolveDrill,
+      nextDrill(rawRows: readonly unknown[], currentIndex: number, clickedIndex: number) {
+        const rows = rawRows as readonly Vertex[];
+        if (
+          currentIndex < 0 ||
+          currentIndex >= rows.length ||
+          clickedIndex < 0 ||
+          clickedIndex >= rows.length ||
+          clickedIndex === currentIndex
+        )
+          return null;
+        if (radial) {
+          if (!rows[clickedIndex]!.children.length) return null;
+          let p = rows[clickedIndex]!.parent;
+          while (p !== -1 && p !== currentIndex) p = rows[p]!.parent;
+          return p === currentIndex ? vertexPath(rows, clickedIndex) : null;
+        }
+        let node = clickedIndex;
+        while (node !== -1 && rows[node]!.parent !== currentIndex) node = rows[node]!.parent;
+        return node !== -1 && rows[node]!.children.length > 0 ? vertexPath(rows, node) : null;
+      },
+    }),
     compile(ctx) {
       const { series, table, theme, states, nodeRef, paletteColor, seriesIndex } = ctx;
       const nodes: SceneNode[] = [],
         anchors: DatumAnchor[] = [],
-        texts: SceneNode[] = [];
+        texts: SceneNode[] = [],
+        drillTargets: DrillTarget[] = [];
       if (
         ctx.hidden?.has(series.id) ||
         !table.rows.length ||
@@ -173,7 +231,14 @@ export function familyCompiler(type: Family): SeriesCompiler {
       const plot = { ...ctx.plot, width, x: ctx.plot.x + width * seriesIndex };
       const style = resolveStyleColors(series.style, theme, 'series[' + seriesIndex + '].style');
       const color = (i: number) => style.fill ?? (series.color ? ctx.baseColor : paletteColor(i));
-      const occupied = radial ? labelGrid(plot, 4) : undefined;
+      const drillEnabled = !flow && !!series.drilldown;
+      const resolvedRoot =
+        drillEnabled && ctx.drillPath?.length ? resolveDrill(rows, ctx.drillPath) : 0;
+      const activeRoot = resolvedRoot >= 0 ? resolvedRoot : 0;
+      const barHeight = activeRoot > 0 && plot.height > 40 ? 24 : 0;
+      const subPlot =
+        barHeight > 0 ? { ...plot, y: plot.y + barHeight, height: plot.height - barHeight } : plot;
+      const occupied = radial ? labelGrid(subPlot, 4) : undefined;
       const mark = (
         i: number,
         x: number,
@@ -201,7 +266,7 @@ export function familyCompiler(type: Family): SeriesCompiler {
           // center is crowded, try farther out along the same bisector.
           if (labelWidth / 2 > space) return;
           const fits = () =>
-            Math.abs(x - plot.x - width / 2) + labelWidth / 2 <= width / 2 &&
+            Math.abs(x - subPlot.x - width / 2) + labelWidth / 2 <= width / 2 &&
             occupied.reserve(x, y, labelWidth);
           if (!fits()) {
             const shift = Math.min(h / 4, h / 2 - 9);
@@ -296,32 +361,125 @@ export function familyCompiler(type: Family): SeriesCompiler {
             );
         });
       } else {
-        const cx = plot.x + width / 2,
-          cy = plot.y + plot.height / 2;
-        const ring = Math.min(width, plot.height) / 2 / Math.max(1, depth);
+        if (barHeight > 0) {
+          const trail: number[] = [];
+          for (let i = activeRoot; i !== -1; i = rows[i]!.parent) trail.push(i);
+          trail.reverse();
+          const padX = 6,
+            pillH = 18,
+            pillY = plot.y + 3,
+            sepW = ctx.measurer.measure('›', LABEL_FONT).width;
+          let cursorX = plot.x;
+          for (const [k, idx] of trail.entries()) {
+            const label = rows[idx]!.name;
+            const pillW = ctx.measurer.measure(label, LABEL_FONT).width + padX * 2;
+            if (k > 0 && cursorX + sepW + 4 + pillW > plot.x + width) break;
+            if (k > 0) {
+              texts.push(
+                middleTextNode('›', cursorX + sepW / 2, pillY + pillH / 2, theme.mutedText),
+              );
+              cursorX += sepW + 4;
+            }
+            const isCurrent = k === trail.length - 1;
+            const bounds: Rect = { x: cursorX, y: pillY, width: pillW, height: pillH };
+            nodes.push({
+              kind: 'rect',
+              ...bounds,
+              radius: 4,
+              style: {
+                fill: theme.background,
+                stroke: theme.tokens['border'] ?? theme.mutedText,
+                strokeWidth: 1,
+                opacity: isCurrent ? 1 : 0.9,
+              },
+            });
+            texts.push(
+              middleTextNode(
+                label,
+                cursorX + pillW / 2,
+                pillY + pillH / 2,
+                isCurrent ? theme.tokens['text']! : theme.mutedText,
+              ),
+            );
+            if (!isCurrent) {
+              drillTargets.push({
+                seriesId: series.id,
+                path: trail.slice(1, k + 1).map((t) => rows[t]!.name),
+                bounds,
+              });
+            }
+            cursorX += pillW + 4;
+          }
+        }
+        const rootLevel = rows[activeRoot]!.level;
+        let subDepth = 0;
+        if (activeRoot === 0) subDepth = depth;
+        else {
+          for (let i = activeRoot + 1; i < rows.length; i++) {
+            const lvl = rows[i]!.level;
+            if (lvl <= rootLevel) break;
+            subDepth = Math.max(subDepth, lvl - rootLevel);
+          }
+        }
+        const cx = subPlot.x + width / 2,
+          cy = subPlot.y + subPlot.height / 2;
+        const ring =
+          activeRoot > 0
+            ? Math.min(width, subPlot.height) / 2 / (subDepth + 1)
+            : Math.min(width, subPlot.height) / 2 / Math.max(1, subDepth);
+        if (radial && activeRoot > 0) {
+          const backR = ring;
+          nodes.push({
+            kind: 'circle',
+            cx,
+            cy,
+            r: backR,
+            style: {
+              fill: theme.background,
+              stroke: theme.tokens['border'] ?? theme.mutedText,
+              strokeWidth: 1,
+            },
+          });
+          const fullLabel = '↑ ' + rows[activeRoot]!.name;
+          const label =
+            ctx.measurer.measure(fullLabel, LABEL_FONT).width + 6 <= backR * 1.8 ? fullLabel : '↑';
+          texts.push(middleTextNode(label, cx, cy, theme.tokens['text']!));
+          drillTargets.push({
+            seriesId: series.id,
+            path: vertexPath(rows, rows[activeRoot]!.parent),
+            bounds: { x: cx - backR, y: cy - backR, width: backR * 2, height: backR * 2 },
+            circle: { cx, cy, r: backR },
+          });
+        }
         // Parents precede their children in the normalized table. Track the bounds
         // in that same order rather than recursing down potentially deep trees.
-        const bounds = [{ box: plot, start: 0, end: TAU, branch: 0 }];
-        for (const [i, row] of rows.entries()) {
-          if (!row.value) continue;
-          const { box, start, end, branch } = bounds[i]!;
+        const bounds: Array<{ box: Rect; start: number; end: number; branch: number } | undefined> =
+          [];
+        bounds[activeRoot] = { box: subPlot, start: 0, end: TAU, branch: 0 };
+        for (let i = activeRoot; i < rows.length; i++) {
+          const row = rows[i]!;
+          if (i > activeRoot && row.level <= rootLevel) break;
+          const bound = bounds[i];
+          if (!row.value || !bound) continue;
+          const { box, start, end, branch } = bound;
           const fill = color(branch);
-          if (radial && (i || !depth)) {
-            const layer = Math.max(1, row.level);
-            const radius = (layer - 0.5) * ring,
+          if (radial && (i > activeRoot || !subDepth)) {
+            const layer = activeRoot > 0 ? row.level - rootLevel : Math.max(1, row.level);
+            const ringBase = activeRoot > 0 ? layer : layer - 1;
+            const radius = (ringBase + 0.5) * ring,
               mid = (start + end) / 2;
             nodes.push({
               kind: 'arc',
               cx,
               cy,
-              innerRadius: (layer - 1) * ring,
-              outerRadius: layer * ring,
+              innerRadius: ringBase * ring,
+              outerRadius: (ringBase + 1) * ring,
               startAngle: start,
               endAngle: end,
               ref: nodeRef(i),
               style: { fill, stroke: theme.background, strokeWidth: 1, ...style },
             });
-            const chord = 2 * layer * ring * Math.sin(Math.min(Math.PI, end - start) / 2);
+            const chord = 2 * (ringBase + 1) * ring * Math.sin(Math.min(Math.PI, end - start) / 2);
             mark(
               i,
               cx + radius * Math.sin(mid),
@@ -353,14 +511,19 @@ export function familyCompiler(type: Family): SeriesCompiler {
               box: child,
               start: start + offset * (end - start),
               end: start + next * (end - start),
-              branch: i ? branch : k,
+              branch: i === activeRoot ? k : branch,
             };
             offset = next;
           }
         }
       }
       for (const text of texts) nodes.push(text);
-      return { nodes, anchors, meta: { seriesId: series.id, type, states } };
+      return {
+        nodes,
+        anchors,
+        meta: { seriesId: series.id, type, states },
+        ...(drillTargets.length > 0 && { drillTargets }),
+      };
     },
   };
 }

@@ -518,12 +518,34 @@ new Chart('#c', {type:'gauge',data:[2],dataLabels:true});
 new Chart('#c', {type:'gauge',data:[2],dataLabels:{position:'top'}});
 
 const tree = {name:'Root',children:[{name:'A',value:1}]};
-const treeChart = new Chart('#c',{series:[{id:'sales',type:'treemap',data:tree}]});
-treeChart.update({series:[{id:'sales',data:{name:'sales',value:5}}]});
+const treeChart = new Chart('#c',{series:[{id:'sales',type:'treemap',data:tree,drilldown:true}]});
+treeChart.update({series:[{id:'sales',data:{name:'sales',value:5},drilldown:false}]});
+treeChart.drillTo(['A'], 'sales');
+treeChart.drillTo([]);
+treeChart.drillUp('sales');
+treeChart.drillUp();
+const unsubDrill = treeChart.on('drilldown', (e) => {
+  const _sid: string = e.seriesId;
+  const _p: readonly string[] = e.path;
+  const _n: string = e.node.name;
+  void [_sid, _p, _n];
+});
+void unsubDrill;
+const shortTree = new Chart('#c',{type:'treemap',data:tree,drilldown:true});
+shortTree.update({drilldown:null});
+new Chart('#c',{type:'sunburst',data:tree,drilldown:true});
 // @ts-expect-error replace the entire tree when updating series data
 treeChart.update({series:[{id:'sales',data:{name:'incomplete'}}]});
 new Chart('#c',{type:'sunburst',data:tree});
 new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]}});
+// @ts-expect-error drilldown is not available on sankey
+new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]},drilldown:true});
+// @ts-expect-error drilldown is not available on bar
+new Chart('#c',{type:'bar',data:[1,2],drilldown:true});
+// @ts-expect-error drilldown is not available on pie
+new Chart('#c',{type:'pie',data:[1,2],drilldown:true});
+// @ts-expect-error drilldown is not a scoped data event
+treeChart.on('drilldown',{series:'sales'},()=>{});
 // @ts-expect-error a branch cannot also be a leaf
 new Chart('#c',{type:'treemap',data:{...tree,value:2}});
 // @ts-expect-error sunburst needs nested data
