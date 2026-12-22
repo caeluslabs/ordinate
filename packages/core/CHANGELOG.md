@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.14.0
+
+### Minor Changes
+
+- fedcbd7: Extend `dataLabels` on `bar`, `line`, `scatter` and `pie` series to accept `{ position, format, show, style }` (`DataLabelOptions` and `TextStyle`) for label placement (`auto`, `top`, `inside`, `outside`), custom `Intl`/callback formatting, percentage display (`value`, `percent`, `both`) and typography/color styling.
+- d884c2d: Export visible data as CSV or JSON, show value labels, inspect Cartesian plots with axis pointers and brush a region. Add treemap, sunburst and Sankey series and an optional WebGL 2 point renderer.
+
 ## 0.13.0
 
 ### Minor Changes
