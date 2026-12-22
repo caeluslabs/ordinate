@@ -31,14 +31,20 @@ const [chunk] = output.output;
 assert.equal(chunk.type, 'chunk');
 assert.deepEqual(chunk.imports, []);
 assert.deepEqual(chunk.dynamicImports, []);
-assert.deepEqual([...chunk.exports].sort(), ['Chart', 'OrdinateError', 'defineOptions', 'token']);
+assert.deepEqual([...chunk.exports].sort(), [
+  'Chart',
+  'OrdinateError',
+  'defineOptions',
+  'linkCharts',
+  'token',
+]);
 
 const dir = new URL('dist/standalone/', root);
 // Omit timestamps and filenames from the precompressed HTTP asset.
 const gzip = await gzipAsync(Buffer.from(chunk.code), { numiterations: 15 });
 assert.equal(gunzipSync(gzip).toString(), chunk.code);
 stdout.write(`Full standalone ESM: ${gzip.length} B gzip\n`);
-assert.ok(gzip.length < 72704, 'Standalone gzip must stay below 72,704 bytes');
+assert.ok(gzip.length < 75264, 'Standalone gzip must stay below 75,264 bytes');
 const brotli = brotliCompressSync(chunk.code, {
   params: {
     [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,

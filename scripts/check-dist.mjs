@@ -36,9 +36,12 @@ for (const file of files.filter((name) => name.endsWith('.map'))) {
 }
 
 const PUBLIC_ENTRIES = [
-  { name: 'index', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
-  { name: 'core', exports: ['Chart', 'OrdinateError', 'defineOptions', 'token'] },
-  { name: 'all', exports: ['Chart', 'OrdinateError', 'all', 'defineOptions', 'token'] },
+  { name: 'index', exports: ['Chart', 'OrdinateError', 'defineOptions', 'linkCharts', 'token'] },
+  { name: 'core', exports: ['Chart', 'OrdinateError', 'defineOptions', 'linkCharts', 'token'] },
+  {
+    name: 'all',
+    exports: ['Chart', 'OrdinateError', 'all', 'defineOptions', 'linkCharts', 'token'],
+  },
   {
     name: 'series',
     exports: [

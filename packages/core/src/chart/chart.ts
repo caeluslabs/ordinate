@@ -1,5 +1,7 @@
 import { exportData } from './data-export.js';
-import type { AnchorColumns } from '../compile/series-compiler.js';
+import { registerLinkBridge, unregisterLinkBridge } from './link.js';
+import type { NormalizedPoint, NormalizedRect } from '../adapter/inspection.js';
+import type { AnchorColumns, DrillTarget } from '../compile/series-compiler.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import type {
@@ -35,6 +37,7 @@ import type {
   Unsubscribe,
   Usable as PublicUsable,
   WaterfallItem,
+  ZoomEvent,
   ZoomRanges,
 } from '../api/ordinate-api.js';
 import {
@@ -51,6 +54,7 @@ import {
 import type { applyZoomRanges, changeView, ViewGesture, viewRanges } from './viewport.js';
 import type { StreamComponentDefinition, StreamStore } from '../data/stream.js';
 import { containsPoint } from '../scene/bounds.js';
+import type { Rect } from '../layout/types.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { invalidOption, disposedError, fail } from '../diagnostics/errors.js';
@@ -63,7 +67,14 @@ import {
   normalizeInit,
   normalizeOptionsCore,
 } from '../normalize/normalize-core.js';
-import { checkBool, checkNumber, checkObj, checkPositive, words } from '../normalize/validate.js';
+import {
+  checkBool,
+  checkNumber,
+  checkObj,
+  checkPositive,
+  checkString,
+  words,
+} from '../normalize/validate.js';
 import type { AnyRow, CanonicalOptions, NormalizedInit } from '../normalize/types.js';
 import { validateBuiltinRegistration } from '../registry/reserved.js';
 import { createRegistry, type Registry, type Usable } from '../registry/registry.js';
@@ -138,7 +149,7 @@ export interface ChartServices {
 
 const DATA_EVENTS = new Set<string>(/* @__PURE__ */ words('click pointerenter pointerleave'));
 const ALL_EVENTS: readonly string[] = /* @__PURE__ */ words(
-  'click pointerenter pointerleave rendered resize zoom brush error dispose',
+  'click drilldown pointerenter pointerleave rendered resize zoom brush error dispose',
 );
 const EXPORT_FORMATS: readonly string[] = /* @__PURE__ */ words('svg png jpeg webp csv json');
 const SVG_EXPORT_KEYS = /* @__PURE__ */ words('background fullResolution');
@@ -202,6 +213,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #inspection: ReturnType<NonNullable<HostEnvironment['bindInspection']>> | undefined;
+  #linkZoom = new Set<(event: ZoomEvent) => void>();
+  #linkPointer = new Set<(pos: NormalizedPoint | null) => void>();
+  #linkBrush = new Set<(norm: NormalizedRect | null) => void>();
   #anchors: AnchorColumns | null = null;
   #layout: ChartLayout | null = null;
   #baseScene: Scene | null = null;
@@ -235,6 +249,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #selectedKeys: Selection = new Map();
   #hiddenLegend = createHiddenLegend();
   #legendHovered = false;
+  #drillPaths = new Map<string, readonly string[]>();
+  #drillTargets: readonly DrillTarget[] = [];
+  #drillHovered = false;
   #touchTooltipPinned = false;
   #skipNextAnimation = false;
   #disposed = false;
@@ -312,6 +329,63 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
 
     this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
+    const subscribe = <T>(set: Set<T>, fn: T): Unsubscribe => {
+      set.add(fn);
+      return () => {
+        set.delete(fn);
+      };
+    };
+    registerLinkBridge(this, {
+      isDisposed: () => this.#disposed,
+      onDispose: (fn) => this.on('dispose', () => fn()),
+      onZoom: (fn) => subscribe(this.#linkZoom, fn),
+      onPointer: (fn) => subscribe(this.#linkPointer, fn),
+      onBrush: (fn) => subscribe(this.#linkBrush, fn),
+      applyZoom: (event) => {
+        if (!this.#canonical.zoom.enabled || this.#disposed) return;
+        if (event.reset) {
+          this.resetZoom();
+          return;
+        }
+        const allowed = this.#canonical.zoom.axes ?? [];
+        const filtered: Record<string, readonly [number, number]> = {};
+        let any = false;
+        for (const [id, range] of Object.entries(event.ranges)) {
+          if (allowed.includes(id)) {
+            filtered[id] = range;
+            any = true;
+          }
+        }
+        if (any) this.setZoom(filtered as ZoomRanges<NoInfer<A>>);
+      },
+      applyPointer: (pos) => {
+        if (!this.#canonical.axisPointer || this.#disposed) return;
+        this.#inspection?.setPointer(pos);
+      },
+      applyBrush: (norm) => {
+        const brush = this.#canonical.brush;
+        if (!brush || this.#disposed) return;
+        if (this.#inspection) {
+          this.#emitBrush(this.#inspection.setBrush(norm));
+          return;
+        }
+        const p = this.#layout?.plot;
+        if (!norm || !p || p.width <= 0 || p.height <= 0) {
+          this.#emitBrush(null);
+          return;
+        }
+        const rx = Math.max(0, Math.min(1, norm.rx));
+        const ry = Math.max(0, Math.min(1, norm.ry));
+        const rw = Math.max(0, Math.min(1 - rx, norm.rw));
+        const rh = Math.max(0, Math.min(1 - ry, norm.rh));
+        this.#emitBrush({
+          x: brush === 'y' ? p.x : p.x + rx * p.width,
+          y: brush === 'x' ? p.y : p.y + ry * p.height,
+          width: brush === 'y' ? p.width : rw * p.width,
+          height: brush === 'x' ? p.height : rh * p.height,
+        });
+      },
+    });
   }
 
   #assertAlive(): void {
@@ -381,6 +455,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#pendingZoomFrame = null;
   }
 
+  #emitBrush(bounds: Rect | null) {
+    const items = [];
+    const cols = this.#anchors;
+    if (bounds && cols)
+      for (let i = 0; i < cols.count; i++) {
+        if (!containsPoint(bounds, cols.xs[i]!, cols.ys[i]!)) continue;
+        const seriesId = cols.seriesIds[cols.seriesIndices?.[i] ?? 0]!,
+          dataIndex = cols.dataIndices[i]!;
+        items.push({
+          seriesId,
+          dataIndex,
+          key: cols.keys?.[i] ?? (cols.keyOffset ?? 0) + dataIndex,
+        });
+      }
+    this.#emit('brush', { bounds: bounds && { ...bounds }, items });
+  }
+
   #syncZoom() {
     this.#inspection?.dispose();
     this.#stopZoom?.();
@@ -409,21 +500,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
             options,
             plot: () => this.#layout?.plot,
             hideTooltip: () => this.#handlePointerLeave(),
+            onPointer: (pos) => {
+              for (const fn of this.#linkPointer) fn(pos);
+            },
             commit: (bounds) => {
-              const items = [];
-              const cols = this.#anchors;
-              if (bounds && cols)
-                for (let i = 0; i < cols.count; i++) {
-                  if (!containsPoint(bounds, cols.xs[i]!, cols.ys[i]!)) continue;
-                  const seriesId = cols.seriesIds[cols.seriesIndices?.[i] ?? 0]!,
-                    dataIndex = cols.dataIndices[i]!;
-                  items.push({
-                    seriesId,
-                    dataIndex,
-                    key: cols.keys?.[i] ?? (cols.keyOffset ?? 0) + dataIndex,
-                  });
-                }
-              this.#emit('brush', { bounds: bounds && { ...bounds }, items });
+              this.#emitBrush(bounds);
+              if (!this.#linkBrush.size) return;
+              const p = this.#layout?.plot;
+              const norm: NormalizedRect | null =
+                bounds && p && p.width > 0 && p.height > 0
+                  ? {
+                      rx: (bounds.x - p.x) / p.width,
+                      ry: (bounds.y - p.y) / p.height,
+                      rw: bounds.width / p.width,
+                      rh: bounds.height / p.height,
+                    }
+                  : null;
+              for (const fn of this.#linkBrush) fn(norm);
             },
           })
         : undefined;
@@ -456,7 +549,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#cancelZoomFrame();
       this.#redrawLayout();
     }
-    this.#emit('zoom', z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next));
+    const ev = z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next);
+    this.#emit('zoom', ev);
+    for (const fn of this.#linkZoom) fn(ev);
     return true;
   }
 
@@ -676,6 +771,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       previousLines: fullResolution || this.#customRegistry ? undefined : this.#lineCache,
       registry: this.#registry,
       ...((series.size || slices.size) && { hidden: series, hiddenSlices: slices }),
+      ...(this.#drillPaths.size > 0 && { drillPaths: this.#drillPaths }),
       ...(fullResolution && { fullResolution }),
     });
   }
@@ -719,6 +815,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (layoutChanged) this.#inspection?.reset();
       this.#layout = compiled.layout;
       this.#anchors = compiled.anchors;
+      this.#drillTargets = compiled.drillTargets;
       if (!this.#customRegistry) this.#lineCache = compiled.lines;
       this.#baseScene = compiled.scene;
       this.#interactionMeta = compiled.interactionMeta;
@@ -832,9 +929,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #clearLegendHover(): void {
-    if (!this.#legendHovered) return;
+    if (!this.#legendHovered && !this.#drillHovered) return;
     this.#legendHovered = false;
+    this.#drillHovered = false;
     this.#host.setCursor?.('');
+  }
+
+  #hitDrillTarget(x: number, y: number): DrillTarget | null {
+    for (const target of this.#drillTargets) {
+      if (target.circle) {
+        const dx = x - target.circle.cx;
+        const dy = y - target.circle.cy;
+        if (dx * dx + dy * dy <= target.circle.r * target.circle.r) return target;
+      } else if (containsPoint(target.bounds, x, y)) {
+        return target;
+      }
+    }
+    return null;
   }
 
   #retainedLegendIds(options: CanonicalOptions, data: DataEngineResult): HiddenLegend {
@@ -924,6 +1035,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         return;
       }
     }
+    const drill = this.#hitDrillTarget(x, y);
+    if (drill) {
+      this.drillTo(drill.path, drill.seriesId as I);
+      return;
+    }
     const hit = this.#hitTestWithAnchors(x, y, false, isTouch ? 24 : undefined);
     if (isTouch) {
       const shown = this.#showTooltip(x, y, hit, true);
@@ -958,6 +1074,22 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#invalidateInteraction();
     }
     this.#emit('click', payload);
+    if (this.#disposed) return;
+    const series = this.#canonical.series.find((s) => s.id === seriesId);
+    if (series?.drilldown) {
+      const compiler = this.#registry.get<SeriesCompiler>('series', series.type);
+      const table = this.#dataResult.tables.get(seriesId);
+      if (compiler?.nextDrill && compiler.resolveDrill && table) {
+        const currentPath = this.#drillPaths.get(seriesId) ?? [];
+        const resolved = compiler.resolveDrill(table.rows, currentPath);
+        const nextPath = compiler.nextDrill(
+          table.rows,
+          resolved >= 0 ? resolved : 0,
+          payload.dataIndex,
+        );
+        if (nextPath !== null) this.drillTo(nextPath, seriesId as I);
+      }
+    }
   }
 
   #setHovered(
@@ -994,10 +1126,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     const onLegend =
       this.#canonical.legend.interactive &&
       hitTestLegend(this.#layout, x, y, isTouch ? 8 : 2) !== null;
-    if (!isTouch && onLegend !== this.#legendHovered) {
+    const onDrill = !onLegend && this.#hitDrillTarget(x, y) !== null;
+    if (!isTouch && (onLegend !== this.#legendHovered || onDrill !== this.#drillHovered)) {
       this.#legendHovered = onLegend;
+      this.#drillHovered = onDrill;
       this.#host.setCursor?.(
-        onLegend || this.#hovered
+        onLegend || onDrill || this.#hovered
           ? 'pointer'
           : this.#canonical.zoom.enabled &&
               this.#canonical.zoom.pan &&
@@ -1007,7 +1141,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
             : '',
       );
     }
-    if (onLegend) {
+    if (onLegend || onDrill) {
       this.#setHovered(null, x, y, event);
       this.#hideTooltip();
       return;
@@ -1150,6 +1284,25 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#selectedKeys = replacing
         ? new Map()
         : this.#pruneSelection(candidateCanonical, data, hidden);
+      if (replacing) {
+        this.#drillPaths.clear();
+        this.#drillTargets = [];
+      } else if (this.#drillPaths.size > 0) {
+        for (const [sid, path] of [...this.#drillPaths]) {
+          const s = candidateCanonical.series.find((item) => item.id === sid);
+          const compiler = s && this.#registry.get<SeriesCompiler>('series', s.type);
+          const table = data.tables.get(sid);
+          if (
+            !s ||
+            !s.drilldown ||
+            !compiler?.resolveDrill ||
+            !table ||
+            compiler.resolveDrill(table.rows, path) < 0
+          ) {
+            this.#drillPaths.delete(sid);
+          }
+        }
+      }
       this.#hiddenLegend = hidden;
       this.#session!.dataResult = data;
       this.#cachedSelectedMarks = undefined;
@@ -1298,6 +1451,73 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
+  #resolveDrillSeries(seriesId?: string) {
+    if (seriesId !== undefined) {
+      if (typeof seriesId !== 'string' || !seriesId) {
+        invalidOption('Expected a non-empty string', 'seriesId');
+      }
+      const ids = this.#canonical.series.map((s) => s.id);
+      const series = this.#canonical.series.find((s) => s.id === seriesId);
+      if (!series) {
+        fail('invalid-binding', unknownMessage('series', seriesId, ids), 'seriesId');
+      }
+      if ((series.type !== 'treemap' && series.type !== 'sunburst') || !series.drilldown) {
+        fail('unsupported', `Drilldown is not enabled for series '${seriesId}'`, 'drilldown');
+      }
+      return series;
+    }
+    const matches = this.#canonical.series.filter((s) => s.drilldown);
+    if (!matches.length) fail('unsupported', 'Drilldown is not enabled', 'drilldown');
+    if (matches.length > 1) {
+      invalidOption('Specify seriesId when multiple drilldown series exist', 'seriesId');
+    }
+    return matches[0]!;
+  }
+
+  /** Navigates a drilldown-enabled treemap or sunburst series to the specified branch path. */
+  drillTo(path: readonly string[], seriesId?: I): this {
+    this.#assertAlive();
+    if (!Array.isArray(path)) invalidOption('Expected an array of branch names', 'path');
+    const normalized = path.map((seg, i) => checkString(seg, `path[${i}]`));
+    const series = this.#resolveDrillSeries(seriesId);
+    const compiler = this.#registry.get<SeriesCompiler>('series', series.type);
+    const table = this.#dataResult.tables.get(series.id);
+    if (!compiler?.resolveDrill || !table) {
+      fail('unsupported', `Drilldown is not supported for '${series.type}'`, 'drilldown');
+    }
+    const idx = compiler.resolveDrill(table.rows, normalized);
+    if (idx < 0) {
+      invalidOption(`Unknown drilldown path '${normalized.join(' > ')}'`, 'path');
+    }
+    const prev = this.#drillPaths.get(series.id) ?? [];
+    if (prev.length === normalized.length && prev.every((seg, i) => seg === normalized[i])) {
+      return this;
+    }
+    if (normalized.length === 0) this.#drillPaths.delete(series.id);
+    else this.#drillPaths.set(series.id, normalized);
+    this.#hovered = null;
+    this.#focusedIndex = null;
+    this.#clearLegendHover();
+    this.#hideTooltip();
+    this.#invalidateGeometry();
+    this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+    this.#emit('drilldown', {
+      seriesId: series.id,
+      path: [...normalized],
+      node: table.rawData[idx] as HierarchyNode,
+    });
+    return this;
+  }
+
+  /** Navigates a drilldown-enabled treemap or sunburst series up one level toward the root. */
+  drillUp(seriesId?: I): this {
+    this.#assertAlive();
+    const series = this.#resolveDrillSeries(seriesId);
+    const prev = this.#drillPaths.get(series.id) ?? [];
+    if (!prev.length) return this;
+    return this.drillTo(prev.slice(0, -1), series.id as I);
+  }
+
   /** Appends one or more streaming points to a bounded ring buffer without mutating initial `data`. */
   append(data: StreamInput<NoInfer<Row>>): this;
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
@@ -1392,7 +1612,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    unregisterLinkBridge(this);
     this.#emit('dispose', { type: 'dispose' });
+    this.#linkZoom.clear();
+    this.#linkPointer.clear();
+    this.#linkBrush.clear();
     this.#animator?.reset();
     this.#animator = null;
     this.#scheduler.dispose();
@@ -1410,6 +1634,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#listeners.clear();
     this.#hiddenLegend = createHiddenLegend();
     this.#selectedKeys.clear();
+    this.#drillPaths.clear();
+    this.#drillTargets = [];
     this.#clearLegendHover();
     this.#hideTooltip();
     this.#host.setAria?.(null);

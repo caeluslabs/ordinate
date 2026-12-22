@@ -297,9 +297,9 @@ interface FamilyOption<I extends string,T extends string,D> extends SeriesBase<I
 }
 /** Built-ins live on the registry itself so ESM and CJS consumers can both augment it. */
 export interface SeriesTypeRegistry<I extends string> {
-  treemap: FamilyOption<I,'treemap',HierarchyNode>;
-  sunburst: FamilyOption<I,'sunburst',HierarchyNode>;
-  sankey: FamilyOption<I,'sankey',SankeyData>;
+  treemap: FamilyOption<I,'treemap',HierarchyNode> & { drilldown?: boolean };
+  sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean };
+  sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never };
 }
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
   BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
@@ -341,9 +341,15 @@ export interface BrushEvent {
   readonly bounds: { readonly x:number; readonly y:number; readonly width:number; readonly height:number } | null;
   readonly items: readonly { readonly seriesId:string; readonly dataIndex:number; readonly key:Key }[];
 }
+export interface DrilldownEvent {
+  readonly seriesId: string;
+  readonly path: readonly string[];
+  readonly node: HierarchyNode;
+}
 export interface EventMap<Row> {
   brush: BrushEvent;
   click: DataEvent<Row>;
+  drilldown: DrilldownEvent;
   pointerenter: DataEvent<Row>;
   pointerleave: DataEvent<Row>;
   rendered: { revision: number };
@@ -360,6 +366,7 @@ export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | Sanke
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
   dataLabels?: boolean | DataLabelOptions;
+  drilldown?: boolean;
   name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row>>;
@@ -376,6 +383,7 @@ export type SeriesPatch<Row, A extends string> =
   | (SeriesOption<Row, A> & { id: string; remove?: never });
 export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
   dataLabels?: boolean | ResetPatch<DataLabelOptions> | null | undefined;
+  drilldown?: boolean | null | undefined;
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;
@@ -405,6 +413,20 @@ export interface ServerScene {
   readonly root: Readonly<Record<string, unknown>>;
   toSvg(options?: { readonly background?: Color }): string;
 }
+export interface LinkOptions {
+  axisPointer?: boolean;
+  zoom?: boolean;
+  brush?: boolean;
+}
+export interface LinkableChart {
+  flush(): Promise<void>;
+  dispose(): void;
+  export(format: 'csv' | 'json'): Promise<string>;
+}
+export declare function linkCharts(
+  charts: readonly LinkableChart[],
+  options?: LinkOptions,
+): Unsubscribe;
 export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
   static use(items: Usable | readonly Usable[]): void;
   constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);
@@ -417,6 +439,8 @@ export declare class Chart<Row = never, const A extends string = never, const I 
   resize(): this;
   setZoom(ranges: ZoomRanges<NoInfer<A>>): this;
   resetZoom(): this;
+  drillTo(path: readonly string[], seriesId?: I): this;
+  drillUp(seriesId?: I): this;
   append(data: StreamInput<NoInfer<Row>>): this;
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
   flush(): Promise<void>;

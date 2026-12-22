@@ -2,41 +2,41 @@
   "entryGrowthBytes": 2304,
   "consumerGrowthBytes": 1280,
   "entries": {
-    "dist/index.js": 109036,
-    "dist/core.js": 52225,
-    "dist/series.js": 36369,
+    "dist/index.js": 113197,
+    "dist/core.js": 54737,
+    "dist/series.js": 38002,
     "dist/components.js": 28651,
     "dist/renderers.js": 7835,
-    "dist/all.js": 109038,
-    "dist/server.js": 67127,
-    "dist/react.js": 110088,
-    "dist/internal.js": 111398,
+    "dist/all.js": 113199,
+    "dist/server.js": 68597,
+    "dist/react.js": 114230,
+    "dist/internal.js": 115557,
     "dist/webgl.js": 9008
   },
   "consumers": {
     "root": {
-      "baseline": 77842,
-      "ceiling": 78848
+      "baseline": 80292,
+      "ceiling": 81664
     },
     "bar-canvas": {
-      "baseline": 40668,
-      "ceiling": 41472
+      "baseline": 42129,
+      "ceiling": 43520
     },
     "line-canvas": {
-      "baseline": 43855,
-      "ceiling": 44544
+      "baseline": 45309,
+      "ceiling": 46592
     },
     "bar-canvas-tooltip": {
-      "baseline": 44007,
-      "ceiling": 44800
+      "baseline": 45457,
+      "ceiling": 46848
     },
     "bar-canvas-a11y": {
-      "baseline": 44318,
-      "ceiling": 45056
+      "baseline": 45791,
+      "ceiling": 47104
     },
     "bar-canvas-components": {
-      "baseline": 40762,
-      "ceiling": 41472
+      "baseline": 42211,
+      "ceiling": 43520
     }
   }
 }

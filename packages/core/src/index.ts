@@ -1,5 +1,5 @@
 // Public entry for `@caelushq/ordinate` (batteries-included default export).
-export { Chart, OrdinateError, defineOptions, token } from './entries/all.js';
+export { Chart, OrdinateError, defineOptions, linkCharts, token } from './entries/all.js';
 export type {
   AnimationOptions,
   AnimationPhase,
@@ -30,6 +30,7 @@ export type {
   DataLabelPosition,
   DataLabelShow,
   Datum,
+  DrilldownEvent,
   TextStyle,
   Easing,
   ErrorCode,
@@ -52,6 +53,8 @@ export type {
   LegendOptions,
   LineSeriesOption,
   LineStyle,
+  LinkOptions,
+  LinkableChart,
   NumericData,
   PieData,
   PieEncoding,
