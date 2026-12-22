@@ -49,7 +49,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 ### PR justification for customizable data labels
 
-Compared with `d884c2d` on the same locked toolchain, extending `dataLabels` with `position` (`auto`, `top`, `inside`, `outside`), `format`, `show` (`value`, `percent`, `both`) and `TextStyle` adds 1,394–1,436 B gzip to unminified entries that include scene compilation and normalization (`core`, `index`, `all`, `server`, `react`, `internal`), and 1,004–1,060 B gzip to minified consumers (`root`: 76,838 → 77,842 B; `bar-canvas`: 39,653 → 40,668 B). `series`, `components`, `renderers` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
+Compared with `d884c2d` on the same locked toolchain, extending `dataLabels` with `position` (`auto`, `top`, `inside`, `outside`), `format`, `show` (`value`, `percent`, `both`) and `TextStyle` adds 1,394–1,436 B gzip to unminified entries that include scene compilation and normalization (`core`, `index`, `all`, `server`, `react`, `internal`), and 1,004–1,060 B gzip to minified consumers (`root`: 76,838 → 77,842 B; `bar-canvas`: 39,653 → 40,668 B; standalone Zopfli gzip: 71,956 B under a 72,704 B ceiling). `series`, `components`, `renderers` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 
