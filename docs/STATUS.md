@@ -36,16 +36,20 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     109,036 B |     109,036 B |    396,550 B |        110,080 B |            1,044 B |
-| `dist/core.js`       |      52,225 B |      52,225 B |    187,487 B |         53,248 B |            1,023 B |
-| `dist/series.js`     |      36,369 B |      36,759 B |    136,574 B |         37,376 B |              617 B |
-| `dist/components.js` |      28,651 B |      29,869 B |    102,444 B |         30,720 B |              851 B |
+| `dist/index.js`      |     110,619 B |     110,619 B |    402,556 B |        111,616 B |              997 B |
+| `dist/core.js`       |      53,496 B |      53,496 B |    192,225 B |         54,528 B |            1,032 B |
+| `dist/series.js`     |      36,369 B |      36,762 B |    136,574 B |         37,376 B |              614 B |
+| `dist/components.js` |      28,651 B |      30,165 B |    103,684 B |         30,720 B |              555 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
 | `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
-| `dist/all.js`        |     109,038 B |     109,038 B |    396,562 B |        110,080 B |            1,042 B |
-| `dist/server.js`     |      67,127 B |      67,127 B |    245,028 B |         68,096 B |              969 B |
-| `dist/react.js`      |     110,088 B |     110,088 B |    401,078 B |        111,104 B |            1,016 B |
-| `dist/internal.js`   |     111,398 B |     111,398 B |    405,610 B |        112,640 B |            1,242 B |
+| `dist/all.js`        |     110,621 B |     110,621 B |    402,568 B |        111,616 B |              995 B |
+| `dist/server.js`     |      67,127 B |      67,123 B |    245,028 B |         68,096 B |              973 B |
+| `dist/react.js`      |     111,665 B |     111,665 B |    406,987 B |        112,640 B |              975 B |
+| `dist/internal.js`   |     112,981 B |     112,981 B |    411,519 B |        114,176 B |            1,195 B |
+
+### PR justification for linked charts (`linkCharts`)
+
+Compared with `fedcbd7` on the same locked toolchain, adding `linkCharts(charts, { axisPointer?, zoom?, brush? })` and its inspection/bridge hooks adds 1,271–1,583 B gzip to unminified entries containing `Chart` (`core`, `index`, `all`, `react`, `internal`) and 505–724 B gzip to minified consumers (`root`: 77,842 → 78,566 B locally / 78,902 B on Linux CI; `line-canvas`: 43,855 → 44,398 B locally / 44,562 B on Linux CI; `bar-canvas`: 40,668 → 41,179 B locally / 41,276 B on Linux CI; standalone Zopfli gzip: 72,923 B under a 73,728 B ceiling). Consumer baselines and ceilings in `size-policy.json` are updated to cover the measured Linux CI gzip variance. `series`, `components`, `renderers`, `server` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 ### PR justification for customizable data labels
 

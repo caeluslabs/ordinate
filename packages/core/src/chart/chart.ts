@@ -1,4 +1,6 @@
 import { exportData } from './data-export.js';
+import { registerLinkBridge, unregisterLinkBridge } from './link.js';
+import type { NormalizedPoint, NormalizedRect } from '../adapter/inspection.js';
 import type { AnchorColumns } from '../compile/series-compiler.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
@@ -35,6 +37,7 @@ import type {
   Unsubscribe,
   Usable as PublicUsable,
   WaterfallItem,
+  ZoomEvent,
   ZoomRanges,
 } from '../api/ordinate-api.js';
 import {
@@ -51,6 +54,7 @@ import {
 import type { applyZoomRanges, changeView, ViewGesture, viewRanges } from './viewport.js';
 import type { StreamComponentDefinition, StreamStore } from '../data/stream.js';
 import { containsPoint } from '../scene/bounds.js';
+import type { Rect } from '../layout/types.js';
 import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { invalidOption, disposedError, fail } from '../diagnostics/errors.js';
@@ -202,6 +206,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #inspection: ReturnType<NonNullable<HostEnvironment['bindInspection']>> | undefined;
+  #linkZoom = new Set<(event: ZoomEvent) => void>();
+  #linkPointer = new Set<(pos: NormalizedPoint | null) => void>();
+  #linkBrush = new Set<(norm: NormalizedRect | null) => void>();
   #anchors: AnchorColumns | null = null;
   #layout: ChartLayout | null = null;
   #baseScene: Scene | null = null;
@@ -312,6 +319,63 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     );
 
     this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.STYLE | Dirty.RENDER);
+    const subscribe = <T>(set: Set<T>, fn: T): Unsubscribe => {
+      set.add(fn);
+      return () => {
+        set.delete(fn);
+      };
+    };
+    registerLinkBridge(this, {
+      isDisposed: () => this.#disposed,
+      onDispose: (fn) => this.on('dispose', () => fn()),
+      onZoom: (fn) => subscribe(this.#linkZoom, fn),
+      onPointer: (fn) => subscribe(this.#linkPointer, fn),
+      onBrush: (fn) => subscribe(this.#linkBrush, fn),
+      applyZoom: (event) => {
+        if (!this.#canonical.zoom.enabled || this.#disposed) return;
+        if (event.reset) {
+          this.resetZoom();
+          return;
+        }
+        const allowed = this.#canonical.zoom.axes ?? [];
+        const filtered: Record<string, readonly [number, number]> = {};
+        let any = false;
+        for (const [id, range] of Object.entries(event.ranges)) {
+          if (allowed.includes(id)) {
+            filtered[id] = range;
+            any = true;
+          }
+        }
+        if (any) this.setZoom(filtered as ZoomRanges<NoInfer<A>>);
+      },
+      applyPointer: (pos) => {
+        if (!this.#canonical.axisPointer || this.#disposed) return;
+        this.#inspection?.setPointer(pos);
+      },
+      applyBrush: (norm) => {
+        const brush = this.#canonical.brush;
+        if (!brush || this.#disposed) return;
+        if (this.#inspection) {
+          this.#emitBrush(this.#inspection.setBrush(norm));
+          return;
+        }
+        const p = this.#layout?.plot;
+        if (!norm || !p || p.width <= 0 || p.height <= 0) {
+          this.#emitBrush(null);
+          return;
+        }
+        const rx = Math.max(0, Math.min(1, norm.rx));
+        const ry = Math.max(0, Math.min(1, norm.ry));
+        const rw = Math.max(0, Math.min(1 - rx, norm.rw));
+        const rh = Math.max(0, Math.min(1 - ry, norm.rh));
+        this.#emitBrush({
+          x: brush === 'y' ? p.x : p.x + rx * p.width,
+          y: brush === 'x' ? p.y : p.y + ry * p.height,
+          width: brush === 'y' ? p.width : rw * p.width,
+          height: brush === 'x' ? p.height : rh * p.height,
+        });
+      },
+    });
   }
 
   #assertAlive(): void {
@@ -381,6 +445,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#pendingZoomFrame = null;
   }
 
+  #emitBrush(bounds: Rect | null) {
+    const items = [];
+    const cols = this.#anchors;
+    if (bounds && cols)
+      for (let i = 0; i < cols.count; i++) {
+        if (!containsPoint(bounds, cols.xs[i]!, cols.ys[i]!)) continue;
+        const seriesId = cols.seriesIds[cols.seriesIndices?.[i] ?? 0]!,
+          dataIndex = cols.dataIndices[i]!;
+        items.push({
+          seriesId,
+          dataIndex,
+          key: cols.keys?.[i] ?? (cols.keyOffset ?? 0) + dataIndex,
+        });
+      }
+    this.#emit('brush', { bounds: bounds && { ...bounds }, items });
+  }
+
   #syncZoom() {
     this.#inspection?.dispose();
     this.#stopZoom?.();
@@ -409,21 +490,23 @@ export class Chart<Row = never, const A extends string = never, const I extends 
             options,
             plot: () => this.#layout?.plot,
             hideTooltip: () => this.#handlePointerLeave(),
+            onPointer: (pos) => {
+              for (const fn of this.#linkPointer) fn(pos);
+            },
             commit: (bounds) => {
-              const items = [];
-              const cols = this.#anchors;
-              if (bounds && cols)
-                for (let i = 0; i < cols.count; i++) {
-                  if (!containsPoint(bounds, cols.xs[i]!, cols.ys[i]!)) continue;
-                  const seriesId = cols.seriesIds[cols.seriesIndices?.[i] ?? 0]!,
-                    dataIndex = cols.dataIndices[i]!;
-                  items.push({
-                    seriesId,
-                    dataIndex,
-                    key: cols.keys?.[i] ?? (cols.keyOffset ?? 0) + dataIndex,
-                  });
-                }
-              this.#emit('brush', { bounds: bounds && { ...bounds }, items });
+              this.#emitBrush(bounds);
+              if (!this.#linkBrush.size) return;
+              const p = this.#layout?.plot;
+              const norm: NormalizedRect | null =
+                bounds && p && p.width > 0 && p.height > 0
+                  ? {
+                      rx: (bounds.x - p.x) / p.width,
+                      ry: (bounds.y - p.y) / p.height,
+                      rw: bounds.width / p.width,
+                      rh: bounds.height / p.height,
+                    }
+                  : null;
+              for (const fn of this.#linkBrush) fn(norm);
             },
           })
         : undefined;
@@ -456,7 +539,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#cancelZoomFrame();
       this.#redrawLayout();
     }
-    this.#emit('zoom', z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next));
+    const ev = z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next);
+    this.#emit('zoom', ev);
+    for (const fn of this.#linkZoom) fn(ev);
     return true;
   }
 
@@ -1392,7 +1477,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    unregisterLinkBridge(this);
     this.#emit('dispose', { type: 'dispose' });
+    this.#linkZoom.clear();
+    this.#linkPointer.clear();
+    this.#linkBrush.clear();
     this.#animator?.reset();
     this.#animator = null;
     this.#scheduler.dispose();
