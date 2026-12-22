@@ -1,5 +1,12 @@
 # @caelushq/ordinate
 
+## 0.16.0
+
+### Minor Changes
+
+- ddf8fa1: Add visual data zoom slider (`zoom: { slider: true | { height? } }`) for horizontal linear, log, and time axes, with a sampled mini overview sparkline, draggable range handles, window panning, track click recentering, and `linkCharts` sync. All slider rendering and drag math stay inside the modular `zoom` component.
+- b4ea1f5: Add `funnel` and `polarBar` series types (bringing the library to 18 built-in series types), supporting numeric arrays with `labels`, `{ name, value }` items, and record `encode: { name, value, color? }`, plus `innerRadius`, `outerRadius`, and `borderRadius` on `polarBar`.
+
 ## 0.15.0
 
 ### Minor Changes
