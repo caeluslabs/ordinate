@@ -10,7 +10,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, and optional Cartesian crosshairs and brush selection. The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
 
-Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Treemap and sunburst support opt-in interactive hierarchical drill-down (`drilldown: true`, `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, `drilldown` event, clickable breadcrumb pills, and a center back circle on drilled sunbursts; see [A18](design/v0.4-amendments.md#a18-hierarchical-drill-down)). Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
+Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Treemap and sunburst support opt-in interactive hierarchical drill-down (`drilldown: true`, `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, `drilldown` event, clickable breadcrumb pills, and a center back circle on drilled sunbursts; see [A18](design/v0.4-amendments.md#a18-hierarchical-drill-down)). Sankey supports opt-in draggable nodes (`draggable: true`) clamped to plot bounds with live link re-routing, link hover tooltips (`source → target` with flow value), and automatic node/link hover highlighting (see [A19](design/v0.4-amendments.md#a19-sankey-interactions)). Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
 
 The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured a median update of 26.5 ms against Canvas at 90.4 ms on one Chromium configuration. Both exceeded a 60 Hz frame budget.
 
@@ -36,16 +36,20 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     113,197 B |     113,197 B |    412,795 B |        114,176 B |              979 B |
-| `dist/core.js`       |      54,737 B |      54,737 B |    197,363 B |         55,808 B |            1,071 B |
-| `dist/series.js`     |      38,002 B |      38,002 B |    141,675 B |         39,168 B |            1,166 B |
+| `dist/index.js`      |     115,182 B |     115,182 B |    421,537 B |        116,224 B |            1,042 B |
+| `dist/core.js`       |      56,476 B |      56,476 B |    205,173 B |         57,600 B |            1,124 B |
+| `dist/series.js`     |      38,234 B |      38,234 B |    142,607 B |         39,424 B |            1,190 B |
 | `dist/components.js` |      28,651 B |      30,165 B |    103,684 B |         30,720 B |              555 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
 | `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
-| `dist/all.js`        |     113,199 B |     113,199 B |    412,807 B |        114,176 B |              977 B |
-| `dist/server.js`     |      68,597 B |      68,597 B |    250,685 B |         69,632 B |            1,035 B |
-| `dist/react.js`      |     114,230 B |     114,230 B |    417,226 B |        115,200 B |              970 B |
-| `dist/internal.js`   |     115,557 B |     115,557 B |    421,774 B |        116,736 B |            1,179 B |
+| `dist/all.js`        |     115,184 B |     115,184 B |    421,549 B |        116,224 B |            1,040 B |
+| `dist/server.js`     |      69,278 B |      69,278 B |    253,926 B |         70,400 B |            1,122 B |
+| `dist/react.js`      |     116,218 B |     116,218 B |    425,968 B |        117,248 B |            1,030 B |
+| `dist/internal.js`   |     117,532 B |     117,532 B |    430,584 B |        118,528 B |              996 B |
+
+### PR justification for Sankey interactions
+
+Compared with `5af1a23` on the same locked toolchain, adding opt-in draggable Sankey nodes (`draggable: true`), cubic-Bezier link hover tooltips, and automatic node/link hover highlighting adds 1,739 B gzip to `core`, 232 B to `series`, 681 B to `server`, and 1,975–1,988 B to combined entries (`index`, `all`, `react`, `internal`). Zero `family.ts` compiler code leaks into `/core` (`bar-canvas` retains `chunk-HCH3MOSI.js` at 4,933 B vs 60,786 B in `root`). Minified consumers measure: `root` 80,292 → 81,865 B (+1,573 B), `bar-canvas` 42,129 → 43,538 B (+1,409 B), `line-canvas` 45,309 → 46,678 B (+1,369 B), `bar-canvas-tooltip` 45,457 → 46,837 B (+1,380 B), `bar-canvas-a11y` 45,791 → 47,211 B (+1,420 B), and `bar-canvas-components` 42,211 → 43,631 B (+1,420 B); standalone Zopfli gzip grows from 74,488 to 75,854 B (+1,366 B, ceiling 76,800 B). Entry and consumer baselines/ceilings are updated to the measured values with headroom for Linux CI gzip variance. `components`, `renderers` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 ### PR justification for hierarchical drill-down
 

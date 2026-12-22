@@ -190,3 +190,29 @@ it('validates drilldown option on series types and values', () => {
     normalizeOptions({ type: 'sunburst', data: tree, drilldown: false }).series[0].drilldown,
   ).toBe(false);
 });
+
+it('validates draggable option on series types and values', () => {
+  expect(() => normalizeOptions({ type: 'treemap', data: tree, draggable: true })).toThrow(
+    expect.objectContaining({ path: 'draggable' }),
+  );
+  expect(() => normalizeOptions({ type: 'sunburst', data: tree, draggable: true })).toThrow(
+    expect.objectContaining({ path: 'draggable' }),
+  );
+  expect(() => normalizeOptions({ type: 'bar', data: [1, 2], draggable: true })).toThrow(
+    expect.objectContaining({ path: 'draggable' }),
+  );
+  expect(() => normalizeOptions({ type: 'pie', data: [1, 2], draggable: true })).toThrow(
+    expect.objectContaining({ path: 'draggable' }),
+  );
+  expect(() =>
+    normalizeOptions({
+      type: 'sankey',
+      data: { nodes, links: [link] },
+      draggable: 'yes' as unknown as boolean,
+    }),
+  ).toThrow(expect.objectContaining({ path: 'draggable' }));
+  expect(
+    normalizeOptions({ type: 'sankey', data: { nodes, links: [link] }, draggable: true }).series[0]
+      .draggable,
+  ).toBe(true);
+});

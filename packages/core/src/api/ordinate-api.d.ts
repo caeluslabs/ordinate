@@ -299,7 +299,7 @@ interface FamilyOption<I extends string,T extends string,D> extends SeriesBase<I
 export interface SeriesTypeRegistry<I extends string> {
   treemap: FamilyOption<I,'treemap',HierarchyNode> & { drilldown?: boolean };
   sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean };
-  sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never };
+  sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never; draggable?: boolean };
 }
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
   BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
@@ -367,6 +367,7 @@ export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | Sanke
 type SeriesFields<Row, A extends string> = {
   dataLabels?: boolean | DataLabelOptions;
   drilldown?: boolean;
+  draggable?: boolean;
   name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row>>;
@@ -384,6 +385,7 @@ export type SeriesPatch<Row, A extends string> =
 export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
   dataLabels?: boolean | ResetPatch<DataLabelOptions> | null | undefined;
   drilldown?: boolean | null | undefined;
+  draggable?: boolean | null | undefined;
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;

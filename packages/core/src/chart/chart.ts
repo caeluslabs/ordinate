@@ -1,7 +1,7 @@
 import { exportData } from './data-export.js';
 import { registerLinkBridge, unregisterLinkBridge } from './link.js';
 import type { NormalizedPoint, NormalizedRect } from '../adapter/inspection.js';
-import type { AnchorColumns, DrillTarget } from '../compile/series-compiler.js';
+import type { AnchorColumns, DrillTarget, LinkHitTarget } from '../compile/series-compiler.js';
 import { createBrowserHost, type HostEnvironment } from '../adapter/dom-host.js';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import type {
@@ -59,6 +59,7 @@ import { prepareData } from '../data/engine.js';
 import type { DataEngineResult } from '../data/types.js';
 import { invalidOption, disposedError, fail } from '../diagnostics/errors.js';
 import { unknownMessage } from '../diagnostics/suggest.js';
+import { createValueFormatter } from '../layout/format.js';
 import { hitTestLegend, resolveAxisTicks } from '../layout/layout.js';
 import { pieLegendId } from '../layout/legend.js';
 import type { ChartLayout } from '../layout/types.js';
@@ -252,6 +253,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #drillPaths = new Map<string, readonly string[]>();
   #drillTargets: readonly DrillTarget[] = [];
   #drillHovered = false;
+  #nodeOffsets = new Map<string, Map<number, readonly [number, number]>>();
+  #linkTargets: readonly LinkHitTarget[] = [];
+  #hoveredLink: { readonly seriesId: string; readonly linkIndex: number } | null = null;
+  #dragState: {
+    seriesId: string;
+    dataIndex: number;
+    startX: number;
+    startY: number;
+    baseDx: number;
+    baseDy: number;
+    moved: boolean;
+  } | null = null;
+  #dragCursor = false;
   #touchTooltipPinned = false;
   #skipNextAnimation = false;
   #disposed = false;
@@ -322,6 +336,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
     this.#teardowns.push(
       host.bindPointer({
+        onDown: (x, y) => this.#handlePointerDown(x, y),
+        onUp: () => this.#handlePointerUp(),
         onClick: (x, y, event, pointerType) => this.#handleClick(x, y, event, pointerType),
         onMove: (x, y, event) => this.#handlePointerMove(x, y, event),
         onLeave: (event) => this.#handlePointerLeave(event),
@@ -586,7 +602,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #hasHoverVisualState(): boolean {
     if (
       this.#canonical.series.some(
-        (s) => s.states?.hover !== undefined || s.states?.dimmed !== undefined,
+        (s) =>
+          s.type === 'sankey' || s.states?.hover !== undefined || s.states?.dimmed !== undefined,
       )
     ) {
       return true;
@@ -647,9 +664,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       );
     }
     const selected = this.#cachedSelectedMarks;
-    if (this.#hovered === null && selected === undefined) return frame;
+    if (this.#hovered === null && !this.#hoveredLink && selected === undefined) return frame;
     return applyInteractionStates(frame, meta, {
       hovered: this.#hovered,
+      hoveredLink: this.#hoveredLink,
       ...(selected !== undefined && { selected }),
       ...(this.#animator?.active && frame === this.#animator.currentScene && { animated: true }),
     });
@@ -772,6 +790,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       registry: this.#registry,
       ...((series.size || slices.size) && { hidden: series, hiddenSlices: slices }),
       ...(this.#drillPaths.size > 0 && { drillPaths: this.#drillPaths }),
+      ...(this.#nodeOffsets.size > 0 && { nodeOffsets: this.#nodeOffsets }),
       ...(fullResolution && { fullResolution }),
     });
   }
@@ -816,6 +835,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#layout = compiled.layout;
       this.#anchors = compiled.anchors;
       this.#drillTargets = compiled.drillTargets;
+      this.#linkTargets = compiled.linkTargets;
       if (!this.#customRegistry) this.#lineCache = compiled.lines;
       this.#baseScene = compiled.scene;
       this.#interactionMeta = compiled.interactionMeta;
@@ -929,9 +949,70 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #clearLegendHover(): void {
-    if (!this.#legendHovered && !this.#drillHovered) return;
+    if (!this.#legendHovered && !this.#drillHovered && !this.#dragCursor) return;
     this.#legendHovered = false;
     this.#drillHovered = false;
+    this.#dragCursor = false;
+    this.#host.setCursor?.('');
+  }
+
+  #hitLinkTarget(x: number, y: number): LinkHitTarget | null {
+    for (let i = this.#linkTargets.length - 1; i >= 0; i--) {
+      const link = this.#linkTargets[i]!;
+      if (x < link.x0 || x > link.x1) continue;
+      const span = link.x1 - link.x0;
+      let t = 0;
+      if (span > 0) {
+        const target = (x - link.x0) / span;
+        t = target;
+        for (let k = 0; k < 4; k++) {
+          const u = 1 - t;
+          const fx = 1.5 * t * u + t * t * t - target;
+          const dfx = 1.5 * (1 - 2 * t) + 3 * t * t;
+          if (Math.abs(dfx) < 1e-6) break;
+          t = Math.max(0, Math.min(1, t - fx / dfx));
+        }
+      }
+      const yTop = link.y0 + (link.y1 - link.y0) * (3 * t * t - 2 * t * t * t);
+      if (y >= yTop && y <= yTop + link.height) return link;
+    }
+    return null;
+  }
+
+  #setHoveredLink(next: { readonly seriesId: string; readonly linkIndex: number } | null): void {
+    const prev = this.#hoveredLink;
+    if (prev?.seriesId === next?.seriesId && prev?.linkIndex === next?.linkIndex) return;
+    this.#hoveredLink = next;
+    this.#invalidateInteraction();
+  }
+
+  #handlePointerDown(x: number, y: number): boolean {
+    if (this.#disposed) return false;
+    const hit = this.#hitTestWithAnchors(x, y);
+    if (!hit) return false;
+    const series = this.#canonical.series.find((s) => s.id === hit.ref.seriesId);
+    if (!series?.draggable) return false;
+    const existing = this.#nodeOffsets.get(series.id)?.get(hit.ref.dataIndex);
+    this.#dragState = {
+      seriesId: series.id,
+      dataIndex: hit.ref.dataIndex,
+      startX: x,
+      startY: y,
+      baseDx: existing?.[0] ?? 0,
+      baseDy: existing?.[1] ?? 0,
+      moved: false,
+    };
+    this.#setHoveredLink(null);
+    this.#hideTooltip();
+    this.#dragCursor = true;
+    this.#host.setCursor?.('grabbing');
+    return true;
+  }
+
+  #handlePointerUp(): void {
+    if (!this.#dragState) return;
+    this.#dragState = null;
+    this.#dragCursor = false;
     this.#host.setCursor?.('');
   }
 
@@ -1118,6 +1199,22 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handlePointerMove(x: number, y: number, event?: Event): void {
     if (this.#disposed) return;
+    if (this.#dragState) {
+      const ds = this.#dragState;
+      const dx = x - ds.startX;
+      const dy = y - ds.startY;
+      if (!ds.moved && dx * dx + dy * dy >= 4) ds.moved = true;
+      let map = this.#nodeOffsets.get(ds.seriesId);
+      if (!map) {
+        map = new Map();
+        this.#nodeOffsets.set(ds.seriesId, map);
+      }
+      map.set(ds.dataIndex, [ds.baseDx + dx, ds.baseDy + dy]);
+      this.#skipNextAnimation = true;
+      this.#invalidateGeometry();
+      this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+      return;
+    }
     const isTouch = (event as PointerEvent | undefined)?.pointerType === 'touch';
     if (this.#focusedIndex !== null) {
       this.#focusedIndex = null;
@@ -1148,6 +1245,54 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
     if (!this.#canonical.interaction.hover && !this.#canonical.tooltip.enabled) return;
     const hit = this.#hitTestWithAnchors(x, y, true, isTouch ? 24 : undefined);
+    if (!hit && this.#linkTargets.length > 0) {
+      const link = this.#hitLinkTarget(x, y);
+      if (link) {
+        if (this.#dragCursor) {
+          this.#dragCursor = false;
+          this.#host.setCursor?.('');
+        }
+        if (this.#canonical.interaction.hover) {
+          this.#setHovered(null, x, y, event);
+          if (this.#disposed) return;
+          this.#setHoveredLink({ seriesId: link.seriesId, linkIndex: link.linkIndex });
+        }
+        if (this.#canonical.tooltip.enabled && this.#host.setTooltip) {
+          const theme = resolveTheme(
+            this.#canonical.theme,
+            this.#canonical.palette,
+            this.#registry,
+          );
+          const fmt = createValueFormatter(this.#canonical.locale);
+          this.#host.setTooltip({
+            x,
+            y,
+            width: this.#size.width,
+            height: this.#size.height,
+            title: `${link.sourceLabel} → ${link.targetLabel}`,
+            rows: [{ label: 'Flow', value: fmt(link.value, undefined), color: link.color }],
+            theme: {
+              background: theme.background,
+              text: theme.tokens['text'] ?? '#334155',
+              muted: theme.mutedText,
+              border: theme.tokens['border'] ?? '#e2e8f0',
+            },
+            ...(isTouch && { preferAbove: true }),
+          });
+        }
+        return;
+      }
+    }
+    if (this.#hoveredLink) this.#setHoveredLink(null);
+    if (!isTouch) {
+      const onDragNode =
+        hit !== null &&
+        this.#canonical.series.some((s) => s.id === hit.ref.seriesId && s.draggable);
+      if (onDragNode !== this.#dragCursor) {
+        this.#dragCursor = onDragNode;
+        this.#host.setCursor?.(onDragNode ? 'grab' : '');
+      }
+    }
     if (this.#canonical.interaction.hover) {
       this.#setHovered(hit?.ref ?? null, x, y, event);
       if (this.#disposed) return;
@@ -1189,6 +1334,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       return;
     }
     this.#clearLegendHover();
+    this.#dragState = null;
+    if (this.#hoveredLink) this.#setHoveredLink(null);
     this.#hideTooltip();
     this.#setHovered(null, 0, 0, event);
   }
@@ -1287,19 +1434,39 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       if (replacing) {
         this.#drillPaths.clear();
         this.#drillTargets = [];
-      } else if (this.#drillPaths.size > 0) {
-        for (const [sid, path] of [...this.#drillPaths]) {
-          const s = candidateCanonical.series.find((item) => item.id === sid);
-          const compiler = s && this.#registry.get<SeriesCompiler>('series', s.type);
-          const table = data.tables.get(sid);
-          if (
-            !s ||
-            !s.drilldown ||
-            !compiler?.resolveDrill ||
-            !table ||
-            compiler.resolveDrill(table.rows, path) < 0
-          ) {
-            this.#drillPaths.delete(sid);
+        this.#nodeOffsets.clear();
+        this.#linkTargets = [];
+        this.#hoveredLink = null;
+        this.#dragState = null;
+      } else {
+        if (this.#drillPaths.size > 0) {
+          for (const [sid, path] of [...this.#drillPaths]) {
+            const s = candidateCanonical.series.find((item) => item.id === sid);
+            const compiler = s && this.#registry.get<SeriesCompiler>('series', s.type);
+            const table = data.tables.get(sid);
+            if (
+              !s ||
+              !s.drilldown ||
+              !compiler?.resolveDrill ||
+              !table ||
+              compiler.resolveDrill(table.rows, path) < 0
+            ) {
+              this.#drillPaths.delete(sid);
+            }
+          }
+        }
+        if (this.#nodeOffsets.size > 0) {
+          for (const [sid, map] of [...this.#nodeOffsets]) {
+            const s = candidateCanonical.series.find((item) => item.id === sid);
+            const len = data.tables.get(sid)?.rawData.length ?? 0;
+            if (!s?.draggable || !len) {
+              this.#nodeOffsets.delete(sid);
+              continue;
+            }
+            for (const di of [...map.keys()]) {
+              if (di >= len) map.delete(di);
+            }
+            if (!map.size) this.#nodeOffsets.delete(sid);
           }
         }
       }
@@ -1636,6 +1803,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#selectedKeys.clear();
     this.#drillPaths.clear();
     this.#drillTargets = [];
+    this.#nodeOffsets.clear();
+    this.#linkTargets = [];
+    this.#hoveredLink = null;
+    this.#dragState = null;
     this.#clearLegendHover();
     this.#hideTooltip();
     this.#host.setAria?.(null);

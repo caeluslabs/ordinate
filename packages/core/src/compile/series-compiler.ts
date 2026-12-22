@@ -75,6 +75,22 @@ export interface ResolvedSeriesStates {
   readonly dimmedRadius?: number;
 }
 
+export interface LinkHitTarget {
+  readonly seriesId: string;
+  readonly linkIndex: number;
+  readonly sourceIndex: number;
+  readonly targetIndex: number;
+  readonly sourceLabel: string;
+  readonly targetLabel: string;
+  readonly value: number;
+  readonly color: string;
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly height: number;
+}
+
 export interface SeriesInteractionMeta {
   readonly seriesId: string;
   readonly type: string;
@@ -88,6 +104,7 @@ export interface SeriesInteractionMeta {
     ReadonlyMap<number, { readonly x: number; readonly y: number; readonly color?: string }>,
     'size' | 'get' | 'has'
   >;
+  readonly sankeyLinks?: readonly { readonly source: number; readonly target: number }[];
 }
 
 export interface CompiledInteractionMeta {
@@ -105,6 +122,7 @@ export interface DrillTarget {
 export interface SeriesCompilerContext {
   readonly previous?: SeriesCompilerResult | undefined;
   readonly drillPath?: readonly string[];
+  readonly nodeOffsets?: ReadonlyMap<number, readonly [number, number]>;
   readonly series: NormalizedSeries;
   readonly seriesIndex: number;
   readonly table: SeriesTable;
@@ -191,6 +209,7 @@ export interface SeriesCompilerResult {
   readonly meta?: SeriesInteractionMeta;
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;
   readonly drillTargets?: readonly DrillTarget[];
+  readonly linkTargets?: readonly LinkHitTarget[];
 }
 
 export interface ChartNormalizeContext {

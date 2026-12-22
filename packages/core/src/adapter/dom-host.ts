@@ -9,6 +9,8 @@ import type { Registry } from '../registry/registry.js';
 import { fail } from '../diagnostics/errors.js';
 
 export interface PointerHandlers {
+  onDown?(x: number, y: number, event?: Event): boolean | void;
+  onUp?(x: number, y: number, event?: Event): void;
   onClick(x: number, y: number, event?: Event, pointerType?: string): void;
   onMove(x: number, y: number, event?: Event): void;
   onLeave(event?: Event): void;
@@ -214,12 +216,23 @@ export function createBrowserHost(
     bindPointer(handlers) {
       // WebKit can report a touch-generated click as a mouse event.
       let downType = '';
+      let dragSuppress = false;
       const down = listen('pointerdown', (e) => {
-        if (e.isPrimary !== false) downType = e.pointerType;
+        if (e.isPrimary !== false) {
+          downType = e.pointerType;
+          dragSuppress = handlers.onDown?.(...localPoint(e), e) === true;
+        }
+      });
+      const up = listen('pointerup', (e) => {
+        if (e.isPrimary !== false) handlers.onUp?.(...localPoint(e), e);
       });
       const click = listen('click', (e) => {
         const pt = downType || ('pointerType' in e ? (e as PointerEvent).pointerType : '');
         downType = '';
+        if (dragSuppress) {
+          dragSuppress = false;
+          return;
+        }
         if (zoomSuppress) {
           zoomSuppress = false;
           return;
@@ -233,10 +246,13 @@ export function createBrowserHost(
       const leave = listen('pointerleave', (e) => handlers.onLeave(e));
       const cancel = listen('pointercancel', (e) => {
         downType = '';
+        dragSuppress = false;
+        handlers.onUp?.(0, 0, e);
         handlers.onLeave(e);
       });
       return () => {
         down();
+        up();
         click();
         move();
         leave();

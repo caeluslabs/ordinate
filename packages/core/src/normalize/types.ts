@@ -137,6 +137,7 @@ export interface NormalizedSeries {
   readonly explicitId: boolean;
   readonly dataLabels?: NormalizedDataLabels;
   readonly drilldown?: boolean;
+  readonly draggable?: boolean;
   readonly name?: string;
   readonly heatmap?: {
     readonly min: number;

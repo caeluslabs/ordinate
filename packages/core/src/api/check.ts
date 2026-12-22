@@ -538,6 +538,17 @@ new Chart('#c',{type:'sunburst',data:tree,drilldown:true});
 treeChart.update({series:[{id:'sales',data:{name:'incomplete'}}]});
 new Chart('#c',{type:'sunburst',data:tree});
 new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]}});
+const dragSankey = new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]},draggable:true});
+dragSankey.update({draggable:false});
+dragSankey.update({draggable:null});
+// @ts-expect-error draggable is not available on treemap
+new Chart('#c',{type:'treemap',data:tree,draggable:true});
+// @ts-expect-error draggable is not available on sunburst
+new Chart('#c',{type:'sunburst',data:tree,draggable:true});
+// @ts-expect-error draggable is not available on bar
+new Chart('#c',{type:'bar',data:[1,2],draggable:true});
+// @ts-expect-error draggable is not available on pie
+new Chart('#c',{type:'pie',data:[1,2],draggable:true});
 // @ts-expect-error drilldown is not available on sankey
 new Chart('#c',{type:'sankey',data:{nodes:[{id:'a'},{id:'b'}],links:[{source:'a',target:'b',value:2}]},drilldown:true});
 // @ts-expect-error drilldown is not available on bar

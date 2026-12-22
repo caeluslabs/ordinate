@@ -35,6 +35,7 @@ import {
   type AnchorChunk,
   type AnchorColumns,
   type DrillTarget,
+  type LinkHitTarget,
   type ResolvedSeriesStates,
   type SeriesCompiler,
   type SeriesCompilerResult,
@@ -46,6 +47,7 @@ export type {
   CompiledInteractionMeta,
   DatumAnchor,
   DrillTarget,
+  LinkHitTarget,
   ResolvedSeriesStates,
   SeriesCompiler,
   SeriesCompilerContext,
@@ -99,6 +101,7 @@ export const markStateKey = (seriesId: string, dataIndex: number): string =>
 /** Transient pointer/selection state applied via `series[].states` overrides during compilation. */
 export interface CompileInteractionState {
   readonly hovered?: { readonly seriesId: string; readonly dataIndex: number } | null;
+  readonly hoveredLink?: { readonly seriesId: string; readonly linkIndex: number } | null;
   readonly selected?: ReadonlySet<string>;
   readonly animated?: boolean;
 }
@@ -124,6 +127,8 @@ export interface CompileSceneConfig {
   readonly fullResolution?: boolean;
   /** Active hierarchical drill-down paths keyed by series ID. */
   readonly drillPaths?: ReadonlyMap<string, readonly string[]>;
+  /** User-dragged Sankey node offsets keyed by series ID -> node dataIndex -> [dx, dy]. */
+  readonly nodeOffsets?: ReadonlyMap<string, ReadonlyMap<number, readonly [number, number]>>;
 }
 
 export interface CompiledScene {
@@ -135,6 +140,7 @@ export interface CompiledScene {
   readonly anchors: AnchorColumns;
   readonly axisFormats: ReadonlyMap<string, Format | undefined>;
   readonly drillTargets: readonly DrillTarget[];
+  readonly linkTargets: readonly LinkHitTarget[];
 }
 
 /**
@@ -166,6 +172,7 @@ export function compileSceneCore(
   const seriesMeta = new Map<string, SeriesInteractionMeta>();
   const anchorChunks: AnchorChunk[] = [];
   const drillTargets: DrillTarget[] = [];
+  const linkTargets: LinkHitTarget[] = [];
   const offsets = new Map<string, number>();
   const baselineOffset = (size: number, weight?: number) => {
     const key = `${weight ?? 400}:${size}`;
@@ -427,9 +434,11 @@ export function compileSceneCore(
       const isPie = spec.type === 'pie';
       const hiddenItems = isPie ? hiddenSlices : hidden;
       const drillPath = config.drillPaths?.get(id);
+      const nodeOffsets = config.nodeOffsets?.get(id);
       const result = compiler.compile({
         previous: config.previousLines?.get(id),
         ...(drillPath !== undefined && { drillPath }),
+        ...(nodeOffsets !== undefined && { nodeOffsets }),
         series: s,
         seriesIndex: seriesIdx,
         table,
@@ -453,6 +462,7 @@ export function compileSceneCore(
       if (result.origin) origins.set(id, result.origin);
       if (result.meta) seriesMeta.set(id, result.meta);
       if (result.drillTargets?.length) drillTargets.push(...result.drillTargets);
+      if (result.linkTargets?.length) linkTargets.push(...result.linkTargets);
       const chunk = result.anchors;
       if ('count' in chunk ? chunk.count : chunk.length) anchorChunks.push(chunk);
       if (result.legendColors && isPie === sliceLegend) {
@@ -556,6 +566,7 @@ export function compileSceneCore(
     axisFormats,
     lines,
     drillTargets,
+    linkTargets,
   };
 }
 
@@ -622,9 +633,10 @@ export function applyInteractionStates(
   interaction: CompileInteractionState | undefined,
 ): Scene {
   const hoveredRef = interaction?.hovered ?? null;
+  const hoveredLink = interaction?.hoveredLink ?? null;
   const selectedSet = interaction?.selected;
   const hasSelection = !!selectedSet?.size;
-  if (hoveredRef === null && !hasSelection) return baseScene;
+  if (hoveredRef === null && !hoveredLink && !hasSelection) return baseScene;
 
   let rootChanged = false;
   const nextRootChildren = baseScene.root.children.map((topNode) => {
@@ -635,6 +647,57 @@ export function applyInteractionStates(
 
     const { states } = sMeta;
     const seriesHovered = hoveredRef?.seriesId === seriesId;
+    const linkHovered = hoveredLink?.seriesId === seriesId;
+    if (sMeta.type === 'sankey' && sMeta.sankeyLinks) {
+      if (!seriesHovered && !linkHovered) return topNode;
+      const links = sMeta.sankeyLinks;
+      const activeLinks = new Set<number>();
+      const activeNodes = new Set<number>();
+      if (linkHovered) {
+        const li = hoveredLink.linkIndex;
+        const link = links[li];
+        if (!link) return topNode;
+        activeLinks.add(li);
+        activeNodes.add(link.source);
+        activeNodes.add(link.target);
+      } else if (seriesHovered) {
+        const di = hoveredRef.dataIndex;
+        activeNodes.add(di);
+        for (let li = 0; li < links.length; li++) {
+          const link = links[li]!;
+          if (link.source === di || link.target === di) {
+            activeLinks.add(li);
+            activeNodes.add(link.source);
+            activeNodes.add(link.target);
+          }
+        }
+      }
+      let groupChanged = false;
+      const nextChildren = topNode.children.map((child) => {
+        if (child.kind === 'path' && child.id?.startsWith('link-')) {
+          const li = Number(child.id.slice(5));
+          const opacity = activeLinks.has(li) ? 0.72 : 0.1;
+          if (child.style?.opacity === opacity) return child;
+          groupChanged = true;
+          return { ...child, style: { ...child.style, opacity } };
+        }
+        if (child.kind === 'rect' && child.ref) {
+          const baseStyle = child.style ?? {};
+          const nextStyle = activeNodes.has(child.ref.dataIndex)
+            ? child.ref.dataIndex === hoveredRef?.dataIndex && states.hover
+              ? { ...baseStyle, ...states.hover }
+              : baseStyle
+            : { ...baseStyle, opacity: 0.35 };
+          if (nextStyle === baseStyle) return child;
+          groupChanged = true;
+          return { ...child, style: nextStyle };
+        }
+        return child;
+      });
+      if (!groupChanged) return topNode;
+      rootChanged = true;
+      return { ...(topNode as GroupNode), children: nextChildren };
+    }
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
     const prefix = `${seriesId}:`;
     const active = new Set<number>();
