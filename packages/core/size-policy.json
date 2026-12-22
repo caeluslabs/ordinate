@@ -15,28 +15,28 @@
   },
   "consumers": {
     "root": {
-      "baseline": 77842,
-      "ceiling": 78848
+      "baseline": 78566,
+      "ceiling": 79872
     },
     "bar-canvas": {
-      "baseline": 40668,
-      "ceiling": 41472
+      "baseline": 41179,
+      "ceiling": 42496
     },
     "line-canvas": {
-      "baseline": 43855,
-      "ceiling": 44544
+      "baseline": 44398,
+      "ceiling": 45568
     },
     "bar-canvas-tooltip": {
-      "baseline": 44007,
-      "ceiling": 44800
+      "baseline": 44519,
+      "ceiling": 45824
     },
     "bar-canvas-a11y": {
-      "baseline": 44318,
-      "ceiling": 45056
+      "baseline": 44839,
+      "ceiling": 46080
     },
     "bar-canvas-components": {
-      "baseline": 40762,
-      "ceiling": 41472
+      "baseline": 41267,
+      "ceiling": 42496
     }
   }
 }

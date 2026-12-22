@@ -49,7 +49,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 ### PR justification for linked charts (`linkCharts`)
 
-Compared with `fedcbd7` on the same locked toolchain, adding `linkCharts(charts, { axisPointer?, zoom?, brush? })` and its inspection/bridge hooks adds 1,271–1,583 B gzip to unminified entries containing `Chart` (`core`, `index`, `all`, `react`, `internal`) and 505–724 B gzip to minified consumers (`root`: 77,842 → 78,566 B; `bar-canvas`: 40,668 → 41,179 B; standalone Zopfli gzip: 72,923 B under a 73,728 B ceiling). All minified consumer fixtures stay within their existing ceilings. `series`, `components`, `renderers`, `server` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
+Compared with `fedcbd7` on the same locked toolchain, adding `linkCharts(charts, { axisPointer?, zoom?, brush? })` and its inspection/bridge hooks adds 1,271–1,583 B gzip to unminified entries containing `Chart` (`core`, `index`, `all`, `react`, `internal`) and 505–724 B gzip to minified consumers (`root`: 77,842 → 78,566 B locally / 78,902 B on Linux CI; `line-canvas`: 43,855 → 44,398 B locally / 44,562 B on Linux CI; `bar-canvas`: 40,668 → 41,179 B locally / 41,276 B on Linux CI; standalone Zopfli gzip: 72,923 B under a 73,728 B ceiling). Consumer baselines and ceilings in `size-policy.json` are updated to cover the measured Linux CI gzip variance. `series`, `components`, `renderers`, `server` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 ### PR justification for customizable data labels
 
