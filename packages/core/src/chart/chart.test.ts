@@ -3576,4 +3576,41 @@ describe('visible data export and labels', () => {
     expect(JSON.parse(await chart.export('json'))).toMatchObject([{ value: 2 }, { value: 3 }]);
     chart.dispose();
   });
+  it('validates dataLabels tokens eagerly and supports incremental update/reset patches', async () => {
+    expect(
+      () =>
+        new BuiltinChart(
+          '#c',
+          { type: 'bar', data: [1, 2], dataLabels: { style: { color: '$nope' } } },
+          undefined,
+          createFakeEnv(),
+        ),
+    ).toThrow(/Unknown theme token 'nope'/);
+
+    const chart = new BuiltinChart(
+      '#c',
+      { type: 'bar', locale: 'en-US', data: [1, 3], dataLabels: true },
+      undefined,
+      createFakeEnv(),
+    );
+    expect(await chart.export('svg')).toContain('>1</text>');
+    chart.update({
+      dataLabels: {
+        position: 'outside',
+        show: 'both',
+        style: { fontSize: 13, background: 'transparent' },
+      },
+    });
+    const svg = await chart.export('svg');
+    expect(svg).toContain('font-size="13"');
+    expect(svg).toContain('1 (25%)');
+    expect(() => chart.update({ dataLabels: { style: { background: '$missing-bg' } } })).toThrow(
+      /Unknown theme token 'missing-bg'/,
+    );
+    // Atomic rollback leaves the previous valid render intact.
+    expect(await chart.export('svg')).toContain('1 (25%)');
+    chart.update({ dataLabels: null });
+    expect(await chart.export('svg')).not.toContain('1 (25%)');
+    chart.dispose();
+  });
 });

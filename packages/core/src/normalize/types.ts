@@ -6,7 +6,10 @@ import type {
   CandlestickStyle,
   Category,
   Color,
+  DataLabelPosition,
+  DataLabelShow,
   Easing,
+  Format,
   GaugeStyle,
   GraphicStyle,
   HistogramBin,
@@ -14,6 +17,7 @@ import type {
   PieStyle,
   RangePointData,
   ScatterStyle,
+  TextStyle,
   ThemeOptions,
   TooltipContext,
   WaterfallStyle,
@@ -121,10 +125,17 @@ export type NormalizedDataSource =
       readonly bins: readonly HistogramBin[];
     };
 
+export interface NormalizedDataLabels {
+  readonly position: DataLabelPosition;
+  readonly format?: Format;
+  readonly show: DataLabelShow;
+  readonly style?: TextStyle;
+}
+
 export interface NormalizedSeries {
   readonly id: string;
   readonly explicitId: boolean;
-  readonly dataLabels?: boolean;
+  readonly dataLabels?: NormalizedDataLabels;
   readonly name?: string;
   readonly heatmap?: {
     readonly min: number;

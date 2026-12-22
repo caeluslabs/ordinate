@@ -995,3 +995,73 @@ describe('heatmap validation', () => {
     );
   });
 });
+
+describe('normalizeOptions dataLabels validation', () => {
+  it('normalizes boolean and object dataLabels with defaults', () => {
+    expect(
+      normalizeOptions({ type: 'bar', data: [1], dataLabels: false }).series[0].dataLabels,
+    ).toBeUndefined();
+    expect(
+      normalizeOptions({ type: 'bar', data: [1], dataLabels: true }).series[0].dataLabels,
+    ).toEqual({
+      position: 'auto',
+      show: 'value',
+    });
+    expect(
+      normalizeOptions({
+        type: 'bar',
+        data: [1],
+        dataLabels: {
+          position: 'outside',
+          show: 'both',
+          style: { fontSize: 13, fontWeight: 'bold' },
+        },
+      }).series[0].dataLabels,
+    ).toEqual({
+      position: 'outside',
+      show: 'both',
+      style: { fontSize: 13, fontWeight: 'bold' },
+    });
+  });
+
+  it('rejects invalid dataLabels shapes, keys, values and unsupported series', () => {
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], dataLabels: 'top' }), {
+      code: 'invalid-option',
+      path: 'dataLabels',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1], dataLabels: { position: 'left' } }),
+      {
+        code: 'invalid-option',
+        path: 'dataLabels.position',
+      },
+    );
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], dataLabels: { show: 'name' } }), {
+      code: 'invalid-option',
+      path: 'dataLabels.show',
+    });
+    expectError(() => normalizeOptions({ type: 'bar', data: [1], dataLabels: { offset: 4 } }), {
+      code: 'invalid-option',
+      path: 'dataLabels.offset',
+    });
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1], dataLabels: { format: '0.0%' } }),
+      {
+        code: 'unsupported',
+        path: 'dataLabels.format',
+      },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1], dataLabels: { style: { fontSize: 0 } } }),
+      { code: 'invalid-option', path: 'dataLabels.style.fontSize' },
+    );
+    expectError(
+      () => normalizeOptions({ type: 'bar', data: [1], dataLabels: { style: { fontWeight: '' } } }),
+      { code: 'invalid-option', path: 'dataLabels.style.fontWeight' },
+    );
+    expectError(() => normalizeOptions({ type: 'gauge', data: [1], dataLabels: false }), {
+      code: 'invalid-option',
+      path: 'dataLabels',
+    });
+  });
+});

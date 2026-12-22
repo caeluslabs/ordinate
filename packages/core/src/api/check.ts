@@ -489,8 +489,33 @@ void [csvExport, jsonExport];
 void c.export('csv', {fullResolution:true});
 
 new Chart('#c', {type:'bar',data:[2],dataLabels:true});
+const dlChart = new Chart('#c', {
+  type:'bar',
+  data:[2, 4],
+  dataLabels:{
+    position:'outside',
+    show:'both',
+    format:{maximumFractionDigits:1},
+    style:{color:token('text'),background:'transparent',fontSize:12,fontFamily:'sans-serif',fontWeight:600},
+  },
+});
+dlChart.update({dataLabels:{position:'top',style:{background:null}}});
+dlChart.update({dataLabels:null});
+new Chart('#c', {type:'pie',data:[1, 3],dataLabels:{position:'outside',show:'percent',format:(v)=>`${v}`}});
+new Chart('#c', {type:'line',data:[1, 2],dataLabels:{position:'inside',show:'value'}});
+new Chart('#c', {type:'scatter',data:[[1, 2]],dataLabels:{position:'top'}});
+// @ts-expect-error invalid dataLabels position
+new Chart('#c', {type:'bar',data:[2],dataLabels:{position:'left'}});
+// @ts-expect-error invalid dataLabels show mode
+new Chart('#c', {type:'bar',data:[2],dataLabels:{show:'label'}});
+// @ts-expect-error unknown dataLabels property
+new Chart('#c', {type:'bar',data:[2],dataLabels:{offset:4}});
+// @ts-expect-error unknown dataLabels style property
+new Chart('#c', {type:'bar',data:[2],dataLabels:{style:{fill:'red'}}});
 // @ts-expect-error pie and point labels are not available on gauge
 new Chart('#c', {type:'gauge',data:[2],dataLabels:true});
+// @ts-expect-error custom data labels are not available on gauge
+new Chart('#c', {type:'gauge',data:[2],dataLabels:{position:'top'}});
 
 const tree = {name:'Root',children:[{name:'A',value:1}]};
 const treeChart = new Chart('#c',{series:[{id:'sales',type:'treemap',data:tree}]});
