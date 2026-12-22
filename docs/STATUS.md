@@ -8,7 +8,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 ## Visible data and interactive charts
 
-The working tree adds CSV and JSON strings for visible data, collision-aware labels for bar, line, scatter and pie, and optional Cartesian crosshairs and brush selection. The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
+The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, and optional Cartesian crosshairs and brush selection. The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
 
 Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
 
@@ -36,16 +36,20 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     107,415 B |     107,637 B |    391,426 B |        108,544 B |              907 B |
-| `dist/core.js`       |      50,335 B |      50,831 B |    182,363 B |         51,200 B |              369 B |
-| `dist/series.js`     |      36,369 B |      36,716 B |    136,262 B |         37,376 B |              660 B |
-| `dist/components.js` |      28,651 B |      29,871 B |    102,444 B |         30,720 B |              849 B |
+| `dist/index.js`      |     109,036 B |     109,036 B |    396,550 B |        110,080 B |            1,044 B |
+| `dist/core.js`       |      52,225 B |      52,225 B |    187,487 B |         53,248 B |            1,023 B |
+| `dist/series.js`     |      36,369 B |      36,759 B |    136,574 B |         37,376 B |              617 B |
+| `dist/components.js` |      28,651 B |      29,869 B |    102,444 B |         30,720 B |              851 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
 | `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
-| `dist/all.js`        |     107,417 B |     107,639 B |    391,438 B |        108,544 B |              905 B |
-| `dist/server.js`     |      63,662 B |      65,691 B |    239,904 B |         66,560 B |              275 B |
-| `dist/react.js`      |     108,460 B |     108,686 B |    395,954 B |        109,568 B |              882 B |
-| `dist/internal.js`   |     109,771 B |     109,993 B |    400,486 B |        110,592 B |              599 B |
+| `dist/all.js`        |     109,038 B |     109,038 B |    396,562 B |        110,080 B |            1,042 B |
+| `dist/server.js`     |      67,127 B |      67,127 B |    245,028 B |         68,096 B |              969 B |
+| `dist/react.js`      |     110,088 B |     110,088 B |    401,078 B |        111,104 B |            1,016 B |
+| `dist/internal.js`   |     111,398 B |     111,398 B |    405,610 B |        112,640 B |            1,242 B |
+
+### PR justification for customizable data labels
+
+Compared with `d884c2d` on the same locked toolchain, extending `dataLabels` with `position` (`auto`, `top`, `inside`, `outside`), `format`, `show` (`value`, `percent`, `both`) and `TextStyle` adds 1,394–1,436 B gzip to unminified entries that include scene compilation and normalization (`core`, `index`, `all`, `server`, `react`, `internal`), and 1,004–1,060 B gzip to minified consumers (`root`: 76,838 → 77,842 B; `bar-canvas`: 39,653 → 40,668 B). `series`, `components`, `renderers` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 The 0.7.3 renderer measured 9,120 B locally and 9,153 B on Linux. Moving the interaction diff into `src/scene/link-hit-test.ts` lets Chart use it without pulling it into the standalone renderer. This saves 818 B gzip locally and leaves 914 B under the original ceiling. The renderer still uses the same hit index.
 

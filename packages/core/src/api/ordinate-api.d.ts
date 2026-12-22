@@ -66,6 +66,21 @@ export interface GraphicStyle {
   opacity?: number;
   lineDash?: readonly number[];
 }
+export interface TextStyle {
+  color?: Color;
+  background?: Color;
+  fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: number | string;
+}
+export type DataLabelPosition = 'auto' | 'top' | 'inside' | 'outside';
+export type DataLabelShow = 'value' | 'percent' | 'both';
+export interface DataLabelOptions {
+  position?: DataLabelPosition;
+  format?: Format;
+  show?: DataLabelShow;
+  style?: TextStyle;
+}
 export interface BarStyle extends GraphicStyle { borderRadius?: number; }
 export interface LineStyle extends Omit<GraphicStyle, 'fill'> {}
 /** Radius in CSS pixels. With encode.size this is the maximum radius (20 px by default). */
@@ -189,7 +204,7 @@ type CartesianSource<Row> = RecordSource<Row, CartesianEncoding<Row>> | Position
 type PieSource<Row> = RecordSource<Row, PieEncoding<Row>> | PositionalSource<NumericData | PieData>;
 export type BarSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, BarStyle> & CartesianSource<Row> & {
-    type: 'bar'; dataLabels?: boolean; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
+    type: 'bar'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
     stack?: string; stackMode?: 'normal' | 'percent'; smooth?: never; step?: never; area?: never;
     innerRadius?: never;
   };
@@ -200,14 +215,14 @@ export type CurveOption =
   | { step: StepPosition; smooth?: never };
 export type LineSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, LineStyle> & CartesianSource<Row> & CurveOption & {
-    type: 'line'; dataLabels?: boolean; axis?: AxisBinding<A>;
+    type: 'line'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>;
     area?: boolean | { style?: GraphicStyle }; stack?: string; stackMode?: 'normal' | 'percent';
     decimation?: 'auto' | 'off';
     orientation?: never; innerRadius?: never;
   };
 export type ScatterSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, GraphicStyle> & (RecordSource<Row, ScatterEncoding<Row>> | PositionalSource<ScatterData>) & {
-    type: 'scatter'; dataLabels?: boolean; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
+    type: 'scatter'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>; style?: ScatterStyle; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     orientation?: never; innerRadius?: never; outerRadius?: never;
   };
@@ -223,7 +238,7 @@ export type RadarSeriesOption<I extends string = string> = SeriesBase<I, LineSty
   decimation?: never; innerRadius?: never; outerRadius?: never;
 };
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
-  type: 'pie'; dataLabels?: boolean; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+  type: 'pie'; dataLabels?: boolean | DataLabelOptions; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
 };
 export type HistogramSeriesOption<Row, A extends string = string, I extends string = string> =
@@ -344,7 +359,7 @@ export type Unsubscribe = () => void;
 export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
-  dataLabels?: boolean;
+  dataLabels?: boolean | DataLabelOptions;
   name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle>['states'];
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row>>;
@@ -360,7 +375,7 @@ export type SeriesPatch<Row, A extends string> =
   | ({ id: string; type?: never; remove?: never } & ResetPatch<SeriesFields<Row, A>>)
   | (SeriesOption<Row, A> & { id: string; remove?: never });
 export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>> & {
-  dataLabels?: boolean | null | undefined;
+  dataLabels?: boolean | ResetPatch<DataLabelOptions> | null | undefined;
   data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;

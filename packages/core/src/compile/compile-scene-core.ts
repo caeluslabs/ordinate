@@ -523,7 +523,18 @@ export function compileSceneCore(
   };
   const anchors = mergeAnchorChunks(anchorChunks, options.zoom.enabled ? plot : undefined);
   if (options.series.some((s) => s.dataLabels))
-    nodes.push(dataLabels(options, anchors, plot, config.measurer, textColor, theme.background));
+    nodes.push(
+      dataLabels(
+        options,
+        anchors,
+        plot,
+        config.measurer,
+        textColor,
+        theme.background,
+        theme.tokens,
+        nodes,
+      ),
+    );
   const interactionMeta: CompiledInteractionMeta = { textColor, series: seriesMeta };
   const scene = applyInteractionStates(baseScene, interactionMeta, config.interaction);
   return { scene, layout, theme, origins, interactionMeta, anchors, axisFormats, lines };

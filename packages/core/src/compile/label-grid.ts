@@ -9,11 +9,12 @@ export function labelGrid(plot: Rect, step = 8) {
     Math.floor((y - plot.y) / step) * stride + Math.floor((x - plot.x) / step);
   return {
     has: (x: number, y: number) => occupied.has(cell(x, y)),
-    reserve(x: number, y: number, width: number) {
-      const left = x - width / 2;
-      const start = cell(left, y - 8),
-        end = cell(left, y + 8),
-        span = cell(left + width, y - 8) - start;
+    reserve(x: number, y: number, width: number, height = 16) {
+      const left = x - width / 2,
+        halfH = height / 2;
+      const start = cell(left, y - halfH),
+        end = cell(left, y + halfH),
+        span = cell(left + width, y - halfH) - start;
       for (let row = start; row <= end; row += stride)
         for (let j = row; j <= row + span; j++) if (occupied.has(j)) return false;
       for (let row = start; row <= end; row += stride)

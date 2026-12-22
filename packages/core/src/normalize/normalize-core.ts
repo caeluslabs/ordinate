@@ -4,7 +4,11 @@ import type {
   AxisType,
   BarStyle,
   Category,
+  DataLabelPosition,
+  DataLabelShow,
   Easing,
+  Format,
+  TextStyle,
 } from '../api/ordinate-api.js';
 import type { PendingSeries, SeriesNormalizer } from '../compile/series-compiler.js';
 import { invalidOption } from '../diagnostics/errors.js';
@@ -18,6 +22,7 @@ import type {
   NormalizedAnimation,
   NormalizedAnnotation,
   NormalizedAria,
+  NormalizedDataLabels,
   NormalizedDataSource,
   NormalizedInit,
   NormalizedInteraction,
@@ -136,21 +141,90 @@ const vBound =
     return v as number | Date;
   };
 
+function checkFormat(v: unknown, p: string, locale?: string): Format {
+  if (typeof v === 'string') {
+    fail('unsupported', 'String formatters require a registered formatter', p);
+  }
+  if (typeof v !== 'function' && !isPlainObject(v)) {
+    invalidOption('Expected an Intl options object or callback', p);
+  }
+  if (isPlainObject(v)) {
+    const fmt = v as AnyRow;
+    const isDate = 'date' in fmt;
+    if (isDate) {
+      checkUnknownKeys(fmt, ['date'], 'date format option', p);
+      if (!isPlainObject(fmt['date'])) {
+        invalidOption('Expected an Intl.DateTimeFormatOptions object', `${p}.date`);
+      }
+    }
+    try {
+      if (isDate) new Intl.DateTimeFormat(locale, fmt['date'] as Intl.DateTimeFormatOptions);
+      else new Intl.NumberFormat(locale, fmt as Intl.NumberFormatOptions);
+    } catch (cause) {
+      invalidOption(
+        `Invalid Intl.${isDate ? 'DateTimeFormat' : 'NumberFormat'} options`,
+        isDate ? `${p}.date` : p,
+        cause,
+      );
+    }
+  }
+  return v as Format;
+}
+
+const TEXT_STYLE_SCHEMA: ObjectSchema = {
+  color: checkColor,
+  background: checkColor,
+  fontSize: checkPositive,
+  fontFamily: checkString,
+  fontWeight: (v, p) => {
+    if (typeof v === 'number') return checkPositive(v, p);
+    if (typeof v === 'string' && v.trim().length > 0) return v;
+    invalidOption('Expected a positive number or non-empty string', p);
+  },
+};
+
+const DATA_LABEL_SCHEMA: ObjectSchema = {
+  position: /* @__PURE__ */ vEnum(
+    /* @__PURE__ */ words('auto top inside outside'),
+    'data label position',
+  ),
+  show: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('value percent both'), 'data label mode'),
+  format: (v) => v,
+  style: (v, p) => checkSchema(v, TEXT_STYLE_SCHEMA, 'text style option', p),
+};
+
+function normalizeDataLabels(
+  v: unknown,
+  path: string,
+  locale?: string,
+): NormalizedDataLabels | undefined {
+  if (typeof v === 'boolean') return v ? { position: 'auto', show: 'value' } : undefined;
+  if (!isPlainObject(v)) invalidOption('Expected a boolean or dataLabels options object', path);
+  const out = checkSchema(v, DATA_LABEL_SCHEMA, 'dataLabels option', path) as {
+    position?: DataLabelPosition;
+    show?: DataLabelShow;
+    format?: unknown;
+    style?: TextStyle;
+  };
+  const format =
+    out.format !== undefined
+      ? checkFormat(out.format, joinPath(path, 'format'), locale)
+      : undefined;
+  return {
+    position: out.position ?? 'auto',
+    show: out.show ?? 'value',
+    ...(format !== undefined && { format }),
+    ...(out.style !== undefined && { style: out.style }),
+  };
+}
+
 const AXIS_SCHEMA: ObjectSchema = {
   type: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('category linear time log'), 'axis type'),
   position: /* @__PURE__ */ vEnum(POSITIONS, 'axis position'),
   title: vAnyStr,
   min: /* @__PURE__ */ vBound('min'),
   max: /* @__PURE__ */ vBound('max'),
-  format: (v, p) => {
-    if (typeof v === 'string') {
-      fail('unsupported', 'String formatters require a registered formatter', p);
-    }
-    if (typeof v !== 'function' && !isPlainObject(v)) {
-      invalidOption('Expected an Intl options object or callback', p);
-    }
-    return v;
-  },
+  format: (v) => v,
   grid: (v, p) => checkStyleOption(v, 'grid', p),
 };
 
@@ -162,27 +236,7 @@ function normalizeAxis(value: unknown, path: string, locale?: string): AxisOptio
     }
     if (+out.min > +out.max) invalidOption('Axis min must be <= max', path);
   }
-  if (isPlainObject(out.format)) {
-    const fmtPath = joinPath(path, 'format');
-    const fmt = out.format as AnyRow;
-    const isDate = 'date' in fmt;
-    if (isDate) {
-      checkUnknownKeys(fmt, ['date'], 'date format option', fmtPath);
-      if (!isPlainObject(fmt['date'])) {
-        invalidOption('Expected an Intl.DateTimeFormatOptions object', `${fmtPath}.date`);
-      }
-    }
-    try {
-      if (isDate) new Intl.DateTimeFormat(locale, fmt['date'] as Intl.DateTimeFormatOptions);
-      else new Intl.NumberFormat(locale, fmt as Intl.NumberFormatOptions);
-    } catch (cause) {
-      invalidOption(
-        `Invalid Intl.${isDate ? 'DateTimeFormat' : 'NumberFormat'} options`,
-        isDate ? `${fmtPath}.date` : fmtPath,
-        cause,
-      );
-    }
-  }
+  if (out.format !== undefined) checkFormat(out.format, joinPath(path, 'format'), locale);
   return out;
 }
 
@@ -519,9 +573,9 @@ export function normalizeOptionsCore(
     const opt = <T>(key: string, fn: (v: unknown, fp: string) => T) =>
       raw[key] === undefined ? undefined : fn(raw[key], p(key));
 
-    const dataLabels = opt('dataLabels', (v, p) => vBool(v, p, raw));
-    if (dataLabels !== undefined && !['line', 'bar', 'pie', 'scatter'].includes(type))
+    if (raw['dataLabels'] !== undefined && !['line', 'bar', 'pie', 'scatter'].includes(type))
       invalidOption('Data labels require bar, line, scatter or pie', p('dataLabels'));
+    const dataLabels = opt('dataLabels', (v, fp) => normalizeDataLabels(v, fp, locale));
     const explicitName = opt('name', checkString);
     const color = opt('color', checkColor);
     const style = opt('style', styleChecker) as BarStyle | undefined;

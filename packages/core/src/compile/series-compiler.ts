@@ -374,6 +374,12 @@ export function validateCanonicalTokens(options: CanonicalOptions, theme: Resolv
       }
     }
     if (s.area?.style) resolveStyleColors(s.area.style, theme, `${p}.area.style`);
+    if (s.dataLabels?.style?.color !== undefined) {
+      resolveColor(s.dataLabels.style.color, theme.tokens, `${p}.dataLabels.style.color`);
+    }
+    if (s.dataLabels?.style?.background !== undefined) {
+      resolveColor(s.dataLabels.style.background, theme.tokens, `${p}.dataLabels.style.background`);
+    }
     if (s.states) resolveStates(s, i, theme);
   });
 }
