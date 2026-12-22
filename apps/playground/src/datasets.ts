@@ -5,6 +5,8 @@ import type {
   ChartOptions,
   FullOptions,
   GaugeItem,
+  HierarchyNode,
+  SankeyData,
   NumericData,
   PieData,
   PointData,
@@ -38,6 +40,7 @@ export interface Grid {
   labelTitle: string;
   columns: Column[];
   slices: boolean;
+  structure?: { kind: 'branch' | 'flow'; names: string[]; indices: number[] };
   heatmap?: boolean;
   histogram?: boolean;
   range?: boolean;
@@ -262,7 +265,10 @@ function withValues(
         | 'candlestick'
         | 'waterfall'
         | 'boxplot'
-        | 'gauge';
+        | 'gauge'
+        | 'treemap'
+        | 'sunburst'
+        | 'sankey';
     }
   >,
   data: NumericData | PointData,
@@ -294,6 +300,9 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'candlestick' ||
     template.type === 'waterfall' ||
     template.type === 'boxplot' ||
+    template.type === 'treemap' ||
+    template.type === 'sunburst' ||
+    template.type === 'sankey' ||
     template.type === 'gauge' ||
     template.encode
   )
@@ -868,9 +877,110 @@ function gaugeGrid(options: Options, series: readonly Series[]): Grid | undefine
   };
 }
 
+// The table edits weights in traversal order. Keep the original tree or graph
+// as the source of truth so an edit preserves nesting, IDs and link order.
+function treeGrid(root: HierarchyNode, write: (chart: Preview, data: HierarchyNode) => void): Grid {
+  const branches = root.children ?? [root];
+  const labels: string[] = [];
+  const weights: number[] = [];
+  const indices: number[] = [];
+  function visit(node: HierarchyNode, group: number, path: string) {
+    const label = path + node.name;
+    if (node.children) {
+      for (const child of node.children) visit(child, group, label + ' › ');
+    } else {
+      labels.push(label);
+      weights.push(node.value);
+      indices.push(group);
+    }
+  }
+  branches.forEach((branch, i) => visit(branch, i, ''));
+  const names = branches.map((branch) => branch.name);
+  return {
+    labels,
+    labelTitle: 'Path',
+    slices: false,
+    structure: { kind: 'branch', names, indices },
+    columns: [{ name: 'Value', values: weights }],
+    count: branches.length,
+    save(chart, _, values) {
+      let i = 0;
+      function update(node: HierarchyNode): HierarchyNode {
+        if (node.children) return { ...node, children: node.children.map(update) };
+        return { ...node, value: values[0]![i++]! };
+      }
+      write(chart, update(root));
+    },
+    add(chart, values) {
+      const n = nextNumber(names, 'Group ');
+      const branch = root.children?.some((node) => node.children)
+        ? { name: 'Group ' + n, children: [{ name: 'Item ' + n, value: values[0]! }] }
+        : { name: 'Group ' + n, value: values[0]! };
+      write(chart, { name: root.children ? root.name : 'Root', children: [...branches, branch] });
+    },
+    remove(chart, index) {
+      if (branches.length > 1)
+        write(chart, { name: root.name, children: branches.filter((_, i) => i !== index) });
+    },
+  };
+}
+
+function flowGrid(data: SankeyData, write: (chart: Preview, data: SankeyData) => void): Grid {
+  const { nodes, links } = data;
+  const names = nodes.map((node) => node.name ?? node.id);
+  const indices = new Map(nodes.map((node, i) => [node.id, i]));
+  return {
+    labels: links.map(
+      ({ source, target }) => names[indices.get(source)!] + ' → ' + names[indices.get(target)!],
+    ),
+    labelTitle: 'Flow',
+    slices: false,
+    structure: { kind: 'flow', names, indices: links.map((link) => indices.get(link.source)!) },
+    count: links.length,
+    columns: [{ name: 'Weight', values: links.map((link) => link.value) }],
+    save(chart, _, values) {
+      const next = links.map((link, i) => ({ ...link, value: values[0]![i]! }));
+      write(chart, { nodes, links: next });
+    },
+    add(chart, values) {
+      // A fresh destination cannot introduce a cycle. Prefer an existing junction.
+      const inputs = new Set(links.map((link) => link.target));
+      const source =
+        links.find((link) => inputs.has(link.source))?.source ?? links[0]?.source ?? 'Source';
+      const target =
+        'Node ' +
+        nextNumber(
+          nodes.map((node) => node.id),
+          'Node ',
+        );
+      write(chart, {
+        nodes: [...(nodes.length ? nodes : [{ id: source }]), { id: target }],
+        links: [...links, { source, target, value: values[0]! }],
+      });
+    },
+    remove(chart, index) {
+      if (links.length <= 1) return;
+      const next = links.filter((_, i) => i !== index);
+      const connected = new Set(next.flatMap((link) => [link.source, link.target]));
+      write(chart, { nodes: nodes.filter((node) => connected.has(node.id)), links: next });
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
+  const single = series.length === 1 ? series[0] : undefined;
+  if (single?.type === 'treemap' || single?.type === 'sunburst')
+    return treeGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'sankey')
+    return flowGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
   if (series.some((s) => s.type === 'boxplot'))
     return boxplotGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'gauge')) return gaugeGrid(options, asSeries(options).series);
@@ -887,6 +997,7 @@ export function dataGrid(options: Options): Grid | undefined {
   const first = series[0]!.data;
   if (
     !first ||
+    !('length' in first) ||
     !series.every(
       (s) =>
         s.type !== 'pie' &&
@@ -896,6 +1007,9 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'waterfall' &&
         s.type !== 'boxplot' &&
         s.type !== 'gauge' &&
+        s.type !== 'treemap' &&
+        s.type !== 'sunburst' &&
+        s.type !== 'sankey' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -910,7 +1024,7 @@ export function dataGrid(options: Options): Grid | undefined {
       : (options.labels ?? first.map((_, i) => String(i)));
   const columns: Column[] = [];
   for (const item of series) {
-    if (points !== Array.isArray(item.data![0])) return;
+    if (points !== Array.isArray((item.data as PointData)[0])) return;
     if (points && !(item.data as PointData).every(([x], i) => x.valueOf() === labels[i]!.valueOf()))
       return;
     columns.push({
@@ -957,6 +1071,9 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'candlestick' ||
               s.type === 'waterfall' ||
               s.type === 'boxplot' ||
+              s.type === 'treemap' ||
+              s.type === 'sunburst' ||
+              s.type === 'sankey' ||
               s.type === 'gauge' ||
               s.encode
             )
@@ -1046,6 +1163,10 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
 
 export function randomValues(grid: Grid, range: Example['range'], index?: number): NumericData {
   const { min, max, sample, source } = sampler(grid, range, index);
+  if (grid.structure) {
+    const weight = () => Math.max(1, sample());
+    return index === undefined ? [weight()] : source.values.map(weight);
+  }
   if (grid.slices && index === undefined) return [sample()];
   const values = source.values.map((v) => (v === null ? null : sample()));
   // Signed examples should still illustrate both directions after a random draw.
@@ -1087,7 +1208,8 @@ export function pointStore(
   example?: Example,
 ): PointStore | undefined {
   const grid = dataGrid(options);
-  if (!grid || grid.slices || grid.labels.length < 2 || grid.labels.length > 60) return;
+  if (!grid || grid.slices || grid.structure || grid.labels.length < 2 || grid.labels.length > 60)
+    return;
   if (grid.columns.some((c) => c.values.length !== grid.labels.length)) return;
   // The slider restores numeric columns only. Preserve extra fields on custom records.
   for (const s of options.series ?? [options]) {

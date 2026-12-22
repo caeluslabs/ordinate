@@ -1,4 +1,5 @@
 import { createAnimator, shouldAnimate } from '../animate/reconciler.js';
+import { bindInspection } from '../adapter/inspection.js';
 import { bindZoom } from '../adapter/zoom.js';
 import { applyZoomRanges, changeView, viewRanges } from '../chart/viewport.js';
 import { createStreamStore } from '../data/stream.js';
@@ -11,6 +12,12 @@ import { indexTooltip, resolveTooltip } from '../chart/tooltip.js';
 
 export type { Registration } from '../api/ordinate-api.js';
 
+export const axisPointer: Registration = /* @__PURE__ */ builtin('component', 'axisPointer', {
+  bindInspection,
+});
+export const brush: Registration = /* @__PURE__ */ builtin('component', 'brush', {
+  bindInspection,
+});
 export const animate: Registration = /* @__PURE__ */ builtin('component', 'animate', {
   createAnimator,
   shouldAnimate,

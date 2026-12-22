@@ -55,6 +55,16 @@
         "default": "./dist/components.cjs"
       }
     },
+    "./webgl": {
+      "import": {
+        "types": "./dist/webgl.d.ts",
+        "default": "./dist/webgl.js"
+      },
+      "require": {
+        "types": "./dist/webgl.d.cts",
+        "default": "./dist/webgl.cjs"
+      }
+    },
     "./renderers": {
       "import": {
         "types": "./dist/renderers.d.ts",

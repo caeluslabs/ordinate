@@ -99,6 +99,7 @@ function geometry(node: SceneNode, attrs: Attributes) {
 /** Raw attribute values shared by the DOM adapter and the XML writer. Only the writer escapes. */
 export function svgNode(node: SceneNode, attrs: Attributes) {
   const tag = geometry(node, attrs);
+  if (node.kind === 'group' && node.id === 'data-labels') attrs['pointer-events'] = 'none';
   const style = node.style;
   const fill = style?.fill ?? (node.kind === 'group' || node.kind === 'text' ? undefined : 'none');
   if (fill !== undefined) attrs['fill'] = fill;

@@ -195,14 +195,13 @@ function SsrHydrationDemo() {
   const [mountKey, setMountKey] = useState(1);
 
   const options = useMemo(
-    () =>
-      defineOptions({
-        type: 'bar',
-        locale: 'en-US',
-        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-        data: [38, 64, 52, 81, 73],
-        axes: { y: { min: 0, max: 100 } },
-      }),
+    () => ({
+      type: 'bar' as const,
+      locale: 'en-US',
+      labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      data: [38, 64, 52, 81, 73],
+      axes: { y: { min: 0, max: 100 } },
+    }),
     [],
   );
 

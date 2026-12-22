@@ -5,11 +5,11 @@ import type { Registration } from './registry.js';
 import { identity, type BuiltinIdentity } from './builtin.js';
 
 export const BUILTIN_SERIES_TYPES: readonly string[] = /* @__PURE__ */ words(
-  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall boxplot gauge',
+  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall boxplot gauge treemap sunburst sankey',
 );
 
 const BUILTIN_COMPONENTS: readonly string[] = /* @__PURE__ */ words(
-  'animate zoom stream tooltip a11y legend axis title annotations',
+  'animate axisPointer brush zoom stream tooltip a11y legend axis title annotations',
 );
 
 /** Only Chart.use reserves built-in IDs; standalone registries remain independent. */
@@ -19,7 +19,7 @@ export function validateBuiltinRegistration({ kind, id, definition }: Registrati
       ? BUILTIN_SERIES_TYPES.includes(id)
       : kind === 'component'
         ? BUILTIN_COMPONENTS.includes(id)
-        : kind === 'renderer' && (id === 'canvas' || id === 'svg');
+        : kind === 'renderer' && (id === 'canvas' || id === 'svg' || id === 'webgl');
   if (!isReserved) return;
   const marker = (definition as { [identity]?: BuiltinIdentity } | null | undefined)?.[identity];
   if (marker?.key !== `${kind}:${id}` || marker.definition !== definition) {

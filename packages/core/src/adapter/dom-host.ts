@@ -1,3 +1,4 @@
+import type { bindInspection, Inspection } from './inspection.js';
 import type { bindZoom } from './zoom.js';
 import type { ViewGesture } from '../chart/viewport.js';
 import type { NormalizedZoom } from '../normalize/types.js';
@@ -39,6 +40,7 @@ type OverlayComponent<State> = {
  * ARIA overlays, font loading) inside `src/adapter/` so `Chart` and everything above it stay DOM-free.
  */
 export interface ZoomBindingOptions {
+  readonly brush?: boolean;
   readonly touchAction?: string;
   readonly getAxes?: () => ReadonlyMap<string, { readonly position: string }> | undefined;
   readonly onGestureStart?: () => void;
@@ -50,6 +52,7 @@ export interface HostEnvironment {
   measure(fallbackAspectRatio?: number, minHeight?: number): { width: number; height: number };
   observeResize(callback: () => void): () => void;
   observeDpr?(callback: () => void): () => void;
+  bindInspection?(config: Inspection): ReturnType<typeof bindInspection>;
   bindZoom?(
     zoom: NormalizedZoom,
     inside: (x: number, y: number) => boolean,
@@ -191,6 +194,15 @@ export function createBrowserHost(
         dpRo?.disconnect();
         window.removeEventListener?.('resize', check);
       };
+    },
+    bindInspection(config) {
+      ensureRelativePosition();
+      return registry
+        .require<{ bindInspection: typeof bindInspection }>(
+          'component',
+          config.options.brush ? 'brush' : 'axisPointer',
+        )
+        .bindInspection(el, localPoint, config);
     },
     bindZoom(...args) {
       return registry

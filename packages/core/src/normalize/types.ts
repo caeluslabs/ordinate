@@ -124,6 +124,7 @@ export type NormalizedDataSource =
 export interface NormalizedSeries {
   readonly id: string;
   readonly explicitId: boolean;
+  readonly dataLabels?: boolean;
   readonly name?: string;
   readonly heatmap?: {
     readonly min: number;
@@ -183,6 +184,8 @@ export interface NormalizedSeries {
 }
 
 export interface CanonicalOptions {
+  readonly axisPointer?: 'x' | 'y' | 'cross';
+  readonly brush?: 'x' | 'y' | 'xy';
   readonly mode: 'shorthand' | 'canonical';
   readonly title?: NormalizedTitle;
   readonly subtitle?: NormalizedTitle;
@@ -203,7 +206,7 @@ export interface CanonicalOptions {
 }
 
 export interface NormalizedInit {
-  readonly renderer: 'canvas' | 'svg';
+  readonly renderer: 'canvas' | 'svg' | 'webgl';
   readonly width: number | 'auto';
   readonly height: number | 'auto';
   readonly devicePixelRatio?: number;

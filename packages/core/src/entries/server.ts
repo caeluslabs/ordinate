@@ -4,6 +4,8 @@ import type {
   CandlestickDatum,
   ChartOptions,
   FullOptions,
+  HierarchyNode,
+  SankeyData,
   GaugeData,
   NumericData,
   OrdinateError as OrdinateErrorContract,
@@ -30,6 +32,8 @@ type InferData<Row> = {
     | readonly WaterfallItem[]
     | readonly (readonly number[])[]
     | readonly BoxplotSummary[]
+    | HierarchyNode
+    | SankeyData
     | GaugeData;
 };
 import { compileSceneCore } from '../compile/compile-scene-core.js';
@@ -47,6 +51,9 @@ import {
   bar,
   boxplot,
   candlestick,
+  treemap,
+  sunburst,
+  sankey,
   gauge,
   heatmap,
   histogram,
@@ -63,6 +70,9 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   bar,
   boxplot,
   candlestick,
+  treemap,
+  sunburst,
+  sankey,
   gauge,
   heatmap,
   histogram,

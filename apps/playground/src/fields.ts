@@ -123,6 +123,11 @@ export function renderTable(
                         : grid.columns.every((c) => c.percentStack)
                           ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
                           : 'Edit a cell to update the chart. Leave a value blank for a gap.';
+  if (grid.structure)
+    note.textContent =
+      grid.structure.kind === 'flow'
+        ? 'Edit positive link weights. Add or remove one flow at a time.'
+        : 'Edit leaf values. Add or remove one top-level branch at a time.';
   const table = document.createElement('table');
   table.setAttribute('aria-label', 'Edit chart data');
   const header = table.createTHead().insertRow();
@@ -144,7 +149,7 @@ export function renderTable(
           : column.name + ' · ' + column.coordinate
         : column.name + (column.percent ? ' (%)' : ''),
     );
-    if (!grid.slices) {
+    if (!grid.slices && !grid.structure) {
       const index = column.dataset ?? i;
       if (!grid.heatmap) h.prepend(dot(palette[index % palette.length]!));
       if (
@@ -168,7 +173,11 @@ export function renderTable(
       const original = grid.labels[i]!;
       const label =
         original instanceof Date ? original.toISOString().slice(0, 19) : String(original);
-      if (!hideLabels) {
+      if (grid.structure) {
+        const cell = row.insertCell();
+        cell.className = 'structure-label';
+        cell.append(dot(palette[grid.structure.indices[i]! % palette.length]!), label);
+      } else if (!hideLabels) {
         const field = inputField(grid.labelTitle + ' ' + (i + 1), label, (input) => {
           const text = input.value.trim();
           if (!text) throw new Error('Enter a label.');
@@ -225,15 +234,22 @@ export function renderTable(
               grid.candlestick ||
               grid.boxplot ||
               grid.gauge ||
+              grid.structure ||
               hideLabels
                 ? numberValue(raw)
                 : null;
             if (
-              (grid.slices || grid.radar || column.percentStack || column.coordinate === 'Size') &&
+              (grid.slices ||
+                grid.structure?.kind === 'branch' ||
+                grid.radar ||
+                column.percentStack ||
+                column.coordinate === 'Size') &&
               number !== null &&
               number < 0
             )
               throw new Error('Enter a positive value or zero.');
+            if (grid.structure?.kind === 'flow' && number !== null && number <= 0)
+              throw new Error('Enter a positive link weight.');
             edits.cell(input, i, j, number !== null && column.percent ? number / 100 : number);
           },
         );
@@ -321,7 +337,13 @@ export function renderPalette(
         : i === colors.length - 1
           ? 'Highest'
           : 'Band ' + index
-      : String((grid?.slices ? grid.labels[i] : datasets?.[i]?.name) ?? 'Color ' + index);
+      : String(
+          (grid?.structure
+            ? grid.structure.names[i]
+            : grid?.slices
+              ? grid.labels[i]
+              : datasets?.[i]?.name) ?? 'Color ' + index,
+        );
     row.append(picker, label, text);
     list.append(row);
   });

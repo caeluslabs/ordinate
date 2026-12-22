@@ -13,6 +13,12 @@ interface CartesianEncode {
 /** A validated series, after shorthand and positional data were normalized to named fields. */
 export type SeriesSpec =
   | {
+      type: 'treemap' | 'sunburst' | 'sankey';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
       type: 'heatmap';
       encode: CartesianEncode & { color: string };
       stack?: never;

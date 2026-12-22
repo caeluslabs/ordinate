@@ -529,7 +529,11 @@ export function createDisplay(
       typeof setting === 'boolean'
         ? setting
         : heatmap || pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
-    grid.parentElement!.hidden = pie || heatmap || gauge;
+    grid.parentElement!.hidden =
+      pie ||
+      heatmap ||
+      gauge ||
+      all.some((s) => s.type === 'treemap' || s.type === 'sunburst' || s.type === 'sankey');
     grid.checked = radar
       ? options.radar?.grid !== false
       : options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);

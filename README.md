@@ -123,6 +123,86 @@ Scroll over the plot or pinch to zoom. Drag to pan and double-click to reset. Wi
 
 For modular builds, import `zoom` from `@caelushq/ordinate/components` and register it with `Chart.use([zoom])` alongside the series and renderer.
 
+### Data labels, crosshairs and brush selection
+
+```ts
+const chart = new Chart('#sales', {
+  type: 'bar',
+  labels: ['Jan', 'Feb', 'Mar'],
+  data: [100, 200, 150],
+  dataLabels: true,
+  axisPointer: 'cross',
+  brush: 'x',
+});
+
+chart.on('brush', ({ bounds, items }) => {
+  console.log(
+    bounds,
+    items.map(({ seriesId, key }) => [seriesId, key]),
+  );
+});
+
+const csv = await chart.export('csv');
+const rows = JSON.parse(await chart.export('json'));
+```
+
+Set `dataLabels: true` on individual bar, line, scatter or pie series. Labels that would overlap are skipped. Labels appear in image exports and server SVG.
+
+On charts with Cartesian axes, `axisPointer` draws a vertical guide for `'x'`, a horizontal guide for `'y'` or both for `'cross'`. Drag to select along `'x'`, `'y'` or both (`'xy'`). When panning is enabled, use Shift-drag to select. Press Escape to clear. With `/core`, register the enabled components from `@caelushq/ordinate/components` using `Chart.use([axisPointer, brush])`.
+
+The `brush` event (React `onBrush`) reports chart-relative bounds in CSS pixels and the `seriesId`, `dataIndex` and `key` of each enclosed datum. Clearing sends `bounds: null` and an empty list. A layout change resets the overlay. Brushing leaves the visible data unchanged.
+
+### Downloading visible data
+
+Both data formats return a promise for a string. Each row includes `seriesId`, `seriesName`, `dataIndex`, `key`, `value` and the series' encoded channels, such as `x` and `y` or a pie slice's `label`. Dates use ISO strings. CSV quotes fields as needed and prefixes formula-like strings with an apostrophe.
+
+Exports include data whose anchor falls inside the visible plot, including line samples skipped by visual decimation. They exclude hidden series and slices, missing marks, expired stream samples and unrelated record fields. Hierarchy charts export visible leaves or sectors. Sankey exports node totals. The playground download menu saves either format directly.
+
+### Hierarchies and flows
+
+```ts
+const data = {
+  name: 'Sales',
+  children: [
+    { name: 'Retail', value: 35 },
+    {
+      name: 'Online',
+      children: [
+        { name: 'Web', value: 45 },
+        { name: 'App', value: 20 },
+      ],
+    },
+  ],
+};
+new Chart('#areas', { type: 'treemap', data });
+new Chart('#rings', { type: 'sunburst', data });
+
+new Chart('#flows', {
+  type: 'sankey',
+  data: {
+    nodes: [
+      { id: 'solar', name: 'Solar' },
+      { id: 'grid', name: 'Grid' },
+    ],
+    links: [{ source: 'solar', target: 'grid', value: 80 }],
+  },
+});
+```
+
+Give each branch at least one child and each leaf a finite nonnegative value. Sankey links must have positive weights, refer to unique node IDs and form an acyclic graph. Every node needs a link. Keep each family in its own chart and supply data on the series. The three series are available individually from `@caelushq/ordinate/series`.
+
+### WebGL for dense scatter plots
+
+```ts
+import { webgl } from '@caelushq/ordinate/webgl';
+
+Chart.use(webgl);
+const points = Array.from({ length: 100_000 }, (_, i) => [i, Math.sin(i / 20)] as const);
+new Chart('#cloud', { type: 'scatter', data: points, animation: false }, { renderer: 'webgl' });
+```
+
+Register WebGL explicitly even with the root entry. This hybrid adapter batches solid circular markers with WebGL 2 and uses Canvas 2D for compositing, text, paths, outlined markers and raster exports. It reports an error if WebGL 2 is unavailable. Performance depends on the device and marker styles. The default remains Canvas.
+
 ### Heatmaps
 
 Use one series per row. Shared labels run left to right, and rows follow the series order.
@@ -266,7 +346,7 @@ The contract lives in [`packages/core/src/api`](packages/core/src/api) and is ch
 
 ## Design in one paragraph
 
-Chart types are compositions of marks, coordinates and adjustments, not classes. The Canvas and SVG adapters and the SVG exporter draw from the same renderer-independent scene. Zero runtime dependencies.
+Chart types are compositions of marks, coordinates and adjustments, not classes. Canvas, live SVG, optional WebGL and the SVG exporter draw from the same renderer-independent scene. Zero runtime dependencies.
 
 ## Status
 
@@ -274,18 +354,18 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
 - [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (all 13 series: `bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
-- [x] `Chart` controller, microtask scheduler, Canvas 2D and live SVG adapters, browser host, SVG/raster export
+- [x] End-to-end headless pipeline: normalization, composition model (all 16 series: `bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`, `treemap`, `sunburst`, `sankey`), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] `Chart` controller, microtask scheduler, Canvas 2D, live SVG and optional WebGL adapters, browser host, SVG/raster and CSV/JSON export
 - [x] Interactive tooltip, interactive legend toggling, zoom/pan, streaming (`stream` + `chart.append()`), and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
 - [x] Accessibility (`aria` attributes, keyboard traversal, optional `dataTable`) & web-font reload invalidation (`document.fonts.ready`)
 - [x] Automated Chromium, Firefox and WebKit suite (`e2e/*.spec.ts`, CI `browser` job: full suite on Chromium; engine specs on WebKit (PRs) and Firefox (main))
 - [x] npm distribution with ESM, CJS and declaration files
 - [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmarks (including streaming stress, 30-min memory soak, and zoom/pan FPS)
-- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
+- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
-- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 26 interactive examples)
+- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 29 interactive examples in this checkout)
 - [ ] additional A5 chart families
 
 ## Development
@@ -312,7 +392,11 @@ pnpm --filter playground dev    # live Chart demos in the browser
 
 For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. For precompressed delivery, serve the `.br` or `.gz` copy at the same JavaScript URL when the client accepts it. Set `Content-Encoding` to `br` or `gzip` respectively. Serve the original file without that header for clients that accept neither. Use `Content-Type: text/javascript` and `Vary: Accept-Encoding` for all variants. Use a single copy of the library on the page so registrations share the same chart class.
 
-Open any of the 26 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
+Open any of the 29 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
+
+In **Treemap** and **Sunburst**, the Data tab shows each leaf's path and value. Add or remove a top-level branch with the dataset buttons. In **Sankey**, the buttons add or remove a flow. Removing a flow also removes nodes left without connections. **Randomize data** changes weights while keeping the current structure.
+
+In **Treemap** and **Sunburst**, the Data tab shows each leaf's path and value. Add or remove a top-level branch with the dataset buttons. In **Sankey**, the buttons add or remove a flow. Removing a flow also removes nodes left without connections. **Randomize data** changes weights while keeping the current structure.
 
 In **Basic scatter** and **Multiple scatter**, edit X and Y separately for each dataset. Change the marker shape below the plot and adjust point radius and opacity under **Display**. In **Bubble**, edit Orders to resize a bubble and use **Max radius** to scale the whole chart. In **Radar**, edit the scores and set **Scale maximum** under **Display**. Clear the field to restore automatic scaling.
 
@@ -333,7 +417,7 @@ Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package
 packages/core/       @caelushq/ordinate (src/adapter, animate, api, chart, compile, data,
                      diagnostics, layout, model, normalize, registry, scales, scene, scheduler,
                      text, theme)
-apps/playground/     Searchable chart gallery with live demos, copyable code and SVG/PNG export
+apps/playground/     Searchable chart gallery with live demos, copyable code and SVG/PNG/CSV/JSON export
 docs/design/         contract, architecture, v0.4 amendments
 docs/decisions/      short architecture decision records (ADRs)
 scripts/             bundle checks, headless/browser benchmarks and pixel regressions

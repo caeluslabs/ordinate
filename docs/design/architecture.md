@@ -14,7 +14,7 @@ Public API (shorthand | canonical)                  src/api                    �
                 Scene IR                            scene ✓ types, toSvg, hitTest
                   Reconciler / animator             animate ✓ (easing, stagger, reduced motion)
                     Graphics adapter                adapter ✓ contract, browser host
-                      Canvas (own) ✓ | SVG live ✓ | ZRender, WebGL (optional, later)
+                      Canvas (own) ✓ | SVG live ✓ | WebGL 2 (optional) ✓ | ZRender (later)
 
 Cross-cutting: registry ✓ · diagnostics ✓ · text measurement ✓ · theme resolution ✓ · Chart controller ✓
 ```

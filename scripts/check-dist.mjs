@@ -53,7 +53,10 @@ const PUBLIC_ENTRIES = [
       'radar',
       'rangeArea',
       'rangeBar',
+      'sankey',
       'scatter',
+      'sunburst',
+      'treemap',
       'waterfall',
     ],
   },
@@ -64,6 +67,8 @@ const PUBLIC_ENTRIES = [
       'animate',
       'annotations',
       'axis',
+      'axisPointer',
+      'brush',
       'legend',
       'stream',
       'title',
@@ -71,6 +76,7 @@ const PUBLIC_ENTRIES = [
       'zoom',
     ],
   },
+  { name: 'webgl', exports: ['webgl'] },
   { name: 'renderers', exports: ['canvas', 'svg'] },
   {
     name: 'server',
@@ -131,6 +137,13 @@ const checker = program.getTypeChecker();
 function declaredValueExports(path) {
   const file = program.getSourceFile(fileURLToPath(new URL(path, coreDir)));
   const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(file));
+  if (path.startsWith('dist/index.')) {
+    const registry = exports.find((symbol) => symbol.name === 'SeriesTypeRegistry');
+    assert.ok(registry, path + ' missing family registry');
+    const type = checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(registry));
+    for (const family of ['sankey', 'sunburst', 'treemap'])
+      assert.ok(type.getProperty(family), path + ' missing ' + family);
+  }
   return exports
     .filter((symbol) => {
       if (!(symbol.flags & ts.SymbolFlags.Alias)) return symbol.flags & ts.SymbolFlags.Value;
@@ -394,6 +407,22 @@ const svgOnlyCode = svgOnly.outputFiles[0].text;
 assert.ok(svgOnlyCode.includes('function createSvgAdapter'));
 assert.ok(svgOnlyCode.includes('function toSvg'));
 assert.ok(!svgOnlyCode.includes('function createCanvasAdapter'));
+assert.ok(!svgOnlyCode.includes('function createWebGLAdapter'));
+
+const webglOnly = await buildVirtual(
+  `
+  import { Chart } from '@caelushq/ordinate/core';
+  import { scatter } from '@caelushq/ordinate/series';
+  import { webgl } from '@caelushq/ordinate/webgl';
+  Chart.use([scatter, webgl]);
+  new Chart('#c', { type: 'scatter', data: [[1, 2]] }, { renderer: 'webgl' });
+  `,
+  false,
+);
+const webglCode = webglOnly.outputFiles[0].text;
+assert.ok(webglCode.includes('function createWebGLAdapter'));
+assert.ok(!webglCode.includes('function createSvgAdapter'));
+assert.ok(!webglCode.includes('function createCanvasAdapter'));
 
 // Consumer fixtures retain identical Chart usage and differ only in explicit registrations.
 const modular = (series, components = []) => {
@@ -442,6 +471,8 @@ for (const [name, source] of Object.entries(fixtures)) {
   const unminified = (await buildVirtual(source, false)).outputFiles[0].text;
   assert.equal(unminified.includes('function buildTransitionPlan'), name === 'root', name);
   assert.ok(!unminified.includes('function makeLazyArrayView'), name);
+  assert.ok(!unminified.includes('function createWebGLAdapter'), name);
+  assert.equal(unminified.includes('function bindInspection'), name === 'root', name);
   const result = await buildVirtual(source, true);
   const code = result.outputFiles[0].contents;
   const gzip = gzipSync(code, { level: 9 }).length;
@@ -464,6 +495,8 @@ for (const [name, source] of Object.entries(fixtures)) {
 const componentReport = {};
 for (const component of [
   'axis',
+  'axisPointer',
+  'brush',
   'legend',
   'title',
   'annotations',
@@ -487,6 +520,10 @@ for (const component of [
   ]) {
     assert.equal(code.includes(marker), component === name, `${component}: unexpected ${marker}`);
   }
+  assert.equal(
+    code.includes('function bindInspection'),
+    component === 'brush' || component === 'axisPointer',
+  );
   const minified = await buildVirtual(source, true);
   const bytes = minified.outputFiles[0].contents;
   const inputs = Object.values(minified.metafile.outputs).flatMap((output) =>

@@ -3510,3 +3510,70 @@ it.each(['linear', 'time'] as const)(
     }
   },
 );
+
+describe('visible data export and labels', () => {
+  it('exports only visible anchors and encoded fields, preserving source indices', async () => {
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'scatter',
+        id: 's',
+        name: 'Points',
+        zoom: true,
+        data: [
+          { x: 0, y: 1, secret: 'private' },
+          { x: 1, y: 5, secret: 'hidden' },
+          { x: 2, y: 3, secret: 'more' },
+        ],
+        encode: { x: 'x', y: 'y' },
+      },
+      undefined,
+      createFakeEnv(),
+    );
+    chart.setZoom({ x: [0.5, 1.5] });
+    expect(JSON.parse(await chart.export('json'))).toEqual([
+      { seriesId: 's', seriesName: 'Points', dataIndex: 1, key: 1, value: 5, x: 1, y: 5 },
+    ]);
+    expect(await chart.export('csv')).toBe(
+      'seriesId,seriesName,dataIndex,key,value,x,y\r\ns,Points,1,1,5,1,5',
+    );
+    chart.resetZoom();
+    expect(JSON.parse(await chart.export('json'))).toHaveLength(3);
+    await expect(chart.export('csv' as never, { scale: 2 })).rejects.toMatchObject({
+      path: 'export.scale',
+    });
+    chart.dispose();
+  });
+  it('quotes CSV cells, guards formulas and keeps JSON strings intact', async () => {
+    const chart = new BuiltinChart(
+      '#c',
+      { type: 'bar', labels: ['=2+2', 'a,"b"\nnew'], data: [-1, 5], dataLabels: true },
+      undefined,
+      createFakeEnv(),
+    );
+    const csv = await chart.export('csv');
+    expect(csv).toContain("'=2+2");
+    expect(csv).toContain('"a,""b""\nnew"');
+    expect(JSON.parse(await chart.export('json'))[0].x).toBe('=2+2');
+    expect(await chart.export('svg')).toContain('font-size="11"');
+    chart.dispose();
+  });
+  it('uses the retained streaming window', async () => {
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        type: 'line',
+        data: [
+          [0, 1],
+          [1, 2],
+        ],
+        stream: { maxPoints: 2 },
+      },
+      undefined,
+      createFakeEnv(),
+    );
+    chart.append([2, 3]);
+    expect(JSON.parse(await chart.export('json'))).toMatchObject([{ value: 2 }, { value: 3 }]);
+    chart.dispose();
+  });
+});

@@ -25,6 +25,7 @@ import type {
   StreamInput,
   SvgExportOptions,
   Unsubscribe,
+  BrushEvent,
   ZoomEvent,
   ZoomRanges,
   defineOptions as defineOptionsContract,
@@ -68,6 +69,7 @@ export interface OrdinateChartProps<
   readonly onPointerLeave?: ((event: DataEvent<Row>) => void) | undefined;
   readonly onRendered?: ((event: { revision: number }) => void) | undefined;
   readonly onResize?: ((event: { width: number; height: number }) => void) | undefined;
+  readonly onBrush?: ((event: BrushEvent) => void) | undefined;
   readonly onZoom?: ((event: ZoomEvent) => void) | undefined;
   readonly onError?: ((event: { error: Error }) => void) | undefined;
   readonly onReady?: ((chart: ChartContract<Row, A, I>) => void) | undefined;
@@ -89,6 +91,7 @@ export interface OrdinateChartRef<
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): ChartContract<Row, A, I>;
   flush(): Promise<void>;
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
+  export(format: 'csv' | 'json'): Promise<string>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
 }
 
@@ -128,6 +131,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     onPointerLeave,
     onRendered,
     onResize,
+    onBrush,
     onZoom,
     onError,
     onReady,
@@ -151,6 +155,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     onPointerLeave,
     onRendered,
     onResize,
+    onBrush,
     onZoom,
     onError,
     onReady,
@@ -184,6 +189,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
       instance.on('pointerleave', (e) => handlersRef.current.onPointerLeave?.(e)),
       instance.on('rendered', (e) => handlersRef.current.onRendered?.(e)),
       instance.on('resize', (e) => handlersRef.current.onResize?.(e)),
+      instance.on('brush', (e) => handlersRef.current.onBrush?.(e)),
       instance.on('zoom', (e) => handlersRef.current.onZoom?.(e)),
       instance.on('error', (e) => handlersRef.current.onError?.(e)),
     ];
@@ -321,6 +327,7 @@ export type {
   ShorthandOptions,
   StreamInput,
   SvgExportOptions,
+  BrushEvent,
   ZoomEvent,
   ZoomRanges,
 } from '../api/ordinate-api.js';

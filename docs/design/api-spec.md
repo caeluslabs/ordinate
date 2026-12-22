@@ -41,7 +41,7 @@ const options = defineOptions({
 const performance = new Chart('#performance', options, { renderer: 'canvas' });
 ```
 
-Initial supported controllers: `bar`, `line`, `pie`. Horizontal bars, stacking, area, smoothing and donut are options, not separate controllers. Other chart families and public named datasets/factories are deferred extensions. A10 modular registrations, named themes, `@caelushq/ordinate/server`, and `@caelushq/ordinate/react` are implemented; see the [README modular example](../../README.md#modular-tree-shakable-imports) and the [React and SSR guide](../guides/react-and-ssr.md). The shared-data generic currently describes one record schema; heterogeneous series-local record inference requires a separate design. Local numeric arrays and tuples are supported, as are local named pie values. Local record data can be explicitly typed with the shared row generic. Record data requires encoding; local data takes precedence over shared data. The constructor rejects missing sources or incompatible encodings at runtime.
+See [the composition mapping](../decisions/composition-taxonomy.md) for supported series and [A13–A16](v0.4-amendments.md#a13-per-family-data-contracts-6-46) for hierarchy, flow, export, inspection and WebGL contracts. A10 modular registrations, named themes, `@caelushq/ordinate/server`, and `@caelushq/ordinate/react` are implemented; see the [README modular example](../../README.md#modular-tree-shakable-imports) and the [React and SSR guide](../guides/react-and-ssr.md). The shared-data generic currently describes one record schema; heterogeneous series-local record inference requires a separate design. Local numeric arrays and tuples are supported, as are local named pie values. Local record data can be explicitly typed with the shared row generic. Record data requires encoding; local data takes precedence over shared data. The constructor rejects missing sources or incompatible encodings at runtime.
 
 Identity: explicit series IDs must be unique. Anonymous series get deterministic internal IDs for the life of the configuration; give them explicit IDs for targeted updates. `dataKey` is a field name, not a visual channel. A series-local key overrides the chart key; local record data does not inherit the chart key unless that field is present (otherwise use an explicit local key or row index). Explicit keys must be unique, non-null strings or finite numbers. Index identity is positional, not stable after reordering. Named pie values do not imply unique identity.
 
@@ -53,7 +53,7 @@ Category axes automatically thin displayed tick labels using the measured maximu
 
 | Option | Default |
 |---|---|
-| Renderer | Canvas by default. Pass `{ renderer: 'svg' }` in the third constructor argument for live SVG. |
+| Renderer | Canvas by default. Pass `{ renderer: 'svg' }` in the third constructor argument for live SVG. Register `webgl` from `/webgl` before requesting `renderer: 'webgl'`. |
 | Theme | `light` |
 | Locale | Environment locale (set explicitly for deterministic SSR/exports) |
 | Legend | `auto`: multiple named series or meaningful pie categories |
@@ -63,7 +63,7 @@ Category axes automatically thin displayed tick labels using the measured maximu
 | Aria | On; semantic descriptions and keyboard access where supported |
 | Zoom | Off |
 
-SVG uses a CSS-pixel viewport and ignores device pixel ratio for drawing. Raster exports use the requested export scale on either renderer. With `/core`, register `svg` from `/renderers` for live SVG or SVG export and `canvas` for Canvas display.
+SVG uses a CSS-pixel viewport and ignores device pixel ratio for drawing. Raster exports use the requested export scale on all renderers. With `/core`, register `svg` from `/renderers` for live SVG or SVG export and `canvas` for Canvas display.
 
 `color` is semantic: fill for bars, stroke for lines, default sector color for pie; explicit styles override semantic color, while supported `encode.color` mappings take precedence over the constant color. On `line`, `encode.color` splits the continuous curve into contiguous colored runs preserving tangents, coloring markers and tooltip swatches per datum (see [line-color-encoding.md](../decisions/line-color-encoding.md)). Palette controls categorical colors; `style.fill` is not a line style (use `area.style`). Theme color references use `$token` or `$token/50` for 50% opacity. Token names are case-sensitive letters, numbers, hyphens and underscores, starting with a letter; opacity is 0–100 and multiplies existing alpha. `token(name, opacity)` accepts a typed token name and opacity 0–1. All color-valued options accept literal CSS colors or tokens; no CSS chart rendering is required. Raw strings need runtime validation, so module augmentation alone cannot reject misspelled token literals. Missing tokens and cycles are invalid. Inline themes and registered named themes extend `light`. Register a `ThemeRegistration` (`kind: 'theme'`, a non-empty trimmed `id`, and `definition: ThemeOptions`) with `Chart.use` before selecting the ID; root, `/core` and `/all` share registrations. `light` and `dark` are reserved. Registration validates token references, palettes and options eagerly and snapshots the definition. Chart-level `palette` overrides the theme palette. Unknown names fail with suggestions; injected registries remain isolated. Named themes do not inherit other named themes.
 
@@ -79,6 +79,8 @@ const off = performance.on('click', { series: 'revenue' }, e => console.log(e.da
 await performance.flush();
 const png = await performance.export('png', { scale: 2 }); // Blob
 const svg = await performance.export('svg'); // string
+const csv = await performance.export('csv'); // visible rows with a header
+const json = await performance.export('json'); // serialized array of visible rows
 off();
 performance.dispose();
 ```
@@ -88,7 +90,7 @@ performance.dispose();
 - `getOption()`: return a detached configuration snapshot in the public shape (shorthand or canonical), without transient view state or materialized defaults. Data and function references may be shared; treat them as immutable.
 - `on(event, handler)` / `on(event, {series, key?}, handler)`: return an idempotent unsubscribe function. Scope is available for data events; static series IDs are checked when inferred. `datum` can be a row, positional value, tuple or named pie value; `key` is the actual identity value. Use explicit wider ID generics for dynamically added IDs. Runtime rejects invalid scope references when registered. Handler failures must not interrupt other subscribers.
 - `resize(): this`: remeasure host and schedule layout. `flush(): Promise<void>` waits for the current scheduled revision to commit; it does not wait for animation completion. Updates after the call are not part of the barrier. Reject on render error or disposal before commit.
-- `export(format, options)`: asynchronous; flush pending updates and export the committed final target scene, not an intermediate animation frame. PNG/JPEG/WebP return `Blob`; SVG returns vector markup `string`. Raster scale defaults to 1, quality is optional for JPEG/WebP. Reject unsupported formats, unavailable encoders or unsupported renderer features rather than silently returning another format. SVG export must replay the independent scene, not embed a screenshot as a substitute for vectors.
+- `export(format, options)`: asynchronous; flush pending updates and export the committed final target scene, not an intermediate animation frame. PNG/JPEG/WebP return `Blob`; SVG returns vector markup `string`. CSV and JSON return visible data as strings without image options. Raster scale defaults to 1, quality is optional for JPEG/WebP. Reject unsupported formats, unavailable encoders or unsupported renderer features rather than silently returning another format. SVG export must replay the independent scene, not embed a screenshot as a substitute for vectors.
 - When an exported SVG is inlined in a page, style its root with a direct-child selector such as `.container > svg`; broader descendant selectors can also match the nested SVG viewports used for plot clipping.
 - `dispose(): void`: idempotently stop scheduling/animations, disconnect observers/listeners, release graphics and reject outstanding work that cannot complete. Unsubscribe remains safe. Other instance operations after disposal are invalid.
 

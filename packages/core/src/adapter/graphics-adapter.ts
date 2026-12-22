@@ -3,7 +3,7 @@ import type { HitResult } from '../scene/hit-test.js';
 import type { TextMeasurer } from '../text/measurer.js';
 
 export interface AdapterInit {
-  readonly renderer: 'canvas' | 'svg';
+  readonly renderer: 'canvas' | 'svg' | 'webgl';
   readonly width: number;
   readonly height: number;
   readonly devicePixelRatio: number;

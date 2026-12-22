@@ -18,6 +18,9 @@
 | Public options                           | Marks             | Coordinate               | Adjustments                                      |
 | ---------------------------------------- | ----------------- | ------------------------ | ------------------------------------------------ |
 | `bar`                                    | rect              | cartesian                | `dodge` when other unstacked bars share the axis |
+| `treemap`                                | rect              | cartesian                | recursive partition by subtree weight            |
+| `sunburst`                               | arc               | polar                    | weighted angles, one ring per level              |
+| `sankey`                                 | area, rect        | cartesian                | topological layers and proportional flows        |
 | `bar`, `orientation: 'horizontal'`       | rect              | cartesian, transpose     | as above                                         |
 | `bar`, `stack`                           | rect              | cartesian                | `stack` by category                              |
 | `bar`, `stack`, `stackMode: 'percent'`   | rect              | cartesian                | `stack` (percent) by category                    |

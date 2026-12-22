@@ -164,6 +164,11 @@ export function createEditor(
       : grid?.slices
         ? 'Add a slice in the next palette color'
         : 'Add a dataset in the next palette color';
+    if (grid?.structure) {
+      const item = grid.structure.kind === 'branch' ? 'top-level branch' : 'flow';
+      action('add').title = 'Add a ' + item;
+      action('remove').title = 'Remove the last ' + item;
+    }
     // A categorical palette cannot represent the ordered heatmap scale.
     action('contrast-colors').hidden = Boolean(grid?.heatmap);
     action('default-colors').disabled = !options.palette;

@@ -35,7 +35,7 @@ function mergeObject(base: AnyRow, patch: AnyRow): AnyRow {
       delete out[key];
       continue;
     }
-    if (isPlainObject(val) && isPlainObject(out[key])) {
+    if (key !== 'data' && isPlainObject(val) && isPlainObject(out[key])) {
       out[key] = mergeObject(out[key] as AnyRow, val);
     } else {
       out[key] = cloneOptionSnapshot(val, key);

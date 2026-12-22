@@ -60,6 +60,7 @@ interface TooltipSeriesMeta extends ReturnType<typeof markFields> {
 }
 
 export interface TooltipGeometry {
+  readonly suppressGuide?: boolean;
   readonly enabled: boolean;
   readonly mode: 'item' | 'axis';
   readonly horizontal: boolean;
@@ -183,6 +184,7 @@ export function indexTooltip(
 
   return {
     enabled: options.tooltip.enabled,
+    suppressGuide: !!options.axisPointer,
     mode,
     horizontal,
     width: scene.width,
@@ -341,7 +343,7 @@ export function resolveTooltip(
       horizontal ? coord : y,
       anchorIndices,
       firstAi,
-      guide,
+      index.suppressGuide ? undefined : guide,
       onError,
     );
   }
