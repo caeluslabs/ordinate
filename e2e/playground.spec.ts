@@ -703,7 +703,7 @@ test.describe('Playground gallery', () => {
           await test.step(example.title, async () => {
             const options = example.options();
             const count =
-              options.type === 'pie'
+              options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar'
                 ? options.data.length
                 : options.type === 'sankey'
                   ? options.data.nodes.length
@@ -722,7 +722,7 @@ test.describe('Playground gallery', () => {
             const add = card.getByRole('button', { name: 'Add dataset' });
             await randomize.click();
             await expect.poll(restored).toBe(false);
-            if (example.category === 'Flow') {
+            if (options.type === 'sankey') {
               for (const name of ['Node 6', 'Node 7']) {
                 await add.click();
                 await expect(card.locator('.structure-label').last()).toContainText(name);

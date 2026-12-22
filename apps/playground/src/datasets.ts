@@ -976,7 +976,11 @@ function flowGrid(data: SankeyData, write: (chart: Preview, data: SankeyData) =>
 }
 
 export function dataGrid(options: Options): Grid | undefined {
-  if (options.type === 'pie' && !options.encode) return pieGrid(options.data, options.labels);
+  if (
+    (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
+    !options.encode
+  )
+    return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
   const single = series.length === 1 ? series[0] : undefined;
   if (single?.type === 'treemap' || single?.type === 'sunburst')

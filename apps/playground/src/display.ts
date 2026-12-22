@@ -533,7 +533,14 @@ export function createDisplay(
       pie ||
       heatmap ||
       gauge ||
-      all.some((s) => s.type === 'treemap' || s.type === 'sunburst' || s.type === 'sankey');
+      all.some(
+        (s) =>
+          s.type === 'treemap' ||
+          s.type === 'sunburst' ||
+          s.type === 'sankey' ||
+          s.type === 'funnel' ||
+          s.type === 'polarBar',
+      );
     grid.checked = radar
       ? options.radar?.grid !== false
       : options.axes?.y?.grid !== false || Boolean(options.axes?.x?.grid);
