@@ -73,7 +73,7 @@ const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
   'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle',
 );
 const SERIES_KEYS = [
-  ...words('id name type data dataKey states dataLabels drilldown'),
+  ...words('id name type data dataKey states dataLabels drilldown draggable'),
   ...SERIES_EXTRA_KEYS,
 ];
 const COMMON_KEYS = /* @__PURE__ */ words(
@@ -584,6 +584,11 @@ export function normalizeOptionsCore(
     const drilldown = opt('drilldown', (v, fp) =>
       typeof v === 'boolean' ? v : invalidOption('Expected a boolean', fp),
     );
+    if (raw['draggable'] !== undefined && type !== 'sankey')
+      invalidOption('Draggable nodes require sankey', p('draggable'));
+    const draggable = opt('draggable', (v, fp) =>
+      typeof v === 'boolean' ? v : invalidOption('Expected a boolean', fp),
+    );
     const explicitName = opt('name', checkString);
     const color = opt('color', checkColor);
     const style = opt('style', styleChecker) as BarStyle | undefined;
@@ -787,6 +792,7 @@ export function normalizeOptionsCore(
         explicitId,
         dataLabels,
         drilldown,
+        draggable,
         name: explicitName ?? parsed.name,
         type,
         color,

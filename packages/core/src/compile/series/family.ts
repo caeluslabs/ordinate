@@ -14,6 +14,7 @@ import {
   resolveStyleColors,
   type DatumAnchor,
   type DrillTarget,
+  type LinkHitTarget,
   type SeriesCompiler,
 } from '../series-compiler.js';
 import { LABEL_FONT, middleTextNode, TAU } from './helpers.js';
@@ -218,7 +219,9 @@ export function familyCompiler(type: Family): SeriesCompiler {
       const nodes: SceneNode[] = [],
         anchors: DatumAnchor[] = [],
         texts: SceneNode[] = [],
-        drillTargets: DrillTarget[] = [];
+        drillTargets: DrillTarget[] = [],
+        linkTargets: LinkHitTarget[] = [],
+        sankeyLinks: { source: number; target: number }[] = [];
       if (
         ctx.hidden?.has(series.id) ||
         !table.rows.length ||
@@ -316,25 +319,52 @@ export function familyCompiler(type: Family): SeriesCompiler {
           let y = plot.y + (plot.height - padding * (col.length - 1) - unit * sums[level]!) / 2;
           for (const i of col) {
             const height = (rows[i]!.value / largest) * unit;
-            positions[i] = { x: plot.x + (level * (width - w)) / depth, y, width: w, height };
+            const rawX = plot.x + (level * (width - w)) / depth;
+            const drag = ctx.nodeOffsets?.get(i);
+            const px = drag ? Math.max(plot.x, Math.min(plot.x + width - w, rawX + drag[0])) : rawX;
+            const py = drag
+              ? Math.max(plot.y, Math.min(plot.y + plot.height - height, y + drag[1]))
+              : y;
+            positions[i] = { x: px, y: py, width: w, height };
             y += height + padding;
           }
         }
         const offsets = positions.map((p) => p.y);
+        let linkIndex = 0;
         rows.forEach((row, i) => {
           const p = positions[i]!;
           let y = p.y;
+          const fill = color(i);
           for (const { target, weight } of row.links) {
             const x = p.x + w,
               end = positions[target]!.x,
               mid = (end + x) / 2,
               dy = offsets[target]!,
               h = (weight / largest) * unit;
+            const id = `link-${linkIndex}`;
             nodes.push({
               kind: 'path',
+              id,
               d: `M${x} ${y}C${mid} ${y} ${mid} ${dy} ${end} ${dy}V${dy + h}C${mid} ${dy + h} ${mid} ${y + h} ${x} ${y + h}Z`,
-              style: { fill: color(i), opacity: 0.32 },
+              style: { fill, opacity: 0.32 },
             });
+            linkTargets.push({
+              seriesId: series.id,
+              linkIndex,
+              sourceIndex: i,
+              targetIndex: target,
+              sourceLabel: row.name,
+              targetLabel: rows[target]!.name,
+              value: weight,
+              color: fill,
+              x0: x,
+              y0: y,
+              x1: end,
+              y1: dy,
+              height: h,
+            });
+            sankeyLinks.push({ source: i, target });
+            linkIndex++;
             y += h;
             offsets[target] = dy + h;
           }
@@ -521,8 +551,14 @@ export function familyCompiler(type: Family): SeriesCompiler {
       return {
         nodes,
         anchors,
-        meta: { seriesId: series.id, type, states },
+        meta: {
+          seriesId: series.id,
+          type,
+          states,
+          ...(sankeyLinks.length > 0 && { sankeyLinks }),
+        },
         ...(drillTargets.length > 0 && { drillTargets }),
+        ...(linkTargets.length > 0 && { linkTargets }),
       };
     },
   };

@@ -41,8 +41,17 @@ export function compileSceneCore(
   data: DataEngineResult,
   config: CompileSceneConfig,
 ): CompiledScene {
-  const { scene, layout, theme, origins, interactionMeta, anchors, axisFormats, drillTargets } =
-    compileColumns(options, data, config);
+  const {
+    scene,
+    layout,
+    theme,
+    origins,
+    interactionMeta,
+    anchors,
+    axisFormats,
+    drillTargets,
+    linkTargets,
+  } = compileColumns(options, data, config);
   return {
     scene,
     layout,
@@ -52,6 +61,7 @@ export function compileSceneCore(
     anchors: anchorView(anchors),
     axisFormats,
     drillTargets,
+    linkTargets,
   };
 }
 
