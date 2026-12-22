@@ -95,8 +95,16 @@ export interface CompiledInteractionMeta {
   readonly series: ReadonlyMap<string, SeriesInteractionMeta>;
 }
 
+export interface DrillTarget {
+  readonly seriesId: string;
+  readonly path: readonly string[];
+  readonly bounds: Rect;
+  readonly circle?: { readonly cx: number; readonly cy: number; readonly r: number };
+}
+
 export interface SeriesCompilerContext {
   readonly previous?: SeriesCompilerResult | undefined;
+  readonly drillPath?: readonly string[];
   readonly series: NormalizedSeries;
   readonly seriesIndex: number;
   readonly table: SeriesTable;
@@ -182,6 +190,7 @@ export interface SeriesCompilerResult {
   readonly origin?: SeriesOrigin;
   readonly meta?: SeriesInteractionMeta;
   readonly legendColors?: ReadonlyArray<readonly [string, string]>;
+  readonly drillTargets?: readonly DrillTarget[];
 }
 
 export interface ChartNormalizeContext {
@@ -305,6 +314,12 @@ export interface SeriesCompiler {
   readonly type: string;
   readonly normalizer?: SeriesNormalizer;
   compile(ctx: SeriesCompilerContext): SeriesCompilerResult;
+  resolveDrill?(rows: readonly unknown[], path: readonly string[]): number;
+  nextDrill?(
+    rows: readonly unknown[],
+    currentIndex: number,
+    clickedIndex: number,
+  ): readonly string[] | null;
 }
 
 export function resolveStyleColors(
