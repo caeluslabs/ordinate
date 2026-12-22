@@ -158,6 +158,11 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
     ? layoutLegend(input.legend, box, { family, size: type?.legendSize ?? 12 }, measurer)
     : undefined;
 
+  const sliderY =
+    input.sliderHeight && input.sliderHeight > 0
+      ? reserve(box, 'bottom', input.sliderHeight + GAP) + GAP
+      : undefined;
+
   // Reserve axis bands around the plot area (multiple axes per side stack outward cleanly).
   const pendingAxes = (input.axes ?? []).map(({ id, position, labels, title }) => {
     let maxW = 0;
@@ -219,6 +224,10 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
     ...(title !== undefined && { title }),
     ...(subtitle !== undefined && { subtitle }),
     ...(legend !== undefined && { legend }),
+    ...(sliderY !== undefined &&
+      input.sliderHeight !== undefined && {
+        slider: { x: plot.x, y: sliderY, width: plot.width, height: input.sliderHeight },
+      }),
     axes,
     plot,
   };
@@ -358,6 +367,16 @@ export function layoutChart(
     legend = { position: settings.position, scope, items, ids };
   }
 
+  const hasSlider =
+    options.zoom.enabled &&
+    options.zoom.slider !== undefined &&
+    (options.zoom.axes ?? []).some((id) => {
+      const inferred = data.axes.get(id);
+      if (!inferred || inferred.type === 'category') return false;
+      const pos = options.axes[id]?.position ?? (id.startsWith('x') ? 'bottom' : 'left');
+      return horizontalAxis(pos);
+    });
+
   return {
     ...computeLayout(
       {
@@ -366,6 +385,7 @@ export function layoutChart(
         ...(options.subtitle && { subtitle: options.subtitle }),
         axes: axisInputs,
         ...(legend && { legend }),
+        ...(hasSlider && options.zoom.slider && { sliderHeight: options.zoom.slider.height }),
       },
       config.measurer,
     ),

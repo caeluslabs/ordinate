@@ -79,6 +79,7 @@ export interface NormalizedZoom {
   readonly axes?: readonly string[];
   readonly wheel: boolean;
   readonly pan: boolean;
+  readonly slider?: { readonly height: number };
 }
 
 export interface NormalizedStream {

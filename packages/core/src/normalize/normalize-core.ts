@@ -414,9 +414,17 @@ export function normalizeOptionsCore(
 
   let zoom: NormalizedZoom = { enabled: false, wheel: false, pan: false };
   if (input['zoom'] !== undefined && input['zoom'] !== false) {
+    const vSlider: Validator<{ readonly height: number } | undefined> = (v, p) => {
+      if (typeof v === 'boolean') return v ? { height: 28 } : undefined;
+      if (!isPlainObject(v)) invalidOption('Expected a boolean or slider options object', p);
+      const s = checkSchema(v, { height: checkPositive }, 'zoom slider option', p) as {
+        height?: number;
+      };
+      return { height: s.height ?? 28 };
+    };
     const obj = comp<NormalizedZoom>(
       'zoom',
-      { axes: checkArray, wheel: vBool, pan: vBool },
+      { axes: checkArray, wheel: vBool, pan: vBool, slider: vSlider },
       { wheel: true, pan: true },
     );
     obj.axes?.forEach((a, i) => bindAxis(a, `zoom.axes[${i}]`));
@@ -424,7 +432,13 @@ export function normalizeOptionsCore(
     if (!ids.length || new Set(ids).size !== ids.length) {
       invalidOption('Provide one or more distinct axes', 'zoom.axes');
     }
-    zoom = { ...obj, enabled: true, axes: [...ids] };
+    zoom = {
+      enabled: true,
+      wheel: obj.wheel,
+      pan: obj.pan,
+      axes: [...ids],
+      ...(obj.slider !== undefined && { slider: obj.slider }),
+    };
   }
 
   const stream =

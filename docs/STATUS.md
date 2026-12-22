@@ -8,7 +8,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 ## Visible data and interactive charts
 
-The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, and optional Cartesian crosshairs and brush selection. The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
+The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, optional Cartesian crosshairs and brush selection, and an optional visual data zoom slider (`zoom: { slider: true | { height? } }`) for horizontal linear, log and time axes inside the modular `zoom` component (see [A20](design/v0.4-amendments.md#a20-data-zoom-slider)). The playground has 29 examples. Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
 
 Treemap, sunburst and Sankey bring the library to 16 series types. All three share the scene, hit-testing, server and image export paths. Treemap and sunburst support opt-in interactive hierarchical drill-down (`drilldown: true`, `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, `drilldown` event, clickable breadcrumb pills, and a center back circle on drilled sunbursts; see [A18](design/v0.4-amendments.md#a18-hierarchical-drill-down)). Sankey supports opt-in draggable nodes (`draggable: true`) clamped to plot bounds with live link re-routing, link hover tooltips (`source → target` with flow value), and automatic node/link hover highlighting (see [A19](design/v0.4-amendments.md#a19-sankey-interactions)). Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
 
@@ -36,16 +36,20 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     115,182 B |     115,182 B |    421,537 B |        116,224 B |            1,042 B |
-| `dist/core.js`       |      56,476 B |      56,476 B |    205,173 B |         57,600 B |            1,124 B |
+| `dist/index.js`      |     117,863 B |     117,863 B |    432,579 B |        119,040 B |            1,177 B |
+| `dist/core.js`       |      57,377 B |      57,377 B |    209,256 B |         58,368 B |              991 B |
 | `dist/series.js`     |      38,234 B |      38,234 B |    142,607 B |         39,424 B |            1,190 B |
-| `dist/components.js` |      28,651 B |      30,165 B |    103,684 B |         30,720 B |              555 B |
+| `dist/components.js` |      32,009 B |      32,009 B |    110,756 B |         33,024 B |            1,015 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
 | `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
-| `dist/all.js`        |     115,184 B |     115,184 B |    421,549 B |        116,224 B |            1,040 B |
-| `dist/server.js`     |      69,278 B |      69,278 B |    253,926 B |         70,400 B |            1,122 B |
-| `dist/react.js`      |     116,218 B |     116,218 B |    425,968 B |        117,248 B |            1,030 B |
-| `dist/internal.js`   |     117,532 B |     117,532 B |    430,584 B |        118,528 B |              996 B |
+| `dist/all.js`        |     117,866 B |     117,866 B |    432,591 B |        119,040 B |            1,174 B |
+| `dist/server.js`     |      69,278 B |      69,638 B |    255,456 B |         70,400 B |              762 B |
+| `dist/react.js`      |     118,925 B |     118,925 B |    437,010 B |        120,064 B |            1,139 B |
+| `dist/internal.js`   |     120,271 B |     120,271 B |    441,626 B |        121,344 B |            1,073 B |
+
+### PR justification for data zoom slider
+
+Compared with `8ad8a2e` on the same locked toolchain, adding the optional visual data zoom slider (`zoom: { slider: true | { height? } }`) inside the modular `zoom` component (`packages/core/src/chart/zoom-slider.ts`) adds 1,844 B gzip vs previous measured `components` (`30,165` → `32,009 B`, +3,358 B vs its older `28,651 B` baseline), 901 B to `core`, 360 B to `server`, and 2,681–2,739 B to combined entries (`index`, `all`, `react`, `internal`). All slider rendering and drag math stay out of `/core` and non-zoom consumers (`bar-canvas` 44,192 B, `line-canvas` 47,293 B, `bar-canvas-tooltip` 47,502 B, `bar-canvas-a11y` 47,865 B, and `bar-canvas-components` 44,287 B all remain under their existing ceilings and exclude `zoom-slider.ts`). Minified `root` grows from 81,865 to 83,840 B (+1,975 B; ceiling 85,248 B) and standalone Zopfli gzip grows from 75,854 to 77,589 B (+1,735 B; ceiling 78,592 B). `series`, `renderers`, `server` and `webgl` budgets stay unchanged. There are no new runtime dependencies.
 
 ### PR justification for Sankey interactions
 

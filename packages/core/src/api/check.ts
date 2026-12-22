@@ -146,6 +146,15 @@ new Chart('#c',{type:'bar',data:sales,encode:{x:'price',y:'rating',size:'orders'
 const dimensions = ['Quality', 'Service', 'Value'];
 const zoomable = new Chart('#c', { type: 'line', data: [[1, 5], [2, 6]], zoom: true });
 zoomable.update({ zoom: { axes: ['x'], wheel: true, pan: false } });
+zoomable.update({ zoom: { slider: true } });
+zoomable.update({ zoom: { slider: { height: 32 } } });
+zoomable.update({ zoom: { slider: null } });
+// @ts-expect-error zoom slider accepts boolean or { height? }
+zoomable.update({ zoom: { slider: 'bottom' } });
+// @ts-expect-error zoom slider height must be a number
+zoomable.update({ zoom: { slider: { height: '28px' } } });
+// @ts-expect-error unknown zoom slider option
+zoomable.update({ zoom: { slider: { width: 100 } } });
 zoomable.setZoom({ x: [1.2, 1.8] });
 zoomable.resetZoom();
 const unsubZoom = zoomable.on('zoom', (e) => {
