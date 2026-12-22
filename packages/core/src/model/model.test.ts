@@ -320,3 +320,31 @@ it.each(['treemap', 'sunburst', 'sankey'] as const)('maps %s to its family compo
     type === 'sunburst' ? ['arc'] : type === 'sankey' ? ['area', 'rect'] : ['rect'],
   );
 });
+
+it('maps funnel and polarBar to their compositions', () => {
+  expect(compose({ type: 'funnel', encode: { name: 'stage', value: 'count' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'stage', y: 'count', color: 'stage' } }],
+  });
+  expect(
+    compose({ type: 'funnel', encode: { name: 'stage', value: 'count', color: 'tier' } }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'stage', y: 'count', color: 'tier' } }],
+  });
+  expect(compose({ type: 'polarBar', encode: { name: 'dir', value: 'speed' } })).toEqual({
+    coordinate: { type: 'polar' },
+    marks: [{ type: 'arc', encode: { angle: 'dir', radius: 'speed', color: 'dir' } }],
+  });
+  expect(
+    compose({
+      type: 'polarBar',
+      encode: { name: 'dir', value: 'speed', color: 'group' },
+      innerRadius: '25%',
+      outerRadius: '85%',
+    }),
+  ).toEqual({
+    coordinate: { type: 'polar', innerRadius: '25%', outerRadius: '85%' },
+    marks: [{ type: 'arc', encode: { angle: 'dir', radius: 'speed', color: 'group' } }],
+  });
+});

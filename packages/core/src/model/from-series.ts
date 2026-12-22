@@ -130,6 +130,20 @@ export type SeriesSpec =
       outerRadius: number | `${number}%`;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'funnel';
+      encode: { name: string; value: string; color?: string };
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'polarBar';
+      encode: { name: string; value: string; color?: string };
+      innerRadius?: number | `${number}%`;
+      outerRadius?: number | `${number}%`;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

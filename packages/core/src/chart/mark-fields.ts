@@ -16,13 +16,14 @@ export function markFields(
 ) {
   const { spec, axis } = series;
   const isPie = spec.type === 'pie';
+  const named = isPie || spec.type === 'funnel' || spec.type === 'polarBar';
   const { cat, val } = channels(spec);
   return {
     series,
     table,
     isPie,
     label: series.name ?? (series.explicitId ? series.id : ''),
-    getCat: table.col(isPie ? spec.encode.name : spec.encode[cat]),
+    getCat: table.col(named ? spec.encode.name : spec.encode[cat]),
     ...(spec.type === 'histogram' && { getCatEnd: table.col(spec.encode.x2) }),
     catFmt: formats?.get(axis?.[cat] ?? ''),
     valFmt: formats?.get(axis?.[val] ?? ''),

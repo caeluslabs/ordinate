@@ -4,6 +4,7 @@ import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
 import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
 import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { funnelSeriesCompiler, polarBarSeriesCompiler } from '../compile/series/funnel-polar.js';
 import { gaugeSeriesCompiler } from '../compile/series/gauge.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
@@ -84,6 +85,20 @@ export const boxplot: Registration = /* @__PURE__ */ builtin(
 
 /** Polar KPI dial series registration for `Chart.use(gauge)`. */
 export const gauge: Registration = /* @__PURE__ */ builtin('series', 'gauge', gaugeSeriesCompiler);
+
+/** Proportional stage funnel series registration for `Chart.use(funnel)`. */
+export const funnel: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'funnel',
+  funnelSeriesCompiler,
+);
+
+/** Radial polar bar series registration for `Chart.use(polarBar)`. */
+export const polarBar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'polarBar',
+  polarBarSeriesCompiler,
+);
 const treemapSeriesCompiler = /* @__PURE__ */ familyCompiler('treemap');
 export const treemap: Registration = /* @__PURE__ */ builtin(
   'series',

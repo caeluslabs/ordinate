@@ -583,6 +583,36 @@ new Chart('#c',{type:'pie',data:[4],brush:'x'});
 // @ts-expect-error a hierarchy uses its own coordinate system
 new Chart('#c',{type:'sunburst',data:tree,axisPointer:'cross'});
 
+const funnelRows = [{stage:'Visit', count:100, group:'top'}];
+const funnelChart = new Chart('#c',{type:'funnel',id:'f',labels:['Visit','Trial'],data:[100,40]});
+funnelChart.update({series:[{id:'f',data:[120,50]}]});
+new Chart('#c',{type:'funnel',data:[{name:'Visit',value:100},{name:'Paid',value:20}]});
+new Chart('#c',{type:'funnel',data:funnelRows,encode:{name:'stage',value:'count',color:'group'}});
+const polarBarChart = new Chart('#c',{type:'polarBar',id:'pb',labels:['N','E','S','W'],data:[10,20,15,25],innerRadius:'20%',outerRadius:'88%',style:{borderRadius:4}});
+polarBarChart.update({series:[{id:'pb',innerRadius:'30%'}]});
+new Chart('#c',{type:'polarBar',data:[{name:'N',value:10},{name:'E',value:20}]});
+new Chart('#c',{type:'polarBar',data:funnelRows,encode:{name:'stage',value:'count',color:'group'}});
+// @ts-expect-error funnel does not support axes
+new Chart('#c',{type:'funnel',data:[100,40],axis:{x:'x'}});
+// @ts-expect-error funnel does not support stacking
+new Chart('#c',{series:[{type:'funnel',data:[100,40],stack:'a'}]});
+// @ts-expect-error funnel does not support smooth
+new Chart('#c',{type:'funnel',data:[100,40],smooth:true});
+// @ts-expect-error funnel does not support brush
+new Chart('#c',{type:'funnel',data:[100,40],brush:'x'});
+// @ts-expect-error funnel does not support axisPointer
+new Chart('#c',{type:'funnel',data:[100,40],axisPointer:'cross'});
+// @ts-expect-error funnel does not support innerRadius
+new Chart('#c',{type:'funnel',data:[100,40],innerRadius:'20%'});
+// @ts-expect-error unknown funnel encode field
+new Chart('#c',{type:'funnel',data:funnelRows,encode:{name:'stage',value:'missing'}});
+// @ts-expect-error polarBar does not support axes
+new Chart('#c',{type:'polarBar',data:[10,20],axis:{y:'y'}});
+// @ts-expect-error polarBar does not support brush
+new Chart('#c',{type:'polarBar',data:[10,20],brush:'xy'});
+// @ts-expect-error unknown polarBar encode field
+new Chart('#c',{type:'polarBar',data:funnelRows,encode:{name:'stage',value:'missing'}});
+
 const linkA = new Chart('#a',{type:'line',data:[1,2,3],zoom:true,brush:'x',axisPointer:'cross'});
 const linkB = new Chart('#b',{data:[{x:1,y:2}],axes:{y2:{position:'right'}},series:[{id:'s',type:'bar',encode:{x:'x',y:'y'},axis:{y:'y2'}}],zoom:true,brush:'x',axisPointer:'x'});
 const unlink: () => void = linkCharts([linkA, linkB], {axisPointer:true,zoom:true,brush:false});

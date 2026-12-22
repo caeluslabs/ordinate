@@ -103,7 +103,10 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     }
     case 'numeric': {
       const { values, labels } = source;
-      const catF = series.type === 'pie' ? '__name' : '__category';
+      const catF =
+        series.type === 'pie' || series.type === 'funnel' || series.type === 'polarBar'
+          ? '__name'
+          : '__category';
       const hm = series.type === 'heatmap';
       const name = series.name;
       rawData = values;
@@ -290,7 +293,13 @@ export function prepareData(
   const axisBindings = new Map<string, AxisBindingEntry[]>();
 
   for (const series of options.series) {
-    if (series.spec.type === 'pie' || !series.axis) continue;
+    if (
+      series.spec.type === 'pie' ||
+      series.spec.type === 'funnel' ||
+      series.spec.type === 'polarBar' ||
+      !series.axis
+    )
+      continue;
     const table = tables.get(series.id)!;
     const valueChannel =
       'orientation' in series.spec && series.spec.orientation === 'horizontal' ? 'x' : 'y';

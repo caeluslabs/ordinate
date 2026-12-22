@@ -137,6 +137,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'waterfall' ||
     first.type === 'boxplot' ||
     first.type === 'gauge' ||
+    first.type === 'funnel' ||
+    first.type === 'polarBar' ||
     !first.encode
   )
     return;
@@ -153,6 +155,8 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'waterfall' ||
       item.type === 'boxplot' ||
       item.type === 'gauge' ||
+      item.type === 'funnel' ||
+      item.type === 'polarBar' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -268,7 +272,9 @@ function withValues(
         | 'gauge'
         | 'treemap'
         | 'sunburst'
-        | 'sankey';
+        | 'sankey'
+        | 'funnel'
+        | 'polarBar';
     }
   >,
   data: NumericData | PointData,
@@ -304,6 +310,8 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'sunburst' ||
     template.type === 'sankey' ||
     template.type === 'gauge' ||
+    template.type === 'funnel' ||
+    template.type === 'polarBar' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -1075,6 +1083,8 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'sunburst' ||
               s.type === 'sankey' ||
               s.type === 'gauge' ||
+              s.type === 'funnel' ||
+              s.type === 'polarBar' ||
               s.encode
             )
               throw new Error('Expected positional data.');

@@ -46,5 +46,7 @@
 | `boxplot`                                | line, rect, point | cartesian                | `dodge` when other `boxplot` share axes          |
 | `boxplot`, `orientation: 'horizontal'`   | line, rect, point | cartesian, transpose     | as above                                         |
 | `gauge`                                  | arc               | polar (start/end angles) | none                                             |
+| `funnel`                                 | area              | cartesian                | centered proportional stage trapezoids           |
+| `polarBar`                               | arc               | polar                    | equal angular slots, radial value mapping        |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

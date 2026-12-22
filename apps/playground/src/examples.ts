@@ -911,4 +911,36 @@ export const examples: readonly Example[] = [
       },
     }),
   },
+  {
+    slug: 'funnel',
+    title: 'Funnel',
+    category: 'Flow',
+    range: [1, 50],
+    description: 'Conversion stages from first visit through purchase as proportional trapezoids.',
+    options: () => ({
+      type: 'funnel',
+      data: [
+        { name: 'Visitors', value: 1000 },
+        { name: 'Signups', value: 620 },
+        { name: 'Activated', value: 380 },
+        { name: 'Trials', value: 210 },
+        { name: 'Customers', value: 95 },
+      ],
+    }),
+  },
+  {
+    slug: 'polar-bar',
+    title: 'Polar bar',
+    category: 'Pie',
+    range: [1, 50],
+    description: 'Categories arranged in equal angular slots with radial length mapped to value.',
+    options: () => ({
+      type: 'polarBar',
+      labels: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+      data: [78, 52, 64, 41, 86, 59, 45, 70],
+      innerRadius: '18%',
+      outerRadius: '90%',
+      style: { borderRadius: 3 },
+    }),
+  },
 ];

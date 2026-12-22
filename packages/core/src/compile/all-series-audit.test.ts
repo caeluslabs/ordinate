@@ -246,6 +246,31 @@ const ALL_FIXTURES: ReadonlyArray<{
     supportsColor: true,
   },
   {
+    type: 'funnel',
+    options: {
+      type: 'funnel',
+      id: 's',
+      data: [
+        { name: 'Visitors', value: 100 },
+        { name: 'Signups', value: 50 },
+        { name: 'Customers', value: 20 },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'polarBar',
+    options: {
+      type: 'polarBar',
+      id: 's',
+      labels: ['N', 'E', 'S', 'W'],
+      data: [80, 40, 60, 50],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
     type: 'waterfall',
     options: {
       type: 'waterfall',
@@ -268,12 +293,12 @@ const ALL_FIXTURES: ReadonlyArray<{
   },
 ];
 
-describe('all 16 chart types consistency audit', () => {
+describe('all 18 chart types consistency audit', () => {
   it('covers every series exported from @caelushq/ordinate/series', () => {
     const exported = Object.keys(seriesEntry).sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(16);
+    expect(audited).toHaveLength(18);
   });
 
   it.each(ALL_FIXTURES)(
