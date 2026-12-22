@@ -17,3 +17,7 @@ updates:
     labels: [dependencies, 'area: infrastructure']
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'

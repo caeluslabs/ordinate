@@ -28,13 +28,7 @@ jobs:
           # Release builds must not restore shared dependency caches.
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm size
-      - run: pnpm check:dist
+      - run: pnpm verify
       # Mint the write token only after verification; Changesets v2 pushes via the API.
       - uses: actions/create-github-app-token@v3
         id: app-token
