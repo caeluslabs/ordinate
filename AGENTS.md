@@ -53,12 +53,12 @@ See [`docs/STATUS.md`](docs/STATUS.md) for the single source of truth on what is
 
 ```bash
 pnpm install
-pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm check:dist
+pnpm verify                          # lint, format:check, typecheck, test, build, size, check:dist
 pnpm format                          # fix formatting
-pnpm --filter playground dev         # visual check
+pnpm dev                             # playground visual check
 ```
 
-All of the first line must pass before you report work as done.
+`pnpm verify` must pass before you report work as done.
 
 ## Hard rules
 
