@@ -3,17 +3,30 @@ import type { CanonicalOptions } from '../normalize/types.js';
 import { containsPoint } from '../scene/bounds.js';
 import { appendElement } from './append-element.js';
 
+export interface NormalizedPoint {
+  readonly rx: number;
+  readonly ry: number;
+}
+
+export interface NormalizedRect {
+  readonly rx: number;
+  readonly ry: number;
+  readonly rw: number;
+  readonly rh: number;
+}
+
 export interface Inspection {
   options: Pick<CanonicalOptions, 'axisPointer' | 'brush' | 'zoom'>;
   plot: () => Rect | undefined;
   commit: (box: Rect | null) => void;
   hideTooltip: () => void;
+  onPointer?: (pos: NormalizedPoint | null) => void;
 }
 
 export function bindInspection(
   el: HTMLElement,
   local: (event: MouseEvent) => [number, number],
-  { options, plot, commit, hideTooltip }: Inspection,
+  { options, plot, commit, hideTooltip, onPointer }: Inspection,
 ) {
   const { brush, axisPointer, zoom } = options;
   const ctrl = new AbortController();
@@ -33,9 +46,10 @@ export function bindInspection(
   const region = brush
     ? layer('brush', 'background:rgba(37,99,235,.13);border:1px solid #2563eb')
     : null;
-  const hide = () => {
+  const hide = (notify = false) => {
     if (horizontal) horizontal.style.display = 'none';
     if (vertical) vertical.style.display = 'none';
+    if (notify) onPointer?.(null);
   };
   const show = (node: HTMLElement | null, x: number, y: number, width: number, height: number) => {
     if (node)
@@ -89,16 +103,20 @@ export function bindInspection(
         return;
       }
       if (!axisPointer) return;
-      if (e.buttons || e.pointerType === 'touch') return hide();
+      if (e.buttons || e.pointerType === 'touch') return hide(true);
       const p = plot(),
         [x, y] = local(e);
-      if (!p || !containsPoint(p, x, y)) return hide();
+      if (!p || !containsPoint(p, x, y)) return hide(true);
       show(vertical, x, p.y, 0, p.height);
       show(horizontal, p.x, y, p.width, 0);
+      onPointer?.({
+        rx: p.width > 0 ? (x - p.x) / p.width : 0,
+        ry: p.height > 0 ? (y - p.y) / p.height : 0,
+      });
     },
     { signal, capture: true },
   );
-  if (axisPointer) el.addEventListener('pointerleave', hide, { signal });
+  if (axisPointer) el.addEventListener('pointerleave', () => hide(true), { signal });
   // Only the chart that owns this gesture should consume Escape. A chart
   // without a keyboard overlay still needs to accept programmatic focus.
   let addFocus = false;
@@ -140,7 +158,7 @@ export function bindInspection(
         e.preventDefault();
         el.focus({ preventScroll: true });
         hideTooltip();
-        hide();
+        hide(true);
       },
       { signal, capture: true },
     );
@@ -191,6 +209,38 @@ export function bindInspection(
     { signal },
   );
   return {
+    setPointer(pos: NormalizedPoint | null) {
+      if (!axisPointer) return;
+      if (!pos) return hide();
+      const p = plot();
+      if (!p || p.width <= 0 || p.height <= 0) return hide();
+      const x = p.x + Math.max(0, Math.min(1, pos.rx)) * p.width;
+      const y = p.y + Math.max(0, Math.min(1, pos.ry)) * p.height;
+      show(vertical, x, p.y, 0, p.height);
+      show(horizontal, p.x, y, p.width, 0);
+    },
+    setBrush(norm: NormalizedRect | null): Rect | null {
+      if (!brush) return null;
+      const p = plot();
+      if (!norm || !p || p.width <= 0 || p.height <= 0) {
+        selection = undefined;
+        display(undefined);
+        return null;
+      }
+      const rx = Math.max(0, Math.min(1, norm.rx));
+      const ry = Math.max(0, Math.min(1, norm.ry));
+      const rw = Math.max(0, Math.min(1 - rx, norm.rw));
+      const rh = Math.max(0, Math.min(1 - ry, norm.rh));
+      const next: Rect = {
+        x: brush === 'y' ? p.x : p.x + rx * p.width,
+        y: brush === 'x' ? p.y : p.y + ry * p.height,
+        width: brush === 'y' ? p.width : rw * p.width,
+        height: brush === 'x' ? p.height : rh * p.height,
+      };
+      selection = next;
+      display(next);
+      return next;
+    },
     reset() {
       selection = undefined;
       cancel();

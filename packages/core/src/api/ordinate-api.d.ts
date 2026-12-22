@@ -405,6 +405,20 @@ export interface ServerScene {
   readonly root: Readonly<Record<string, unknown>>;
   toSvg(options?: { readonly background?: Color }): string;
 }
+export interface LinkOptions {
+  axisPointer?: boolean;
+  zoom?: boolean;
+  brush?: boolean;
+}
+export interface LinkableChart {
+  flush(): Promise<void>;
+  dispose(): void;
+  export(format: 'csv' | 'json'): Promise<string>;
+}
+export declare function linkCharts(
+  charts: readonly LinkableChart[],
+  options?: LinkOptions,
+): Unsubscribe;
 export declare class Chart<Row = never, const A extends string = never, const I extends string = string> {
   static use(items: Usable | readonly Usable[]): void;
   constructor(container: string | HTMLElement, options: FullOptions<Row, A, I>, init?: InitOptions);

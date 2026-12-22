@@ -3,9 +3,11 @@ import type {
   Chart as ChartContract,
   OrdinateError as OrdinateErrorContract,
   defineOptions as defineOptionsContract,
+  linkCharts as linkChartsContract,
   token as tokenContract,
 } from '../api/ordinate-api.js';
 import { Chart as InternalChart, defineOptions as internalDefineOptions } from '../chart/chart.js';
+import { linkCharts as internalLinkCharts } from '../chart/link.js';
 import { OrdinateError as InternalOrdinateError } from '../diagnostics/errors.js';
 import { token as internalToken } from '../theme/theme.js';
 
@@ -20,6 +22,7 @@ export const OrdinateError: typeof OrdinateErrorContract = InternalOrdinateError
 export type OrdinateError = OrdinateErrorContract;
 
 export const defineOptions: typeof defineOptionsContract = internalDefineOptions;
+export const linkCharts: typeof linkChartsContract = internalLinkCharts;
 export const token: typeof tokenContract = internalToken;
 
 export type {
@@ -74,6 +77,8 @@ export type {
   LegendOptions,
   LineSeriesOption,
   LineStyle,
+  LinkOptions,
+  LinkableChart,
   NumericData,
   PieData,
   PieEncoding,

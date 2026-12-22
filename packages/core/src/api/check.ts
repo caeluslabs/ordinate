@@ -1,4 +1,4 @@
-import { Chart, OrdinateError, defineOptions, token, type ErrorCode, type Plugin, type Registration, type ServerRenderOptions, type ServerScene, type Usable } from './ordinate-api.js';
+import { Chart, OrdinateError, defineOptions, linkCharts, token, type ErrorCode, type Plugin, type Registration, type ServerRenderOptions, type ServerScene, type Usable } from './ordinate-api.js';
 import { animate } from '../entries/components.js';
 import { svg } from '../entries/renderers.js';
 Chart.use(svg);
@@ -540,3 +540,13 @@ new Chart('#c',{type:'line',data:[4],axisPointer:true});
 new Chart('#c',{type:'pie',data:[4],brush:'x'});
 // @ts-expect-error a hierarchy uses its own coordinate system
 new Chart('#c',{type:'sunburst',data:tree,axisPointer:'cross'});
+
+const linkA = new Chart('#a',{type:'line',data:[1,2,3],zoom:true,brush:'x',axisPointer:'cross'});
+const linkB = new Chart('#b',{data:[{x:1,y:2}],axes:{y2:{position:'right'}},series:[{id:'s',type:'bar',encode:{x:'x',y:'y'},axis:{y:'y2'}}],zoom:true,brush:'x',axisPointer:'x'});
+const unlink: () => void = linkCharts([linkA, linkB], {axisPointer:true,zoom:true,brush:false});
+const unlinkDefault: () => void = linkCharts([linkA, linkB]);
+void [unlink, unlinkDefault];
+// @ts-expect-error non-chart objects cannot be linked
+linkCharts([{}]);
+// @ts-expect-error unknown linkCharts option
+linkCharts([linkA, linkB], {tooltip:true});

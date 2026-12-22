@@ -2,15 +2,15 @@
   "entryGrowthBytes": 2304,
   "consumerGrowthBytes": 1280,
   "entries": {
-    "dist/index.js": 109036,
-    "dist/core.js": 52225,
+    "dist/index.js": 110619,
+    "dist/core.js": 53496,
     "dist/series.js": 36369,
     "dist/components.js": 28651,
     "dist/renderers.js": 7835,
-    "dist/all.js": 109038,
+    "dist/all.js": 110621,
     "dist/server.js": 67127,
-    "dist/react.js": 110088,
-    "dist/internal.js": 111398,
+    "dist/react.js": 111665,
+    "dist/internal.js": 112981,
     "dist/webgl.js": 9008
   },
   "consumers": {
