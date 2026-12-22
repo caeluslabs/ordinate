@@ -1,5 +1,13 @@
 # @caelushq/ordinate
 
+## 0.15.0
+
+### Minor Changes
+
+- 5af1a23: Add interactive hierarchical drill-down for `treemap` and `sunburst` series (`drilldown: true`), including `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, the `drilldown` event (`DrilldownEvent`), clickable breadcrumb pills, and a center back circle for drilled sunbursts.
+- c9e7e59: Add `linkCharts(charts, { axisPointer?, zoom?, brush? }) => Unsubscribe` to synchronize crosshairs, zoom/pan ranges, and brush selections across multiple `Chart` instances with zero global state.
+- 8ad8a2e: Add interactive Sankey improvements: opt-in draggable nodes (`draggable: true`) clamped to plot bounds with live link re-routing, link hover tooltips (`source → target` with flow value), and automatic node/link hover highlighting.
+
 ## 0.14.0
 
 ### Minor Changes
