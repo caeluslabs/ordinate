@@ -6,6 +6,7 @@ import type {
   FullOptions,
   GaugeItem,
   HierarchyNode,
+  MapData,
   SankeyData,
   NumericData,
   PieData,
@@ -139,6 +140,7 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'gauge' ||
     first.type === 'funnel' ||
     first.type === 'polarBar' ||
+    first.type === 'map' ||
     !first.encode
   )
     return;
@@ -157,6 +159,7 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'gauge' ||
       item.type === 'funnel' ||
       item.type === 'polarBar' ||
+      item.type === 'map' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -240,6 +243,7 @@ const seriesKeys = new Set([
   'endAngle',
   'innerRadius',
   'outerRadius',
+  'projection',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -274,7 +278,8 @@ function withValues(
         | 'sunburst'
         | 'sankey'
         | 'funnel'
-        | 'polarBar';
+        | 'polarBar'
+        | 'map';
     }
   >,
   data: NumericData | PointData,
@@ -312,6 +317,7 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'gauge' ||
     template.type === 'funnel' ||
     template.type === 'polarBar' ||
+    template.type === 'map' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -975,6 +981,73 @@ function flowGrid(data: SankeyData, write: (chart: Preview, data: SankeyData) =>
   };
 }
 
+function mapGrid(data: MapData, write: (chart: Preview, data: MapData) => void): Grid {
+  const { features } = data.geo;
+  const valueMap = new Map((data.values ?? []).map((v) => [v.id, v]));
+  const ids = features.map((f, i) =>
+    f.id !== undefined ? String(f.id) : String(f.properties?.['name'] ?? i),
+  );
+  const names = features.map((f, i) => {
+    const propName = f.properties?.['name'];
+    return typeof propName === 'string' && propName.length > 0 ? propName : ids[i]!;
+  });
+  const values: Value[] = ids.map((id) => valueMap.get(id)?.value ?? null);
+  return {
+    labels: names,
+    labelTitle: 'Region',
+    slices: false,
+    structure: { kind: 'branch', names, indices: features.map((_, i) => i) },
+    columns: [{ name: 'Value', values }],
+    count: features.length,
+    save(chart, _, nextValues) {
+      write(chart, {
+        geo: data.geo,
+        values: ids.map((id, i) => ({ id, value: nextValues[0]![i] ?? null })),
+      });
+    },
+    add(chart, nextValues) {
+      const n = nextNumber(ids, 'Region ');
+      const id = 'Region ' + n;
+      const x0 = 42 + ((n - features.length) % 3) * 14;
+      const y0 = 10 + Math.floor((n - features.length) / 3) * 14;
+      const feature = {
+        type: 'Feature' as const,
+        id,
+        properties: { name: id },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [
+            [
+              [x0, y0],
+              [x0 + 12, y0],
+              [x0 + 12, y0 + 12],
+              [x0, y0 + 12],
+              [x0, y0],
+            ] as const,
+          ],
+        },
+      };
+      write(chart, {
+        geo: { ...data.geo, features: [...features, feature] },
+        values: [
+          ...ids.map((existingId, i) => ({ id: existingId, value: values[i] ?? null })),
+          { id, value: nextValues[0] ?? 50 },
+        ],
+      });
+    },
+    remove(chart, index) {
+      if (features.length <= 1) return;
+      const removedId = ids[index];
+      write(chart, {
+        geo: { ...data.geo, features: features.filter((_, i) => i !== index) },
+        values: ids
+          .filter((id) => id !== removedId)
+          .map((id) => ({ id, value: valueMap.get(id)?.value ?? null })),
+      });
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (
     (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
@@ -990,6 +1063,11 @@ export function dataGrid(options: Options): Grid | undefined {
     });
   if (single?.type === 'sankey')
     return flowGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'map')
+    return mapGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
@@ -1022,6 +1100,7 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'treemap' &&
         s.type !== 'sunburst' &&
         s.type !== 'sankey' &&
+        s.type !== 'map' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -1089,6 +1168,7 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'gauge' ||
               s.type === 'funnel' ||
               s.type === 'polarBar' ||
+              s.type === 'map' ||
               s.encode
             )
               throw new Error('Expected positional data.');

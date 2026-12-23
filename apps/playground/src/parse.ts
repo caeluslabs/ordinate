@@ -1,12 +1,11 @@
 import { parse, parseExpressionAt, type AnyNode } from 'acorn';
 import { OrdinateError } from '@caelushq/ordinate';
+import { map } from '@caelushq/ordinate/geo';
 import {
-  compileScene,
+  compileScene as serverCompileScene,
   createApproximateMeasurer,
-  normalizeOptions,
-  prepareData,
-  resolveTheme,
-} from '@caelushq/ordinate/internal';
+} from '@caelushq/ordinate/server';
+import { resolveTheme } from '@caelushq/ordinate/internal';
 import type { Options } from './datasets.js';
 
 export class CodeError extends Error {
@@ -213,23 +212,23 @@ export function applySource(
   const comments: OmittedComment[] = [];
   try {
     const node = optionsNode(source, comments);
-    const value = read(node, positions, '', comments, resolveElided);
-    const canonical = normalizeOptions(value);
-    const theme = resolveTheme(canonical.theme, canonical.palette);
+    const value = read(node, positions, '', comments, resolveElided) as Options;
+    // Validate and check layout-dependent errors (including @caelushq/ordinate/geo)
+    // before the live instance is changed. replace() also runs the chart's own validation.
+    serverCompileScene(value as never, {
+      width: Math.max(1, host.clientWidth),
+      height: Math.max(1, host.clientHeight),
+      measurer: createApproximateMeasurer(),
+      use: [map],
+    });
+    const theme = resolveTheme(value.theme ?? 'light', value.palette);
     theme.palette.forEach((color, i) => {
       if (!CSS.supports('color', color))
         throw new OrdinateError('invalid-option', 'Invalid palette color', {
           path: `palette[${i}]`,
         });
     });
-    // Check layout-dependent errors (e.g. mixed-unit ring radii) before the live
-    // instance is changed. replace() also runs the public chart's own validation.
-    compileScene(canonical, prepareData(canonical), {
-      width: host.clientWidth,
-      height: host.clientHeight,
-      measurer: createApproximateMeasurer(),
-    });
-    replace(value as Options);
+    replace(value);
   } catch (error) {
     if (error instanceof CodeError) throw error;
     const message = error instanceof Error ? error.message : String(error);

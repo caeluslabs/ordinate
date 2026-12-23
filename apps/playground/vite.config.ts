@@ -15,6 +15,7 @@ export default defineConfig({
       '@caelushq/ordinate/series': core('entries/series.ts'),
       '@caelushq/ordinate/components': core('entries/components.ts'),
       '@caelushq/ordinate/renderers': core('entries/renderers.ts'),
+      '@caelushq/ordinate/geo': core('entries/geo.ts'),
       '@caelushq/ordinate': core('index.ts'),
     },
   },

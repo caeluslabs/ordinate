@@ -123,6 +123,30 @@ describe('hitTest', () => {
     expect(hitTest(s, 17, 10)?.ref.seriesId).toBe('under');
     expect(hitTest(s, 200, 200)).toBeNull();
   });
+
+  it('hits path nodes via even-odd hitPolygons (polygon, hole, multi-polygon)', () => {
+    const outer = [10, 10, 60, 10, 60, 60, 10, 60];
+    const hole = [25, 25, 45, 25, 45, 45, 25, 45];
+    const island = [70, 70, 90, 70, 90, 90, 70, 90];
+    const s = scene([
+      {
+        kind: 'path',
+        d: 'M10 10L60 10L60 60L10 60Z',
+        hitPolygons: [outer, hole, island],
+        ref: { seriesId: 'map', dataIndex: 3 },
+      },
+      {
+        kind: 'path',
+        d: 'M0 0L5 0L5 5Z',
+        ref: { seriesId: 'no-poly', dataIndex: 0 },
+      },
+    ]);
+    expect(hitTest(s, 15, 15)).toEqual({ ref: { seriesId: 'map', dataIndex: 3 }, x: 15, y: 15 });
+    expect(hitTest(s, 35, 35)).toBeNull(); // inside hole (even-odd)
+    expect(hitTest(s, 80, 80)).toEqual({ ref: { seriesId: 'map', dataIndex: 3 }, x: 80, y: 80 });
+    expect(hitTest(s, 2, 2)).toBeNull(); // path without hitPolygons is ignored
+    expect(hitTest(s, 65, 65)).toBeNull(); // outside all rings
+  });
 });
 
 describe('PointHitIndex and findNearestPointHit (#42)', () => {

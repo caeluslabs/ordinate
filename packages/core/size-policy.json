@@ -11,7 +11,8 @@
     "dist/server.js": 71602,
     "dist/react.js": 120961,
     "dist/internal.js": 122280,
-    "dist/webgl.js": 9008
+    "dist/webgl.js": 9008,
+    "dist/geo.js": 11153
   },
   "consumers": {
     "root": {

@@ -82,6 +82,7 @@ const PUBLIC_ENTRIES = [
     ],
   },
   { name: 'webgl', exports: ['webgl'] },
+  { name: 'geo', exports: ['map'] },
   { name: 'renderers', exports: ['canvas', 'svg'] },
   {
     name: 'server',
@@ -146,7 +147,7 @@ function declaredValueExports(path) {
     const registry = exports.find((symbol) => symbol.name === 'SeriesTypeRegistry');
     assert.ok(registry, path + ' missing family registry');
     const type = checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(registry));
-    for (const family of ['sankey', 'sunburst', 'treemap'])
+    for (const family of ['sankey', 'sunburst', 'treemap', 'map'])
       assert.ok(type.getProperty(family), path + ' missing ' + family);
   }
   return exports

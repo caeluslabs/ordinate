@@ -48,5 +48,6 @@
 | `gauge`                                  | arc               | polar (start/end angles) | none                                             |
 | `funnel`                                 | area              | cartesian                | centered proportional stage trapezoids           |
 | `polarBar`                               | arc               | polar                    | equal angular slots, radial value mapping        |
+| `map`                                    | area              | geo                      | geographic projection and bounding-box fit       |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

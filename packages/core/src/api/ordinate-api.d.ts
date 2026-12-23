@@ -306,6 +306,20 @@ export type HierarchyNode = { readonly name:string } & (
 export interface SankeyNode { readonly id:string; readonly name?:string; }
 export interface SankeyLink { readonly source:string; readonly target:string; readonly value:number; }
 export interface SankeyData { readonly nodes:readonly SankeyNode[]; readonly links:readonly SankeyLink[]; }
+export type GeoPosition = readonly [number, number] | readonly [number, number, number];
+export interface GeoPolygon { readonly type: 'Polygon'; readonly coordinates: readonly (readonly GeoPosition[])[]; }
+export interface GeoMultiPolygon { readonly type: 'MultiPolygon'; readonly coordinates: readonly (readonly (readonly GeoPosition[])[])[]; }
+export type GeoGeometry = GeoPolygon | GeoMultiPolygon;
+export interface GeoFeature {
+  readonly type: 'Feature';
+  readonly id?: string | number;
+  readonly properties?: Readonly<Record<string, unknown>> | null;
+  readonly geometry: GeoGeometry;
+}
+export interface GeoFeatureCollection { readonly type: 'FeatureCollection'; readonly features: readonly GeoFeature[]; }
+export interface MapDatum { readonly id: string; readonly value: number | null; readonly name?: string; }
+export type GeoProjection = 'equirectangular' | 'mercator';
+export interface MapData { readonly geo: GeoFeatureCollection; readonly values?: readonly MapDatum[]; }
 interface FamilyOption<I extends string,T extends string,D> extends SeriesBase<I,GraphicStyle> {
   type:T; data:D; area?:never; stack?:never; stackMode?:never; axis?:never; orientation?:never; smooth?:never; step?:never; dataKey?:never; encode?:never; labels?:never;
 }
@@ -314,12 +328,13 @@ export interface SeriesTypeRegistry<I extends string> {
   treemap: FamilyOption<I,'treemap',HierarchyNode> & { drilldown?: boolean };
   sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean };
   sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never; draggable?: boolean };
+  map: FamilyOption<I,'map',MapData> & { projection?: GeoProjection; drilldown?: never; draggable?: never };
 }
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
   BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | FunnelSeriesOption<Row, I> | PolarBarSeriesOption<Row, I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
 type RequireData<S> = S extends unknown ? S &
   (S extends RadarSeriesOption | HeatmapSeriesOption ? { labels: readonly Category[] } : { data: NonNullable<S extends { data?: infer D } ? D : never> }) &
-  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' | 'funnel' | 'polarBar' } ? { axisPointer?: never; brush?: never } : unknown)
+  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' | 'funnel' | 'polarBar' | 'map' } ? { axisPointer?: never; brush?: never } : unknown)
   : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
@@ -336,7 +351,7 @@ export type ChartOptions<Row = never, A extends string = string, I extends strin
   ShorthandOptions<Row, A, I> | FullOptions<Row, A, I>;
 // Separate inference anchor: row type is inferred from shared or shorthand record data.
 // Local record series can be explicitly typed by the caller in this initial contract.
-type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData };
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | MapData };
 export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
   options: FullOptions<Row, A, I>
 ): FullOptions<Row, A, I>;
@@ -347,7 +362,7 @@ export interface InitOptions {
   renderer?: 'canvas' | 'svg' | 'webgl';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | HierarchyNode | SankeyNode;
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | HierarchyNode | SankeyNode | MapDatum;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };
@@ -376,14 +391,14 @@ export type DataEventName = 'click' | 'pointerenter' | 'pointerleave';
 export type Selector<I extends string> = { series: I; key?: Key };
 export type Unsubscribe = () => void;
 // Data, arrays, functions and Date values are atomic. Other objects patch recursively.
-export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | Date | ((...args: never[]) => unknown)
+export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | MapData | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
   dataLabels?: boolean | DataLabelOptions;
   drilldown?: boolean;
   draggable?: boolean;
   name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle>['states'];
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData; dataKey?: Field<Row>;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | MapData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row>>;
   axis?: AxisBinding<A>; bins?: number | readonly number[]; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
@@ -391,6 +406,7 @@ type SeriesFields<Row, A extends string> = {
   area?: boolean | { style?: GraphicStyle };
   min?: number; max?: number; startAngle?: number; endAngle?: number;
   innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
+  projection?: GeoProjection;
 };
 export type SeriesPatch<Row, A extends string> =
   | { id: string; remove: true }
@@ -400,7 +416,7 @@ export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>
   dataLabels?: boolean | ResetPatch<DataLabelOptions> | null | undefined;
   drilldown?: boolean | null | undefined;
   draggable?: boolean | null | undefined;
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | null | undefined;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | HierarchyNode | SankeyData | GaugeData | MapData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;
   series?: readonly SeriesPatch<Row, A>[] | undefined;

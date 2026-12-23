@@ -10,7 +10,8 @@
       "@caelushq/ordinate/core": ["../../packages/core/src/entries/core.ts"],
       "@caelushq/ordinate/series": ["../../packages/core/src/entries/series.ts"],
       "@caelushq/ordinate/components": ["../../packages/core/src/entries/components.ts"],
-      "@caelushq/ordinate/renderers": ["../../packages/core/src/entries/renderers.ts"]
+      "@caelushq/ordinate/renderers": ["../../packages/core/src/entries/renderers.ts"],
+      "@caelushq/ordinate/geo": ["../../packages/core/src/entries/geo.ts"]
     }
   },
   "include": ["src"]

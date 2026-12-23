@@ -348,3 +348,25 @@ it('maps funnel and polarBar to their compositions', () => {
     marks: [{ type: 'arc', encode: { angle: 'dir', radius: 'speed', color: 'group' } }],
   });
 });
+
+it('maps map series to geo coordinate and area mark', () => {
+  expect(
+    compose({
+      type: 'map',
+      encode: { x: 'name', y: 'value', color: 'value' },
+      projection: 'mercator',
+    }),
+  ).toEqual({
+    coordinate: { type: 'geo', projection: 'mercator' },
+    marks: [{ type: 'area', encode: { x: 'name', y: 'value', color: 'value' } }],
+  });
+  expect(
+    compose({
+      type: 'map',
+      encode: { x: 'name', y: 'value', color: 'value' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'geo' },
+    marks: [{ type: 'area', encode: { x: 'name', y: 'value', color: 'value' } }],
+  });
+});

@@ -709,7 +709,9 @@ test.describe('Playground gallery', () => {
                   ? options.data.nodes.length
                   : options.type === 'treemap' || options.type === 'sunburst'
                     ? options.data.children!.length
-                    : (options.series?.length ?? 1);
+                    : options.type === 'map'
+                      ? options.data.geo.features.length
+                      : (options.series?.length ?? 1);
             const card = await expand(page, example.slug);
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
@@ -732,6 +734,11 @@ test.describe('Playground gallery', () => {
               await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
               await add.click();
               await expect(svg.getByText('Series 9', { exact: true })).toHaveCount(1);
+            } else if (options.type === 'map') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 7');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 8');
             } else
               for (const color of colors.slice(count, count + 2)) {
                 await add.click();
@@ -740,7 +747,7 @@ test.describe('Playground gallery', () => {
             const added = await svg.innerHTML();
             await randomize.click();
             await expect.poll(() => svg.innerHTML()).not.toEqual(added);
-            if (example.category === 'Heatmap') {
+            if (example.category === 'Heatmap' || options.type === 'map') {
               await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
             } else
               for (const color of colors.slice(0, count + 2))

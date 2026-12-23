@@ -13,6 +13,7 @@ import type {
   CircleNode,
   GroupNode,
   NodeRef,
+  PathNode,
   RectNode,
   Scene,
   SceneNode,
@@ -24,7 +25,7 @@ export interface HitResult {
   readonly y: number;
 }
 
-export type HitLeaf = RectNode | CircleNode | ArcNode;
+export type HitLeaf = RectNode | CircleNode | ArcNode | PathNode;
 
 export interface OverlayHit {
   readonly node: HitLeaf;
@@ -46,7 +47,11 @@ export const hitIndexCache = new WeakMap<Scene, SceneHitIndex | null>();
 const TAU = Math.PI * 2;
 const mod = (v: number): number => ((v % TAU) + TAU) % TAU;
 export const isHitLeaf = (n: SceneNode): n is HitLeaf =>
-  n.ref !== undefined && (n.kind === 'rect' || n.kind === 'circle' || n.kind === 'arc');
+  n.ref !== undefined &&
+  (n.kind === 'rect' ||
+    n.kind === 'circle' ||
+    n.kind === 'arc' ||
+    (n.kind === 'path' && n.hitPolygons !== undefined));
 
 function rectContains(r: RectNode, x: number, y: number): boolean {
   const x0 = Math.min(r.x, r.x + r.width);
@@ -103,6 +108,25 @@ function contains(n: SceneNode, x: number, y: number): boolean {
     }
     return true;
   }
+  if (n.kind === 'path' && n.hitPolygons) {
+    let inside = false;
+    for (const ring of n.hitPolygons) {
+      const len = ring.length;
+      if (len < 6) continue;
+      let j = len - 2;
+      for (let i = 0; i < len; i += 2) {
+        const xi = ring[i]!,
+          yi = ring[i + 1]!,
+          xj = ring[j]!,
+          yj = ring[j + 1]!;
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+          inside = !inside;
+        }
+        j = i;
+      }
+    }
+    return inside;
+  }
   return false;
 }
 
@@ -112,6 +136,28 @@ function writeNodeBox(n: SceneNode, out: Box2D): boolean {
     out.maxX = Math.max(n.x, n.x + n.width);
     out.minY = Math.min(n.y, n.y + n.height);
     out.maxY = Math.max(n.y, n.y + n.height);
+    return true;
+  }
+  if (n.kind === 'path' && n.hitPolygons) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const ring of n.hitPolygons) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const px = ring[i]!,
+          py = ring[i + 1]!;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+    }
+    if (minX > maxX) return false;
+    out.minX = minX;
+    out.maxX = maxX;
+    out.minY = minY;
+    out.maxY = maxY;
     return true;
   }
   const r = n.kind === 'circle' ? n.r : n.kind === 'arc' ? n.outerRadius : -1;
