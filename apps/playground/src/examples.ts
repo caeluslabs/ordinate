@@ -1,4 +1,5 @@
 import type { ChartOptions, FullOptions } from '@caelushq/ordinate';
+import { worldContinents } from './world-geo.js';
 
 const sales = [
   { month: 'Jan', revenue: 100, margin: 0.4 },
@@ -946,131 +947,25 @@ export const examples: readonly Example[] = [
   },
   {
     slug: 'choropleth-map',
-    title: 'Choropleth map',
+    title: 'World choropleth',
     category: 'Geo',
     range: [10, 95],
     description:
-      'Regional GeoJSON choropleth via @caelushq/ordinate/geo with hover states and color ramp.',
+      'Renewable electricity share (%) by region via @caelushq/ordinate/geo with hover states and color ramp.',
     options: () => ({
       type: 'map',
       id: 'regions',
       projection: 'equirectangular',
       interaction: { hover: true, selection: 'single' },
       data: {
-        geo: {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              id: 'NW',
-              properties: { name: 'North West' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [-30, 12],
-                    [-6, 12],
-                    [-6, 30],
-                    [-30, 30],
-                    [-30, 12],
-                  ],
-                ],
-              },
-            },
-            {
-              type: 'Feature',
-              id: 'NC',
-              properties: { name: 'North' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [-5, 14],
-                    [16, 14],
-                    [16, 32],
-                    [-5, 32],
-                    [-5, 14],
-                  ],
-                ],
-              },
-            },
-            {
-              type: 'Feature',
-              id: 'NE',
-              properties: { name: 'North East' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [17, 10],
-                    [38, 10],
-                    [38, 28],
-                    [17, 28],
-                    [17, 10],
-                  ],
-                ],
-              },
-            },
-            {
-              type: 'Feature',
-              id: 'SW',
-              properties: { name: 'South West' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [-28, -10],
-                    [-4, -10],
-                    [-4, 11],
-                    [-28, 11],
-                    [-28, -10],
-                  ],
-                ],
-              },
-            },
-            {
-              type: 'Feature',
-              id: 'SC',
-              properties: { name: 'Central' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [-3, -8],
-                    [18, -8],
-                    [18, 13],
-                    [-3, 13],
-                    [-3, -8],
-                  ],
-                ],
-              },
-            },
-            {
-              type: 'Feature',
-              id: 'SE',
-              properties: { name: 'South East' },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [
-                  [
-                    [19, -12],
-                    [40, -12],
-                    [40, 9],
-                    [19, 9],
-                    [19, -12],
-                  ],
-                ],
-              },
-            },
-          ],
-        },
+        geo: worldContinents,
         values: [
-          { id: 'NW', value: 28 },
-          { id: 'NC', value: 54 },
-          { id: 'NE', value: 82 },
-          { id: 'SW', value: 19 },
-          { id: 'SC', value: 94 },
-          { id: 'SE', value: 46 },
+          { id: 'NA', value: 26 },
+          { id: 'SA', value: 68 },
+          { id: 'EU', value: 47 },
+          { id: 'AF', value: 22 },
+          { id: 'AS', value: 31 },
+          { id: 'OC', value: 39 },
         ],
       },
     }),
