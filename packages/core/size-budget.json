@@ -8,6 +8,6 @@
   "dist/server.js": 72704,
   "dist/react.js": 122624,
   "dist/internal.js": 123904,
-  "dist/webgl.js": 9728,
+  "dist/webgl.js": 10240,
   "dist/geo.js": 13312
 }

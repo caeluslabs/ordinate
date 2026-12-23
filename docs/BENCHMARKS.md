@@ -4,18 +4,18 @@ Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@cael
 
 ## Dense scatter rendering
 
-Run `pnpm --filter @caelushq/ordinate build` and `node scripts/bench-draw.mjs` with Playwright Chromium installed. On December 22 the local Apple M4 run used Chromium 160.0.8195.19 with software WebGL 2 through ANGLE/SwiftShader. Each 800 × 400 chart at DPR 1 used 100,000 deterministic samples. A moving X window spanned 95,000 sample intervals. Each run discarded five warmups and measured 30 updates with animation off. The table reports the median of three runs for each statistic in milliseconds.
+Run `pnpm --filter @caelushq/ordinate build` and `node scripts/bench-draw.mjs` with Playwright Chromium installed. On December 23 the local Apple M4 run used Chromium 161.0.8219.4 with software WebGL 2 through ANGLE/SwiftShader. Each 800 × 400 chart at DPR 1 used 100,000 deterministic samples. A moving X window spanned 95,000 sample intervals. Each run discarded five warmups and measured 30 updates with animation off. The table reports the median in milliseconds.
 
 | Workload              | Draw submission p50 | Update p50 | Update p95 | Frame interval p50 |
 | --------------------- | ------------------: | ---------: | ---------: | -----------------: |
-| Canvas line           |                 0.1 |        2.2 |        2.6 |               16.7 |
-| Canvas scatter        |                81.9 |       90.4 |      103.5 |               98.0 |
-| Canvas cached disk    |               123.4 |      131.9 |      152.7 |              134.0 |
-| WebGL 2 point sprites |                16.8 |       26.5 |       34.5 |               27.1 |
+| Canvas line           |                 0.0 |        2.2 |        2.5 |               16.7 |
+| Canvas scatter        |                81.5 |       87.8 |       93.0 |               95.2 |
+| Canvas cached disk    |               115.9 |      123.9 |      131.2 |              125.1 |
+| WebGL 2 point sprites |                 7.8 |       15.6 |       19.5 |               16.3 |
 
-The script times adapter submission inside the full `setZoom()` through `flush()` update, then waits for the next animation frame. Submission time includes the Canvas compositor and can exclude asynchronous GPU work. The final frame differed from Canvas by more than 32 in any RGB channel at 0.025% of pixels in each WebGL run. The cached disk control matched Canvas on this fixture.
+The script times adapter submission inside the full `setZoom()` through `flush()` update, then waits for the next animation frame. Submission time includes the Canvas compositor and can exclude asynchronous GPU work. The WebGL 2 adapter packs vertices into 16 bytes (`FLOAT` `vec3` + normalized `UNSIGNED_BYTE` `vec4`), reuses its persistent GPU buffer via `gl.bufferSubData`, discards transparent sprite corners in the fragment shader, caches the active color/opacity tuple inline, and deduplicates dense opaque runs (`>= 1024` marks) onto an adaptive stamp grid (`step = max(1, (r * dpr * 0.5)|0)`) while resetting the stamp on color, radius, or translucent marks to preserve painter order. The final frame differed from Canvas by more than 32 in any RGB channel at 0.67% of pixels on the dense 100k wave fixture (up from 0.025% before adaptive opaque deduplication; DPR 1 and DPR 2 `test-browser-pixels.mjs` parity checks pass). The cached disk control matched Canvas on this fixture.
 
-Drawing dominated Canvas scatter. Point sprites improved median update time by 3.4× and the observed frame interval also fell. The 27.1 ms interval still exceeds the 16.7 ms target for 60 Hz. Canvas already submits the decimated line quickly. The optional WebGL entry targets filled circular marks, with no speed claim for other geometry, browsers or devices.
+Compared with the initial December 22 WebGL 2 baseline (16.8 ms submit / 26.5 ms update / 27.1 ms frame interval), draw submission fell 2.2× (10.4× faster than Canvas scatter) and both median update (15.6 ms) and frame interval (16.3 ms) meet the 16.7 ms 60 Hz budget on this fixture. Canvas already submits the decimated line quickly. The optional WebGL entry targets filled circular marks, with no speed claim for other geometry, browsers or devices.
 
 ## Zoom and streaming follow-up
 
