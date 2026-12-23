@@ -622,3 +622,39 @@ void [unlink, unlinkDefault];
 linkCharts([{}]);
 // @ts-expect-error unknown linkCharts option
 linkCharts([linkA, linkB], {tooltip:true});
+
+const geoCollection = {
+  type: 'FeatureCollection' as const,
+  features: [
+    {
+      type: 'Feature' as const,
+      id: 'A',
+      properties: { name: 'Alpha' },
+      geometry: { type: 'Polygon' as const, coordinates: [[[0,0],[10,0],[10,10],[0,10],[0,0]]] as const },
+    },
+  ],
+} as const;
+const mapChart = new Chart('#c', {
+  type: 'map',
+  id: 'm',
+  projection: 'mercator',
+  palette: ['#dbeafe', '#1e40af'],
+  data: { geo: geoCollection, values: [{ id: 'A', value: 42 }] },
+  states: { hover: { stroke: '#0f172a', strokeWidth: 2 } },
+});
+mapChart.update({ series: [{ id: 'm', projection: 'equirectangular' }] });
+defineOptions({ series: [{ type: 'map', data: { geo: geoCollection } }] });
+// @ts-expect-error map does not support axes
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, axis: { x: 'x' } });
+// @ts-expect-error map does not support stack
+new Chart('#c', { series: [{ type: 'map', data: { geo: geoCollection }, stack: 'a' }] });
+// @ts-expect-error map does not support brush
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, brush: 'xy' });
+// @ts-expect-error map does not support axisPointer
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, axisPointer: 'cross' });
+// @ts-expect-error map does not support drilldown
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, drilldown: true });
+// @ts-expect-error map does not support draggable
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, draggable: true });
+// @ts-expect-error invalid map projection
+new Chart('#c', { type: 'map', data: { geo: geoCollection }, projection: 'albers' });

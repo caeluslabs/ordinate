@@ -769,12 +769,18 @@ export function applyInteractionStates(
       if (
         !child.ref ||
         (child.kind !== 'circle' &&
-          (profile || range || (child.kind !== 'rect' && child.kind !== 'arc')))
+          (profile ||
+            range ||
+            (child.kind !== 'rect' && child.kind !== 'arc' && child.kind !== 'path')))
       )
         return child;
       const isHovered = seriesHovered && hoveredRef.dataIndex === child.ref.dataIndex;
       const isSelected = active.has(child.ref.dataIndex);
       const nextStyle = styleFor(baseStyle, isHovered, isSelected, profile ? 'marker' : undefined);
+      if (child.kind === 'path') {
+        if (nextStyle === baseStyle) return child;
+        return { ...child, style: nextStyle };
+      }
       if (child.kind === 'circle') {
         const r = child.r + (isSelected ? 1.5 : isHovered && states.hover ? 1 : 0);
         if (nextStyle === baseStyle && r === child.r) return child;

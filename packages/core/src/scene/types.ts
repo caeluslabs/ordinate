@@ -63,6 +63,8 @@ export interface PathNode extends NodeBase {
   readonly segments?: readonly number[] | undefined;
   /** Flat open polyline vertices for direct Canvas replay without Path2D, [x0,y0,x1,y1,...]. */
   readonly points?: readonly number[] | Float64Array | undefined;
+  /** Projected polygon rings for pure even-odd hit testing, each [x0,y0,x1,y1,...]. */
+  readonly hitPolygons?: readonly (readonly number[])[] | undefined;
 }
 export interface ArcNode extends NodeBase {
   readonly kind: 'arc';

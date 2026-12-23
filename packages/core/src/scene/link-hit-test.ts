@@ -5,7 +5,15 @@ import {
   type HitLeaf,
   type OverlayHit,
 } from './hit-test.js';
-import type { ArcNode, CircleNode, GroupNode, RectNode, Scene, SceneNode } from './types.js';
+import type {
+  ArcNode,
+  CircleNode,
+  GroupNode,
+  PathNode,
+  RectNode,
+  Scene,
+  SceneNode,
+} from './types.js';
 
 // The interaction pass only changes styles, marker sizes and corner radii.
 // Standalone /internal callers can also replace geometry and datum references.
@@ -15,7 +23,9 @@ export function linkInteractionScene(target: Scene, source: Scene) {
       ? a.r === (b as CircleNode).r
       : a.kind === 'rect'
         ? a.radius === (b as RectNode).radius
-        : a.cornerRadius === (b as ArcNode).cornerRadius,
+        : a.kind === 'arc'
+          ? a.cornerRadius === (b as ArcNode).cornerRadius
+          : a.hitPolygons === (b as PathNode).hitPolygons,
   );
 }
 
@@ -39,6 +49,10 @@ function sameGeomAndRef(a: HitLeaf, b: HitLeaf): boolean {
       a.height === br.height &&
       (ar === rr || (Array.isArray(ar) && Array.isArray(rr) && ar.every((v, i) => v === rr[i])))
     );
+  }
+  if (a.kind === 'path') {
+    const bp = b as PathNode;
+    return a.d === bp.d && a.hitPolygons === bp.hitPolygons;
   }
   if (a.cx !== (b as CircleNode | ArcNode).cx || a.cy !== (b as CircleNode | ArcNode).cy)
     return false;

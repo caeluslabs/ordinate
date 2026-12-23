@@ -65,6 +65,16 @@
         "default": "./dist/webgl.cjs"
       }
     },
+    "./geo": {
+      "import": {
+        "types": "./dist/geo.d.ts",
+        "default": "./dist/geo.js"
+      },
+      "require": {
+        "types": "./dist/geo.d.cts",
+        "default": "./dist/geo.cjs"
+      }
+    },
     "./renderers": {
       "import": {
         "types": "./dist/renderers.d.ts",

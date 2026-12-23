@@ -10,7 +10,14 @@
  *  - `DataTransform`: row -> row, runs in the data engine, before scales.
  *  - `Adjustment`: stack, dodge. Position adjustments, run in the geometry stage, after scales.
  */
-import type { BarStyle, Field, GraphicStyle, LineStyle, PieStyle } from '../api/ordinate-api.js';
+import type {
+  BarStyle,
+  Field,
+  GeoProjection,
+  GraphicStyle,
+  LineStyle,
+  PieStyle,
+} from '../api/ordinate-api.js';
 
 export type MarkType = 'rect' | 'line' | 'area' | 'arc' | 'point' | 'text';
 
@@ -80,6 +87,7 @@ export type MarkOf<T extends MarkType, Row> = Extract<Mark<Row>, { type: T }>;
  */
 export type Coordinate =
   | { type: 'radar' }
+  | { type: 'geo'; projection?: GeoProjection }
   | { type: 'cartesian'; transpose?: boolean }
   | {
       type: 'polar';

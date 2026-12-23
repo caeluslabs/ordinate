@@ -70,7 +70,7 @@ const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
 );
 
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
-  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle',
+  'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle projection',
 );
 const SERIES_KEYS = [
   ...words('id name type data dataKey states dataLabels drilldown draggable'),

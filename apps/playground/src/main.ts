@@ -1,5 +1,9 @@
+import { Chart } from '@caelushq/ordinate';
+import { map } from '@caelushq/ordinate/geo';
 import { mountExample } from './card.js';
 import { examples, type Example } from './examples.js';
+
+Chart.use(map);
 
 const grid = document.querySelector<HTMLElement>('#grid')!;
 const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;

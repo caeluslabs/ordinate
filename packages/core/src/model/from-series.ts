@@ -1,4 +1,4 @@
-import type { StepPosition } from '../api/ordinate-api.js';
+import type { GeoProjection, StepPosition } from '../api/ordinate-api.js';
 import { normalizerOf } from '../normalize/normalize.js';
 import type { Composition } from './composition.js';
 
@@ -144,6 +144,13 @@ export type SeriesSpec =
       outerRadius?: number | `${number}%`;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'map';
+      encode: { x: string; y: string; color: string };
+      projection?: GeoProjection;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**
@@ -151,5 +158,14 @@ export type SeriesSpec =
  * how each series maps to marks; new chart types arrive as new recipes here.
  */
 export function compose(spec: SeriesSpec): Composition<AnyRow> {
+  if (spec.type === 'map') {
+    return {
+      coordinate: {
+        type: 'geo',
+        ...(spec.projection !== undefined && { projection: spec.projection }),
+      },
+      marks: [{ type: 'area', encode: { ...spec.encode } }],
+    };
+  }
   return normalizerOf(spec.type).compose(spec);
 }

@@ -21,6 +21,7 @@ import type {
   EventMap,
   FullOptions,
   HierarchyNode,
+  MapData,
   SankeyData,
   GaugeData,
   InitOptions,
@@ -133,7 +134,8 @@ type InferData<Row> = {
     | readonly BoxplotSummary[]
     | HierarchyNode
     | SankeyData
-    | GaugeData;
+    | GaugeData
+    | MapData;
 };
 
 /** Typed helper for defining and inferring chart options (identity at runtime). */
