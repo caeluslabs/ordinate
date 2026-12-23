@@ -6,8 +6,8 @@
   "dist/renderers.js": 9728,
   "dist/all.js": 121088,
   "dist/server.js": 72704,
-  "dist/react.js": 122112,
-  "dist/internal.js": 123392,
+  "dist/react.js": 122624,
+  "dist/internal.js": 123904,
   "dist/webgl.js": 9728,
   "dist/geo.js": 13312
 }
