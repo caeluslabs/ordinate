@@ -1008,8 +1008,9 @@ function mapGrid(data: MapData, write: (chart: Preview, data: MapData) => void):
     add(chart, nextValues) {
       const n = nextNumber(ids, 'Region ');
       const id = 'Region ' + n;
-      const x0 = 42 + ((n - features.length) % 3) * 14;
-      const y0 = 10 + Math.floor((n - features.length) / 3) * 14;
+      const band = Math.max(0, n - 7);
+      const lon0 = -45 + (band % 3) * 45;
+      const lat0 = -68 - Math.floor(band / 3) * 8;
       const feature = {
         type: 'Feature' as const,
         id,
@@ -1018,11 +1019,11 @@ function mapGrid(data: MapData, write: (chart: Preview, data: MapData) => void):
           type: 'Polygon' as const,
           coordinates: [
             [
-              [x0, y0],
-              [x0 + 12, y0],
-              [x0 + 12, y0 + 12],
-              [x0, y0 + 12],
-              [x0, y0],
+              [lon0, lat0],
+              [lon0 + 40, lat0],
+              [lon0 + 40, lat0 - 6],
+              [lon0, lat0 - 6],
+              [lon0, lat0],
             ] as const,
           ],
         },

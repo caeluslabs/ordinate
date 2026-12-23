@@ -61,8 +61,16 @@ function literal(
   return open + '\n' + pad + parts.join(',\n' + pad) + '\n' + indent + close;
 }
 
+function usesMap(options: object): boolean {
+  const o = options as { type?: unknown; series?: readonly { type?: unknown }[] };
+  return o.type === 'map' || Boolean(o.series?.some((s) => s.type === 'map'));
+}
+
 export function sourceFor(options: object, onElide?: (entry: ElidedArray) => void): string {
-  return `import { Chart } from '@caelushq/ordinate';\n\nnew Chart('#chart', ${literal(options, '', '', onElide)});`;
+  const header = usesMap(options)
+    ? `import { Chart } from '@caelushq/ordinate';\nimport { map } from '@caelushq/ordinate/geo';\n\nChart.use(map);\n\n`
+    : `import { Chart } from '@caelushq/ordinate';\n\n`;
+  return `${header}new Chart('#chart', ${literal(options, '', '', onElide)});`;
 }
 
 // The textarea owns editing, selection and accessibility. Its mirror contains only

@@ -66,6 +66,36 @@ function optionsNode(source: string, comments: OmittedComment[]): AnyNode {
     }
     statements.shift();
   }
+  const second = statements[0];
+  if (second?.type === 'ImportDeclaration') {
+    const spec = second.specifiers[0];
+    if (
+      second.source.value !== '@caelushq/ordinate/geo' ||
+      second.specifiers.length !== 1 ||
+      spec?.type !== 'ImportSpecifier' ||
+      spec.local.name !== 'map' ||
+      spec.imported.type !== 'Identifier' ||
+      spec.imported.name !== 'map'
+    ) {
+      throw new CodeError('Use the map import from @caelushq/ordinate/geo', second.start);
+    }
+    statements.shift();
+  }
+  const maybeUse = statements[0];
+  if (
+    maybeUse?.type === 'ExpressionStatement' &&
+    maybeUse.expression.type === 'CallExpression' &&
+    maybeUse.expression.callee.type === 'MemberExpression' &&
+    maybeUse.expression.callee.object.type === 'Identifier' &&
+    maybeUse.expression.callee.object.name === 'Chart' &&
+    maybeUse.expression.callee.property.type === 'Identifier' &&
+    maybeUse.expression.callee.property.name === 'use' &&
+    maybeUse.expression.arguments.length === 1 &&
+    maybeUse.expression.arguments[0]?.type === 'Identifier' &&
+    maybeUse.expression.arguments[0].name === 'map'
+  ) {
+    statements.shift();
+  }
   const statement = statements[0];
   if (statements[1])
     throw new CodeError('Only one chart per example is supported', statements[1].start);
