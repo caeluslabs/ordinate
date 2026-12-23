@@ -12,7 +12,7 @@ The working tree adds CSV and JSON strings for visible data, customizable collis
 
 Treemap, sunburst, Sankey, funnel and polar bar bring the library to 18 built-in series types, plus the optional `@caelushq/ordinate/geo` choropleth `map` series (19 total). All share the scene, hit-testing, server and image export paths. See [A21](design/v0.4-amendments.md#a21-funnel-and-polar-bar-series) for `funnel` and `polarBar` and [A22](design/v0.4-amendments.md#a22-geographic-map-series-caelushqordinategeo) for `map` (`Polygon`/`MultiPolygon` GeoJSON, `equirectangular`/`mercator` projections, pure even-odd `PathNode.hitPolygons` hit testing, static color-scale ramp, and zero runtime dependencies). Treemap and sunburst support opt-in interactive hierarchical drill-down (`drilldown: true`, `chart.drillTo(path, seriesId?)`, `chart.drillUp(seriesId?)`, `drilldown` event, clickable breadcrumb pills, and a center back circle on drilled sunbursts; see [A18](design/v0.4-amendments.md#a18-hierarchical-drill-down)). Sankey supports opt-in draggable nodes (`draggable: true`) clamped to plot bounds with live link re-routing, link hover tooltips (`source → target` with flow value), and automatic node/link hover highlighting (see [A19](design/v0.4-amendments.md#a19-sankey-interactions)). Visible exports include treemap leaves, sunburst sectors and Sankey node totals. Link rows are outside this export schema. The gallery edits leaf values and flow weights, randomizes them and adds or removes top-level branches or links. Removing a link also removes any newly isolated nodes. Sunburst labels use measured text and collision checks, with a second position farther out in the same sector for crowded rings.
 
-The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured a median update of 26.5 ms against Canvas at 90.4 ms on one Chromium configuration. Both exceeded a 60 Hz frame budget.
+The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured 7.8 ms median draw submission, 15.6 ms median update, and 16.3 ms median frame interval against Canvas at 87.8 ms update on Apple M4 / Chromium 161.0.8219.4 / SwiftShader (meeting the 16.7 ms 60 Hz target).
 
 ## Accessibility and browser compatibility
 
@@ -41,12 +41,16 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | `dist/series.js`     |      40,166 B |      40,166 B |    152,179 B |         41,216 B |            1,050 B |
 | `dist/components.js` |      32,009 B |      32,051 B |    110,879 B |         33,024 B |              973 B |
 | `dist/renderers.js`  |       7,835 B |       9,411 B |     30,235 B |          9,728 B |              317 B |
-| `dist/webgl.js`      |       9,008 B |       9,008 B |     27,989 B |          9,728 B |              720 B |
+| `dist/webgl.js`      |       9,008 B |       9,704 B |     30,071 B |         10,240 B |              536 B |
 | `dist/geo.js`        |      11,153 B |      11,153 B |     35,891 B |         13,312 B |            2,159 B |
 | `dist/all.js`        |     119,920 B |     119,920 B |    442,434 B |        121,088 B |            1,168 B |
 | `dist/server.js`     |      71,602 B |      71,602 B |    265,176 B |         72,704 B |            1,102 B |
 | `dist/react.js`      |     120,961 B |     120,961 B |    446,853 B |        122,624 B |            1,663 B |
 | `dist/internal.js`   |     122,280 B |     122,280 B |    451,469 B |        123,904 B |            1,624 B |
+
+### PR justification for WebGL 2 60 FPS optimization
+
+Compared with `807b91b` on the same locked toolchain, optimizing `packages/core/src/adapter/webgl.ts` (16-byte packed vertex buffer, persistent `bufferSubData` reuse, inline color/opacity cache, fragment `discard`, and adaptive opaque stamp-grid deduplication for dense runs `>= 1024` marks) raises `dist/webgl.js` from 9,268 B to 9,704 B gzip locally (+436 B; +696 B vs baseline `9,008 B`, well under the 2,304 B `entryGrowthBytes` limit). Only `dist/webgl.js` ceiling increases +512 B (`9,728 → 10,240 B`) to leave headroom for Linux CI gzip variance. All other entries and baselines remain completely unchanged (+0 B delta) and there are no new runtime dependencies.
 
 ### PR justification for geographic map series (`@caelushq/ordinate/geo`)
 
