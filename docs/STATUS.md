@@ -36,17 +36,25 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     145,422 B |     145,422 B |    555,195 B |        146,432 B |            1,010 B |
+| `dist/index.js`      |     145,422 B |     146,876 B |    559,975 B |        147,712 B |              836 B |
 | `dist/core.js`       |      57,377 B |      58,253 B |    212,536 B |         58,880 B |              627 B |
-| `dist/series.js`     |      65,950 B |      65,950 B |    266,617 B |         66,816 B |              866 B |
+| `dist/series.js`     |      65,950 B |      67,394 B |    271,397 B |         68,096 B |              702 B |
 | `dist/components.js` |      32,009 B |      32,098 B |    111,187 B |         33,024 B |              926 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,272 B |          9,728 B |               86 B |
 | `dist/webgl.js`      |       9,008 B |       9,704 B |     30,071 B |         10,240 B |              536 B |
-| `dist/geo.js`        |      11,153 B |      11,262 B |     36,448 B |         13,312 B |            2,050 B |
-| `dist/all.js`        |     145,423 B |     145,423 B |    555,207 B |        146,432 B |            1,009 B |
-| `dist/server.js`     |      96,780 B |      96,780 B |    376,654 B |         97,792 B |            1,012 B |
-| `dist/react.js`      |     146,463 B |     146,463 B |    559,626 B |        147,456 B |              993 B |
-| `dist/internal.js`   |     147,854 B |     147,854 B |    564,461 B |        148,736 B |              882 B |
+| `dist/geo.js`        |      11,153 B |      11,490 B |     37,148 B |         13,312 B |            1,822 B |
+| `dist/all.js`        |     145,423 B |     146,877 B |    559,987 B |        147,712 B |              835 B |
+| `dist/server.js`     |      96,780 B |      98,237 B |    381,434 B |         99,072 B |              835 B |
+| `dist/react.js`      |     146,463 B |     147,912 B |    564,406 B |        148,736 B |              824 B |
+| `dist/internal.js`   |     147,854 B |     149,345 B |    569,241 B |        150,016 B |              671 B |
+
+### PR justification for Gantt chart overhaul and network graph palette fix
+
+Compared with `4807959` on the same locked toolchain, overhauling `packages/core/src/compile/series/gantt.ts` (top timeline header bar, vertical column divider, row dividers, rounded orthogonal dependency routing with filled triangular arrowheads, opaque-backed progress bars with collision-free `%` labels, milestone halo + date labels, and group legend), fixing sequential palette assignment for ungrouped nodes in `network.ts` and `apps/playground/src/datasets.ts` (plus matching Data-table swatch indices for both `gantt` and `network`), and deduplicating the bottom swatch legend into `pushGroupLegend` in `helpers.ts` (`gantt`, `network`, `parallel`, `timeline`) updates only full-bundle ceilings (all baselines remain unchanged):
+
+- **Full-bundle entries (`size-budget.json`):** `dist/index.js` `145,422 → 146,876 B` (+1,454 B, ceiling `146,432 → 147,712 B`), `dist/series.js` `65,950 → 67,394 B` (+1,444 B, ceiling `66,816 → 68,096 B`), `dist/all.js` `145,423 → 146,877 B` (+1,454 B, ceiling `146,432 → 147,712 B`), `dist/server.js` `96,780 → 98,237 B` (+1,457 B, ceiling `97,792 → 99,072 B`), `dist/react.js` `146,463 → 147,912 B` (+1,449 B, ceiling `147,456 → 148,736 B`), and `dist/internal.js` `147,854 → 149,345 B` (+1,491 B, ceiling `148,736 → 150,016 B`). All deltas stay well below `entryGrowthBytes` (`2,304 B`).
+- **Minified `root` & standalone (`size-policy.json` & `build-standalone.mjs`):** `root` `104,836 → 105,636 B` (+800 B, under `consumerGrowthBytes` `1,280 B`, ceiling `105,728 → 105,984 B` for Linux CI gzip variance headroom); standalone Zopfli gzip `96,667 → 97,539 B` (+872 B, ceiling `97,536 → 98,560 B`).
+- **Unchanged modular budgets & baselines:** `dist/core.js` (`58,253 / 58,880 B`), `dist/components.js` (`32,098 / 33,024 B`), `dist/renderers.js` (`9,642 / 9,728 B`), `dist/webgl.js` (`9,704 / 10,240 B`), `dist/geo.js` (`11,490 / 13,312 B`, +228 B from shared `helpers.ts` unminified chunk), and all 5 modular Canvas consumers (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) stay within existing ceilings with unchanged baselines and zero runtime dependencies added.
 
 ### PR justification for network graph, chord diagram, circle packing, icicle, and timeline series
 

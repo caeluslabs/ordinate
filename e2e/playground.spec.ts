@@ -828,11 +828,7 @@ test.describe('Playground gallery', () => {
               expect(await svg.innerHTML()).toContain(colors[0]!);
             } else if (options.type === 'hexbin') {
               await expect(svg.locator('path[d$=" Z"]')).not.toHaveCount(0);
-            } else if (
-              options.type === 'parallel' ||
-              options.type === 'network' ||
-              options.type === 'timeline'
-            ) {
+            } else if (options.type === 'parallel' || options.type === 'timeline') {
               const html = await svg.innerHTML();
               for (const color of colors.slice(0, count)) expect(html).toContain(color);
             } else if (options.series?.some((s) => s.type === 'errorBar')) {

@@ -24,7 +24,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
+import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
 
 const PARALLEL_DIM_KEYS = /* @__PURE__ */ words('key name min max');
 const PARALLEL_ROW_KEYS = /* @__PURE__ */ words('name group values');
@@ -305,29 +305,7 @@ export const parallelSeriesCompiler: SeriesCompiler = {
       }
     });
 
-    if (showLegend) {
-      const entries = [...groupColors.entries()];
-      const widths = entries.map(([label]) => 14 + measurer.measure(label, LABEL_FONT).width);
-      const gap = 16;
-      const totalW = widths.reduce((a, b) => a + b, 0) + gap * (entries.length - 1);
-      let lx = round(plot.x + (plot.width - totalW) / 2);
-      const ly = round(plot.y + plot.height - 10);
-      entries.forEach(([label, col], idx) => {
-        nodes.push(
-          {
-            kind: 'rect',
-            x: lx,
-            y: ly - 5,
-            width: 10,
-            height: 10,
-            radius: 2,
-            style: { fill: col },
-          },
-          middleTextNode(label, lx + 14, ly, textColor, 'start'),
-        );
-        lx += widths[idx]! + gap;
-      });
-    }
+    if (showLegend) pushGroupLegend(nodes, groupColors, plot, textColor, measurer);
 
     return { nodes, anchors, meta: { seriesId: s.id, type: 'parallel', states } };
   },

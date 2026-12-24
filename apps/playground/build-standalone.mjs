@@ -44,7 +44,7 @@ const dir = new URL('dist/standalone/', root);
 const gzip = await gzipAsync(Buffer.from(chunk.code), { numiterations: 15 });
 assert.equal(gunzipSync(gzip).toString(), chunk.code);
 stdout.write(`Full standalone ESM: ${gzip.length} B gzip\n`);
-assert.ok(gzip.length < 97536, 'Standalone gzip must stay below 97,536 bytes');
+assert.ok(gzip.length < 98560, 'Standalone gzip must stay below 98,560 bytes');
 const brotli = brotliCompressSync(chunk.code, {
   params: {
     [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,

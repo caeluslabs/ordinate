@@ -1217,11 +1217,21 @@ function ganttGrid(
 ): Grid {
   const names = data.map((t) => t.name);
   const ids = data.map((t) => t.id);
+  const groupIdx = new Map<string, number>();
+  const indices = data.map((t) => {
+    const key = t.group ?? t.id;
+    let idx = groupIdx.get(key);
+    if (idx === undefined) {
+      idx = groupIdx.size;
+      groupIdx.set(key, idx);
+    }
+    return idx;
+  });
   return {
     labels: names,
     labelTitle: 'Task',
     slices: false,
-    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    structure: { kind: 'branch', names, indices },
     columns: [
       { name: 'Progress (%)', values: data.map((t) => Math.round((t.progress ?? 0) * 100)) },
     ],
@@ -1229,10 +1239,14 @@ function ganttGrid(
     save(chart, _, values) {
       write(
         chart,
-        data.map((t, i) => ({
-          ...t,
-          progress: Math.min(1, Math.max(0, (values[0]![i] ?? 0) / 100)),
-        })),
+        data.map((t, i) => {
+          const pct = values[0]![i] ?? 0;
+          if (t.start === t.end && t.progress === undefined && pct === 0) return t;
+          return {
+            ...t,
+            progress: Math.min(1, Math.max(0, pct / 100)),
+          };
+        }),
       );
     },
     add(chart, values) {
@@ -1596,11 +1610,21 @@ function hexbinGrid(data: PointData, write: (chart: Preview, data: PointData) =>
 function networkGrid(data: NetworkData, write: (chart: Preview, data: NetworkData) => void): Grid {
   const names = data.nodes.map((n) => n.name ?? n.id);
   const ids = data.nodes.map((n) => n.id);
+  const groupIdx = new Map<string, number>();
+  const indices = data.nodes.map((n) => {
+    const key = n.group ?? n.id;
+    let idx = groupIdx.get(key);
+    if (idx === undefined) {
+      idx = groupIdx.size;
+      groupIdx.set(key, idx);
+    }
+    return idx;
+  });
   return {
     labels: names,
     labelTitle: 'Node',
     slices: false,
-    structure: { kind: 'branch', names, indices: data.nodes.map((_, i) => i) },
+    structure: { kind: 'branch', names, indices },
     columns: [{ name: 'Weight', values: data.nodes.map((n) => n.value ?? 1) }],
     count: data.nodes.length,
     save(chart, _, values) {
@@ -1613,9 +1637,9 @@ function networkGrid(data: NetworkData, write: (chart: Preview, data: NetworkDat
       const n = nextNumber(ids, 'node-');
       const id = 'node-' + n;
       const name = 'Node ' + n;
-      const anchor = ids[0];
+      const anchor = ids[data.nodes.length % ids.length];
       write(chart, {
-        nodes: [...data.nodes, { id, name, group: 'Core', value: Math.max(1, values[0] ?? 8) }],
+        nodes: [...data.nodes, { id, name, value: Math.max(1, values[0] ?? 8) }],
         links: anchor ? [...data.links, { source: anchor, target: id, value: 4 }] : data.links,
       });
     },

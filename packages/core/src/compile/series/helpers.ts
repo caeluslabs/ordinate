@@ -15,7 +15,7 @@ import {
   words,
   type ObjectSchema,
 } from '../../normalize/validate.js';
-import type { SceneStyle, TextNode } from '../../scene/types.js';
+import type { SceneNode, SceneStyle, TextNode } from '../../scene/types.js';
 import type { TextMeasurer } from '../../text/measurer.js';
 import type { LinearScale } from '../../scales/linear.js';
 import type { SeriesSpec } from '../../model/from-series.js';
@@ -218,4 +218,40 @@ export function cartesianCompiler<T extends SeriesSpec['type']>(
     }
     return { nodes: [], anchors: [] };
   };
+}
+
+/** Render a centered horizontal swatch legend along the bottom edge of `plot`. */
+export function pushGroupLegend(
+  nodes: SceneNode[],
+  groups: ReadonlyMap<string, string>,
+  plot: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  textColor: string,
+  measurer: TextMeasurer,
+): void {
+  const entries = [...groups.entries()];
+  const widths = entries.map(([label]) => 14 + measurer.measure(label, LABEL_FONT).width);
+  const gap = 16;
+  const totalW = widths.reduce((a, b) => a + b, 0) + gap * (entries.length - 1);
+  let lx = round(plot.x + (plot.width - totalW) / 2);
+  const ly = round(plot.y + plot.height - 10);
+  entries.forEach(([label, col], idx) => {
+    nodes.push(
+      {
+        kind: 'rect',
+        x: lx,
+        y: ly - 5,
+        width: 10,
+        height: 10,
+        radius: 2,
+        style: { fill: col },
+      },
+      middleTextNode(label, lx + 14, ly, textColor, 'start'),
+    );
+    lx += widths[idx]! + gap;
+  });
 }

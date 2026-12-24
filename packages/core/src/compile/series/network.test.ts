@@ -27,6 +27,38 @@ describe('network series', () => {
     expect(f).not.toBe(c);
   });
 
+  it('assigns sequential palette colors to ungrouped nodes while keeping named group legend', () => {
+    const svg = renderToSVG(
+      {
+        type: 'network',
+        palette: ['#111111', '#222222', '#333333', '#444444', '#555555'],
+        data: {
+          nodes: [
+            ...data.nodes,
+            { id: 'n4', name: 'Extra 1', value: 6 },
+            { id: 'n5', name: 'Extra 2', value: 6 },
+          ],
+          links: [
+            ...data.links,
+            { source: 'gw', target: 'n4', value: 2 },
+            { source: 'api', target: 'n5', value: 2 },
+          ],
+        },
+      },
+      { width: 480, height: 320 },
+    );
+    expect(svg).toContain('fill="#111111"');
+    expect(svg).toContain('fill="#222222"');
+    expect(svg).toContain('fill="#333333"');
+    expect(svg).toContain('fill="#444444"');
+    expect(svg).toContain('fill="#555555"');
+    expect(svg).toContain('>Edge</text>');
+    expect(svg).toContain('>Core</text>');
+    expect(svg).toContain('>Data</text>');
+    // Legend should only include the 3 named groups, not ungrouped node names
+    expect(svg.match(/width="10" height="10"/g)).toHaveLength(3);
+  });
+
   it('validates duplicate node IDs, unknown link targets, and axes rejection', () => {
     expect(() =>
       normalizeOptions({
