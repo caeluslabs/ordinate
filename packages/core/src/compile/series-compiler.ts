@@ -390,6 +390,10 @@ const STYLE_COLOR_KEYS = [
   'targetColor',
   'progressColor',
   'dependencyColor',
+  'startColor',
+  'endColor',
+  'lineColor',
+  'axisColor',
 ] as const;
 
 /** Eagerly resolves all option color tokens so constructor/update/replace/SSR fail synchronously & atomically. */
@@ -409,6 +413,11 @@ export function validateCanonicalTokens(options: CanonicalOptions, theme: Resolv
       if (Array.isArray(rec['rangeColors'])) {
         rec['rangeColors'].forEach((c, ci) => {
           if (typeof c === 'string') resolveColor(c, theme.tokens, `${p}.style.rangeColors[${ci}]`);
+        });
+      }
+      if (Array.isArray(rec['colorRange'])) {
+        rec['colorRange'].forEach((c, ci) => {
+          if (typeof c === 'string') resolveColor(c, theme.tokens, `${p}.style.colorRange[${ci}]`);
         });
       }
       if (rec['connector'] && typeof rec['connector'] === 'object') {

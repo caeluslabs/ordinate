@@ -1143,4 +1143,134 @@ export const examples: readonly Example[] = [
       },
     }),
   },
+  {
+    slug: 'violin-distributions',
+    title: 'Violin plot',
+    category: 'Distribution',
+    range: [10, 90],
+    description:
+      'Kernel density distributions with inner quartile boxes and medians across groups.',
+    options: () => ({
+      type: 'violin',
+      id: 'groups',
+      labels: ['Control', 'Model A', 'Model B', 'Model C'],
+      axes: { y: { title: 'Latency (ms)' } },
+      data: [
+        [28, 32, 34, 36, 38, 39, 41, 43, 45, 48, 52, 55, 62, 68, 72, 74, 78],
+        [20, 22, 24, 25, 27, 28, 29, 30, 31, 33, 34, 36, 38, 41, 44, 46],
+        [18, 21, 22, 24, 26, 27, 48, 50, 52, 53, 55, 57, 58, 60, 62, 65],
+        [34, 37, 40, 42, 45, 47, 49, 51, 52, 54, 56, 58, 61, 64, 67, 71],
+      ],
+    }),
+  },
+  {
+    slug: 'density-curves',
+    title: 'Density chart',
+    category: 'Distribution',
+    range: [10, 90],
+    description: 'Overlaid Gaussian KDE curves comparing baseline and optimized latency.',
+    options: () => ({
+      axes: { x: { title: 'Response time (ms)' }, y: { title: 'Density' } },
+      series: [
+        {
+          type: 'density',
+          id: 'baseline',
+          name: 'Baseline',
+          data: [38, 42, 45, 47, 50, 52, 54, 56, 58, 61, 64, 68, 72, 75, 79, 82],
+        },
+        {
+          type: 'density',
+          id: 'optimized',
+          name: 'Optimized',
+          data: [18, 20, 22, 24, 25, 27, 28, 29, 31, 33, 35, 37, 39, 42, 44, 47],
+        },
+      ],
+    }),
+  },
+  {
+    slug: 'dumbbell-comparison',
+    title: 'Dumbbell chart',
+    category: 'Range',
+    range: [20, 95],
+    description: 'Year-over-year score shifts per team shown as connected start and end markers.',
+    options: () => ({
+      type: 'dumbbell',
+      id: 'scores',
+      orientation: 'horizontal',
+      axes: { x: { min: 20, max: 100, title: 'Reliability score' } },
+      data: [
+        ['Payments', 58, 86],
+        ['Search', 64, 79],
+        ['Checkout', 52, 81],
+        ['Auth', 71, 90],
+        ['Billing', 49, 68],
+        ['Analytics', 62, 74],
+      ],
+    }),
+  },
+  {
+    slug: 'parallel-coordinates',
+    title: 'Parallel coordinates',
+    category: 'Radar',
+    range: [10, 95],
+    description: 'Multi-dimensional vehicle profiles plotted across normalized vertical axes.',
+    options: () => ({
+      type: 'parallel',
+      id: 'vehicles',
+      dimensions: [
+        { key: 'mpg', name: 'MPG', min: 15, max: 45 },
+        { key: 'hp', name: 'Power', min: 100, max: 320 },
+        { key: 'weight', name: 'Weight', min: 2000, max: 5000 },
+        { key: 'accel', name: '0-60s', min: 5, max: 11 },
+      ],
+      data: [
+        { name: 'Civic', group: 'Compact', values: { mpg: 36, hp: 158, weight: 2880, accel: 8.1 } },
+        {
+          name: 'Corolla',
+          group: 'Compact',
+          values: { mpg: 38, hp: 139, weight: 2910, accel: 9.2 },
+        },
+        { name: 'Golf', group: 'Compact', values: { mpg: 34, hp: 170, weight: 3020, accel: 7.4 } },
+        { name: 'Accord', group: 'Sedan', values: { mpg: 32, hp: 192, weight: 3280, accel: 7.1 } },
+        { name: 'Camry', group: 'Sedan', values: { mpg: 33, hp: 203, weight: 3340, accel: 7.6 } },
+        { name: 'Model 3', group: 'Sedan', values: { mpg: 42, hp: 271, weight: 3860, accel: 5.8 } },
+        { name: 'RAV4', group: 'SUV', values: { mpg: 29, hp: 203, weight: 3615, accel: 8.2 } },
+        { name: 'Pilot', group: 'SUV', values: { mpg: 22, hp: 285, weight: 4320, accel: 6.9 } },
+        { name: 'Tahoe', group: 'SUV', values: { mpg: 18, hp: 310, weight: 4850, accel: 7.5 } },
+      ],
+    }),
+  },
+  {
+    slug: 'hexbin-density',
+    title: 'Hexbin chart',
+    category: 'Scatter',
+    range: [0, 100],
+    description:
+      '240-point two-cluster distribution aggregated into pointy-top hexagonal density bins.',
+    options: () => {
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 240; i++) {
+        const cluster = i < 140 ? 0 : 1;
+        const a = (i * 2.39996) % (Math.PI * 2);
+        const u = ((i * 73 + 19) % 97) / 97;
+        const rad = Math.sqrt(u) * (cluster === 0 ? 22 : 18);
+        const cx = cluster === 0 ? 34 : 70;
+        const cy = cluster === 0 ? 38 : 66;
+        pts.push([
+          Number((cx + Math.cos(a) * rad).toFixed(1)),
+          Number((cy + Math.sin(a) * rad).toFixed(1)),
+        ]);
+      }
+      return {
+        type: 'hexbin',
+        id: 'clusters',
+        radius: 14,
+        axes: {
+          x: { min: 0, max: 100, title: 'Feature X' },
+          y: { min: 0, max: 100, title: 'Feature Y' },
+        },
+        data: pts,
+      };
+    },
+  },
 ];

@@ -186,6 +186,44 @@ export type SeriesSpec =
       grouped?: boolean;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'violin';
+      encode: { x: string; y: string };
+      orientation?: 'vertical' | 'horizontal';
+      bandwidth?: number;
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'density';
+      encode: { x: string; y: string };
+      bandwidth?: number;
+      area?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'dumbbell';
+      encode: { x: string; y: string; start: string; end: string };
+      orientation?: 'horizontal' | 'vertical';
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'parallel';
+      encode: { x: string; y: string };
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'hexbin';
+      encode: { x: string; y: string };
+      radius?: number;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

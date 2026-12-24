@@ -10,7 +10,8 @@ import {
   type SeriesNormalizeContext,
 } from '../series-compiler.js';
 
-type BandSeries = 'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick' | 'errorBar';
+type BandSeries =
+  'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick' | 'errorBar' | 'violin' | 'dumbbell';
 
 /** A chart state is scoped to a single series family. Stacks occupy their own slots. */
 export function bandNormalizer(
@@ -18,7 +19,13 @@ export function bandNormalizer(
   options: Omit<SeriesNormalizer, 'extraKeys'>,
 ): SeriesNormalizer {
   const keys =
-    type === 'candlestick' ? '' : type === 'bar' ? ' orientation stack stackMode' : ' orientation';
+    type === 'candlestick'
+      ? ''
+      : type === 'bar'
+        ? ' orientation stack stackMode'
+        : type === 'violin'
+          ? ' orientation bandwidth'
+          : ' orientation';
   return {
     extraKeys: words('color style encode axis' + keys),
     cartesian: true,
@@ -35,7 +42,9 @@ function parseBand(
 ) {
   const orientation =
     raw['orientation'] === undefined
-      ? 'vertical'
+      ? type === 'dumbbell'
+        ? 'horizontal'
+        : 'vertical'
       : checkEnum(
           raw['orientation'],
           ['vertical', 'horizontal'],
@@ -44,10 +53,26 @@ function parseBand(
         );
   const valueAxis = orientation === 'horizontal' ? axis!.x : axis!.y;
   const scale = axes[valueAxis]?.type;
-  if (type === 'boxplot' || type === 'candlestick' || type === 'errorBar') {
+  if (
+    type === 'boxplot' ||
+    type === 'candlestick' ||
+    type === 'errorBar' ||
+    type === 'violin' ||
+    type === 'dumbbell'
+  ) {
     if (scale === 'category' || scale === 'time')
       invalidOption(
-        `${type === 'boxplot' ? 'Boxplot' : type === 'candlestick' ? 'Candlestick' : 'Error bar'} values require linear or log axes`,
+        `${
+          type === 'boxplot'
+            ? 'Boxplot'
+            : type === 'candlestick'
+              ? 'Candlestick'
+              : type === 'errorBar'
+                ? 'Error bar'
+                : type === 'violin'
+                  ? 'Violin'
+                  : 'Dumbbell'
+        } values require linear or log axes`,
         `axes.${valueAxis}.type`,
       );
   } else if (scale === 'log')

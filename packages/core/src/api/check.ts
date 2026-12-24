@@ -735,3 +735,83 @@ new Chart('#c', { type: 'tree', data: treeData, drilldown: true });
 new Chart('#c', { type: 'tree', data: treeData, brush: 'x' });
 // @ts-expect-error invalid tree layout
 new Chart('#c', { type: 'tree', data: treeData, layout: 'radial' });
+
+const violinChart = new Chart('#c', {
+  type: 'violin',
+  id: 'vn',
+  labels: ['A', 'B'],
+  data: [[1, 2, 3, 4], [2, 5, 6, 7]],
+  bandwidth: 0.8,
+  style: { boxWidth: 6, medianColor: '#fff', showBox: true },
+  brush: 'x',
+  axisPointer: 'x',
+});
+violinChart.update({ series: [{ id: 'vn', orientation: 'horizontal' }] });
+// @ts-expect-error violin does not support stack
+new Chart('#c', { series: [{ type: 'violin', data: [[1, 2, 3]], stack: 's' }] });
+
+const densRows = [{ latency: 12 }, { latency: 18 }, { latency: 25 }];
+const densChart = new Chart('#c', {
+  type: 'density',
+  id: 'dn',
+  data: [10, 12, 15, 20, 22],
+  bandwidth: 2,
+  area: true,
+  brush: 'x',
+  axisPointer: 'x',
+});
+densChart.update({ series: [{ id: 'dn', area: false }] });
+defineOptions({ data: densRows, series: [{ type: 'density', encode: { value: 'latency' } }] });
+// @ts-expect-error density does not support stack
+new Chart('#c', { series: [{ type: 'density', data: [1, 2, 3], stack: 's' }] });
+// @ts-expect-error unknown density encode field
+new Chart('#c', { type: 'density', data: densRows, encode: { value: 'missing' } });
+
+const dbRows = [{ team: 'A', y24: 40, y25: 62 }];
+const dbChart = new Chart('#c', {
+  type: 'dumbbell',
+  id: 'db',
+  labels: ['A', 'B'],
+  data: [['A', 40, 62], { name: 'B', start: 50, end: 71 }],
+  style: { startColor: '#94a3b8', endColor: '#2563eb', lineColor: '#cbd5e1', lineWidth: 2, dotRadius: 5 },
+  brush: 'x',
+  axisPointer: 'x',
+});
+dbChart.update({ series: [{ id: 'db', orientation: 'vertical' }] });
+defineOptions({ data: dbRows, series: [{ type: 'dumbbell', encode: { x: 'team', start: 'y24', end: 'y25' } }] });
+// @ts-expect-error dumbbell does not support stack
+new Chart('#c', { series: [{ type: 'dumbbell', data: [['A', 1, 2]], stack: 's' }] });
+// @ts-expect-error unknown dumbbell encode field
+new Chart('#c', { type: 'dumbbell', data: dbRows, encode: { x: 'team', start: 'y24', end: 'missing' } });
+
+const parChart = new Chart('#c', {
+  type: 'parallel',
+  id: 'pc',
+  dimensions: ['mpg', { key: 'hp', name: 'Power', min: 50, max: 300 }],
+  data: [{ name: 'A', group: 'Compact', values: { mpg: 35, hp: 140 } }],
+  style: { lineWidth: 2, axisColor: '#64748b' },
+});
+parChart.update({ series: [{ id: 'pc', dimensions: ['mpg', 'hp'] }] });
+// @ts-expect-error parallel does not support brush
+new Chart('#c', { type: 'parallel', dimensions: ['a', 'b'], data: [{ values: { a: 1, b: 2 } }], brush: 'x' });
+// @ts-expect-error parallel does not support axisPointer
+new Chart('#c', { type: 'parallel', dimensions: ['a', 'b'], data: [{ values: { a: 1, b: 2 } }], axisPointer: 'x' });
+// @ts-expect-error parallel does not support stack
+new Chart('#c', { series: [{ type: 'parallel', dimensions: ['a', 'b'], data: [{ values: { a: 1, b: 2 } }], stack: 's' }] });
+
+const hbRows = [{ cx: 1, cy: 2 }, { cx: 3, cy: 4 }];
+const hbChart = new Chart('#c', {
+  type: 'hexbin',
+  id: 'hb',
+  radius: 14,
+  data: [[1, 2], [2, 3], [3, 4]],
+  style: { colorRange: ['#dbeafe', '#1d4ed8'] },
+  brush: 'x',
+  axisPointer: 'x',
+});
+hbChart.update({ series: [{ id: 'hb', radius: 18 }] });
+defineOptions({ data: hbRows, series: [{ type: 'hexbin', encode: { x: 'cx', y: 'cy' } }] });
+// @ts-expect-error hexbin does not support stack
+new Chart('#c', { series: [{ type: 'hexbin', data: [[1, 2]], stack: 's' }] });
+// @ts-expect-error unknown hexbin encode field
+new Chart('#c', { type: 'hexbin', data: hbRows, encode: { x: 'cx', y: 'missing' } });

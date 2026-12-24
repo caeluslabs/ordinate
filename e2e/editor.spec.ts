@@ -556,12 +556,16 @@ for (let start = 0; start < examples.length; start += 4)
           const points = card.getByRole('slider', { name: 'Data points' });
           if (
             ['Pie', 'Hierarchy', 'Flow', 'Geo'].includes(example.category) ||
-            ['bullet-kpis', 'calendar-heatmap', 'gantt-roadmap'].includes(example.slug)
+            ['bullet-kpis', 'calendar-heatmap', 'gantt-roadmap', 'parallel-coordinates'].includes(
+              example.slug,
+            )
           ) {
             await tab('Display');
             await expect(points).toHaveCount(0);
             await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
-          } else if (example.slug === 'dense-zoom') {
+          } else if (
+            ['dense-zoom', 'violin-distributions', 'hexbin-density'].includes(example.slug)
+          ) {
             await tab('Display');
             await expect(points).toHaveCount(0);
           } else {
@@ -715,6 +719,7 @@ test('scatter edits independent X and Y values and restores shape, radius and op
     'Basic scatter',
     'Multiple scatter',
     'Bubble',
+    'Hexbin chart',
   ]);
   const { card, tab, action, svg, code } = await open(page, 'multiple-scatter');
   await action('Show SVG').click();

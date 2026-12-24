@@ -54,5 +54,12 @@
 | `gantt`                                  | rect, point, line | cartesian, transpose     | timeline intervals, progress, dependency elbows  |
 | `errorBar`                               | line, point       | cartesian                | uncertainty caps; `dodge` when shared axes       |
 | `tree`                                   | line, point       | cartesian                | tidy leaf-slot hierarchy with Bézier edges       |
+| `violin`                                 | area, line, point | cartesian                | KDE mirrored density; `dodge` when shared axes   |
+| `violin`, `orientation: 'horizontal'`    | area, line, point | cartesian, transpose     | as above                                         |
+| `density`                                | area, line        | cartesian                | Gaussian KDE curve across value domain           |
+| `dumbbell`                               | line, point       | cartesian, transpose     | connected start/end dots; `dodge` when shared    |
+| `dumbbell`, `orientation: 'vertical'`    | line, point       | cartesian                | as above                                         |
+| `parallel`                               | line              | parallel                 | normalized multi-axis polylines                  |
+| `hexbin`                                 | area              | cartesian                | pointy-top hex-grid density binning              |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.
