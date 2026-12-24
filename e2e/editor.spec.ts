@@ -556,9 +556,13 @@ for (let start = 0; start < examples.length; start += 4)
           const points = card.getByRole('slider', { name: 'Data points' });
           if (
             ['Pie', 'Hierarchy', 'Flow', 'Geo'].includes(example.category) ||
-            ['bullet-kpis', 'calendar-heatmap', 'gantt-roadmap', 'parallel-coordinates'].includes(
-              example.slug,
-            )
+            [
+              'bullet-kpis',
+              'calendar-heatmap',
+              'gantt-roadmap',
+              'parallel-coordinates',
+              'product-timeline',
+            ].includes(example.slug)
           ) {
             await tab('Display');
             await expect(points).toHaveCount(0);

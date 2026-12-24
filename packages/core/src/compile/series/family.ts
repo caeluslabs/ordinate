@@ -20,7 +20,7 @@ import {
 } from '../series-compiler.js';
 import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
 
-type Family = 'treemap' | 'sunburst' | 'sankey' | 'tree';
+type Family = 'treemap' | 'sunburst' | 'sankey' | 'tree' | 'pack' | 'icicle';
 type Vertex = {
   id?: string;
   name: string;
@@ -152,13 +152,16 @@ function graph(input: unknown, path: string, rows: Vertex[], raw: unknown[]) {
 export function familyCompiler(type: Family): SeriesCompiler {
   const radial = type === 'sunburst',
     flow = type === 'sankey',
-    isTree = type === 'tree';
+    isTree = type === 'tree',
+    isPack = type === 'pack',
+    isIcicle = type === 'icicle',
+    hasLayout = isTree || isIcicle;
   return {
     type,
     normalizer: {
-      extraKeys: isTree ? ['color', 'style', 'layout'] : ['color', 'style'],
+      extraKeys: hasLayout ? ['color', 'style', 'layout'] : ['color', 'style'],
       exclusiveMessage: 'Cannot mix ' + type + ' with other series',
-      ...(isTree && {
+      ...(hasLayout && {
         parseSeries({ raw, path }) {
           const layout =
             raw['layout'] === undefined
@@ -189,8 +192,9 @@ export function familyCompiler(type: Family): SeriesCompiler {
           encode: { x: 'name', y: 'value' },
         };
       },
-      compose() {
+      compose(rawSpec) {
         const encode = { x: 'name', y: 'value' };
+        const verticalIcicle = isIcicle && 'layout' in rawSpec && rawSpec.layout === 'vertical';
         return radial
           ? {
               coordinate: { type: 'polar' },
@@ -204,19 +208,33 @@ export function familyCompiler(type: Family): SeriesCompiler {
                   { type: 'point', encode },
                 ],
               }
-            : {
-                coordinate: { type: 'cartesian' },
-                marks: flow
-                  ? [
-                      { type: 'area', encode },
-                      { type: 'rect', encode },
-                    ]
-                  : [{ type: 'rect', encode }],
-              };
+            : isPack
+              ? {
+                  coordinate: { type: 'cartesian' },
+                  marks: [{ type: 'point', encode }],
+                }
+              : isIcicle
+                ? {
+                    coordinate: verticalIcicle
+                      ? { type: 'cartesian' }
+                      : { type: 'cartesian', transpose: true },
+                    marks: [{ type: 'rect', encode }],
+                  }
+                : {
+                    coordinate: { type: 'cartesian' },
+                    marks: flow
+                      ? [
+                          { type: 'area', encode },
+                          { type: 'rect', encode },
+                        ]
+                      : [{ type: 'rect', encode }],
+                  };
       },
     },
     ...(!flow &&
-      !isTree && {
+      !isTree &&
+      !isPack &&
+      !isIcicle && {
         resolveDrill,
         nextDrill(rawRows: readonly unknown[], currentIndex: number, clickedIndex: number) {
           const rows = rawRows as readonly Vertex[];
@@ -259,7 +277,7 @@ export function familyCompiler(type: Family): SeriesCompiler {
       const plot = { ...ctx.plot, width, x: ctx.plot.x + width * seriesIndex };
       const style = resolveStyleColors(series.style, theme, 'series[' + seriesIndex + '].style');
       const color = (i: number) => style.fill ?? (series.color ? ctx.baseColor : paletteColor(i));
-      const drillEnabled = !flow && !isTree && !!series.drilldown;
+      const drillEnabled = !flow && !isTree && !isPack && !isIcicle && !!series.drilldown;
       const resolvedRoot =
         drillEnabled && ctx.drillPath?.length ? resolveDrill(rows, ctx.drillPath) : 0;
       const activeRoot = resolvedRoot >= 0 ? resolvedRoot : 0;
@@ -426,6 +444,253 @@ export function familyCompiler(type: Family): SeriesCompiler {
             texts.push(middleTextNode(txt, lx, ly, theme.tokens['text'] ?? '#0f172a', align));
           }
         });
+      } else if (isPack) {
+        interface CirclePos {
+          x: number;
+          y: number;
+          r: number;
+        }
+        const circles: CirclePos[] = rows.map(() => ({ x: 0, y: 0, r: 0 }));
+        const branch = new Int32Array(rows.length);
+        const branchIndex = new Map<number, number>();
+        rows[0]!.children.forEach((ci, k) => branchIndex.set(ci, k));
+        rows.forEach((r, i) => {
+          if (r.parent === 0) branch[i] = i;
+          else if (r.parent > 0) branch[i] = branch[r.parent]!;
+        });
+        const packSiblings = (indices: readonly number[]): number => {
+          if (!indices.length) return 0;
+          const ordered = [...indices].sort((a, b) => circles[b]!.r - circles[a]!.r);
+          const placed: CirclePos[] = [];
+          const placeOn = (a: CirclePos, b: CirclePos, r: number, sign: number): CirclePos => {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy) || 1e-6;
+            const r1 = a.r + r;
+            const r2 = b.r + r;
+            const xOff = (d * d + r1 * r1 - r2 * r2) / (2 * d);
+            const ySq = Math.max(0, r1 * r1 - xOff * xOff);
+            const yOff = Math.sqrt(ySq) * sign;
+            const ux = dx / d;
+            const uy = dy / d;
+            return { x: a.x + ux * xOff - uy * yOff, y: a.y + uy * xOff + ux * yOff, r };
+          };
+          const overlaps = (cand: CirclePos): boolean => {
+            for (const p of placed) {
+              if (Math.hypot(cand.x - p.x, cand.y - p.y) < cand.r + p.r - 1e-3) return true;
+            }
+            return false;
+          };
+          ordered.forEach((idx, k) => {
+            const c = circles[idx]!;
+            if (k === 0) {
+              c.x = 0;
+              c.y = 0;
+            } else if (k === 1) {
+              c.x = placed[0]!.r + c.r;
+              c.y = 0;
+            } else {
+              let best: CirclePos | undefined;
+              let bestDist = Infinity;
+              for (let i = 0; i < placed.length; i++) {
+                for (let j = i + 1; j < placed.length; j++) {
+                  for (const sign of [1, -1]) {
+                    const cand = placeOn(placed[i]!, placed[j]!, c.r, sign);
+                    if (!overlaps(cand)) {
+                      const d0 = Math.hypot(cand.x, cand.y);
+                      if (d0 < bestDist) {
+                        bestDist = d0;
+                        best = cand;
+                      }
+                    }
+                  }
+                }
+              }
+              if (!best) {
+                const a = (k * 2.39996) % TAU;
+                const dist =
+                  placed.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.y) + p.r), 0) + c.r;
+                best = { x: Math.cos(a) * dist, y: Math.sin(a) * dist, r: c.r };
+              }
+              c.x = best.x;
+              c.y = best.y;
+            }
+            placed.push(c);
+          });
+          // Compute tight bounding center and radius around placed siblings.
+          let minX = Infinity,
+            maxX = -Infinity,
+            minY = Infinity,
+            maxY = -Infinity;
+          for (const p of placed) {
+            minX = Math.min(minX, p.x - p.r);
+            maxX = Math.max(maxX, p.x + p.r);
+            minY = Math.min(minY, p.y - p.r);
+            maxY = Math.max(maxY, p.y + p.r);
+          }
+          const cx = (minX + maxX) / 2;
+          const cy = (minY + maxY) / 2;
+          let maxR = 0;
+          for (const idx of ordered) {
+            const c = circles[idx]!;
+            c.x -= cx;
+            c.y -= cy;
+            maxR = Math.max(maxR, Math.hypot(c.x, c.y) + c.r);
+          }
+          return maxR * 1.07;
+        };
+        const gap = 0.08;
+        const layoutNode = (idx: number) => {
+          const row = rows[idx]!;
+          if (!row.children.length) {
+            circles[idx]!.r = Math.max(0.5, Math.sqrt(Math.max(0, row.value)));
+            return;
+          }
+          for (const ci of row.children) layoutNode(ci);
+          for (const ci of row.children) circles[ci]!.r *= 1 + gap;
+          const enc = packSiblings(row.children);
+          for (const ci of row.children) circles[ci]!.r /= 1 + gap;
+          circles[idx]!.r = Math.max(enc, 1);
+        };
+        layoutNode(0);
+        const targetR = Math.max(10, Math.min(plot.width, plot.height) * 0.46);
+        const scale = targetR / (circles[0]!.r || 1);
+        const rootCx = plot.x + plot.width / 2;
+        const rootCy = plot.y + plot.height / 2;
+        const absX = new Float64Array(rows.length);
+        const absY = new Float64Array(rows.length);
+        const absR = new Float64Array(rows.length);
+        const applyAbs = (idx: number, px: number, py: number) => {
+          const c = circles[idx]!;
+          absX[idx] = px + c.x * scale;
+          absY[idx] = py + c.y * scale;
+          absR[idx] = Math.max(1, c.r * scale);
+          for (const ci of rows[idx]!.children) applyAbs(ci, absX[idx]!, absY[idx]!);
+        };
+        applyAbs(0, rootCx, rootCy);
+        const labelBox = labelGrid(plot, 4);
+        const drawPack = (idx: number) => {
+          const row = rows[idx]!;
+          const cx = absX[idx]!;
+          const cy = absY[idx]!;
+          const r = absR[idx]!;
+          const isLeaf = !row.children.length;
+          const bi = idx === 0 ? 0 : (branchIndex.get(branch[idx]!) ?? 0);
+          const fill = idx === 0 ? (theme.tokens['border'] ?? '#e2e8f0') : color(bi);
+          nodes.push({
+            kind: 'circle',
+            id: `pack-${idx}`,
+            cx,
+            cy,
+            r,
+            ref: nodeRef(idx),
+            style:
+              idx === 0
+                ? {
+                    fill,
+                    opacity: 0.14,
+                    stroke: theme.tokens['border'] ?? '#cbd5e1',
+                    strokeWidth: 1,
+                  }
+                : isLeaf
+                  ? { fill, opacity: 0.86, stroke: theme.background, strokeWidth: 1.5, ...style }
+                  : { fill, opacity: 0.18, stroke: fill, strokeWidth: 1.25 },
+          });
+          anchors.push({
+            x: cx,
+            y: cy,
+            seriesId: series.id,
+            dataIndex: idx,
+            key: idx,
+            value: row.value,
+            kind: 'circle',
+            color: fill,
+          });
+          if (isLeaf && r >= 18) {
+            const maxW = r * 1.7;
+            const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
+            const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
+            if (txt && tw <= maxW + 6 && labelBox.reserve(cx, cy, tw)) {
+              texts.push(middleTextNode(txt, cx, cy, '#ffffff', 'middle'));
+            }
+          } else if (!isLeaf && idx > 0 && r >= 30) {
+            const txt = truncateLabel(row.name, r * 1.4, LABEL_FONT, ctx.measurer);
+            const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
+            const ly = cy - r + 13;
+            if (txt && labelBox.reserve(cx, ly, tw)) {
+              texts.push(middleTextNode(txt, cx, ly, theme.tokens['text'] ?? '#0f172a', 'middle'));
+            }
+          }
+          for (const ci of row.children) drawPack(ci);
+        };
+        drawPack(0);
+      } else if (isIcicle) {
+        const vertical = series.spec.type === 'icicle' && series.spec.layout === 'vertical';
+        const levels = Math.max(1, depth + 1);
+        const gap = 1.5;
+        const levelSpan = ((vertical ? plot.height : plot.width) - gap * (levels - 1)) / levels;
+        const branch = new Int32Array(rows.length);
+        const branchIndex = new Map<number, number>();
+        rows[0]!.children.forEach((ci, k) => branchIndex.set(ci, k));
+        rows.forEach((r, i) => {
+          if (r.parent === 0) branch[i] = i;
+          else if (r.parent > 0) branch[i] = branch[r.parent]!;
+        });
+        const drawIcicle = (idx: number, start: number, span: number) => {
+          const row = rows[idx]!;
+          const levelPos = (vertical ? plot.y : plot.x) + row.level * (levelSpan + gap);
+          const x = vertical ? start : levelPos;
+          const y = vertical ? levelPos : start;
+          const w = vertical ? Math.max(0.5, span - gap) : Math.max(0.5, levelSpan);
+          const h = vertical ? Math.max(0.5, levelSpan) : Math.max(0.5, span - gap);
+          const bi = idx === 0 ? 0 : (branchIndex.get(branch[idx]!) ?? 0);
+          const fill = idx === 0 ? (theme.tokens['border'] ?? '#94a3b8') : color(bi);
+          const opacity = idx === 0 ? 0.55 : Math.max(0.45, 0.96 - (row.level - 1) * 0.14);
+          nodes.push({
+            kind: 'rect',
+            id: `icicle-${idx}`,
+            x,
+            y,
+            width: w,
+            height: h,
+            radius: 2,
+            ref: nodeRef(idx),
+            style: { fill, opacity, stroke: theme.background, strokeWidth: 1, ...style },
+          });
+          anchors.push({
+            x: x + w / 2,
+            y: y + h / 2,
+            seriesId: series.id,
+            dataIndex: idx,
+            key: idx,
+            value: row.value,
+            kind: 'rect',
+            color: fill,
+          });
+          if (w >= 34 && h >= 18) {
+            const txt = truncateLabel(row.name, w - 10, LABEL_FONT, ctx.measurer);
+            if (txt) {
+              texts.push(
+                middleTextNode(
+                  txt,
+                  x + w / 2,
+                  y + h / 2,
+                  idx === 0 ? (theme.tokens['text'] ?? '#0f172a') : '#ffffff',
+                  'middle',
+                ),
+              );
+            }
+          }
+          if (row.children.length && row.value > 0) {
+            let cur = start;
+            for (const ci of row.children) {
+              const childSpan = (rows[ci]!.value / row.value) * span;
+              drawIcicle(ci, cur, childSpan);
+              cur += childSpan;
+            }
+          }
+        };
+        drawIcicle(0, vertical ? plot.x : plot.y, vertical ? plot.width : plot.height);
       } else if (flow) {
         const columns: number[][] = Array.from({ length: depth + 1 }, () => []);
         // Divide before summing or multiplying. Column totals can overflow even

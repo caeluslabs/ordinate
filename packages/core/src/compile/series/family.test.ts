@@ -233,3 +233,25 @@ it('renders horizontal and vertical tree diagrams and validates layout', () => {
     /layout/,
   );
 });
+
+it('renders circle packing and horizontal/vertical icicle charts', () => {
+  const packSvg = renderToSVG({ type: 'pack', data: tree }, { width: 420, height: 320 });
+  expect(packSvg).toContain('<circle ');
+  expect(() => normalizeOptions({ type: 'pack', data: tree, drilldown: true as never })).toThrow(
+    /drilldown/,
+  );
+
+  const icH = renderToSVG(
+    { type: 'icicle', data: tree, layout: 'horizontal' },
+    { width: 420, height: 280 },
+  );
+  const icV = renderToSVG(
+    { type: 'icicle', data: tree, layout: 'vertical' },
+    { width: 420, height: 280 },
+  );
+  expect(icH).toContain('<rect ');
+  expect(icH).not.toBe(icV);
+  expect(() => normalizeOptions({ type: 'icicle', data: tree, layout: 'radial' as never })).toThrow(
+    /layout/,
+  );
+});

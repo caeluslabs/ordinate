@@ -394,6 +394,7 @@ const STYLE_COLOR_KEYS = [
   'endColor',
   'lineColor',
   'axisColor',
+  'linkColor',
 ] as const;
 
 /** Eagerly resolves all option color tokens so constructor/update/replace/SSR fail synchronously & atomically. */

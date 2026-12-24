@@ -6,6 +6,7 @@ import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
 import { bulletSeriesCompiler } from '../compile/series/bullet.js';
 import { calendarSeriesCompiler } from '../compile/series/calendar.js';
 import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { chordSeriesCompiler } from '../compile/series/chord.js';
 import { densitySeriesCompiler } from '../compile/series/density.js';
 import { dumbbellSeriesCompiler } from '../compile/series/dumbbell.js';
 import { errorBarSeriesCompiler } from '../compile/series/error-bar.js';
@@ -16,11 +17,13 @@ import { hexbinSeriesCompiler } from '../compile/series/hexbin.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
+import { networkSeriesCompiler } from '../compile/series/network.js';
 import { parallelSeriesCompiler } from '../compile/series/parallel.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
 import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
 import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
+import { timelineSeriesCompiler } from '../compile/series/timeline.js';
 import { violinSeriesCompiler } from '../compile/series/violin.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 import { waterfallSeriesCompiler } from '../compile/series/waterfall.js';
@@ -157,6 +160,30 @@ export const hexbin: Registration = /* @__PURE__ */ builtin(
   'series',
   'hexbin',
   hexbinSeriesCompiler,
+);
+/** Force-directed / circular network graph registration for `Chart.use(network)`. */
+export const network: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'network',
+  networkSeriesCompiler,
+);
+/** Circular flow chord diagram registration for `Chart.use(chord)`. */
+export const chord: Registration = /* @__PURE__ */ builtin('series', 'chord', chordSeriesCompiler);
+/** Chronological milestone timeline chart registration for `Chart.use(timeline)`. */
+export const timeline: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'timeline',
+  timelineSeriesCompiler,
+);
+const packSeriesCompiler = /* @__PURE__ */ familyCompiler('pack');
+/** Nested circle packing hierarchy registration for `Chart.use(pack)`. */
+export const pack: Registration = /* @__PURE__ */ builtin('series', 'pack', packSeriesCompiler);
+const icicleSeriesCompiler = /* @__PURE__ */ familyCompiler('icicle');
+/** Contiguous level partition icicle chart registration for `Chart.use(icicle)`. */
+export const icicle: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'icicle',
+  icicleSeriesCompiler,
 );
 const treeSeriesCompiler = /* @__PURE__ */ familyCompiler('tree');
 /** Tidy node-link tree diagram registration for `Chart.use(tree)`. */

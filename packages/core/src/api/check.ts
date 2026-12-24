@@ -815,3 +815,61 @@ defineOptions({ data: hbRows, series: [{ type: 'hexbin', encode: { x: 'cx', y: '
 new Chart('#c', { series: [{ type: 'hexbin', data: [[1, 2]], stack: 's' }] });
 // @ts-expect-error unknown hexbin encode field
 new Chart('#c', { type: 'hexbin', data: hbRows, encode: { x: 'cx', y: 'missing' } });
+
+const netData = {
+  nodes: [{ id: 'a', name: 'A', group: 'G1', value: 10 }, { id: 'b', name: 'B', group: 'G2' }],
+  links: [{ source: 'a', target: 'b', value: 4 }],
+};
+const netChart = new Chart('#c', {
+  type: 'network',
+  id: 'net',
+  layout: 'force',
+  data: netData,
+  style: { nodeRadius: 10, linkColor: '#94a3b8', linkWidth: 1.5 },
+});
+netChart.update({ series: [{ id: 'net', layout: 'circular' }] });
+// @ts-expect-error network does not support brush
+new Chart('#c', { type: 'network', data: netData, brush: 'x' });
+// @ts-expect-error network does not support axisPointer
+new Chart('#c', { type: 'network', data: netData, axisPointer: 'x' });
+// @ts-expect-error network does not support stack
+new Chart('#c', { series: [{ type: 'network', data: netData, stack: 's' }] });
+
+const chordData = { names: ['A', 'B', 'C'], matrix: [[0, 10, 5], [8, 0, 4], [3, 6, 0]] };
+const chordChart = new Chart('#c', {
+  type: 'chord',
+  id: 'ch',
+  data: chordData,
+  style: { padAngle: 0.04, ribbonOpacity: 0.45 },
+});
+chordChart.update({ series: [{ id: 'ch', style: { ribbonOpacity: 0.6 } }] });
+// @ts-expect-error chord does not support brush
+new Chart('#c', { type: 'chord', data: chordData, brush: 'x' });
+// @ts-expect-error chord does not support axisPointer
+new Chart('#c', { type: 'chord', data: chordData, axisPointer: 'x' });
+
+new Chart('#c', { type: 'pack', id: 'pk', data: treeData });
+// @ts-expect-error pack does not support drilldown
+new Chart('#c', { type: 'pack', data: treeData, drilldown: true });
+// @ts-expect-error pack does not support brush
+new Chart('#c', { type: 'pack', data: treeData, brush: 'x' });
+
+const icicleChart = new Chart('#c', { type: 'icicle', id: 'ic', layout: 'horizontal', data: treeData });
+icicleChart.update({ series: [{ id: 'ic', layout: 'vertical' }] });
+// @ts-expect-error icicle does not support drilldown
+new Chart('#c', { type: 'icicle', data: treeData, drilldown: true });
+// @ts-expect-error invalid icicle layout
+new Chart('#c', { type: 'icicle', data: treeData, layout: 'radial' });
+
+const tlData = [{ id: 'e1', date: '2026-01-15', title: 'Alpha', description: 'Kickoff', group: 'Early' }];
+const tlChart = new Chart('#c', {
+  type: 'timeline',
+  id: 'tl',
+  data: tlData,
+  style: { lineColor: '#cbd5e1', dotRadius: 6 },
+});
+tlChart.update({ series: [{ id: 'tl', style: { dotRadius: 7 } }] });
+// @ts-expect-error timeline does not support brush
+new Chart('#c', { type: 'timeline', data: tlData, brush: 'x' });
+// @ts-expect-error timeline does not support axisPointer
+new Chart('#c', { type: 'timeline', data: tlData, axisPointer: 'x' });

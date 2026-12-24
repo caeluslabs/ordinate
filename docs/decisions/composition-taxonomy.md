@@ -61,5 +61,11 @@
 | `dumbbell`, `orientation: 'vertical'`    | line, point       | cartesian                | as above                                         |
 | `parallel`                               | line              | parallel                 | normalized multi-axis polylines                  |
 | `hexbin`                                 | area              | cartesian                | pointy-top hex-grid density binning              |
+| `pack`                                   | point             | cartesian                | bottom-up tangent circle packing                 |
+| `icicle`                                 | rect              | cartesian, transpose     | contiguous level partition by subtree weight     |
+| `icicle`, `layout: 'vertical'`           | rect              | cartesian                | as above                                         |
+| `network`                                | line, point       | cartesian                | force-directed or circular node-link layout      |
+| `chord`                                  | arc, area         | polar                    | proportional outer arcs and flow ribbons         |
+| `timeline`                               | line, point, text | cartesian                | chronological spine with alternating milestones  |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

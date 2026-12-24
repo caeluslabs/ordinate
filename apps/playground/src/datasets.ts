@@ -5,12 +5,14 @@ import type {
   CandlestickDatum,
   Chart,
   ChartOptions,
+  ChordData,
   DumbbellDatum,
   FullOptions,
   GanttTask,
   GaugeItem,
   HierarchyNode,
   MapData,
+  NetworkData,
   ParallelDatum,
   SankeyData,
   NumericData,
@@ -18,6 +20,7 @@ import type {
   PointData,
   RangePointData,
   SeriesOption,
+  TimelineEvent,
   ViolinData,
   WaterfallItem,
 } from '@caelushq/ordinate';
@@ -157,6 +160,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'dumbbell' ||
     first.type === 'parallel' ||
     first.type === 'hexbin' ||
+    first.type === 'network' ||
+    first.type === 'chord' ||
+    first.type === 'pack' ||
+    first.type === 'icicle' ||
+    first.type === 'timeline' ||
     !first.encode
   )
     return;
@@ -186,6 +194,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'dumbbell' ||
       item.type === 'parallel' ||
       item.type === 'hexbin' ||
+      item.type === 'network' ||
+      item.type === 'chord' ||
+      item.type === 'pack' ||
+      item.type === 'icicle' ||
+      item.type === 'timeline' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -320,7 +333,12 @@ function withValues(
         | 'density'
         | 'dumbbell'
         | 'parallel'
-        | 'hexbin';
+        | 'hexbin'
+        | 'network'
+        | 'chord'
+        | 'pack'
+        | 'icicle'
+        | 'timeline';
     }
   >,
   data: NumericData | PointData,
@@ -369,6 +387,11 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'dumbbell' ||
     template.type === 'parallel' ||
     template.type === 'hexbin' ||
+    template.type === 'network' ||
+    template.type === 'chord' ||
+    template.type === 'pack' ||
+    template.type === 'icicle' ||
+    template.type === 'timeline' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -1570,6 +1593,138 @@ function hexbinGrid(data: PointData, write: (chart: Preview, data: PointData) =>
   };
 }
 
+function networkGrid(data: NetworkData, write: (chart: Preview, data: NetworkData) => void): Grid {
+  const names = data.nodes.map((n) => n.name ?? n.id);
+  const ids = data.nodes.map((n) => n.id);
+  return {
+    labels: names,
+    labelTitle: 'Node',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.nodes.map((_, i) => i) },
+    columns: [{ name: 'Weight', values: data.nodes.map((n) => n.value ?? 1) }],
+    count: data.nodes.length,
+    save(chart, _, values) {
+      write(chart, {
+        nodes: data.nodes.map((n, i) => ({ ...n, value: Math.max(1, values[0]![i] ?? 1) })),
+        links: data.links,
+      });
+    },
+    add(chart, values) {
+      const n = nextNumber(ids, 'node-');
+      const id = 'node-' + n;
+      const name = 'Node ' + n;
+      const anchor = ids[0];
+      write(chart, {
+        nodes: [...data.nodes, { id, name, group: 'Core', value: Math.max(1, values[0] ?? 8) }],
+        links: anchor ? [...data.links, { source: anchor, target: id, value: 4 }] : data.links,
+      });
+    },
+    remove(chart, index) {
+      if (data.nodes.length <= 2) return;
+      const removed = ids[index];
+      write(chart, {
+        nodes: data.nodes.filter((_, i) => i !== index),
+        links: data.links.filter((l) => l.source !== removed && l.target !== removed),
+      });
+    },
+  };
+}
+
+function chordGrid(data: ChordData, write: (chart: Preview, data: ChordData) => void): Grid {
+  const names = [...data.names];
+  const rowTotals = data.matrix.map((row) => row.reduce((a, b) => a + b, 0));
+  return {
+    labels: names,
+    labelTitle: 'Region',
+    slices: false,
+    structure: { kind: 'branch', names, indices: names.map((_, i) => i) },
+    columns: [{ name: 'Flow', values: rowTotals }],
+    count: names.length,
+    save(chart, _, values) {
+      const nextMatrix = data.matrix.map((row, i) => {
+        const oldTotal = rowTotals[i] || 1;
+        const target = Math.max(1, Math.round(values[0]![i] ?? oldTotal));
+        const scaled = row.map((v, j) =>
+          j === i ? 0 : Math.max(0, Math.round((v / oldTotal) * target)),
+        );
+        const diff = target - scaled.reduce((a, b) => a + b, 0);
+        const fixIdx = scaled.findIndex((_, j) => j !== i);
+        if (diff !== 0 && fixIdx >= 0) scaled[fixIdx] = Math.max(0, scaled[fixIdx]! + diff);
+        return scaled;
+      });
+      write(chart, { names: data.names, matrix: nextMatrix });
+    },
+    add(chart, values) {
+      const name = 'Region ' + nextNumber(names, 'Region ');
+      const w = Math.max(2, Math.round((values[0] ?? 20) / Math.max(1, names.length)));
+      const nextMatrix = data.matrix.map((row) => [...row, w]);
+      nextMatrix.push([...names.map(() => w), 0]);
+      write(chart, { names: [...data.names, name], matrix: nextMatrix });
+    },
+    remove(chart, index) {
+      if (names.length <= 2) return;
+      write(chart, {
+        names: data.names.filter((_, i) => i !== index),
+        matrix: data.matrix
+          .filter((_, i) => i !== index)
+          .map((row) => row.filter((_, j) => j !== index)),
+      });
+    },
+  };
+}
+
+function timelineGrid(
+  data: readonly TimelineEvent[],
+  write: (chart: Preview, data: readonly TimelineEvent[]) => void,
+): Grid {
+  const yearStart = Date.UTC(2026, 0, 1);
+  const toDay = (d: string | number | Date) =>
+    Math.max(1, Math.min(365, Math.round((Date.parse(String(d)) - yearStart) / 86_400_000) + 1));
+  const fromDay = (day: number) =>
+    new Date(yearStart + (Math.max(1, Math.min(365, Math.round(day))) - 1) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const names = data.map((e) => e.title);
+  return {
+    labels: names,
+    labelTitle: 'Milestone',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: [{ name: 'Day', values: data.map((e) => toDay(e.date)) }],
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((e, i) => ({
+          ...e,
+          date: fromDay(values[0]![i] ?? toDay(e.date)),
+        })),
+      );
+    },
+    add(chart, values) {
+      const n = nextNumber(names, 'Milestone ');
+      const lastDay = data.reduce((m, e) => Math.max(m, toDay(e.date)), 1);
+      const nextDay = Math.min(365, Math.max(1, lastDay + 20));
+      write(chart, [
+        ...data,
+        {
+          id: 'm' + (Date.now() % 100000) + '-' + n,
+          date: fromDay(values[0] ? Math.min(365, Math.max(nextDay, values[0])) : nextDay),
+          title: 'Milestone ' + n,
+          group: 'GA',
+        },
+      ]);
+    },
+    remove(chart, index) {
+      if (data.length <= 1) return;
+      write(
+        chart,
+        data.filter((_, i) => i !== index),
+      );
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (
     (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
@@ -1578,7 +1733,13 @@ export function dataGrid(options: Options): Grid | undefined {
     return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
   const single = series.length === 1 ? series[0] : undefined;
-  if (single?.type === 'treemap' || single?.type === 'sunburst' || single?.type === 'tree')
+  if (
+    single?.type === 'treemap' ||
+    single?.type === 'sunburst' ||
+    single?.type === 'tree' ||
+    single?.type === 'pack' ||
+    single?.type === 'icicle'
+  )
     return treeGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
@@ -1623,6 +1784,21 @@ export function dataGrid(options: Options): Grid | undefined {
     });
   if (single?.type === 'hexbin' && !single.encode)
     return hexbinGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'network')
+    return networkGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'chord')
+    return chordGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'timeline')
+    return timelineGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
@@ -1677,6 +1853,11 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'dumbbell' &&
         s.type !== 'parallel' &&
         s.type !== 'hexbin' &&
+        s.type !== 'network' &&
+        s.type !== 'chord' &&
+        s.type !== 'pack' &&
+        s.type !== 'icicle' &&
+        s.type !== 'timeline' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -1755,6 +1936,11 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'dumbbell' ||
               s.type === 'parallel' ||
               s.type === 'hexbin' ||
+              s.type === 'network' ||
+              s.type === 'chord' ||
+              s.type === 'pack' ||
+              s.type === 'icicle' ||
+              s.type === 'timeline' ||
               s.encode
             )
               throw new Error('Expected positional data.');

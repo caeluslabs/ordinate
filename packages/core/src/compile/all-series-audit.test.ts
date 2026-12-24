@@ -441,14 +441,94 @@ const ALL_FIXTURES: ReadonlyArray<{
       { style: { colorRange: ['$missing', '#1d4ed8'] }, expectedPath: 'colorRange[0]' },
     ],
   },
+  {
+    type: 'network',
+    options: {
+      type: 'network',
+      id: 's',
+      data: {
+        nodes: [
+          { id: 'a', name: 'A', group: 'G1', value: 5 },
+          { id: 'b', name: 'B', group: 'G2', value: 3 },
+        ],
+        links: [{ source: 'a', target: 'b', value: 2 }],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [{ style: { linkColor: '$missing' }, expectedPath: 'linkColor' }],
+  },
+  {
+    type: 'chord',
+    options: {
+      type: 'chord',
+      id: 's',
+      data: {
+        names: ['A', 'B', 'C'],
+        matrix: [
+          [0, 5, 3],
+          [4, 0, 2],
+          [1, 6, 0],
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: false,
+  },
+  {
+    type: 'pack',
+    options: {
+      type: 'pack',
+      id: 's',
+      data: {
+        name: 'Root',
+        children: [
+          { name: 'A', value: 4 },
+          { name: 'B', value: 2 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'icicle',
+    options: {
+      type: 'icicle',
+      id: 's',
+      data: {
+        name: 'Root',
+        children: [
+          { name: 'A', value: 4 },
+          { name: 'B', value: 2 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'timeline',
+    options: {
+      type: 'timeline',
+      id: 's',
+      data: [
+        { id: 'e1', date: '2026-01-10', title: 'Alpha', group: 'P1' },
+        { id: 'e2', date: '2026-04-20', title: 'Beta', group: 'P2' },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [{ style: { lineColor: '$missing' }, expectedPath: 'lineColor' }],
+  },
 ];
 
-describe('all 28 built-in chart types consistency audit', () => {
+describe('all 33 built-in chart types consistency audit', () => {
   it('covers every series exported from @caelushq/ordinate/series', () => {
     const exported = Object.keys(seriesEntry).sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(28);
+    expect(audited).toHaveLength(33);
   });
 
   it.each(ALL_FIXTURES)(
