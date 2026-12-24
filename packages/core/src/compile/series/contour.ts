@@ -23,24 +23,24 @@ import { quantiles, silvermanBandwidth } from './kde.js';
 
 const CONTOUR_ENCODE_KEYS = /* @__PURE__ */ words('x y');
 const LIGHT_RAMP = [
-  '#eff6ff',
-  '#dbeafe',
-  '#bfdbfe',
-  '#93c5fd',
-  '#60a5fa',
-  '#3b82f6',
-  '#2563eb',
-  '#1d4ed8',
+  '#fef3c7',
+  '#fde68a',
+  '#fdba74',
+  '#fb923c',
+  '#f43f5e',
+  '#c026d3',
+  '#6d28d9',
+  '#3b0764',
 ];
 const DARK_RAMP = [
-  '#172554',
-  '#1e3a8a',
-  '#1e40af',
-  '#1d4ed8',
-  '#2563eb',
-  '#3b82f6',
-  '#60a5fa',
-  '#93c5fd',
+  '#2e1065',
+  '#5b21b6',
+  '#a21caf',
+  '#e11d48',
+  '#f97316',
+  '#facc15',
+  '#fef08a',
+  '#ffffff',
 ];
 const CONTOUR_STYLE_SCHEMA: ObjectSchema = {
   ...GRAPHIC_STYLE_SCHEMA,

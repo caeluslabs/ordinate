@@ -530,14 +530,22 @@ export const ganttSeriesCompiler: SeriesCompiler = {
           const outX = round(x0 + w + 7);
           if (!outgoing.has(i) && outX + pctW <= rightLimit) {
             nodes.push(middleTextNode(pctLabel, outX, round(cy), theme.mutedText, 'start'));
-          } else if (progW >= pctW + 10) {
+          } else if (progW >= pctW + 8) {
             nodes.push(
               middleTextNode(pctLabel, round(x0 + progW - 6), round(cy), '#ffffff', 'end'),
             );
-          } else if (w - progW >= pctW + 10) {
+          } else if (w - progW >= pctW + 8) {
             nodes.push(middleTextNode(pctLabel, round(x0 + w - 6), round(cy), textColor, 'end'));
-          } else if (outX + pctW <= rightLimit) {
-            nodes.push(middleTextNode(pctLabel, outX, round(cy), theme.mutedText, 'start'));
+          } else if (w >= pctW + 6) {
+            nodes.push(
+              middleTextNode(
+                pctLabel,
+                round(x0 + w / 2),
+                round(cy),
+                row.progress >= 0.5 ? '#ffffff' : textColor,
+                'middle',
+              ),
+            );
           }
         } else {
           nodes.push({

@@ -113,15 +113,13 @@ export const violinSeriesCompiler: SeriesCompiler = {
     },
   }),
   compile: /* @__PURE__ */ cartesianCompiler('violin', (ctx, spec, catBuilt, valBuilt, horiz) => {
-    const { series: s, seriesIndex, table, baseColor, states, theme, nodeRef } = ctx;
+    const { series: s, seriesIndex, table, baseColor, paletteColor, states, theme, nodeRef } = ctx;
     if (valBuilt.kind !== 'linear' && valBuilt.kind !== 'log') return;
     const catField = horiz ? spec.encode.y : spec.encode.x;
     const { len, thickness, position } = bandSlot(ctx, catBuilt, horiz, catField);
     const userStyle = (s.style ?? {}) as ViolinStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const fill = resolved.fill ?? baseColor;
-    const stroke = resolved.stroke ?? fill;
-    const opacity = userStyle.opacity ?? 0.36;
+    const opacity = userStyle.opacity ?? 0.42;
     const showBox = userStyle.showBox !== false;
     const medianFill =
       userStyle.medianColor !== undefined
@@ -159,13 +157,15 @@ export const violinSeriesCompiler: SeriesCompiler = {
         backward = ` L ${ptNeg}` + backward;
       }
       if (!forward) continue;
+      const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
+      const rowStroke = resolved.stroke ?? rowFill;
       nodes.push({
         kind: 'path',
         id: `violin-${i}`,
         d: `${forward}${backward} Z`,
         style: {
-          fill,
-          stroke,
+          fill: rowFill,
+          stroke: rowStroke,
           strokeWidth: resolved.strokeWidth ?? 1.5,
           opacity,
         },
@@ -214,7 +214,7 @@ export const violinSeriesCompiler: SeriesCompiler = {
           key: table.keys[i]!,
           x: mx,
           y: my,
-          color: fill,
+          color: rowFill,
           kind: 'circle',
           value: row.__median,
         });

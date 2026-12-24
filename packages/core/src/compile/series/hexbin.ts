@@ -21,8 +21,8 @@ import {
 import { cartesianCompiler, cartesianCompose } from './helpers.js';
 
 const HEXBIN_ENCODE_KEYS = /* @__PURE__ */ words('x y');
-const LIGHT_RAMP = ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8'];
-const DARK_RAMP = ['#1e3a8a', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd'];
+const LIGHT_RAMP = ['#fef3c7', '#86efac', '#2dd4bf', '#38bdf8', '#3b82f6', '#4338ca'];
+const DARK_RAMP = ['#1e1b4b', '#3730a3', '#0284c7', '#14b8a6', '#4ade80', '#fde047'];
 const SQRT3 = Math.sqrt(3);
 const HEXBIN_STYLE_SCHEMA: ObjectSchema = {
   ...GRAPHIC_STYLE_SCHEMA,

@@ -294,13 +294,24 @@ export const parallelSeriesCompiler: SeriesCompiler = {
       for (const t of sc.ticks) {
         if (t < sc.lo - 1e-6 || t > sc.hi + 1e-6) continue;
         const ty = sc.toY(t);
+        const tickTxt = formatTick(t);
+        const tw = measurer.measure(tickTxt, LABEL_FONT).width;
         nodes.push(
           {
             kind: 'path',
             d: `M ${round(ax - 3)} ${ty} L ${round(ax + 3)} ${ty}`,
             style: { stroke: axisColor, strokeWidth: 1 },
           },
-          middleTextNode(formatTick(t), round(ax - 6), ty, theme.mutedText, 'end'),
+          {
+            kind: 'rect',
+            x: round(ax - 6 - tw - 2),
+            y: round(ty - 6),
+            width: round(tw + 4),
+            height: 12,
+            radius: 2,
+            style: { fill: theme.background, opacity: 0.84 },
+          },
+          middleTextNode(tickTxt, round(ax - 6), ty, theme.mutedText, 'end'),
         );
       }
     });

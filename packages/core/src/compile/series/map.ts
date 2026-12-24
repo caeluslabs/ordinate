@@ -426,9 +426,15 @@ export const mapSeriesCompiler: SeriesCompiler = {
       const boxW = best.maxX - best.minX;
       const boxH = best.maxY - best.minY;
       if (boxW >= 24 && boxH >= 16) {
-        const text = truncateLabel(row.name, boxW - 8, LABEL_FONT, measurer);
-        const tw = measurer.measure(text, LABEL_FONT).width + 6;
-        if (text && tw <= boxW && occupied.reserve(cx, cy, tw)) {
+        const fullW = measurer.measure(row.name, LABEL_FONT).width + 6;
+        const text =
+          fullW <= boxW + 18
+            ? row.name
+            : boxW >= 54
+              ? truncateLabel(row.name, boxW - 8, LABEL_FONT, measurer)
+              : '';
+        const tw = text ? measurer.measure(text, LABEL_FONT).width + 6 : 0;
+        if (text && occupied.reserve(cx, cy, tw)) {
           labels.push(
             {
               kind: 'rect',

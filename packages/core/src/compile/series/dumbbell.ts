@@ -131,7 +131,7 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
     },
   }),
   compile: /* @__PURE__ */ cartesianCompiler('dumbbell', (ctx, spec, catBuilt, valBuilt, horiz) => {
-    const { series: s, seriesIndex, table, baseColor, states, theme, nodeRef } = ctx;
+    const { series: s, seriesIndex, table, baseColor, paletteColor, states, theme, nodeRef } = ctx;
     if (valBuilt.kind !== 'linear' && valBuilt.kind !== 'log') return;
     const catField = horiz ? spec.encode.y : spec.encode.x;
     const getStart = table.col(spec.encode.start);
@@ -153,8 +153,8 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
             { fill: userStyle.startColor },
             theme,
             `series[${seriesIndex}].style.startColor`,
-          ).fill ?? theme.mutedText)
-        : theme.mutedText;
+          ).fill ?? paletteColor(1))
+        : paletteColor(1);
     const lineStroke =
       userStyle.lineColor !== undefined
         ? (resolveStyleColors(

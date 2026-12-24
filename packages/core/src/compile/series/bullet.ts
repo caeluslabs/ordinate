@@ -152,6 +152,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
       seriesIndex,
       table,
       baseColor,
+      paletteColor,
       states,
       theme,
       plot,
@@ -174,7 +175,6 @@ export const bulletSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly BulletRow[];
     const userStyle = (s.style ?? {}) as BulletStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const fill = resolved.fill ?? baseColor;
     const targetColor =
       userStyle.targetColor !== undefined
         ? (resolveStyleColors(
@@ -277,6 +277,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         }
 
         const vw = Math.max(0, toX(row.value) - trackX);
+        const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
         nodes.push({
           kind: 'rect',
           id: `bullet-${i}`,
@@ -285,7 +286,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
           width: round(vw),
           height: round(barH),
           radius,
-          style: { ...resolved, fill },
+          style: { ...resolved, fill: rowFill },
           ref: nodeRef(i),
         });
 
@@ -316,7 +317,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
           key: table.keyed ? table.keys[i]! : row.name,
           x: round(trackX + vw),
           y: round(cy),
-          color: fill,
+          color: rowFill,
           kind: 'rect',
           value: row.value,
         });
@@ -378,6 +379,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         }
 
         const yVal = toY(row.value);
+        const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
         nodes.push({
           kind: 'rect',
           id: `bullet-${i}`,
@@ -386,7 +388,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
           width: round(barW),
           height: round(Math.max(0, baseY - yVal)),
           radius,
-          style: { ...resolved, fill },
+          style: { ...resolved, fill: rowFill },
           ref: nodeRef(i),
         });
 
@@ -405,7 +407,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
           key: table.keyed ? table.keys[i]! : row.name,
           x: round(cx),
           y: yVal,
-          color: fill,
+          color: rowFill,
           kind: 'rect',
           value: row.value,
         });
