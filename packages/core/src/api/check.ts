@@ -658,3 +658,80 @@ new Chart('#c', { type: 'map', data: { geo: geoCollection }, drilldown: true });
 new Chart('#c', { type: 'map', data: { geo: geoCollection }, draggable: true });
 // @ts-expect-error invalid map projection
 new Chart('#c', { type: 'map', data: { geo: geoCollection }, projection: 'albers' });
+
+// ---- bullet, calendar, gantt, errorBar, tree ----
+const bulletChart = new Chart('#c', {
+  type: 'bullet',
+  id: 'kpi',
+  orientation: 'horizontal',
+  data: [{ name: 'Revenue', value: 270, target: 250, ranges: [150, 225, 300] }],
+  style: { barWidth: 16, targetColor: '#0f172a', rangeColors: ['#e2e8f0', '#cbd5e1', '#94a3b8'], borderRadius: 2 },
+});
+bulletChart.update({ series: [{ id: 'kpi', orientation: 'vertical' }] });
+// @ts-expect-error bullet does not support axes
+new Chart('#c', { type: 'bullet', data: [{ name: 'A', value: 5, ranges: [10] }], axis: { x: 'x' } });
+// @ts-expect-error bullet does not support stack
+new Chart('#c', { series: [{ type: 'bullet', data: [{ name: 'A', value: 5, ranges: [10] }], stack: 's' }] });
+// @ts-expect-error bullet does not support brush
+new Chart('#c', { type: 'bullet', data: [{ name: 'A', value: 5, ranges: [10] }], brush: 'x' });
+
+const calChart = new Chart('#c', {
+  type: 'calendar',
+  id: 'cal',
+  year: 2026,
+  data: [['2026-01-01', 4], { date: '2026-01-02', value: null }],
+  style: { cellGap: 2, borderRadius: 2 },
+});
+calChart.update({ series: [{ id: 'cal', year: 2025 }] });
+// @ts-expect-error calendar does not support axes
+new Chart('#c', { type: 'calendar', data: [['2026-01-01', 1]], axis: { x: 'x' } });
+// @ts-expect-error calendar does not support axisPointer
+new Chart('#c', { type: 'calendar', data: [['2026-01-01', 1]], axisPointer: 'x' });
+
+const ganttChart = new Chart('#c', {
+  type: 'gantt',
+  id: 'plan',
+  data: [
+    { id: 't1', name: 'Design', start: '2026-01-01', end: '2026-01-10', progress: 0.8, group: 'Prep' },
+    { id: 't2', name: 'Build', start: '2026-01-10', end: '2026-01-25', dependsOn: ['t1'] },
+  ],
+  style: { borderRadius: 4, barHeight: 20, progressColor: '#1d4ed8', dependencyColor: '#64748b' },
+});
+ganttChart.update({ series: [{ id: 'plan', style: { barHeight: 18 } }] });
+// @ts-expect-error gantt does not support brush
+new Chart('#c', { type: 'gantt', data: [{ id: 'a', name: 'A', start: '2026-01-01', end: '2026-01-02' }], brush: 'x' });
+// @ts-expect-error gantt does not support orientation
+new Chart('#c', { type: 'gantt', data: [{ id: 'a', name: 'A', start: '2026-01-01', end: '2026-01-02' }], orientation: 'vertical' });
+
+const ebRows = [{ grp: 'A', mean: 40, lo: 34, hi: 46 }];
+const ebChart = new Chart('#c', {
+  type: 'errorBar',
+  id: 'eb',
+  labels: ['A', 'B'],
+  data: [[ 'A', 40, 34, 46 ], { x: 'B', value: 55, low: 48, high: 62 }],
+  style: { capWidth: 10, whiskerWidth: 1.5 },
+  brush: 'x',
+  axisPointer: 'x',
+});
+ebChart.update({ series: [{ id: 'eb', orientation: 'horizontal' }] });
+defineOptions({
+  data: ebRows,
+  series: [
+    { type: 'bar', encode: { x: 'grp', y: 'mean' } },
+    { type: 'errorBar', encode: { x: 'grp', y: 'mean', low: 'lo', high: 'hi' } },
+  ],
+});
+// @ts-expect-error errorBar does not support stack
+new Chart('#c', { series: [{ type: 'errorBar', data: [['A', 1, 0, 2]], stack: 's' }] });
+// @ts-expect-error unknown errorBar encode field
+new Chart('#c', { type: 'errorBar', data: ebRows, encode: { x: 'grp', y: 'mean', low: 'missing', high: 'hi' } });
+
+const treeData = { name: 'Root', children: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }] };
+const treeDiagChart = new Chart('#c', { type: 'tree', id: 'org', layout: 'vertical', data: treeData });
+treeDiagChart.update({ series: [{ id: 'org', layout: 'horizontal' }] });
+// @ts-expect-error tree does not support drilldown
+new Chart('#c', { type: 'tree', data: treeData, drilldown: true });
+// @ts-expect-error tree does not support brush
+new Chart('#c', { type: 'tree', data: treeData, brush: 'x' });
+// @ts-expect-error invalid tree layout
+new Chart('#c', { type: 'tree', data: treeData, layout: 'radial' });

@@ -970,4 +970,177 @@ export const examples: readonly Example[] = [
       },
     }),
   },
+  {
+    slug: 'bullet-kpis',
+    title: 'Bullet chart',
+    category: 'Bar',
+    range: [20, 95],
+    description: 'KPI performance against qualitative range bands and target markers.',
+    options: () => ({
+      type: 'bullet',
+      id: 'kpis',
+      orientation: 'horizontal',
+      data: [
+        { name: 'Revenue', value: 270, target: 250, ranges: [150, 225, 300] },
+        { name: 'Profit', value: 22, target: 26, ranges: [15, 22, 30] },
+        { name: 'NPS', value: 64, target: 60, ranges: [40, 60, 80] },
+        { name: 'Uptime', value: 96, target: 98, ranges: [80, 92, 100] },
+      ],
+    }),
+  },
+  {
+    slug: 'calendar-heatmap',
+    title: 'Calendar heatmap',
+    category: 'Heatmap',
+    range: [0, 16],
+    description: 'Daily contribution activity across a UTC week-by-weekday matrix.',
+    options: () => ({
+      type: 'calendar',
+      id: 'activity',
+      data: Array.from({ length: 182 }, (_, i) => {
+        const dt = new Date(Date.UTC(2026, 0, 1 + i));
+        const iso = dt.toISOString().slice(0, 10);
+        const dow = dt.getUTCDay();
+        const wave = Math.sin(i * 0.27) + Math.cos(i * 0.11);
+        const val =
+          dow === 0 || dow === 6
+            ? Math.max(0, Math.round(wave * 2 + 1))
+            : Math.max(0, Math.round(wave * 4 + 6));
+        return [iso, val] as const;
+      }),
+    }),
+  },
+  {
+    slug: 'gantt-roadmap',
+    title: 'Gantt chart',
+    category: 'Range',
+    range: [0, 100],
+    description:
+      'Project timeline with group colors, progress overlays, milestones, and dependency arrows.',
+    options: () => ({
+      type: 'gantt',
+      id: 'roadmap',
+      data: [
+        {
+          id: 'spec',
+          name: 'Discovery',
+          start: '2026-01-05',
+          end: '2026-01-19',
+          progress: 1,
+          group: 'Plan',
+        },
+        {
+          id: 'design',
+          name: 'UI design',
+          start: '2026-01-15',
+          end: '2026-02-02',
+          progress: 0.9,
+          group: 'Plan',
+          dependsOn: ['spec'],
+        },
+        {
+          id: 'api',
+          name: 'API build',
+          start: '2026-01-20',
+          end: '2026-02-18',
+          progress: 0.72,
+          group: 'Eng',
+          dependsOn: ['spec'],
+        },
+        {
+          id: 'ui',
+          name: 'Frontend',
+          start: '2026-02-02',
+          end: '2026-02-26',
+          progress: 0.45,
+          group: 'Eng',
+          dependsOn: ['design'],
+        },
+        {
+          id: 'qa',
+          name: 'QA testing',
+          start: '2026-02-18',
+          end: '2026-03-04',
+          progress: 0.2,
+          group: 'Release',
+          dependsOn: ['api', 'ui'],
+        },
+        {
+          id: 'launch',
+          name: 'Launch',
+          start: '2026-03-05',
+          end: '2026-03-05',
+          group: 'Release',
+          dependsOn: ['qa'],
+        },
+      ],
+    }),
+  },
+  {
+    slug: 'error-bars',
+    title: 'Error bars',
+    category: 'Distribution',
+    range: [20, 80],
+    description: 'Experimental group means overlaid with 95% confidence-interval whiskers.',
+    options: () =>
+      ({
+        data: [
+          { group: 'Control', mean: 42, lo: 34, hi: 50 },
+          { group: 'Variant A', mean: 56, lo: 48, hi: 64 },
+          { group: 'Variant B', mean: 68, lo: 59, hi: 77 },
+          { group: 'Variant C', mean: 51, lo: 42, hi: 60 },
+        ],
+        axes: { y: { min: 0, max: 90, title: 'Conversion (%)' } },
+        series: [
+          { type: 'bar', id: 'mean', name: 'Mean', encode: { x: 'group', y: 'mean' } },
+          {
+            type: 'errorBar',
+            id: 'ci',
+            name: '95% CI',
+            color: '#1e293b',
+            encode: { x: 'group', y: 'mean', low: 'lo', high: 'hi' },
+            style: { stroke: '#1e293b', capWidth: 12, whiskerWidth: 2 },
+          },
+        ],
+      }) as FullOptions<ExampleRow>,
+  },
+  {
+    slug: 'tree-diagram',
+    title: 'Tree diagram',
+    category: 'Hierarchy',
+    range: [1, 20],
+    description: 'Tidy node-link hierarchy with smooth cubic Bezier connectors.',
+    options: () => ({
+      type: 'tree',
+      id: 'org',
+      layout: 'horizontal',
+      data: {
+        name: 'Company',
+        children: [
+          {
+            name: 'Product',
+            children: [
+              { name: 'Design', value: 6 },
+              { name: 'Research', value: 4 },
+            ],
+          },
+          {
+            name: 'Engineering',
+            children: [
+              { name: 'Core', value: 10 },
+              { name: 'Web', value: 8 },
+              { name: 'Data', value: 5 },
+            ],
+          },
+          {
+            name: 'Growth',
+            children: [
+              { name: 'Marketing', value: 5 },
+              { name: 'Sales', value: 7 },
+            ],
+          },
+        ],
+      },
+    }),
+  },
 ];

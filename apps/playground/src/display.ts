@@ -405,7 +405,7 @@ export function createDisplay(
     const all = options.series ?? [options];
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
     const curved = all.filter((s) => s.type === 'line' || s.type === 'rangeArea');
-    const heatmap = all[0]?.type === 'heatmap';
+    const heatmap = all[0]?.type === 'heatmap' || all[0]?.type === 'calendar';
     const geoMap = all[0]?.type === 'map';
     const radar = all[0]?.type === 'radar';
     const streaming = Boolean(options.stream);
@@ -541,7 +541,11 @@ export function createDisplay(
           s.type === 'sunburst' ||
           s.type === 'sankey' ||
           s.type === 'funnel' ||
-          s.type === 'polarBar',
+          s.type === 'polarBar' ||
+          s.type === 'bullet' ||
+          s.type === 'calendar' ||
+          s.type === 'gantt' ||
+          s.type === 'tree',
       );
     grid.checked = radar
       ? options.radar?.grid !== false

@@ -216,3 +216,20 @@ it('validates draggable option on series types and values', () => {
       .draggable,
   ).toBe(true);
 });
+
+it('renders horizontal and vertical tree diagrams and validates layout', () => {
+  const h = renderToSVG(
+    { type: 'tree', data: tree, layout: 'horizontal' },
+    { width: 480, height: 300 },
+  );
+  const v = renderToSVG(
+    { type: 'tree', data: tree, layout: 'vertical' },
+    { width: 480, height: 300 },
+  );
+  expect(h).toContain('<circle ');
+  expect(h).toContain(' C '); // cubic Bezier edges
+  expect(h).not.toBe(v);
+  expect(() => normalizeOptions({ type: 'tree', data: tree, layout: 'radial' as never })).toThrow(
+    /layout/,
+  );
+});

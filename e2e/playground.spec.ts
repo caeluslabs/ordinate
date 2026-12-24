@@ -707,11 +707,17 @@ test.describe('Playground gallery', () => {
                 ? options.data.length
                 : options.type === 'sankey'
                   ? options.data.nodes.length
-                  : options.type === 'treemap' || options.type === 'sunburst'
+                  : options.type === 'treemap' ||
+                      options.type === 'sunburst' ||
+                      options.type === 'tree'
                     ? options.data.children!.length
                     : options.type === 'map'
                       ? options.data.geo.features.length
-                      : (options.series?.length ?? 1);
+                      : options.type === 'gantt'
+                        ? new Set(options.data.map((t) => t.group ?? t.id)).size
+                        : options.type === 'bullet' || options.type === 'calendar'
+                          ? options.data.length
+                          : (options.series?.length ?? 1);
             const card = await expand(page, example.slug);
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
@@ -729,7 +735,7 @@ test.describe('Playground gallery', () => {
                 await add.click();
                 await expect(card.locator('.structure-label').last()).toContainText(name);
               }
-            } else if (example.category === 'Heatmap') {
+            } else if (options.type === 'heatmap') {
               await add.click();
               await expect(svg.getByText('Series 8', { exact: true })).toHaveCount(1);
               await add.click();
@@ -739,6 +745,26 @@ test.describe('Playground gallery', () => {
               await expect(card.locator('.structure-label').last()).toContainText('Region 7');
               await add.click();
               await expect(card.locator('.structure-label').last()).toContainText('Region 8');
+            } else if (options.type === 'bullet') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('KPI 5');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('KPI 6');
+            } else if (options.type === 'calendar') {
+              await add.click();
+              await expect(card).toContainText('of 183');
+              await add.click();
+              await expect(card).toContainText('of 184');
+            } else if (options.type === 'gantt') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Task 7');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Task 8');
+            } else if (options.type === 'tree') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Group 4');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Group 5');
             } else
               for (const color of colors.slice(count, count + 2)) {
                 await add.click();
@@ -748,7 +774,14 @@ test.describe('Playground gallery', () => {
             await randomize.click();
             await expect.poll(() => svg.innerHTML()).not.toEqual(added);
             if (example.category === 'Heatmap' || options.type === 'map') {
-              await expect(svg.locator('rect[height="10"]')).toHaveCount(6);
+              const swatches = options.type === 'calendar' ? 5 : 6;
+              await expect(svg.locator('rect[height="10"]')).toHaveCount(swatches);
+            } else if (options.type === 'bullet') {
+              expect(await svg.innerHTML()).toContain(colors[0]!);
+            } else if (options.series?.some((s) => s.type === 'errorBar')) {
+              const html = await svg.innerHTML();
+              for (const color of [colors[0]!, '#1e293b', ...colors.slice(2, count + 2)])
+                expect(html).toContain(color);
             } else
               for (const color of colors.slice(0, count + 2))
                 expect(await svg.innerHTML()).toContain(color);

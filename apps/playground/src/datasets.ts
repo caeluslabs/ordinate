@@ -1,9 +1,12 @@
 import type {
   BoxplotSummary,
+  BulletItem,
+  CalendarDatum,
   CandlestickDatum,
   Chart,
   ChartOptions,
   FullOptions,
+  GanttTask,
   GaugeItem,
   HierarchyNode,
   MapData,
@@ -141,6 +144,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'funnel' ||
     first.type === 'polarBar' ||
     first.type === 'map' ||
+    first.type === 'bullet' ||
+    first.type === 'calendar' ||
+    first.type === 'gantt' ||
+    first.type === 'errorBar' ||
+    first.type === 'tree' ||
     !first.encode
   )
     return;
@@ -160,6 +168,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'funnel' ||
       item.type === 'polarBar' ||
       item.type === 'map' ||
+      item.type === 'bullet' ||
+      item.type === 'calendar' ||
+      item.type === 'gantt' ||
+      item.type === 'errorBar' ||
+      item.type === 'tree' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -244,6 +257,8 @@ const seriesKeys = new Set([
   'innerRadius',
   'outerRadius',
   'projection',
+  'year',
+  'layout',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -279,7 +294,12 @@ function withValues(
         | 'sankey'
         | 'funnel'
         | 'polarBar'
-        | 'map';
+        | 'map'
+        | 'bullet'
+        | 'calendar'
+        | 'gantt'
+        | 'errorBar'
+        | 'tree';
     }
   >,
   data: NumericData | PointData,
@@ -318,6 +338,11 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'funnel' ||
     template.type === 'polarBar' ||
     template.type === 'map' ||
+    template.type === 'bullet' ||
+    template.type === 'calendar' ||
+    template.type === 'gantt' ||
+    template.type === 'errorBar' ||
+    template.type === 'tree' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -1049,6 +1074,222 @@ function mapGrid(data: MapData, write: (chart: Preview, data: MapData) => void):
   };
 }
 
+function bulletGrid(
+  data: readonly BulletItem[],
+  write: (chart: Preview, data: readonly BulletItem[]) => void,
+): Grid {
+  const names = data.map((d) => d.name);
+  return {
+    labels: names,
+    labelTitle: 'Metric',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: [{ name: 'Value', values: data.map((d) => d.value) }],
+    count: data.length,
+    save(chart, keys, values) {
+      write(
+        chart,
+        data.map((d, i) => ({
+          ...d,
+          name: String(keys[i]!),
+          value: Math.max(0, values[0]![i] ?? 0),
+        })),
+      );
+    },
+    add(chart, values) {
+      const name = 'KPI ' + nextNumber(names, 'KPI ');
+      write(chart, [
+        ...data,
+        { name, value: Math.max(0, values[0] ?? 50), target: 75, ranges: [50, 75, 100] },
+      ]);
+    },
+    remove(chart, index) {
+      if (data.length > 1)
+        write(
+          chart,
+          data.filter((_, i) => i !== index),
+        );
+    },
+  };
+}
+
+function calendarGrid(
+  data: readonly CalendarDatum[],
+  write: (chart: Preview, data: readonly CalendarDatum[]) => void,
+): Grid {
+  const norm = data.map((d) =>
+    Array.isArray(d)
+      ? { date: String(d[0] instanceof Date ? d[0].toISOString().slice(0, 10) : d[0]), value: d[1] }
+      : {
+          date: String(
+            (d as { date: string | Date }).date instanceof Date
+              ? (d as { date: Date }).date.toISOString().slice(0, 10)
+              : (d as { date: string }).date,
+          ),
+          value: (d as { value: number | null }).value,
+        },
+  );
+  const dates = norm.map((d) => d.date);
+  return {
+    labels: dates,
+    labelTitle: 'Date',
+    slices: false,
+    structure: { kind: 'branch', names: dates, indices: norm.map((_, i) => i) },
+    columns: [{ name: 'Count', values: norm.map((d) => d.value) }],
+    count: norm.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        norm.map((d, i) => [d.date, values[0]![i] ?? null] as const),
+      );
+    },
+    add(chart, values) {
+      const last = norm.at(-1)?.date ?? '2026-01-01';
+      const nextMs = Date.parse(last) + 86_400_000;
+      const iso = new Date(nextMs).toISOString().slice(0, 10);
+      write(chart, [
+        ...norm.map((d) => [d.date, d.value] as const),
+        [iso, Math.max(0, values[0] ?? 4)] as const,
+      ]);
+    },
+    remove(chart, index) {
+      if (norm.length > 1)
+        write(
+          chart,
+          norm.filter((_, i) => i !== index).map((d) => [d.date, d.value] as const),
+        );
+    },
+  };
+}
+
+function ganttGrid(
+  data: readonly GanttTask[],
+  write: (chart: Preview, data: readonly GanttTask[]) => void,
+): Grid {
+  const names = data.map((t) => t.name);
+  const ids = data.map((t) => t.id);
+  return {
+    labels: names,
+    labelTitle: 'Task',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: [
+      { name: 'Progress (%)', values: data.map((t) => Math.round((t.progress ?? 0) * 100)) },
+    ],
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((t, i) => ({
+          ...t,
+          progress: Math.min(1, Math.max(0, (values[0]![i] ?? 0) / 100)),
+        })),
+      );
+    },
+    add(chart, values) {
+      const n = nextNumber(ids, 'task-');
+      const id = 'task-' + n;
+      const name = 'Task ' + n;
+      const lastEnd = data.reduce(
+        (m, t) => Math.max(m, Date.parse(String(t.end))),
+        Date.UTC(2026, 2, 1),
+      );
+      const start = new Date(lastEnd).toISOString().slice(0, 10);
+      const end = new Date(lastEnd + 7 * 86_400_000).toISOString().slice(0, 10);
+      write(chart, [
+        ...data,
+        { id, name, start, end, progress: Math.min(1, Math.max(0, (values[0] ?? 50) / 100)) },
+      ]);
+    },
+    remove(chart, index) {
+      if (data.length <= 1) return;
+      const removed = ids[index];
+      write(
+        chart,
+        data
+          .filter((_, i) => i !== index)
+          .map((t) =>
+            t.dependsOn ? { ...t, dependsOn: t.dependsOn.filter((d) => d !== removed) } : t,
+          ),
+      );
+    },
+  };
+}
+
+function errorBarComposedGrid(options: Options): Grid | undefined {
+  if (!options.series || !options.data || options.series.length < 2) return;
+  const rows = options.data;
+  const series = options.series;
+  const bar = series[0];
+  const eb = series[1];
+  if (!bar || bar.type !== 'bar' || !bar.encode || !eb || eb.type !== 'errorBar' || !eb.encode)
+    return;
+  const xKey = bar.encode.x;
+  const yKey = bar.encode.y;
+  const loKey = eb.encode.low;
+  const hiKey = eb.encode.high;
+  const labels = rows.map((r) => r[xKey] as Label);
+  const cols: Column[] = [
+    { name: nameOf(bar, 0), dataset: 0, values: rows.map((r) => r[yKey] as Value) },
+  ];
+  const extra = series.slice(2);
+  extra.forEach((s, i) => {
+    if (s.type === 'bar' && s.encode) {
+      cols.push({
+        name: nameOf(s, i + 2),
+        dataset: i + 2,
+        values: rows.map((r) => r[s.encode!.y] as Value),
+      });
+    }
+  });
+  return {
+    labels,
+    labelTitle: xKey,
+    slices: false,
+    columns: cols,
+    count: cols.length,
+    save(chart, keys, values) {
+      chart.update({
+        data: keys.map((key, i) => {
+          const r = rows[i];
+          const mean = values[0]![i] ?? 0;
+          const half = r ? (Number(r[hiKey]) - Number(r[loKey]) || 12) / 2 : 6;
+          const next: ExampleRow = {
+            ...(r ?? {}),
+            [xKey]: key,
+            [yKey]: mean,
+            [loKey]: mean - half,
+            [hiKey]: mean + half,
+          };
+          extra.forEach((s, j) => {
+            if (s.type === 'bar' && s.encode) next[s.encode.y] = values[j + 1]![i];
+          });
+          return next;
+        }),
+      });
+    },
+    add(chart, values) {
+      const n = nextNumber(
+        series.map((s) => s.id ?? ''),
+        'series',
+      );
+      const id = 'series' + n;
+      const field = 'v' + n;
+      chart.update({
+        data: rows.map((r, i) => ({ ...r, [field]: values[i] })),
+        series: [{ type: 'bar', id, name: 'Series ' + n, encode: { x: xKey, y: field } }],
+      });
+    },
+    remove(chart, index) {
+      if (index === 0 || cols.length <= 1) return;
+      const targetIdx = index + 1;
+      const target = series[targetIdx];
+      const field = target?.type === 'bar' ? target.encode?.y : undefined;
+      removeSeries(chart, targetIdx, field);
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (
     (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
@@ -1057,11 +1298,27 @@ export function dataGrid(options: Options): Grid | undefined {
     return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
   const single = series.length === 1 ? series[0] : undefined;
-  if (single?.type === 'treemap' || single?.type === 'sunburst')
+  if (single?.type === 'treemap' || single?.type === 'sunburst' || single?.type === 'tree')
     return treeGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
+  if (single?.type === 'bullet')
+    return bulletGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'calendar')
+    return calendarGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'gantt')
+    return ganttGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (series.some((s) => s.type === 'errorBar')) return errorBarComposedGrid(options);
   if (single?.type === 'sankey')
     return flowGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
@@ -1102,6 +1359,11 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'sunburst' &&
         s.type !== 'sankey' &&
         s.type !== 'map' &&
+        s.type !== 'bullet' &&
+        s.type !== 'calendar' &&
+        s.type !== 'gantt' &&
+        s.type !== 'errorBar' &&
+        s.type !== 'tree' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -1170,6 +1432,11 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'funnel' ||
               s.type === 'polarBar' ||
               s.type === 'map' ||
+              s.type === 'bullet' ||
+              s.type === 'calendar' ||
+              s.type === 'gantt' ||
+              s.type === 'errorBar' ||
+              s.type === 'tree' ||
               s.encode
             )
               throw new Error('Expected positional data.');

@@ -3,8 +3,12 @@ import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
 import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
+import { bulletSeriesCompiler } from '../compile/series/bullet.js';
+import { calendarSeriesCompiler } from '../compile/series/calendar.js';
 import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { errorBarSeriesCompiler } from '../compile/series/error-bar.js';
 import { funnelSeriesCompiler, polarBarSeriesCompiler } from '../compile/series/funnel-polar.js';
+import { ganttSeriesCompiler } from '../compile/series/gantt.js';
 import { gaugeSeriesCompiler } from '../compile/series/gauge.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
@@ -99,6 +103,29 @@ export const polarBar: Registration = /* @__PURE__ */ builtin(
   'polarBar',
   polarBarSeriesCompiler,
 );
+/** Qualitative KPI bullet chart registration for `Chart.use(bullet)`. */
+export const bullet: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'bullet',
+  bulletSeriesCompiler,
+);
+/** UTC calendar heatmap registration for `Chart.use(calendar)`. */
+export const calendar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'calendar',
+  calendarSeriesCompiler,
+);
+/** Timeline Gantt chart registration for `Chart.use(gantt)`. */
+export const gantt: Registration = /* @__PURE__ */ builtin('series', 'gantt', ganttSeriesCompiler);
+/** Composable Cartesian error bar registration for `Chart.use(errorBar)`. */
+export const errorBar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'errorBar',
+  errorBarSeriesCompiler,
+);
+const treeSeriesCompiler = /* @__PURE__ */ familyCompiler('tree');
+/** Tidy node-link tree diagram registration for `Chart.use(tree)`. */
+export const tree: Registration = /* @__PURE__ */ builtin('series', 'tree', treeSeriesCompiler);
 const treemapSeriesCompiler = /* @__PURE__ */ familyCompiler('treemap');
 export const treemap: Registration = /* @__PURE__ */ builtin(
   'series',

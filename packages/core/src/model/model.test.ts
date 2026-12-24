@@ -370,3 +370,55 @@ it('maps map series to geo coordinate and area mark', () => {
     marks: [{ type: 'area', encode: { x: 'name', y: 'value', color: 'value' } }],
   });
 });
+
+it('maps bullet, calendar, gantt, errorBar, and tree to their compositions', () => {
+  expect(compose({ type: 'bullet', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    marks: [
+      { type: 'rect', encode: { x: 'name', y: 'value' } },
+      { type: 'line', encode: { x: 'name', y: 'value' } },
+    ],
+  });
+  expect(
+    compose({ type: 'bullet', encode: { x: 'name', y: 'value' }, orientation: 'vertical' }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'rect', encode: { x: 'name', y: 'value' } },
+      { type: 'line', encode: { x: 'name', y: 'value' } },
+    ],
+  });
+  expect(compose({ type: 'calendar', encode: { x: 'date', y: 'value', color: 'value' } })).toEqual({
+    coordinate: { type: 'calendar' },
+    marks: [{ type: 'rect', encode: { x: 'date', y: 'value', color: 'value' } }],
+  });
+  expect(compose({ type: 'gantt', encode: { x: 'start', y: 'name' } })).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    marks: [
+      { type: 'rect', encode: { x: 'start', y: 'name' } },
+      { type: 'point', encode: { x: 'start', y: 'name' } },
+      { type: 'line', encode: { x: 'start', y: 'name' } },
+    ],
+  });
+  expect(
+    compose({
+      type: 'errorBar',
+      encode: { x: 'grp', y: 'mean', low: 'lo', high: 'hi' },
+      grouped: true,
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    adjustments: [{ type: 'dodge' }],
+    marks: [
+      { type: 'line', encode: { x: 'grp', y: 'hi' } },
+      { type: 'point', encode: { x: 'grp', y: 'mean' } },
+    ],
+  });
+  expect(compose({ type: 'tree', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: 'name', y: 'value' } },
+      { type: 'point', encode: { x: 'name', y: 'value' } },
+    ],
+  });
+});

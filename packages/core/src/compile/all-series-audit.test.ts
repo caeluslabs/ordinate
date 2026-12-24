@@ -291,14 +291,88 @@ const ALL_FIXTURES: ReadonlyArray<{
       { style: { connector: { stroke: '$missing' } }, expectedPath: 'connector.stroke' },
     ],
   },
+  {
+    type: 'bullet',
+    options: {
+      type: 'bullet',
+      id: 's',
+      data: [{ name: 'Rev', value: 80, target: 90, ranges: [50, 75, 100] }],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [
+      { style: { targetColor: '$missing' }, expectedPath: 'targetColor' },
+      { style: { rangeColors: ['$missing'] }, expectedPath: 'rangeColors[0]' },
+    ],
+  },
+  {
+    type: 'calendar',
+    options: {
+      type: 'calendar',
+      id: 's',
+      data: [
+        ['2026-01-01', 3],
+        ['2026-01-02', 7],
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'gantt',
+    options: {
+      type: 'gantt',
+      id: 's',
+      data: [
+        { id: 'a', name: 'Spec', start: '2026-01-01', end: '2026-01-05', progress: 0.5 },
+        { id: 'b', name: 'Ship', start: '2026-01-05', end: '2026-01-05', dependsOn: ['a'] },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [
+      { style: { progressColor: '$missing' }, expectedPath: 'progressColor' },
+      { style: { dependencyColor: '$missing' }, expectedPath: 'dependencyColor' },
+    ],
+  },
+  {
+    type: 'errorBar',
+    options: {
+      type: 'errorBar',
+      id: 's',
+      labels: ['A', 'B'],
+      data: [
+        ['A', 10, 7, 13],
+        ['B', 20, 16, 24],
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'tree',
+    options: {
+      type: 'tree',
+      id: 's',
+      data: {
+        name: 'Root',
+        children: [
+          { name: 'A', value: 1 },
+          { name: 'B', value: 2 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
 ];
 
-describe('all 18 chart types consistency audit', () => {
+describe('all 23 built-in chart types consistency audit', () => {
   it('covers every series exported from @caelushq/ordinate/series', () => {
     const exported = Object.keys(seriesEntry).sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(18);
+    expect(audited).toHaveLength(23);
   });
 
   it.each(ALL_FIXTURES)(

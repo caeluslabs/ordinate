@@ -387,6 +387,9 @@ const STYLE_COLOR_KEYS = [
   'totalColor',
   'medianColor',
   'trackColor',
+  'targetColor',
+  'progressColor',
+  'dependencyColor',
 ] as const;
 
 /** Eagerly resolves all option color tokens so constructor/update/replace/SSR fail synchronously & atomically. */
@@ -402,6 +405,11 @@ export function validateCanonicalTokens(options: CanonicalOptions, theme: Resolv
       const rec = s.style as Record<string, unknown>;
       for (const k of STYLE_COLOR_KEYS) {
         if (typeof rec[k] === 'string') resolveColor(rec[k], theme.tokens, `${p}.style.${k}`);
+      }
+      if (Array.isArray(rec['rangeColors'])) {
+        rec['rangeColors'].forEach((c, ci) => {
+          if (typeof c === 'string') resolveColor(c, theme.tokens, `${p}.style.rangeColors[${ci}]`);
+        });
       }
       if (rec['connector'] && typeof rec['connector'] === 'object') {
         resolveStyleColors(rec['connector'] as GraphicStyle, theme, `${p}.style.connector`);

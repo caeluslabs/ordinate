@@ -32,6 +32,7 @@ test('lists all bar variants and preserves horizontal scales when adding a datas
     'Basic bar',
     'Stacked bars',
     'Positive and negative bars',
+    'Bullet chart',
   ]);
   const { action, svg, card } = await open(page, 'basic-bars');
   await action('Horizontal').click();
@@ -553,7 +554,10 @@ for (let start = 0; start < examples.length; start += 4)
           const { card, action, rows, tab } = await open(page, example.slug);
           const count = await rows.count();
           const points = card.getByRole('slider', { name: 'Data points' });
-          if (['Pie', 'Hierarchy', 'Flow', 'Geo'].includes(example.category)) {
+          if (
+            ['Pie', 'Hierarchy', 'Flow', 'Geo'].includes(example.category) ||
+            ['bullet-kpis', 'calendar-heatmap', 'gantt-roadmap'].includes(example.slug)
+          ) {
             await tab('Display');
             await expect(points).toHaveCount(0);
             await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);

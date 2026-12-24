@@ -789,8 +789,12 @@ describe('compileScene', () => {
     expect(defaultReg.list('series')).toEqual([
       'bar',
       'boxplot',
+      'bullet',
+      'calendar',
       'candlestick',
+      'errorBar',
       'funnel',
+      'gantt',
       'gauge',
       'heatmap',
       'histogram',
@@ -803,6 +807,7 @@ describe('compileScene', () => {
       'sankey',
       'scatter',
       'sunburst',
+      'tree',
       'treemap',
       'waterfall',
     ]);
