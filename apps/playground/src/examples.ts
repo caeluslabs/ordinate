@@ -958,6 +958,7 @@ export const examples: readonly Example[] = [
       type: 'map',
       id: 'regions',
       projection: 'equirectangular',
+      palette: ['#d1fae5', '#6ee7b7', '#34d399', '#10b981', '#059669', '#047857'],
       interaction: { hover: true, selection: 'single' },
       data: {
         geo: worldContinents,
@@ -1508,9 +1509,10 @@ export const examples: readonly Example[] = [
       data: {
         labels: ["Q1 '25", "Q2 '25", "Q3 '25", "Q4 '25", "Q1 '26", "Q2 '26", "Q3 '26", "Q4 '26"],
         series: [
-          { name: 'Streaming', values: [26, 32, 38, 44, 42, 48, 52, 55] },
-          { name: 'Podcasts', values: [14, 18, 22, 26, 30, 32, 36, 38] },
-          { name: 'Radio', values: [34, 30, 26, 22, 20, 18, 15, 14] },
+          { name: 'Streaming', values: [14, 24, 38, 48, 34, 46, 58, 42] },
+          { name: 'Podcasts', values: [28, 36, 22, 16, 34, 42, 26, 38] },
+          { name: 'Radio', values: [40, 28, 34, 20, 18, 12, 22, 16] },
+          { name: 'Live', values: [10, 18, 26, 42, 30, 18, 28, 46] },
         ],
       },
     }),
@@ -1596,7 +1598,9 @@ export const examples: readonly Example[] = [
         { sets: ['Design'], value: 44 },
         { sets: ['Engineering'], value: 56 },
         { sets: ['Product'], value: 36 },
-        { sets: ['Design', 'Engineering'], value: 15 },
+        { sets: ['Design', 'Engineering'], value: 16 },
+        { sets: ['Engineering', 'Product'], value: 14 },
+        { sets: ['Design', 'Product'], value: 11 },
       ],
     }),
   },

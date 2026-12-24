@@ -607,18 +607,32 @@ export function familyCompiler(type: Family): SeriesCompiler {
             color: fill,
           });
           if (isLeaf && r >= 18) {
-            const maxW = r * 1.7;
-            const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
-            const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
-            if (txt && tw <= maxW + 6 && labelBox.reserve(cx, cy, tw)) {
-              texts.push(middleTextNode(txt, cx, cy, '#ffffff', 'middle'));
+            const maxW = r * 1.78;
+            const fullW = ctx.measurer.measure(row.name, LABEL_FONT).width;
+            if (fullW <= maxW || r >= 28) {
+              const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
+              const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
+              if (txt && tw <= maxW + 6 && labelBox.reserve(cx, cy, tw)) {
+                texts.push(middleTextNode(txt, cx, cy, '#ffffff', 'middle'));
+              }
             }
           } else if (!isLeaf && idx > 0 && r >= 30) {
             const txt = truncateLabel(row.name, r * 1.4, LABEL_FONT, ctx.measurer);
-            const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
-            const ly = cy - r + 13;
+            const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 6;
+            const ly = cy - r + 10;
             if (txt && labelBox.reserve(cx, ly, tw)) {
-              texts.push(middleTextNode(txt, cx, ly, theme.tokens['text'] ?? '#0f172a', 'middle'));
+              texts.push(
+                {
+                  kind: 'rect',
+                  x: cx - tw / 2,
+                  y: ly - 7,
+                  width: tw,
+                  height: 14,
+                  radius: 3,
+                  style: { fill: theme.background, opacity: 0.84 },
+                },
+                middleTextNode(txt, cx, ly, theme.tokens['text'] ?? '#0f172a', 'middle'),
+              );
             }
           }
           for (const ci of row.children) drawPack(ci);

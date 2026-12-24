@@ -836,9 +836,7 @@ test.describe('Playground gallery', () => {
               await expect(card).toContainText('of 182');
             } else if (options.type === 'venn') {
               await add.click();
-              await expect(card.locator('table tbody tr')).toHaveCount(5);
-              await add.click();
-              await expect(card.locator('table tbody tr')).toHaveCount(6);
+              await expect(card.locator('table tbody tr')).toHaveCount(7);
             } else if (options.type === 'ohlc') {
               await add.click();
               await expect(card.locator('table tbody tr')).toHaveCount(10);

@@ -273,8 +273,8 @@ export const networkSeriesCompiler: SeriesCompiler = {
     });
     const showLegend = legendGroups.size > 1;
     const legendH = showLegend ? 24 : 0;
-    const padX = 44;
-    const padY = 28;
+    const padX = 28;
+    const padY = 18;
     const innerX = plot.x + padX;
     const innerY = plot.y + padY;
     const innerW = Math.max(1, plot.width - padX * 2);
