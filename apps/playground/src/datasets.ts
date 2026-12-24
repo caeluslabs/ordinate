@@ -12,6 +12,7 @@ import type {
   GaugeItem,
   HierarchyNode,
   MapData,
+  MarimekkoColumn,
   NetworkData,
   ParallelDatum,
   SankeyData,
@@ -20,7 +21,9 @@ import type {
   PointData,
   RangePointData,
   SeriesOption,
+  StreamgraphData,
   TimelineEvent,
+  VennSet,
   ViolinData,
   WaterfallItem,
 } from '@caelushq/ordinate';
@@ -165,6 +168,13 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'pack' ||
     first.type === 'icicle' ||
     first.type === 'timeline' ||
+    first.type === 'radialBar' ||
+    first.type === 'waffle' ||
+    first.type === 'ohlc' ||
+    first.type === 'streamgraph' ||
+    first.type === 'marimekko' ||
+    first.type === 'contour' ||
+    first.type === 'venn' ||
     !first.encode
   )
     return;
@@ -199,6 +209,13 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'pack' ||
       item.type === 'icicle' ||
       item.type === 'timeline' ||
+      item.type === 'radialBar' ||
+      item.type === 'waffle' ||
+      item.type === 'ohlc' ||
+      item.type === 'streamgraph' ||
+      item.type === 'marimekko' ||
+      item.type === 'contour' ||
+      item.type === 'venn' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -338,7 +355,14 @@ function withValues(
         | 'chord'
         | 'pack'
         | 'icicle'
-        | 'timeline';
+        | 'timeline'
+        | 'radialBar'
+        | 'waffle'
+        | 'ohlc'
+        | 'streamgraph'
+        | 'marimekko'
+        | 'contour'
+        | 'venn';
     }
   >,
   data: NumericData | PointData,
@@ -392,6 +416,13 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'pack' ||
     template.type === 'icicle' ||
     template.type === 'timeline' ||
+    template.type === 'radialBar' ||
+    template.type === 'waffle' ||
+    template.type === 'ohlc' ||
+    template.type === 'streamgraph' ||
+    template.type === 'marimekko' ||
+    template.type === 'contour' ||
+    template.type === 'venn' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -615,7 +646,7 @@ function candlestickGrid(options: Options, series: readonly Series[]): Grid | un
   const first = series[0];
   if (
     !first ||
-    first.type !== 'candlestick' ||
+    (first.type !== 'candlestick' && first.type !== 'ohlc') ||
     first.encode ||
     !first.data ||
     first.data.length === 0
@@ -626,7 +657,7 @@ function candlestickGrid(options: Options, series: readonly Series[]): Grid | un
   const columns: Column[] = [];
   for (const [dataset, item] of series.entries()) {
     if (
-      item.type !== 'candlestick' ||
+      (item.type !== 'candlestick' && item.type !== 'ohlc') ||
       item.encode ||
       !item.data ||
       item.data.length !== labels.length
@@ -677,7 +708,7 @@ function candlestickGrid(options: Options, series: readonly Series[]): Grid | un
     add(chart, opens) {
       const current = asSeries(options);
       const template = current.series[0];
-      if (template.type !== 'candlestick' || template.encode) return;
+      if ((template.type !== 'candlestick' && template.type !== 'ohlc') || template.encode) return;
       const packed: CandlestickDatum[] = labels.map((x, r) => {
         const o = typeof opens[r] === 'number' ? Math.max(31, Math.min(41, opens[r]!)) : 35;
         const c = 31 + Math.floor(Math.random() * 11);
@@ -1749,9 +1780,174 @@ function timelineGrid(
   };
 }
 
+function streamgraphGrid(
+  data: StreamgraphData,
+  write: (chart: Preview, data: StreamgraphData) => void,
+): Grid {
+  const names = data.series.map((s) => s.name);
+  return {
+    labels: names,
+    labelTitle: 'Stream',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.series.map((_, i) => i) },
+    columns: [
+      {
+        name: 'Average',
+        values: data.series.map((s) =>
+          Math.round(s.values.reduce((a, b) => a + b, 0) / Math.max(1, s.values.length)),
+        ),
+      },
+    ],
+    count: data.series.length,
+    save(chart, _, values) {
+      write(chart, {
+        labels: data.labels,
+        series: data.series.map((s, i) => {
+          const oldAvg = s.values.reduce((a, b) => a + b, 0) / Math.max(1, s.values.length) || 1;
+          const nextAvg = Math.max(1, values[0]![i] ?? oldAvg);
+          const ratio = nextAvg / oldAvg;
+          return { name: s.name, values: s.values.map((v) => Math.max(1, Math.round(v * ratio))) };
+        }),
+      });
+    },
+    add(chart, values) {
+      const n = nextNumber(names, 'Stream ');
+      const base = Math.max(8, Math.round(values[0] ?? 20));
+      write(chart, {
+        labels: data.labels,
+        series: [
+          ...data.series,
+          {
+            name: 'Stream ' + n,
+            values: data.labels.map((_, t) => Math.max(4, Math.round(base + Math.sin(t + n) * 6))),
+          },
+        ],
+      });
+    },
+    remove(chart, index) {
+      if (data.series.length <= 1) return;
+      write(chart, { labels: data.labels, series: data.series.filter((_, i) => i !== index) });
+    },
+  };
+}
+
+function marimekkoGrid(
+  data: readonly MarimekkoColumn[],
+  write: (chart: Preview, data: readonly MarimekkoColumn[]) => void,
+): Grid {
+  const names = data.map((c) => c.name);
+  const segNames = data[0]?.segments.map((s) => s.name) ?? ['Tier 1'];
+  return {
+    labels: names,
+    labelTitle: 'Column',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: [
+      {
+        name: 'Total',
+        values: data.map((c) => c.segments.reduce((a, s) => a + s.value, 0)),
+      },
+    ],
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((c, i) => {
+          const oldTotal = c.segments.reduce((a, s) => a + s.value, 0) || 1;
+          const nextTotal = Math.max(c.segments.length, Math.round(values[0]![i] ?? oldTotal));
+          const scaled = c.segments.map((s) => (s.value / oldTotal) * nextTotal);
+          const nextVals = scaled.map((v) => Math.max(1, Math.round(v)));
+          let diff = nextTotal - nextVals.reduce((a, b) => a + b, 0);
+          for (let k = nextVals.length - 1; diff !== 0 && k >= 0; k--) {
+            if (diff > 0) {
+              nextVals[k]! += diff;
+              diff = 0;
+            } else if (nextVals[k]! > 1) {
+              const take = Math.min(nextVals[k]! - 1, -diff);
+              nextVals[k]! -= take;
+              diff += take;
+            }
+          }
+          return {
+            name: c.name,
+            segments: c.segments.map((s, si) => ({ name: s.name, value: nextVals[si]! })),
+          };
+        }),
+      );
+    },
+    add(chart, values) {
+      const n = nextNumber(names, 'Region ');
+      const per = Math.max(4, Math.round((values[0] ?? 45) / segNames.length));
+      write(chart, [
+        ...data,
+        {
+          name: 'Region ' + n,
+          segments: segNames.map((name, k) => ({
+            name,
+            value: Math.max(2, per + (k === 0 ? 4 : -k)),
+          })),
+        },
+      ]);
+    },
+    remove(chart, index) {
+      if (data.length <= 1) return;
+      write(
+        chart,
+        data.filter((_, i) => i !== index),
+      );
+    },
+  };
+}
+
+function vennGrid(
+  data: readonly VennSet[],
+  write: (chart: Preview, data: readonly VennSet[]) => void,
+): Grid {
+  const labels = data.map((d) => d.label ?? d.sets.join(' & '));
+  return {
+    labels,
+    labelTitle: 'Region',
+    slices: false,
+    structure: { kind: 'branch', names: labels, indices: data.map((_, i) => i) },
+    columns: [{ name: 'Count', values: data.map((d) => d.value) }],
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((d, i) => ({ ...d, value: Math.max(1, values[0]![i] ?? d.value) })),
+      );
+    },
+    add(chart, values) {
+      const baseNames = [...new Set(data.flatMap((d) => d.sets))];
+      const existing = new Set(data.map((d) => [...d.sets].sort().join(' & ')));
+      const candidates: string[][] = [];
+      for (let i = 0; i < baseNames.length; i++) {
+        for (let j = i + 1; j < baseNames.length; j++) {
+          candidates.push([baseNames[i]!, baseNames[j]!].sort());
+        }
+      }
+      if (baseNames.length === 3) candidates.push([...baseNames].sort());
+      const next = candidates.find((c) => !existing.has(c.join(' & ')));
+      if (!next) return;
+      write(chart, [...data, { sets: next, value: Math.max(3, Math.round(values[0] ?? 10)) }]);
+    },
+    remove(chart, index) {
+      if (data.length <= 1) return;
+      write(
+        chart,
+        data.filter((_, i) => i !== index),
+      );
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (
-    (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
+    (options.type === 'pie' ||
+      options.type === 'funnel' ||
+      options.type === 'polarBar' ||
+      options.type === 'radialBar' ||
+      options.type === 'waffle') &&
     !options.encode
   )
     return pieGrid(options.data, options.labels);
@@ -1806,8 +2002,23 @@ export function dataGrid(options: Options): Grid | undefined {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
-  if (single?.type === 'hexbin' && !single.encode)
+  if ((single?.type === 'hexbin' || single?.type === 'contour') && !single.encode)
     return hexbinGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'streamgraph')
+    return streamgraphGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'marimekko')
+    return marimekkoGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'venn')
+    return vennGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
@@ -1840,7 +2051,7 @@ export function dataGrid(options: Options): Grid | undefined {
   if (series.some((s) => s.type === 'boxplot'))
     return boxplotGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'gauge')) return gaugeGrid(options, asSeries(options).series);
-  if (series.some((s) => s.type === 'candlestick'))
+  if (series.some((s) => s.type === 'candlestick' || s.type === 'ohlc'))
     return candlestickGrid(options, asSeries(options).series);
   if (series.some((s) => s.type === 'waterfall'))
     return waterfallGrid(options, asSeries(options).series);
@@ -1882,6 +2093,13 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'pack' &&
         s.type !== 'icicle' &&
         s.type !== 'timeline' &&
+        s.type !== 'radialBar' &&
+        s.type !== 'waffle' &&
+        s.type !== 'ohlc' &&
+        s.type !== 'streamgraph' &&
+        s.type !== 'marimekko' &&
+        s.type !== 'contour' &&
+        s.type !== 'venn' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -1965,6 +2183,13 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'pack' ||
               s.type === 'icicle' ||
               s.type === 'timeline' ||
+              s.type === 'radialBar' ||
+              s.type === 'waffle' ||
+              s.type === 'ohlc' ||
+              s.type === 'streamgraph' ||
+              s.type === 'marimekko' ||
+              s.type === 'contour' ||
+              s.type === 'venn' ||
               s.encode
             )
               throw new Error('Expected positional data.');

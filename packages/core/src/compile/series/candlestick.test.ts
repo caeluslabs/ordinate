@@ -278,3 +278,29 @@ describe('candlestick rendering, axes, dodging, and Chart lifecycle', () => {
     chart.dispose();
   });
 });
+
+describe('ohlc series', () => {
+  it('renders high-low spines with open/close ticks and rising/falling colors', () => {
+    const out = render({
+      type: 'ohlc',
+      id: 'oh',
+      data: [
+        ['Mon', 100, 112, 96, 108],
+        ['Tue', 108, 114, 100, 102],
+      ],
+    });
+    const svg = toSvg(out.scene);
+    expect(svg).toContain('#16a34a');
+    expect(svg).toContain('#dc2626');
+    expect(svg).toContain('M ');
+  });
+
+  it('rejects invalid OHLC ordering', () => {
+    expect(() => normalizeOptions({ type: 'ohlc', data: [['Mon', 100, 110, 105, 108]] })).toThrow(
+      /low must be <= min/,
+    );
+    expect(() => normalizeOptions({ type: 'ohlc', data: [['Mon', 100, 105, 95, 108]] })).toThrow(
+      /high must be >= max/,
+    );
+  });
+});

@@ -562,13 +562,16 @@ for (let start = 0; start < examples.length; start += 4)
               'gantt-roadmap',
               'parallel-coordinates',
               'product-timeline',
+              'streamgraph-traffic',
             ].includes(example.slug)
           ) {
             await tab('Display');
             await expect(points).toHaveCount(0);
             await expect(card.getByRole('switch', { name: 'Grid lines' })).toHaveCount(0);
           } else if (
-            ['dense-zoom', 'violin-distributions', 'hexbin-density'].includes(example.slug)
+            ['dense-zoom', 'violin-distributions', 'hexbin-density', 'contour-density'].includes(
+              example.slug,
+            )
           ) {
             await tab('Display');
             await expect(points).toHaveCount(0);
@@ -936,7 +939,7 @@ test('time zoom and pan change the exported view and reset without editing data'
 test('live streaming appends single and batch points within the ring buffer window', async ({
   page,
 }) => {
-  await page.getByRole('searchbox').fill('stream');
+  await page.getByRole('searchbox').fill('live stream');
   await expect(page.locator('#grid .card:visible')).toHaveId('live-streaming');
   const { card, tab, code, action, svg } = await open(page, 'live-streaming');
   const reading = card.locator('.stream-reading');

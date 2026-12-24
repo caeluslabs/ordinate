@@ -29,7 +29,7 @@ export function summaryValue(row: AnyRow, field: string, path: string) {
 }
 
 export function summaryCell(
-  type: 'boxplot' | 'candlestick',
+  type: 'boxplot' | 'candlestick' | 'ohlc',
   channels: readonly string[],
   names: string,
 ): NonNullable<SeriesTraits['formatCell']> {

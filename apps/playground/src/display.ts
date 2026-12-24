@@ -551,7 +551,12 @@ export function createDisplay(
           s.type === 'chord' ||
           s.type === 'pack' ||
           s.type === 'icicle' ||
-          s.type === 'timeline',
+          s.type === 'timeline' ||
+          s.type === 'radialBar' ||
+          s.type === 'waffle' ||
+          s.type === 'streamgraph' ||
+          s.type === 'marimekko' ||
+          s.type === 'venn',
       );
     grid.checked = radar
       ? options.radar?.grid !== false

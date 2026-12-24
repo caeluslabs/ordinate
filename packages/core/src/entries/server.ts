@@ -8,9 +8,12 @@ import type {
   DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  MarimekkoColumn,
   NetworkData,
   ParallelDatum,
+  StreamgraphData,
   TimelineEvent,
+  VennSet,
   ChartOptions,
   FullOptions,
   HierarchyNode,
@@ -50,6 +53,9 @@ type InferData<Row> = {
     | NetworkData
     | ChordData
     | readonly TimelineEvent[]
+    | StreamgraphData
+    | readonly MarimekkoColumn[]
+    | readonly VennSet[]
     | HierarchyNode
     | SankeyData
     | GaugeData;
@@ -72,6 +78,7 @@ import {
   calendar,
   candlestick,
   chord,
+  contour,
   density,
   dumbbell,
   errorBar,
@@ -79,10 +86,14 @@ import {
   gantt,
   hexbin,
   icicle,
+  marimekko,
   network,
+  ohlc,
   pack,
   parallel,
   polarBar,
+  radialBar,
+  streamgraph,
   timeline,
   tree,
   treemap,
@@ -97,7 +108,9 @@ import {
   rangeArea,
   rangeBar,
   scatter,
+  venn,
   violin,
+  waffle,
   waterfall,
 } from './series.js';
 
@@ -108,6 +121,7 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   calendar,
   candlestick,
   chord,
+  contour,
   density,
   dumbbell,
   errorBar,
@@ -115,10 +129,14 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   gantt,
   hexbin,
   icicle,
+  marimekko,
   network,
+  ohlc,
   pack,
   parallel,
   polarBar,
+  radialBar,
+  streamgraph,
   timeline,
   tree,
   treemap,
@@ -133,7 +151,9 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   rangeArea,
   rangeBar,
   scatter,
+  venn,
   violin,
+  waffle,
   waterfall,
 ] as unknown as readonly InternalUsable[];
 

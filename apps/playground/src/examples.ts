@@ -1433,4 +1433,169 @@ export const examples: readonly Example[] = [
       ],
     }),
   },
+  {
+    slug: 'radial-bar',
+    title: 'Radial bar',
+    category: 'Pie',
+    range: [10, 100],
+    description: 'Concentric circular progress rings comparing team OKR attainment.',
+    options: () => ({
+      type: 'radialBar',
+      id: 'okrs',
+      max: 100,
+      startAngle: 0,
+      endAngle: 270,
+      data: [
+        { name: 'Platform', value: 92 },
+        { name: 'Growth', value: 78 },
+        { name: 'Design', value: 65 },
+      ],
+    }),
+  },
+  {
+    slug: 'waffle-share',
+    title: 'Waffle chart',
+    category: 'Pie',
+    range: [5, 65],
+    description: 'Proportional 10×10 unit grid visualizing acquisition channel mix.',
+    options: () => ({
+      type: 'waffle',
+      id: 'channels',
+      rows: 10,
+      columns: 10,
+      data: [
+        { name: 'Organic', value: 52 },
+        { name: 'Direct', value: 30 },
+        { name: 'Social', value: 18 },
+      ],
+    }),
+  },
+  {
+    slug: 'ohlc-bars',
+    title: 'OHLC chart',
+    category: 'Financial',
+    range: [20, 65],
+    description: 'Open-high-low-close range bars with directional ticks per trading session.',
+    options: () => ({
+      type: 'ohlc',
+      id: 'sessions',
+      data: [
+        ['Mon 1', 36, 44, 33, 42],
+        ['Tue 2', 42, 46, 38, 39],
+        ['Wed 3', 39, 43, 34, 41],
+        ['Thu 4', 41, 49, 40, 47],
+        ['Fri 5', 47, 51, 42, 44],
+        ['Mon 8', 44, 48, 39, 46],
+        ['Tue 9', 46, 54, 45, 52],
+        ['Wed 10', 52, 55, 47, 49],
+        ['Thu 11', 39, 49, 32, 44],
+        ['Fri 12', 44, 52, 29, 47],
+      ],
+    }),
+  },
+  {
+    slug: 'streamgraph-traffic',
+    title: 'Streamgraph',
+    category: 'Area',
+    range: [5, 55],
+    description: 'Weighted-wiggle smooth ribbons tracking quarterly media listening.',
+    options: () => ({
+      type: 'streamgraph',
+      id: 'media',
+      offset: 'wiggle',
+      data: {
+        labels: ["Q1 '25", "Q2 '25", "Q3 '25", "Q4 '25", "Q1 '26", "Q2 '26", "Q3 '26", "Q4 '26"],
+        series: [
+          { name: 'Streaming', values: [26, 32, 38, 44, 42, 48, 52, 55] },
+          { name: 'Podcasts', values: [14, 18, 22, 26, 30, 32, 36, 38] },
+          { name: 'Radio', values: [34, 30, 26, 22, 20, 18, 15, 14] },
+        ],
+      },
+    }),
+  },
+  {
+    slug: 'marimekko-market',
+    title: 'Marimekko',
+    category: 'Pie',
+    range: [10, 80],
+    description: 'Variable-width columns showing regional market size and product tier mix.',
+    options: () => ({
+      type: 'marimekko',
+      id: 'market',
+      data: [
+        {
+          name: 'Americas',
+          segments: [
+            { name: 'Enterprise', value: 52 },
+            { name: 'Team', value: 34 },
+            { name: 'Starter', value: 18 },
+          ],
+        },
+        {
+          name: 'EMEA',
+          segments: [
+            { name: 'Enterprise', value: 36 },
+            { name: 'Team', value: 28 },
+            { name: 'Starter', value: 20 },
+          ],
+        },
+        {
+          name: 'APAC',
+          segments: [
+            { name: 'Enterprise', value: 20 },
+            { name: 'Team', value: 22 },
+            { name: 'Starter', value: 16 },
+          ],
+        },
+      ],
+    }),
+  },
+  {
+    slug: 'contour-density',
+    title: 'Contour plot',
+    category: 'Distribution',
+    range: [0, 100],
+    description: '2D Gaussian kernel density bands and isolines extracted with Marching Squares.',
+    options: () => ({
+      type: 'contour',
+      id: 'density',
+      levels: 7,
+      data: Array.from({ length: 180 }, (_, i) => {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const s2 = Math.sin(i * 78.233 + 1.3) * 24634.6345;
+        const u1 = Math.max(1e-4, s1 - Math.floor(s1));
+        const u2 = s2 - Math.floor(s2);
+        const r = Math.sqrt(-2 * Math.log(u1));
+        const zx = r * Math.cos(2 * Math.PI * u2);
+        const zy = r * Math.sin(2 * Math.PI * u2);
+        const cluster = i % 2 === 0;
+        const cx = cluster ? 34 : 68;
+        const cy = cluster ? 38 : 64;
+        const sx = cluster ? 11 : 13;
+        const sy = cluster ? 12 : 10;
+        return [
+          Math.max(4, Math.min(96, Math.round((cx + zx * sx) * 10) / 10)),
+          Math.max(4, Math.min(96, Math.round((cy + zy * sy) * 10) / 10)),
+        ] as const;
+      }),
+    }),
+  },
+  {
+    slug: 'venn-overlap',
+    title: 'Venn diagram',
+    category: 'Flow',
+    range: [5, 60],
+    description:
+      'Proportional overlapping circles highlighting cross-functional skill intersections.',
+    options: () => ({
+      type: 'venn',
+      id: 'skills',
+      data: [
+        { sets: ['Design'], value: 44 },
+        { sets: ['Engineering'], value: 56 },
+        { sets: ['Product'], value: 36 },
+        { sets: ['Design', 'Engineering'], value: 15 },
+      ],
+    }),
+  },
 ];

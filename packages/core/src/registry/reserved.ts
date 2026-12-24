@@ -5,7 +5,7 @@ import type { Registration } from './registry.js';
 import { identity, type BuiltinIdentity } from './builtin.js';
 
 export const BUILTIN_SERIES_TYPES: readonly string[] = /* @__PURE__ */ words(
-  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall boxplot gauge treemap sunburst sankey funnel polarBar bullet calendar gantt errorBar tree map violin density dumbbell parallel hexbin network chord pack icicle timeline',
+  'bar line pie scatter radar heatmap histogram rangeBar rangeArea candlestick waterfall boxplot gauge treemap sunburst sankey funnel polarBar bullet calendar gantt errorBar tree map violin density dumbbell parallel hexbin network chord pack icicle timeline radialBar waffle ohlc streamgraph marimekko contour venn',
 );
 
 const BUILTIN_COMPONENTS: readonly string[] = /* @__PURE__ */ words(

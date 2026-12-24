@@ -703,7 +703,11 @@ test.describe('Playground gallery', () => {
           await test.step(example.title, async () => {
             const options = example.options();
             const count =
-              options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar'
+              options.type === 'pie' ||
+              options.type === 'funnel' ||
+              options.type === 'polarBar' ||
+              options.type === 'radialBar' ||
+              options.type === 'waffle'
                 ? options.data.length
                 : options.type === 'sankey'
                   ? options.data.nodes.length
@@ -717,20 +721,27 @@ test.describe('Playground gallery', () => {
                       ? new Set(options.data.nodes.map((n) => n.group ?? n.id)).size
                       : options.type === 'chord'
                         ? options.data.names.length
-                        : options.type === 'timeline'
-                          ? new Set(options.data.map((e) => e.group ?? e.title)).size
-                          : options.type === 'map'
-                            ? options.data.geo.features.length
-                            : options.type === 'gantt'
-                              ? new Set(options.data.map((t) => t.group ?? t.id)).size
-                              : options.type === 'parallel'
-                                ? new Set(options.data.map((d) => d.group ?? d.name)).size
-                                : options.type === 'bullet' ||
-                                    options.type === 'calendar' ||
-                                    options.type === 'violin' ||
-                                    options.type === 'hexbin'
-                                  ? options.data.length
-                                  : (options.series?.length ?? 1);
+                        : options.type === 'streamgraph'
+                          ? options.data.series.length
+                          : options.type === 'marimekko'
+                            ? options.data[0]!.segments.length
+                            : options.type === 'venn'
+                              ? new Set(options.data.flatMap((d) => d.sets)).size
+                              : options.type === 'timeline'
+                                ? new Set(options.data.map((e) => e.group ?? e.title)).size
+                                : options.type === 'map'
+                                  ? options.data.geo.features.length
+                                  : options.type === 'gantt'
+                                    ? new Set(options.data.map((t) => t.group ?? t.id)).size
+                                    : options.type === 'parallel'
+                                      ? new Set(options.data.map((d) => d.group ?? d.name)).size
+                                      : options.type === 'bullet' ||
+                                          options.type === 'calendar' ||
+                                          options.type === 'violin' ||
+                                          options.type === 'hexbin' ||
+                                          options.type === 'contour'
+                                        ? options.data.length
+                                        : (options.series?.length ?? 1);
             const card = await expand(page, example.slug);
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
@@ -813,6 +824,26 @@ test.describe('Playground gallery', () => {
               await expect(card.locator('.structure-label').last()).toContainText('Milestone 7');
               await add.click();
               await expect(card.locator('.structure-label').last()).toContainText('Milestone 8');
+            } else if (options.type === 'marimekko') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 4');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 5');
+            } else if (options.type === 'contour') {
+              await add.click();
+              await expect(card).toContainText('of 181');
+              await add.click();
+              await expect(card).toContainText('of 182');
+            } else if (options.type === 'venn') {
+              await add.click();
+              await expect(card.locator('table tbody tr')).toHaveCount(5);
+              await add.click();
+              await expect(card.locator('table tbody tr')).toHaveCount(6);
+            } else if (options.type === 'ohlc') {
+              await add.click();
+              await expect(card.locator('table tbody tr')).toHaveCount(10);
+              await add.click();
+              await expect(card.locator('table tbody tr')).toHaveCount(10);
             } else
               for (const color of colors.slice(count, count + 2)) {
                 await add.click();
@@ -826,9 +857,16 @@ test.describe('Playground gallery', () => {
               await expect(svg.locator('rect[height="10"]')).toHaveCount(swatches);
             } else if (options.type === 'bullet' || options.type === 'violin') {
               expect(await svg.innerHTML()).toContain(colors[0]!);
-            } else if (options.type === 'hexbin') {
+            } else if (options.type === 'hexbin' || options.type === 'contour') {
               await expect(svg.locator('path[d$=" Z"]')).not.toHaveCount(0);
-            } else if (options.type === 'parallel' || options.type === 'timeline') {
+            } else if (options.type === 'ohlc') {
+              expect(await svg.innerHTML()).toContain('#16a34a');
+            } else if (
+              options.type === 'parallel' ||
+              options.type === 'timeline' ||
+              options.type === 'marimekko' ||
+              options.type === 'venn'
+            ) {
               const html = await svg.innerHTML();
               for (const color of colors.slice(0, count)) expect(html).toContain(color);
             } else if (options.series?.some((s) => s.type === 'errorBar')) {

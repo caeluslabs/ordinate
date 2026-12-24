@@ -11,7 +11,15 @@ import {
 } from '../series-compiler.js';
 
 type BandSeries =
-  'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick' | 'errorBar' | 'violin' | 'dumbbell';
+  | 'bar'
+  | 'rangeBar'
+  | 'waterfall'
+  | 'boxplot'
+  | 'candlestick'
+  | 'ohlc'
+  | 'errorBar'
+  | 'violin'
+  | 'dumbbell';
 
 /** A chart state is scoped to a single series family. Stacks occupy their own slots. */
 export function bandNormalizer(

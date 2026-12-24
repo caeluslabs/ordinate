@@ -5,8 +5,9 @@ import { barSeriesCompiler } from '../compile/series/bar.js';
 import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
 import { bulletSeriesCompiler } from '../compile/series/bullet.js';
 import { calendarSeriesCompiler } from '../compile/series/calendar.js';
-import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { candlestickSeriesCompiler, ohlcSeriesCompiler } from '../compile/series/candlestick.js';
 import { chordSeriesCompiler } from '../compile/series/chord.js';
+import { contourSeriesCompiler } from '../compile/series/contour.js';
 import { densitySeriesCompiler } from '../compile/series/density.js';
 import { dumbbellSeriesCompiler } from '../compile/series/dumbbell.js';
 import { errorBarSeriesCompiler } from '../compile/series/error-bar.js';
@@ -17,14 +18,19 @@ import { hexbinSeriesCompiler } from '../compile/series/hexbin.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
+import { marimekkoSeriesCompiler } from '../compile/series/marimekko.js';
 import { networkSeriesCompiler } from '../compile/series/network.js';
 import { parallelSeriesCompiler } from '../compile/series/parallel.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
+import { radialBarSeriesCompiler } from '../compile/series/radial-bar.js';
 import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
 import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
+import { streamgraphSeriesCompiler } from '../compile/series/streamgraph.js';
 import { timelineSeriesCompiler } from '../compile/series/timeline.js';
+import { vennSeriesCompiler } from '../compile/series/venn.js';
 import { violinSeriesCompiler } from '../compile/series/violin.js';
+import { waffleSeriesCompiler } from '../compile/series/waffle.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 import { waterfallSeriesCompiler } from '../compile/series/waterfall.js';
 
@@ -175,6 +181,40 @@ export const timeline: Registration = /* @__PURE__ */ builtin(
   'timeline',
   timelineSeriesCompiler,
 );
+/** Concentric circular progress ring registration for `Chart.use(radialBar)`. */
+export const radialBar: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'radialBar',
+  radialBarSeriesCompiler,
+);
+/** Proportional unit-grid waffle chart registration for `Chart.use(waffle)`. */
+export const waffle: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'waffle',
+  waffleSeriesCompiler,
+);
+/** Cartesian OHLC bar series registration for `Chart.use(ohlc)`. */
+export const ohlc: Registration = /* @__PURE__ */ builtin('series', 'ohlc', ohlcSeriesCompiler);
+/** Stacked smooth-ribbon streamgraph registration for `Chart.use(streamgraph)`. */
+export const streamgraph: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'streamgraph',
+  streamgraphSeriesCompiler,
+);
+/** Variable-width proportional Marimekko chart registration for `Chart.use(marimekko)`. */
+export const marimekko: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'marimekko',
+  marimekkoSeriesCompiler,
+);
+/** 2D KDE Marching Squares contour plot registration for `Chart.use(contour)`. */
+export const contour: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'contour',
+  contourSeriesCompiler,
+);
+/** Proportional 1–3 set Venn diagram registration for `Chart.use(venn)`. */
+export const venn: Registration = /* @__PURE__ */ builtin('series', 'venn', vennSeriesCompiler);
 const packSeriesCompiler = /* @__PURE__ */ familyCompiler('pack');
 /** Nested circle packing hierarchy registration for `Chart.use(pack)`. */
 export const pack: Registration = /* @__PURE__ */ builtin('series', 'pack', packSeriesCompiler);
