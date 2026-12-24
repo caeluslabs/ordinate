@@ -301,6 +301,7 @@ export function prepareData(
       series.spec.type === 'calendar' ||
       series.spec.type === 'gantt' ||
       series.spec.type === 'tree' ||
+      series.spec.type === 'parallel' ||
       !series.axis
     )
       continue;

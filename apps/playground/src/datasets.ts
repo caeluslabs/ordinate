@@ -5,17 +5,20 @@ import type {
   CandlestickDatum,
   Chart,
   ChartOptions,
+  DumbbellDatum,
   FullOptions,
   GanttTask,
   GaugeItem,
   HierarchyNode,
   MapData,
+  ParallelDatum,
   SankeyData,
   NumericData,
   PieData,
   PointData,
   RangePointData,
   SeriesOption,
+  ViolinData,
   WaterfallItem,
 } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from './examples.js';
@@ -149,6 +152,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
     first.type === 'gantt' ||
     first.type === 'errorBar' ||
     first.type === 'tree' ||
+    first.type === 'violin' ||
+    first.type === 'density' ||
+    first.type === 'dumbbell' ||
+    first.type === 'parallel' ||
+    first.type === 'hexbin' ||
     !first.encode
   )
     return;
@@ -173,6 +181,11 @@ function recordGrid(series: readonly Series[], rows: readonly ExampleRow[]): Gri
       item.type === 'gantt' ||
       item.type === 'errorBar' ||
       item.type === 'tree' ||
+      item.type === 'violin' ||
+      item.type === 'density' ||
+      item.type === 'dumbbell' ||
+      item.type === 'parallel' ||
+      item.type === 'hexbin' ||
       !item.encode ||
       item.encode.x !== labelKey ||
       item.data
@@ -259,6 +272,9 @@ const seriesKeys = new Set([
   'projection',
   'year',
   'layout',
+  'bandwidth',
+  'dimensions',
+  'radius',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -299,7 +315,12 @@ function withValues(
         | 'calendar'
         | 'gantt'
         | 'errorBar'
-        | 'tree';
+        | 'tree'
+        | 'violin'
+        | 'density'
+        | 'dumbbell'
+        | 'parallel'
+        | 'hexbin';
     }
   >,
   data: NumericData | PointData,
@@ -343,6 +364,11 @@ function appendSeries(chart: Preview, options: Options, data: NumericData | Poin
     template.type === 'gantt' ||
     template.type === 'errorBar' ||
     template.type === 'tree' ||
+    template.type === 'violin' ||
+    template.type === 'density' ||
+    template.type === 'dumbbell' ||
+    template.type === 'parallel' ||
+    template.type === 'hexbin' ||
     template.encode
   )
     throw new Error('Expected positional data.');
@@ -1290,6 +1316,260 @@ function errorBarComposedGrid(options: Options): Grid | undefined {
   };
 }
 
+function violinGrid(
+  data: ViolinData,
+  categories: readonly Label[] | undefined,
+  write: (chart: Preview, labels: readonly Label[], data: ViolinData) => void,
+): Grid {
+  const names = categories?.map(String) ?? data.map((_, i) => `Group ${i + 1}`);
+  const medians = data.map((group) => {
+    const s = [...group].sort((a, b) => a - b);
+    const m = Math.floor((s.length - 1) / 2);
+    return Number((s[m] ?? 0).toFixed(1));
+  });
+  return {
+    labels: names,
+    labelTitle: 'Group',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: [{ name: 'Median', values: medians }],
+    count: data.length,
+    save(chart, keys, values) {
+      write(
+        chart,
+        keys,
+        data.map((group, i) => {
+          const target = values[0]![i] ?? medians[i]!;
+          const delta = target - medians[i]!;
+          return group.map((v) => Number((v + delta).toFixed(1)));
+        }),
+      );
+    },
+    add(chart, values) {
+      const name = 'Group ' + nextNumber(names, 'Group ');
+      const center = values[0] ?? 45;
+      const sample = [-12, -8, -5, -3, -1, 0, 2, 4, 7, 11].map((d) =>
+        Number((center + d).toFixed(1)),
+      );
+      write(chart, [...names, name], [...data, sample]);
+    },
+    remove(chart, index) {
+      if (data.length <= 1) return;
+      write(
+        chart,
+        names.filter((_, i) => i !== index),
+        data.filter((_, i) => i !== index),
+      );
+    },
+  };
+}
+
+function densityGrid(options: Options): Grid | undefined {
+  const list = options.series ?? [options];
+  if (!list.every((s) => s.type === 'density' && !s.encode && Array.isArray(s.data))) return;
+  const maxLen = list.reduce(
+    (m, s) => Math.max(m, s.type === 'density' && s.data ? s.data.length : 0),
+    0,
+  );
+  const labels = Array.from({ length: maxLen }, (_, i) => String(i + 1));
+  const cols: Column[] = list.map((s, i) => ({
+    name: nameOf(s, i),
+    dataset: i,
+    values: (s.type === 'density' && s.data ? (s.data as readonly number[]) : []).slice(),
+  }));
+  return {
+    labels,
+    labelTitle: 'Sample',
+    slices: false,
+    columns: cols,
+    count: list.length,
+    save(chart, _, values) {
+      if (options.series) {
+        chart.update({
+          series: list.map((s, i) => ({
+            id: s.id!,
+            data: values[i]!.filter((v): v is number => v !== null),
+          })),
+        });
+      } else {
+        chart.update({ data: values[0]!.filter((v): v is number => v !== null) });
+      }
+    },
+    add(chart, values) {
+      const n = nextNumber(
+        list.map((s, i) => nameOf(s, i)),
+        'Series ',
+      );
+      const id = 'density' + n;
+      const clean = values.filter((v): v is number => v !== null);
+      if (options.series) {
+        chart.update({ series: [{ type: 'density', id, name: 'Series ' + n, data: clean }] });
+      } else {
+        const base = asSeries(options);
+        chart.replace({
+          ...base,
+          series: [base.series[0]!, { type: 'density', id, name: 'Series ' + n, data: clean }],
+        });
+      }
+    },
+    remove(chart, index) {
+      removeSeries(chart, index);
+    },
+  };
+}
+
+function dumbbellGrid(
+  options: Options,
+  write: (chart: Preview, data: readonly DumbbellDatum[]) => void,
+): Grid | undefined {
+  const list = options.series ?? [options];
+  const first = list[0];
+  if (!first || first.type !== 'dumbbell' || first.encode) return;
+  const rows = first.data.map((d, i) =>
+    Array.isArray(d)
+      ? { name: String(d[0]), start: Number(d[1]), end: Number(d[2]) }
+      : {
+          name: String((d as { name: unknown }).name ?? i + 1),
+          start: (d as { start: number }).start,
+          end: (d as { end: number }).end,
+        },
+  );
+  const names = rows.map((r) => r.name);
+  return {
+    labels: names,
+    labelTitle: 'Team',
+    slices: false,
+    range: true,
+    columns: [
+      { name: 'Start', dataset: 0, coordinate: 'Low', values: rows.map((r) => r.start) },
+      { name: 'End', dataset: 0, coordinate: 'High', values: rows.map((r) => r.end) },
+    ],
+    count: list.length,
+    save(chart, keys, values) {
+      const next: DumbbellDatum[] = keys.map((k, i) => [
+        String(k),
+        values[0]![i] ?? 0,
+        values[1]![i] ?? 0,
+      ]);
+      write(chart, next);
+    },
+    add(chart, values) {
+      const id = seriesId(list, 'dumbbell');
+      const n = nextNumber(
+        list.map((s, i) => nameOf(s, i)),
+        'Series ',
+      );
+      const addedData: DumbbellDatum[] = names.map((name, i) => {
+        const s = values[i] ?? 45;
+        return [name, s, s + 12];
+      });
+      if (options.series) {
+        chart.update({ series: [{ type: 'dumbbell', id, name: 'Series ' + n, data: addedData }] });
+      } else {
+        const base = asSeries(options);
+        chart.replace({
+          ...base,
+          series: [base.series[0]!, { type: 'dumbbell', id, name: 'Series ' + n, data: addedData }],
+        });
+      }
+    },
+    remove(chart, index) {
+      removeSeries(chart, index);
+    },
+  };
+}
+
+function parallelGrid(
+  dims: readonly (string | { readonly key: string; readonly name?: string })[],
+  data: readonly ParallelDatum[],
+  write: (chart: Preview, data: readonly ParallelDatum[]) => void,
+): Grid {
+  const names = data.map((d, i) => d.name ?? `Item ${i + 1}`);
+  const keys = dims.map((d) => (typeof d === 'string' ? d : d.key));
+  const titles = dims.map((d) => (typeof d === 'string' ? d : (d.name ?? d.key)));
+  return {
+    labels: names,
+    labelTitle: 'Item',
+    slices: false,
+    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    columns: keys.map((key, ki) => ({
+      name: titles[ki]!,
+      values: data.map((d) => d.values[key] ?? 0),
+    })),
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((d, i) => {
+          const nextVals: Record<string, number> = { ...d.values };
+          keys.forEach((key, ki) => {
+            nextVals[key] = values[ki]![i] ?? nextVals[key] ?? 0;
+          });
+          return { ...d, values: nextVals };
+        }),
+      );
+    },
+    add(chart, values) {
+      const name = 'Item ' + nextNumber(names, 'Item ');
+      const nextVals: Record<string, number> = {};
+      keys.forEach((key, ki) => {
+        const vals = data.map((d) => d.values[key] ?? 0);
+        const lo = Math.min(...vals);
+        const hi = Math.max(...vals);
+        nextVals[key] = Number(
+          (ki === 0 ? (values[0] ?? (lo + hi) / 2) : (lo + hi) / 2).toFixed(1),
+        );
+      });
+      write(chart, [...data, { name, group: 'Custom', values: nextVals }]);
+    },
+    remove(chart, index) {
+      if (data.length > 1)
+        write(
+          chart,
+          data.filter((_, i) => i !== index),
+        );
+    },
+  };
+}
+
+function hexbinGrid(data: PointData, write: (chart: Preview, data: PointData) => void): Grid {
+  const labels = data.map((_, i) => String(i + 1));
+  return {
+    labels,
+    labelTitle: 'Point',
+    slices: false,
+    columns: [
+      {
+        name: 'Cluster',
+        coordinate: 'X',
+        values: data.map((p) => (typeof p[0] === 'number' ? p[0] : 0)),
+      },
+      {
+        name: 'Cluster',
+        coordinate: 'Y',
+        values: data.map((p) => (typeof p[1] === 'number' ? p[1] : 0)),
+      },
+    ],
+    count: data.length,
+    save(chart, _, values) {
+      write(
+        chart,
+        data.map((p, i) => [values[0]![i] ?? p[0], values[1]![i] ?? p[1]] as const),
+      );
+    },
+    add(chart, values) {
+      write(chart, [...data, [values[0] ?? 50, values[1] ?? 50] as const]);
+    },
+    remove(chart, index) {
+      if (data.length > 1)
+        write(
+          chart,
+          data.filter((_, i) => i !== index),
+        );
+    },
+  };
+}
+
 export function dataGrid(options: Options): Grid | undefined {
   if (
     (options.type === 'pie' || options.type === 'funnel' || options.type === 'polarBar') &&
@@ -1315,6 +1595,34 @@ export function dataGrid(options: Options): Grid | undefined {
     });
   if (single?.type === 'gantt')
     return ganttGrid(single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'violin')
+    return violinGrid(single.data, options.labels, (chart, labels, data) => {
+      if (options.series) chart.replace({ ...options, labels, series: [{ ...single, data }] });
+      else chart.update({ labels, data });
+    });
+  if (series.every((s) => s.type === 'density')) return densityGrid(options);
+  if (series.every((s) => s.type === 'dumbbell'))
+    return dumbbellGrid(options, (chart, data) => {
+      const first = series[0]!;
+      if (options.series && first.type === 'dumbbell' && !first.encode) {
+        chart.replace({ ...options, series: [{ ...first, data }, ...series.slice(1)] });
+      } else {
+        chart.replace({
+          ...(options as Exclude<Options, FullOptions<ExampleRow>>),
+          data,
+        } as Options);
+      }
+    });
+  if (single?.type === 'parallel')
+    return parallelGrid(single.dimensions, single.data, (chart, data) => {
+      if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
+      else chart.update({ data });
+    });
+  if (single?.type === 'hexbin' && !single.encode)
+    return hexbinGrid(single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
       else chart.update({ data });
     });
@@ -1364,6 +1672,11 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'gantt' &&
         s.type !== 'errorBar' &&
         s.type !== 'tree' &&
+        s.type !== 'violin' &&
+        s.type !== 'density' &&
+        s.type !== 'dumbbell' &&
+        s.type !== 'parallel' &&
+        s.type !== 'hexbin' &&
         !s.encode &&
         s.data.length === first.length,
     )
@@ -1437,6 +1750,11 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'gantt' ||
               s.type === 'errorBar' ||
               s.type === 'tree' ||
+              s.type === 'violin' ||
+              s.type === 'density' ||
+              s.type === 'dumbbell' ||
+              s.type === 'parallel' ||
+              s.type === 'hexbin' ||
               s.encode
             )
               throw new Error('Expected positional data.');

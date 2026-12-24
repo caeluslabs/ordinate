@@ -841,7 +841,7 @@ h2 button:disabled {
 }
 .table-scroll td.structure-label {
   padding: 6px 12px 6px 35px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .table-scroll td .swatch {
   position: absolute;

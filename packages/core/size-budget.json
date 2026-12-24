@@ -1,13 +1,13 @@
 {
-  "dist/index.js": 131072,
-  "dist/core.js": 58368,
-  "dist/series.js": 51968,
+  "dist/index.js": 138752,
+  "dist/core.js": 58880,
+  "dist/series.js": 59392,
   "dist/components.js": 33024,
   "dist/renderers.js": 9728,
-  "dist/all.js": 131072,
-  "dist/server.js": 82432,
-  "dist/react.js": 132096,
-  "dist/internal.js": 133632,
+  "dist/all.js": 138752,
+  "dist/server.js": 90112,
+  "dist/react.js": 139776,
+  "dist/internal.js": 141312,
   "dist/webgl.js": 10240,
   "dist/geo.js": 13312
 }

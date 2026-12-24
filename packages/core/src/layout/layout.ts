@@ -346,7 +346,8 @@ export function layoutChart(
     settings.enabled !== false &&
     series[0].type !== 'heatmap' &&
     series[0].type !== 'calendar' &&
-    series[0].type !== 'map'
+    series[0].type !== 'map' &&
+    series[0].type !== 'parallel'
   ) {
     const scope = legendScope(options);
     const items: string[] = [],

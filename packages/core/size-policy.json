@@ -2,22 +2,22 @@
   "entryGrowthBytes": 2304,
   "consumerGrowthBytes": 1280,
   "entries": {
-    "dist/index.js": 130383,
+    "dist/index.js": 137911,
     "dist/core.js": 57377,
-    "dist/series.js": 51111,
+    "dist/series.js": 58563,
     "dist/components.js": 32009,
     "dist/renderers.js": 7835,
-    "dist/all.js": 130385,
-    "dist/server.js": 81719,
-    "dist/react.js": 131418,
-    "dist/internal.js": 132813,
+    "dist/all.js": 137913,
+    "dist/server.js": 89259,
+    "dist/react.js": 138959,
+    "dist/internal.js": 140377,
     "dist/webgl.js": 9008,
     "dist/geo.js": 11153
   },
   "consumers": {
     "root": {
-      "baseline": 93317,
-      "ceiling": 94208
+      "baseline": 98836,
+      "ceiling": 99584
     },
     "bar-canvas": {
       "baseline": 44810,
@@ -33,11 +33,11 @@
     },
     "bar-canvas-a11y": {
       "baseline": 48478,
-      "ceiling": 48896
+      "ceiling": 49408
     },
     "bar-canvas-components": {
       "baseline": 44894,
-      "ceiling": 45312
+      "ceiling": 45824
     }
   }
 }

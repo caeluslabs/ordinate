@@ -6,17 +6,22 @@ import { boxplotSeriesCompiler } from '../compile/series/boxplot.js';
 import { bulletSeriesCompiler } from '../compile/series/bullet.js';
 import { calendarSeriesCompiler } from '../compile/series/calendar.js';
 import { candlestickSeriesCompiler } from '../compile/series/candlestick.js';
+import { densitySeriesCompiler } from '../compile/series/density.js';
+import { dumbbellSeriesCompiler } from '../compile/series/dumbbell.js';
 import { errorBarSeriesCompiler } from '../compile/series/error-bar.js';
 import { funnelSeriesCompiler, polarBarSeriesCompiler } from '../compile/series/funnel-polar.js';
 import { ganttSeriesCompiler } from '../compile/series/gantt.js';
 import { gaugeSeriesCompiler } from '../compile/series/gauge.js';
+import { hexbinSeriesCompiler } from '../compile/series/hexbin.js';
 import { histogramSeriesCompiler } from '../compile/series/histogram.js';
 import { lineSeriesCompiler } from '../compile/series/line.js';
 import { heatmapSeriesCompiler } from '../compile/series/heatmap.js';
+import { parallelSeriesCompiler } from '../compile/series/parallel.js';
 import { radarSeriesCompiler } from '../compile/series/radar.js';
 import { rangeAreaSeriesCompiler } from '../compile/series/range-area.js';
 import { rangeBarSeriesCompiler } from '../compile/series/range-bar.js';
 import { scatterSeriesCompiler } from '../compile/series/scatter.js';
+import { violinSeriesCompiler } from '../compile/series/violin.js';
 import { pieSeriesCompiler } from '../compile/series/pie.js';
 import { waterfallSeriesCompiler } from '../compile/series/waterfall.js';
 
@@ -122,6 +127,36 @@ export const errorBar: Registration = /* @__PURE__ */ builtin(
   'series',
   'errorBar',
   errorBarSeriesCompiler,
+);
+/** Cartesian KDE violin plot registration for `Chart.use(violin)`. */
+export const violin: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'violin',
+  violinSeriesCompiler,
+);
+/** Cartesian Gaussian KDE density curve registration for `Chart.use(density)`. */
+export const density: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'density',
+  densitySeriesCompiler,
+);
+/** Cartesian dumbbell comparison chart registration for `Chart.use(dumbbell)`. */
+export const dumbbell: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'dumbbell',
+  dumbbellSeriesCompiler,
+);
+/** Multi-axis parallel coordinates registration for `Chart.use(parallel)`. */
+export const parallel: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'parallel',
+  parallelSeriesCompiler,
+);
+/** 2D hexagonal binning density chart registration for `Chart.use(hexbin)`. */
+export const hexbin: Registration = /* @__PURE__ */ builtin(
+  'series',
+  'hexbin',
+  hexbinSeriesCompiler,
 );
 const treeSeriesCompiler = /* @__PURE__ */ familyCompiler('tree');
 /** Tidy node-link tree diagram registration for `Chart.use(tree)`. */

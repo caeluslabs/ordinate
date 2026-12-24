@@ -545,7 +545,8 @@ export function createDisplay(
           s.type === 'bullet' ||
           s.type === 'calendar' ||
           s.type === 'gantt' ||
-          s.type === 'tree',
+          s.type === 'tree' ||
+          s.type === 'parallel',
       );
     grid.checked = radar
       ? options.radar?.grid !== false

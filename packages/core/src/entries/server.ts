@@ -4,8 +4,10 @@ import type {
   BulletItem,
   CalendarDatum,
   CandlestickDatum,
+  DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  ParallelDatum,
   ChartOptions,
   FullOptions,
   HierarchyNode,
@@ -40,6 +42,8 @@ type InferData<Row> = {
     | readonly CalendarDatum[]
     | readonly GanttTask[]
     | readonly ErrorBarDatum[]
+    | readonly DumbbellDatum[]
+    | readonly ParallelDatum[]
     | HierarchyNode
     | SankeyData
     | GaugeData;
@@ -61,9 +65,13 @@ import {
   bullet,
   calendar,
   candlestick,
+  density,
+  dumbbell,
   errorBar,
   funnel,
   gantt,
+  hexbin,
+  parallel,
   polarBar,
   tree,
   treemap,
@@ -78,6 +86,7 @@ import {
   rangeArea,
   rangeBar,
   scatter,
+  violin,
   waterfall,
 } from './series.js';
 
@@ -87,9 +96,13 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   bullet,
   calendar,
   candlestick,
+  density,
+  dumbbell,
   errorBar,
   funnel,
   gantt,
+  hexbin,
+  parallel,
   polarBar,
   tree,
   treemap,
@@ -104,6 +117,7 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   rangeArea,
   rangeBar,
   scatter,
+  violin,
   waterfall,
 ] as unknown as readonly InternalUsable[];
 

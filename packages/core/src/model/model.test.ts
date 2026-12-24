@@ -421,4 +421,54 @@ it('maps bullet, calendar, gantt, errorBar, and tree to their compositions', () 
       { type: 'point', encode: { x: 'name', y: 'value' } },
     ],
   });
+  expect(compose({ type: 'violin', encode: { x: 'grp', y: 'median' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'area', encode: { x: 'grp', y: 'median' } },
+      { type: 'line', encode: { x: 'grp', y: 'median' } },
+      { type: 'point', encode: { x: 'grp', y: 'median' } },
+    ],
+  });
+  expect(
+    compose({ type: 'violin', encode: { x: 'median', y: 'grp' }, orientation: 'horizontal' }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    marks: [
+      { type: 'area', encode: { x: 'median', y: 'grp' } },
+      { type: 'line', encode: { x: 'median', y: 'grp' } },
+      { type: 'point', encode: { x: 'median', y: 'grp' } },
+    ],
+  });
+  expect(compose({ type: 'density', encode: { x: 'v', y: 'd' }, area: true })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'area', encode: { x: 'v', y: 'd' } },
+      { type: 'line', encode: { x: 'v', y: 'd' } },
+    ],
+  });
+  expect(compose({ type: 'density', encode: { x: 'v', y: 'd' }, area: false })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'line', encode: { x: 'v', y: 'd' } }],
+  });
+  expect(
+    compose({
+      type: 'dumbbell',
+      encode: { x: 'start', y: 'team', start: 'start', end: 'end' },
+      orientation: 'horizontal',
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    marks: [
+      { type: 'line', encode: { x: 'start', y: 'team' } },
+      { type: 'point', encode: { x: 'end', y: 'team' } },
+    ],
+  });
+  expect(compose({ type: 'parallel', encode: { x: 'dim', y: 'val' } })).toEqual({
+    coordinate: { type: 'parallel' },
+    marks: [{ type: 'line', encode: { x: 'dim', y: 'val' } }],
+  });
+  expect(compose({ type: 'hexbin', encode: { x: 'px', y: 'py' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'px', y: 'py' } }],
+  });
 });
