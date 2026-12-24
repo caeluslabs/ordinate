@@ -15,10 +15,13 @@ import type {
   BulletItem,
   CalendarDatum,
   CandlestickDatum,
+  ChordData,
   DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  NetworkData,
   ParallelDatum,
+  TimelineEvent,
   ChartOptions,
   ChartPatch,
   DataEvent,
@@ -144,6 +147,9 @@ type InferData<Row> = {
     | readonly ErrorBarDatum[]
     | readonly DumbbellDatum[]
     | readonly ParallelDatum[]
+    | NetworkData
+    | ChordData
+    | readonly TimelineEvent[]
     | HierarchyNode
     | SankeyData
     | GaugeData

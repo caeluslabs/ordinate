@@ -224,6 +224,38 @@ export type SeriesSpec =
       radius?: number;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'pack';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'icicle';
+      encode: CartesianEncode;
+      layout?: 'horizontal' | 'vertical';
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'network';
+      encode: CartesianEncode;
+      layout?: 'force' | 'circular';
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'chord';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'timeline';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

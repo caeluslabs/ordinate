@@ -471,4 +471,40 @@ it('maps bullet, calendar, gantt, errorBar, and tree to their compositions', () 
     coordinate: { type: 'cartesian' },
     marks: [{ type: 'area', encode: { x: 'px', y: 'py' } }],
   });
+  expect(compose({ type: 'pack', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'point', encode: { x: 'name', y: 'value' } }],
+  });
+  expect(compose({ type: 'icicle', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian', transpose: true },
+    marks: [{ type: 'rect', encode: { x: 'name', y: 'value' } }],
+  });
+  expect(
+    compose({ type: 'icicle', encode: { x: 'name', y: 'value' }, layout: 'vertical' }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode: { x: 'name', y: 'value' } }],
+  });
+  expect(compose({ type: 'network', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: 'name', y: 'value' } },
+      { type: 'point', encode: { x: 'name', y: 'value' } },
+    ],
+  });
+  expect(compose({ type: 'chord', encode: { x: 'name', y: 'value' } })).toEqual({
+    coordinate: { type: 'polar' },
+    marks: [
+      { type: 'arc', encode: { angle: 'total', group: 'name' } },
+      { type: 'area', encode: { x: 'name', y: 'value' } },
+    ],
+  });
+  expect(compose({ type: 'timeline', encode: { x: 'date', y: 'title' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'line', encode: { x: 'date', y: 'title' } },
+      { type: 'point', encode: { x: 'date', y: 'title' } },
+      { type: 'text', encode: { x: 'date', y: 'title', text: 'title' } },
+    ],
+  });
 });

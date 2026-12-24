@@ -347,7 +347,10 @@ export function layoutChart(
     series[0].type !== 'heatmap' &&
     series[0].type !== 'calendar' &&
     series[0].type !== 'map' &&
-    series[0].type !== 'parallel'
+    series[0].type !== 'parallel' &&
+    series[0].type !== 'network' &&
+    series[0].type !== 'chord' &&
+    series[0].type !== 'timeline'
   ) {
     const scope = legendScope(options);
     const items: string[] = [],

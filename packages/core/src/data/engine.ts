@@ -302,6 +302,11 @@ export function prepareData(
       series.spec.type === 'gantt' ||
       series.spec.type === 'tree' ||
       series.spec.type === 'parallel' ||
+      series.spec.type === 'network' ||
+      series.spec.type === 'chord' ||
+      series.spec.type === 'pack' ||
+      series.spec.type === 'icicle' ||
+      series.spec.type === 'timeline' ||
       !series.axis
     )
       continue;

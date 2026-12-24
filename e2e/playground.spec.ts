@@ -709,20 +709,28 @@ test.describe('Playground gallery', () => {
                   ? options.data.nodes.length
                   : options.type === 'treemap' ||
                       options.type === 'sunburst' ||
-                      options.type === 'tree'
+                      options.type === 'tree' ||
+                      options.type === 'pack' ||
+                      options.type === 'icicle'
                     ? options.data.children!.length
-                    : options.type === 'map'
-                      ? options.data.geo.features.length
-                      : options.type === 'gantt'
-                        ? new Set(options.data.map((t) => t.group ?? t.id)).size
-                        : options.type === 'parallel'
-                          ? new Set(options.data.map((d) => d.group ?? d.name)).size
-                          : options.type === 'bullet' ||
-                              options.type === 'calendar' ||
-                              options.type === 'violin' ||
-                              options.type === 'hexbin'
-                            ? options.data.length
-                            : (options.series?.length ?? 1);
+                    : options.type === 'network'
+                      ? new Set(options.data.nodes.map((n) => n.group ?? n.id)).size
+                      : options.type === 'chord'
+                        ? options.data.names.length
+                        : options.type === 'timeline'
+                          ? new Set(options.data.map((e) => e.group ?? e.title)).size
+                          : options.type === 'map'
+                            ? options.data.geo.features.length
+                            : options.type === 'gantt'
+                              ? new Set(options.data.map((t) => t.group ?? t.id)).size
+                              : options.type === 'parallel'
+                                ? new Set(options.data.map((d) => d.group ?? d.name)).size
+                                : options.type === 'bullet' ||
+                                    options.type === 'calendar' ||
+                                    options.type === 'violin' ||
+                                    options.type === 'hexbin'
+                                  ? options.data.length
+                                  : (options.series?.length ?? 1);
             const card = await expand(page, example.slug);
             await card.locator('[data-action="view"]').click();
             const svg = card.locator(chartSvg);
@@ -785,6 +793,26 @@ test.describe('Playground gallery', () => {
               await expect(card).toContainText('of 241');
               await add.click();
               await expect(card).toContainText('of 242');
+            } else if (options.type === 'network') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Node 11');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Node 12');
+            } else if (options.type === 'chord') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 6');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Region 7');
+            } else if (options.type === 'pack' || options.type === 'icicle') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Group 4');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Group 5');
+            } else if (options.type === 'timeline') {
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Milestone 7');
+              await add.click();
+              await expect(card.locator('.structure-label').last()).toContainText('Milestone 8');
             } else
               for (const color of colors.slice(count, count + 2)) {
                 await add.click();
@@ -800,7 +828,11 @@ test.describe('Playground gallery', () => {
               expect(await svg.innerHTML()).toContain(colors[0]!);
             } else if (options.type === 'hexbin') {
               await expect(svg.locator('path[d$=" Z"]')).not.toHaveCount(0);
-            } else if (options.type === 'parallel') {
+            } else if (
+              options.type === 'parallel' ||
+              options.type === 'network' ||
+              options.type === 'timeline'
+            ) {
               const html = await svg.innerHTML();
               for (const color of colors.slice(0, count)) expect(html).toContain(color);
             } else if (options.series?.some((s) => s.type === 'errorBar')) {

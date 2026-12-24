@@ -4,10 +4,13 @@ import type {
   BulletItem,
   CalendarDatum,
   CandlestickDatum,
+  ChordData,
   DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  NetworkData,
   ParallelDatum,
+  TimelineEvent,
   ChartOptions,
   FullOptions,
   HierarchyNode,
@@ -44,6 +47,9 @@ type InferData<Row> = {
     | readonly ErrorBarDatum[]
     | readonly DumbbellDatum[]
     | readonly ParallelDatum[]
+    | NetworkData
+    | ChordData
+    | readonly TimelineEvent[]
     | HierarchyNode
     | SankeyData
     | GaugeData;
@@ -65,14 +71,19 @@ import {
   bullet,
   calendar,
   candlestick,
+  chord,
   density,
   dumbbell,
   errorBar,
   funnel,
   gantt,
   hexbin,
+  icicle,
+  network,
+  pack,
   parallel,
   polarBar,
+  timeline,
   tree,
   treemap,
   sunburst,
@@ -96,14 +107,19 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
   bullet,
   calendar,
   candlestick,
+  chord,
   density,
   dumbbell,
   errorBar,
   funnel,
   gantt,
   hexbin,
+  icicle,
+  network,
+  pack,
   parallel,
   polarBar,
+  timeline,
   tree,
   treemap,
   sunburst,

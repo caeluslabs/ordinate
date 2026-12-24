@@ -230,6 +230,45 @@ export interface ParallelStyle extends GraphicStyle {
 export interface HexbinStyle extends GraphicStyle {
   readonly colorRange?: readonly Color[];
 }
+export interface NetworkNode {
+  readonly id: string;
+  readonly name?: string;
+  readonly group?: string;
+  readonly value?: number;
+}
+export interface NetworkLink {
+  readonly source: string;
+  readonly target: string;
+  readonly value?: number;
+}
+export interface NetworkData {
+  readonly nodes: readonly NetworkNode[];
+  readonly links: readonly NetworkLink[];
+}
+export interface NetworkStyle extends GraphicStyle {
+  readonly nodeRadius?: number;
+  readonly linkColor?: Color;
+  readonly linkWidth?: number;
+}
+export interface ChordData {
+  readonly names: readonly string[];
+  readonly matrix: readonly (readonly number[])[];
+}
+export interface ChordStyle extends GraphicStyle {
+  readonly padAngle?: number;
+  readonly ribbonOpacity?: number;
+}
+export interface TimelineEvent {
+  readonly id?: string;
+  readonly date: string | number | Date;
+  readonly title: string;
+  readonly description?: string;
+  readonly group?: string;
+}
+export interface TimelineStyle extends GraphicStyle {
+  readonly lineColor?: Color;
+  readonly dotRadius?: number;
+}
 export interface BulletItem {
   readonly name: string;
   readonly value: number;
@@ -450,6 +489,30 @@ export type HexbinSeriesOption<Row, A extends string = string, I extends string 
     area?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
     drilldown?: never; draggable?: never; dataLabels?: never;
   };
+export type NetworkSeriesOption<I extends string = string> =
+  SeriesBase<I, NetworkStyle> & PositionalSource<NetworkData> & {
+    type: 'network'; layout?: 'force' | 'circular';
+    labels?: never; axis?: never; orientation?: never; stack?: never; stackMode?: never;
+    smooth?: never; step?: never; area?: never; decimation?: never;
+    innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
+  };
+export type ChordSeriesOption<I extends string = string> =
+  SeriesBase<I, ChordStyle> & PositionalSource<ChordData> & {
+    type: 'chord';
+    labels?: never; axis?: never; orientation?: never; stack?: never; stackMode?: never;
+    smooth?: never; step?: never; area?: never; decimation?: never;
+    innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
+  };
+export type TimelineSeriesOption<I extends string = string> =
+  SeriesBase<I, TimelineStyle> & PositionalSource<readonly TimelineEvent[]> & {
+    type: 'timeline';
+    labels?: never; axis?: never; orientation?: never; stack?: never; stackMode?: never;
+    smooth?: never; step?: never; area?: never; decimation?: never;
+    innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
+  };
 export type HierarchyNode = { readonly name:string } & (
   | { readonly value:number; readonly children?:never }
   | { readonly children:readonly HierarchyNode[]; readonly value?:never }
@@ -480,13 +543,15 @@ export interface SeriesTypeRegistry<I extends string> {
   sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean };
   sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never; draggable?: boolean };
   tree: FamilyOption<I,'tree',HierarchyNode> & { layout?: 'horizontal' | 'vertical'; drilldown?: never; draggable?: never };
+  pack: FamilyOption<I,'pack',HierarchyNode> & { drilldown?: never; draggable?: never };
+  icicle: FamilyOption<I,'icicle',HierarchyNode> & { layout?: 'horizontal' | 'vertical'; drilldown?: never; draggable?: never };
   map: FamilyOption<I,'map',MapData> & { projection?: GeoProjection; drilldown?: never; draggable?: never };
 }
 export type SeriesOption<Row, A extends string = string, I extends string = string> =
-  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | FunnelSeriesOption<Row, I> | PolarBarSeriesOption<Row, I> | BulletSeriesOption<I> | CalendarSeriesOption<I> | GanttSeriesOption<I> | ErrorBarSeriesOption<Row, A, I> | ViolinSeriesOption<A, I> | DensitySeriesOption<Row, A, I> | DumbbellSeriesOption<Row, A, I> | ParallelSeriesOption<I> | HexbinSeriesOption<Row, A, I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
+  BarSeriesOption<Row, A, I> | LineSeriesOption<Row, A, I> | PieSeriesOption<Row, I> | ScatterSeriesOption<Row, A, I> | RadarSeriesOption<I> | HeatmapSeriesOption<I> | HistogramSeriesOption<Row, A, I> | RangeBarSeriesOption<Row, A, I> | RangeAreaSeriesOption<Row, A, I> | CandlestickSeriesOption<Row, A, I> | WaterfallSeriesOption<Row, A, I> | BoxplotSeriesOption<Row, A, I> | GaugeSeriesOption<I> | FunnelSeriesOption<Row, I> | PolarBarSeriesOption<Row, I> | BulletSeriesOption<I> | CalendarSeriesOption<I> | GanttSeriesOption<I> | ErrorBarSeriesOption<Row, A, I> | ViolinSeriesOption<A, I> | DensitySeriesOption<Row, A, I> | DumbbellSeriesOption<Row, A, I> | ParallelSeriesOption<I> | HexbinSeriesOption<Row, A, I> | NetworkSeriesOption<I> | ChordSeriesOption<I> | TimelineSeriesOption<I> | SeriesTypeRegistry<I>[keyof SeriesTypeRegistry<I>];
 type RequireData<S> = S extends unknown ? S &
   (S extends RadarSeriesOption | HeatmapSeriesOption ? { labels: readonly Category[] } : { data: NonNullable<S extends { data?: infer D } ? D : never> }) &
-  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' | 'funnel' | 'polarBar' | 'bullet' | 'calendar' | 'gantt' | 'tree' | 'map' | 'parallel' } ? { axisPointer?: never; brush?: never } : unknown)
+  (S extends { type: 'pie' | 'gauge' | 'radar' | 'heatmap' | 'treemap' | 'sunburst' | 'sankey' | 'funnel' | 'polarBar' | 'bullet' | 'calendar' | 'gantt' | 'tree' | 'map' | 'parallel' | 'network' | 'chord' | 'pack' | 'icicle' | 'timeline' } ? { axisPointer?: never; brush?: never } : unknown)
   : never;
 export type ShorthandOptions<Row, A extends string = string, I extends string = string> =
   CommonOptions<Row, A> & RequireData<SeriesOption<NoInfer<Row>, NoInfer<A>, I>> & {
@@ -503,7 +568,7 @@ export type ChartOptions<Row = never, A extends string = string, I extends strin
   ShorthandOptions<Row, A, I> | FullOptions<Row, A, I>;
 // Separate inference anchor: row type is inferred from shared or shorthand record data.
 // Local record series can be explicitly typed by the caller in this initial contract.
-type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | HierarchyNode | SankeyData | GaugeData | MapData };
+type InferData<Row> = { data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | NetworkData | ChordData | readonly TimelineEvent[] | HierarchyNode | SankeyData | GaugeData | MapData };
 export declare function defineOptions<Row = never, const A extends string = never, const I extends string = string>(
   options: FullOptions<Row, A, I>
 ): FullOptions<Row, A, I>;
@@ -514,7 +579,7 @@ export interface InitOptions {
   renderer?: 'canvas' | 'svg' | 'webgl';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | BulletItem | CalendarDatum | GanttTask | ErrorBarDatum | DumbbellDatum | ParallelDatum | HierarchyNode | SankeyNode | MapDatum;
+export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | BulletItem | CalendarDatum | GanttTask | ErrorBarDatum | DumbbellDatum | ParallelDatum | NetworkNode | TimelineEvent | HierarchyNode | SankeyNode | MapDatum;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };
@@ -543,14 +608,14 @@ export type DataEventName = 'click' | 'pointerenter' | 'pointerleave';
 export type Selector<I extends string> = { series: I; key?: Key };
 export type Unsubscribe = () => void;
 // Data, arrays, functions and Date values are atomic. Other objects patch recursively.
-export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | MapData | Date | ((...args: never[]) => unknown)
+export type ResetPatch<T> = T extends readonly unknown[] | HierarchyNode | SankeyData | NetworkData | ChordData | MapData | Date | ((...args: never[]) => unknown)
   ? T : T extends object ? { [K in keyof T]?: ResetPatch<Exclude<T[K], undefined>> | null | undefined } : T;
 type SeriesFields<Row, A extends string> = {
   dataLabels?: boolean | DataLabelOptions;
   drilldown?: boolean;
   draggable?: boolean;
-  name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle | BulletStyle | CalendarStyle | GanttStyle | ErrorBarStyle | ViolinStyle | DumbbellStyle | ParallelStyle | HexbinStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle | BulletStyle | CalendarStyle | GanttStyle | ErrorBarStyle | ViolinStyle | DumbbellStyle | ParallelStyle | HexbinStyle>['states'];
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | HierarchyNode | SankeyData | GaugeData | MapData; dataKey?: Field<Row>;
+  name?: string; color?: Color; style?: BarStyle | ScatterStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle | BulletStyle | CalendarStyle | GanttStyle | ErrorBarStyle | ViolinStyle | DumbbellStyle | ParallelStyle | HexbinStyle | NetworkStyle | ChordStyle | TimelineStyle; states?: SeriesBase<string, BarStyle | CandlestickStyle | WaterfallStyle | BoxplotStyle | GaugeStyle | BulletStyle | CalendarStyle | GanttStyle | ErrorBarStyle | ViolinStyle | DumbbellStyle | ParallelStyle | HexbinStyle | NetworkStyle | ChordStyle | TimelineStyle>['states'];
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | NetworkData | ChordData | readonly TimelineEvent[] | HierarchyNode | SankeyData | GaugeData | MapData; dataKey?: Field<Row>;
   encode?: Partial<ScatterEncoding<Row> & PieEncoding<Row> & HistogramEncoding<Row> & RangeBarEncoding<Row> & CandlestickEncoding<Row> & WaterfallEncoding<Row> & BoxplotEncoding<Row> & ErrorBarEncoding<Row> & DensityEncoding<Row> & DumbbellEncoding<Row> & HexbinEncoding<Row>>;
   axis?: AxisBinding<A>; bins?: number | readonly number[]; orientation?: 'vertical' | 'horizontal'; stack?: string;
   stackMode?: 'normal' | 'percent'; smooth?: boolean | number; step?: StepPosition;
@@ -558,7 +623,7 @@ type SeriesFields<Row, A extends string> = {
   area?: boolean | { style?: GraphicStyle };
   min?: number; max?: number; startAngle?: number; endAngle?: number;
   innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
-  projection?: GeoProjection; year?: number; layout?: 'horizontal' | 'vertical';
+  projection?: GeoProjection; year?: number; layout?: 'horizontal' | 'vertical' | 'force' | 'circular';
   bandwidth?: number; dimensions?: readonly (string | ParallelDimension)[]; radius?: number;
 };
 export type SeriesPatch<Row, A extends string> =
@@ -569,7 +634,7 @@ export type ChartPatch<Row, A extends string> = ResetPatch<CommonOptions<Row, A>
   dataLabels?: boolean | ResetPatch<DataLabelOptions> | null | undefined;
   drilldown?: boolean | null | undefined;
   draggable?: boolean | null | undefined;
-  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | HierarchyNode | SankeyData | GaugeData | MapData | null | undefined;
+  data?: readonly Row[] | NumericData | PointData | PieData | RangePointData | readonly CandlestickDatum[] | readonly WaterfallItem[] | readonly (readonly number[])[] | readonly BoxplotSummary[] | readonly BulletItem[] | readonly CalendarDatum[] | readonly GanttTask[] | readonly ErrorBarDatum[] | readonly DumbbellDatum[] | readonly ParallelDatum[] | NetworkData | ChordData | readonly TimelineEvent[] | HierarchyNode | SankeyData | GaugeData | MapData | null | undefined;
   dataKey?: Field<Row> | null | undefined;
   labels?: readonly Category[] | null | undefined;
   series?: readonly SeriesPatch<Row, A>[] | undefined;

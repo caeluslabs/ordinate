@@ -1273,4 +1273,164 @@ export const examples: readonly Example[] = [
       };
     },
   },
+  {
+    slug: 'network-graph',
+    title: 'Network graph',
+    category: 'Flow',
+    range: [1, 20],
+    description: 'Service topology laid out deterministically via force-directed simulation.',
+    options: () => ({
+      type: 'network',
+      id: 'services',
+      layout: 'force',
+      data: {
+        nodes: [
+          { id: 'cdn', name: 'CDN', group: 'Edge', value: 14 },
+          { id: 'gw', name: 'Gateway', group: 'Edge', value: 18 },
+          { id: 'auth', name: 'Auth', group: 'Core', value: 12 },
+          { id: 'api', name: 'API', group: 'Core', value: 20 },
+          { id: 'billing', name: 'Billing', group: 'Core', value: 10 },
+          { id: 'search', name: 'Search', group: 'Core', value: 11 },
+          { id: 'queue', name: 'Queue', group: 'Core', value: 9 },
+          { id: 'pg', name: 'Postgres', group: 'Data', value: 16 },
+          { id: 'redis', name: 'Redis', group: 'Data', value: 12 },
+          { id: 'warehouse', name: 'Warehouse', group: 'Data', value: 10 },
+        ],
+        links: [
+          { source: 'cdn', target: 'gw', value: 12 },
+          { source: 'gw', target: 'auth', value: 7 },
+          { source: 'gw', target: 'api', value: 14 },
+          { source: 'api', target: 'auth', value: 5 },
+          { source: 'api', target: 'billing', value: 6 },
+          { source: 'api', target: 'search', value: 8 },
+          { source: 'api', target: 'pg', value: 12 },
+          { source: 'api', target: 'redis', value: 9 },
+          { source: 'api', target: 'queue', value: 6 },
+          { source: 'billing', target: 'pg', value: 5 },
+          { source: 'search', target: 'redis', value: 4 },
+          { source: 'queue', target: 'warehouse', value: 7 },
+          { source: 'pg', target: 'warehouse', value: 6 },
+        ],
+      },
+    }),
+  },
+  {
+    slug: 'chord-diagram',
+    title: 'Chord diagram',
+    category: 'Flow',
+    range: [1, 40],
+    description: 'Circular regional trade flows with proportional outer arcs and Bezier ribbons.',
+    options: () => ({
+      type: 'chord',
+      id: 'trade',
+      data: {
+        names: ['Americas', 'Europe', 'APAC', 'LATAM', 'MEA'],
+        matrix: [
+          [0, 28, 34, 19, 10],
+          [26, 0, 24, 9, 16],
+          [31, 22, 0, 12, 14],
+          [17, 8, 10, 0, 5],
+          [9, 15, 13, 4, 0],
+        ],
+      },
+    }),
+  },
+  {
+    slug: 'circle-packing',
+    title: 'Circle packing',
+    category: 'Hierarchy',
+    range: [1, 30],
+    description: 'Nested tangent circles encoding cloud spend across teams and services.',
+    options: () => ({
+      type: 'pack',
+      id: 'spend',
+      data: {
+        name: 'Cloud',
+        children: [
+          {
+            name: 'Platform',
+            children: [
+              { name: 'Compute', value: 38 },
+              { name: 'Storage', value: 22 },
+              { name: 'Network', value: 14 },
+            ],
+          },
+          {
+            name: 'Product',
+            children: [
+              { name: 'API', value: 26 },
+              { name: 'Web', value: 16 },
+              { name: 'Mobile', value: 12 },
+            ],
+          },
+          {
+            name: 'Data',
+            children: [
+              { name: 'Warehouse', value: 24 },
+              { name: 'ML', value: 18 },
+            ],
+          },
+        ],
+      },
+    }),
+  },
+  {
+    slug: 'icicle-chart',
+    title: 'Icicle chart',
+    category: 'Hierarchy',
+    range: [1, 30],
+    description: 'Horizontal level-partitioned hierarchy proportional to subtree weight.',
+    options: () => ({
+      type: 'icicle',
+      id: 'bundle',
+      layout: 'horizontal',
+      data: {
+        name: 'Bundle',
+        children: [
+          {
+            name: 'Core',
+            children: [
+              { name: 'Scales', value: 18 },
+              { name: 'Layout', value: 22 },
+              { name: 'Scene', value: 16 },
+            ],
+          },
+          {
+            name: 'UI',
+            children: [
+              { name: 'Tooltip', value: 14 },
+              { name: 'Legend', value: 10 },
+              { name: 'A11y', value: 12 },
+            ],
+          },
+          {
+            name: 'Analytics',
+            children: [
+              { name: 'KDE', value: 15 },
+              { name: 'Hexbin', value: 9 },
+            ],
+          },
+        ],
+      },
+    }),
+  },
+  {
+    slug: 'product-timeline',
+    title: 'Timeline chart',
+    category: 'Range',
+    range: [1, 365],
+    description: 'Chronological product milestones with alternating callouts along a UTC spine.',
+    options: () => ({
+      type: 'timeline',
+      id: 'milestones',
+      data: [
+        { id: 'm1', date: '2026-01-15', title: 'Kickoff', group: 'Alpha' },
+        { id: 'm2', date: '2026-03-10', title: 'Core API', group: 'Alpha' },
+        { id: 'm3', date: '2026-05-18', title: 'Beta open', group: 'Beta' },
+        { id: 'm4', date: '2026-07-22', title: 'Perf audit', group: 'Beta' },
+        { id: 'm5', date: '2026-09-30', title: 'RC freeze', group: 'GA' },
+        { id: 'm6', date: '2026-11-20', title: 'v1.0 launch', group: 'GA' },
+      ],
+    }),
+  },
 ];
