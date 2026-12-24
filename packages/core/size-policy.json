@@ -33,11 +33,11 @@
     },
     "bar-canvas-a11y": {
       "baseline": 48478,
-      "ceiling": 48896
+      "ceiling": 49408
     },
     "bar-canvas-components": {
       "baseline": 44894,
-      "ceiling": 45312
+      "ceiling": 45824
     }
   }
 }

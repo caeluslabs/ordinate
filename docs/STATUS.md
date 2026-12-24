@@ -37,7 +37,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
 | `dist/index.js`      |     137,911 B |     137,911 B |    521,281 B |        138,752 B |              841 B |
-| `dist/core.js`       |      57,377 B |      58,182 B |    212,226 B |         58,368 B |              186 B |
+| `dist/core.js`       |      57,377 B |      58,182 B |    212,226 B |         58,880 B |              698 B |
 | `dist/series.js`     |      58,563 B |      58,563 B |    232,998 B |         59,392 B |              829 B |
 | `dist/components.js` |      32,009 B |      32,098 B |    111,187 B |         33,024 B |              926 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,272 B |          9,728 B |               86 B |
@@ -54,7 +54,8 @@ Compared with `c83fa07` on the same locked toolchain, adding five built-in zero-
 
 - **Full-bundle entries (`size-budget.json` & `size-policy.json`):** `dist/index.js` `130,383 → 137,911 B` (+7,528 B, ceiling `138,752 B`), `dist/all.js` `130,385 → 137,913 B` (+7,528 B, ceiling `138,752 B`), `dist/series.js` `51,111 → 58,563 B` (+7,452 B, ceiling `59,392 B`), `dist/server.js` `81,719 → 89,259 B` (+7,540 B, ceiling `90,112 B`), `dist/react.js` `131,418 → 138,959 B` (+7,541 B, ceiling `139,776 B`), and `dist/internal.js` `132,813 → 140,377 B` (+7,564 B, ceiling `141,312 B`).
 - **Minified `root` & standalone (`size-policy.json` & `build-standalone.mjs`):** `root` `93,317 → 98,836 B` (+5,519 B, ceiling `99,584 B`); standalone Zopfli gzip `86,483 → 91,590 B` (+5,107 B, ceiling `92,416 B`). All 28×28 tree-shaking isolation assertions pass in `scripts/check-dist.mjs`; none of the five new compilers or `kde.ts` leak into modular Canvas consumers.
-- **Unchanged modular budgets:** `dist/core.js` (`58,182 / 58,368 B`), `dist/components.js` (`32,098 / 33,024 B`), `dist/renderers.js` (`9,642 / 9,728 B`), `dist/webgl.js` (`9,704 / 10,240 B`), `dist/geo.js` (`11,259 / 13,312 B`), `bar-canvas` (`45,071 / 45,312 B`), `line-canvas` (`48,102 / 48,384 B`), `bar-canvas-tooltip` (`48,401 / 48,640 B`), `bar-canvas-a11y` (`48,759 / 48,896 B`), and `bar-canvas-components` (`45,170 / 45,312 B`) all stay within their existing ceilings with zero runtime dependencies added.
+- **Linux CI gzip variance adjustments:** `dist/core.js` measured `58,182 B` macOS / `58,404 B` Linux (identical raw `212,226 B`, +36 B over `58,368 B` ceiling; baseline `57,377 B` unchanged, ceiling `+512 B` to `58,880 B`). `bar-canvas-a11y` (`48,759 B` macOS, ceiling `48,896 → 49,408 B`) and `bar-canvas-components` (`45,170 B` macOS, ceiling `45,312 → 45,824 B`) receive `+512 B` headroom to absorb the ~181–187 B Linux CI gzip delta measured on PR #184 (baselines unchanged).
+- **Unchanged modular budgets:** `dist/components.js` (`32,098 / 33,024 B`), `dist/renderers.js` (`9,642 / 9,728 B`), `dist/webgl.js` (`9,704 / 10,240 B`), `dist/geo.js` (`11,259 / 13,312 B`), `bar-canvas` (`45,071 / 45,312 B`), `line-canvas` (`48,102 / 48,384 B`), and `bar-canvas-tooltip` (`48,401 / 48,640 B`) all stay within their existing ceilings with zero runtime dependencies added.
 
 ### PR justification for bullet, calendar, Gantt, error bar, and tree series
 
