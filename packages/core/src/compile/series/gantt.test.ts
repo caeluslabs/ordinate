@@ -31,19 +31,45 @@ describe('gantt series', () => {
     },
   ];
 
-  it('renders task bars, progress overlay, diamond milestone, and dependency arrows', () => {
+  it('renders top header, task bars, progress labels, milestone date, arrowheads, and group legend', () => {
     const svg = renderToSVG(
       {
         type: 'gantt',
         data: tasks,
         style: { progressColor: '#1d4ed8', dependencyColor: '#64748b' },
       },
-      { width: 560, height: 240 },
+      { width: 560, height: 260 },
     );
+    expect(svg).toContain('>Task</text>');
     expect(svg).toContain('Discovery');
     expect(svg).toContain('Launch');
+    expect(svg).toContain('100%');
+    expect(svg).toContain('60%');
+    expect(svg).toContain('Feb 4');
+    expect(svg).toContain('Plan');
+    expect(svg).toContain('Dev');
     expect(svg).toContain('#1d4ed8');
     expect(svg).toContain('#64748b');
+    expect(svg).toMatch(/d="M [^"]+ L [^"]+ L [^"]+ Z"[^>]*fill="#64748b"/);
+  });
+
+  it('assigns distinct sequential palette colors to ungrouped tasks without cluttering legend', () => {
+    const svg = renderToSVG(
+      {
+        type: 'gantt',
+        palette: ['#111111', '#222222', '#333333'],
+        data: [
+          { id: 'a', name: 'Alpha', start: '2026-01-01', end: '2026-01-10', progress: 0.5 },
+          { id: 'b', name: 'Beta', start: '2026-01-10', end: '2026-01-20', progress: 0.8 },
+          { id: 'c', name: 'Gamma', start: '2026-01-20', end: '2026-01-28' },
+        ],
+      },
+      { width: 560, height: 220 },
+    );
+    expect(svg).toContain('fill="#111111"');
+    expect(svg).toContain('fill="#222222"');
+    expect(svg).toContain('fill="#333333"');
+    expect(svg).not.toContain('width="10" height="10"');
   });
 
   it('rejects duplicate ids, start > end, self-dependencies, and unknown dependencies', () => {

@@ -24,7 +24,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
+import { LABEL_FONT, middleTextNode, pushGroupLegend, TAU, truncateLabel } from './helpers.js';
 
 const NETWORK_DATA_KEYS = /* @__PURE__ */ words('nodes links');
 const NETWORK_NODE_KEYS = /* @__PURE__ */ words('id name group value');
@@ -254,17 +254,24 @@ export const networkSeriesCompiler: SeriesCompiler = {
         : (theme.tokens['border'] ?? '#cbd5e1');
     const linkWidth = userStyle.linkWidth ?? 1.5;
 
-    const groupColors = new Map<string, string>();
+    const colorMap = new Map<string, string>();
+    const legendGroups = new Map<string, string>();
     let maxVal = 0;
     let maxDeg = 1;
     rows.forEach((r) => {
-      if (r.group !== undefined && !groupColors.has(r.group)) {
-        groupColors.set(r.group, paletteColor(groupColors.size));
+      const colorKey = r.group ?? r.id;
+      let col = colorMap.get(colorKey);
+      if (col === undefined) {
+        col = paletteColor(colorMap.size);
+        colorMap.set(colorKey, col);
+      }
+      if (r.group !== undefined && !legendGroups.has(r.group)) {
+        legendGroups.set(r.group, col);
       }
       if (r.value > maxVal) maxVal = r.value;
       if (r.degree > maxDeg) maxDeg = r.degree;
     });
-    const showLegend = groupColors.size > 1;
+    const showLegend = legendGroups.size > 1;
     const legendH = showLegend ? 24 : 0;
     const padX = 44;
     const padY = 28;
@@ -331,9 +338,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
     rows.forEach((row, i) => {
       const metric = maxVal > 0 ? row.value / maxVal : row.degree / maxDeg;
       const r = round(baseR * (0.72 + 0.65 * Math.sqrt(Math.max(0, metric))));
-      const fill =
-        resolved.fill ??
-        (row.group !== undefined ? (groupColors.get(row.group) ?? baseColor) : baseColor);
+      const fill = resolved.fill ?? colorMap.get(row.group ?? row.id) ?? baseColor;
       nodes.push({
         kind: 'circle',
         id: `node-${i}`,
@@ -361,29 +366,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
       }
     });
 
-    if (showLegend) {
-      const entries = [...groupColors.entries()];
-      const widths = entries.map(([label]) => 14 + measurer.measure(label, LABEL_FONT).width);
-      const gap = 16;
-      const totalW = widths.reduce((a, b) => a + b, 0) + gap * (entries.length - 1);
-      let lx = round(plot.x + (plot.width - totalW) / 2);
-      const ly = round(plot.y + plot.height - 10);
-      entries.forEach(([label, col], idx) => {
-        nodes.push(
-          {
-            kind: 'rect',
-            x: lx,
-            y: ly - 5,
-            width: 10,
-            height: 10,
-            radius: 2,
-            style: { fill: col },
-          },
-          middleTextNode(label, lx + 14, ly, textColor, 'start'),
-        );
-        lx += widths[idx]! + gap;
-      });
-    }
+    if (showLegend) pushGroupLegend(nodes, legendGroups, plot, textColor, measurer);
 
     return { nodes, anchors, meta: { seriesId: s.id, type: 'network', states } };
   },
