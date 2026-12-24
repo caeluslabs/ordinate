@@ -873,3 +873,79 @@ tlChart.update({ series: [{ id: 'tl', style: { dotRadius: 7 } }] });
 new Chart('#c', { type: 'timeline', data: tlData, brush: 'x' });
 // @ts-expect-error timeline does not support axisPointer
 new Chart('#c', { type: 'timeline', data: tlData, axisPointer: 'x' });
+
+const rbChart = new Chart('#c', {
+  type: 'radialBar',
+  id: 'rb',
+  max: 100,
+  startAngle: 0,
+  endAngle: 270,
+  innerRadius: '28%',
+  outerRadius: '92%',
+  data: [{ name: 'Core', value: 85 }, { name: 'Web', value: 64 }],
+  style: { trackColor: '#e2e8f0', borderRadius: 4, gap: 4 },
+});
+rbChart.update({ series: [{ id: 'rb', max: 120 }] });
+// @ts-expect-error radialBar does not support brush
+new Chart('#c', { type: 'radialBar', data: [{ name: 'A', value: 10 }], brush: 'x' });
+// @ts-expect-error radialBar does not support axis
+new Chart('#c', { type: 'radialBar', data: [{ name: 'A', value: 10 }], axis: { x: 'x' } });
+
+const wfChart = new Chart('#c', {
+  type: 'waffle',
+  id: 'wf',
+  rows: 10,
+  columns: 10,
+  data: [{ name: 'A', value: 45 }, { name: 'B', value: 55 }],
+  style: { gap: 3, borderRadius: 3, emptyColor: '#f1f5f9' },
+});
+wfChart.update({ series: [{ id: 'wf', rows: 8 }] });
+// @ts-expect-error waffle does not support axisPointer
+new Chart('#c', { type: 'waffle', data: [{ name: 'A', value: 10 }], axisPointer: 'x' });
+
+new Chart('#c', {
+  type: 'ohlc',
+  id: 'oh',
+  data: [['Mon', 10, 14, 9, 13]],
+  style: { risingColor: '#16a34a', fallingColor: '#dc2626', lineWidth: 2, tickWidth: 5 },
+  axisPointer: 'x',
+  brush: 'x',
+});
+// @ts-expect-error ohlc does not support stack
+new Chart('#c', { series: [{ type: 'ohlc', data: [['Mon', 10, 14, 9, 13]], stack: 's' }] });
+
+const sgData = { labels: ['Q1', 'Q2', 'Q3'], series: [{ name: 'A', values: [10, 20, 15] }, { name: 'B', values: [8, 12, 18] }] };
+const sgChart = new Chart('#c', {
+  type: 'streamgraph',
+  id: 'sg',
+  offset: 'wiggle',
+  data: sgData,
+  style: { curve: 'smooth' },
+});
+sgChart.update({ series: [{ id: 'sg', offset: 'silhouette' }] });
+// @ts-expect-error streamgraph does not support brush
+new Chart('#c', { type: 'streamgraph', data: sgData, brush: 'x' });
+// @ts-expect-error invalid streamgraph offset
+new Chart('#c', { type: 'streamgraph', data: sgData, offset: 'zero' });
+
+const mkData = [{ name: 'NA', segments: [{ name: 'Pro', value: 40 }, { name: 'Std', value: 20 }] }, { name: 'EU', segments: [{ name: 'Pro', value: 25 }, { name: 'Std', value: 15 }] }];
+new Chart('#c', { type: 'marimekko', id: 'mk', data: mkData, style: { gap: 2, borderRadius: 2 } });
+// @ts-expect-error marimekko does not support axisPointer
+new Chart('#c', { type: 'marimekko', data: mkData, axisPointer: 'x' });
+
+new Chart('#c', {
+  type: 'contour',
+  id: 'ct',
+  levels: 6,
+  bandwidth: 1.2,
+  data: [[1, 2], [2, 3], [3, 1]],
+  style: { strokeWidth: 1, showPoints: true },
+  axisPointer: 'cross',
+});
+// @ts-expect-error contour does not support stack
+new Chart('#c', { series: [{ type: 'contour', data: [[1, 2]], stack: 's' }] });
+
+const vennData = [{ sets: ['A'], value: 30 }, { sets: ['B'], value: 25 }, { sets: ['A', 'B'], value: 10, label: 'Both' }];
+new Chart('#c', { type: 'venn', id: 'vn', data: vennData, style: { fillOpacity: 0.34, strokeWidth: 2 } });
+// @ts-expect-error venn does not support brush
+new Chart('#c', { type: 'venn', data: vennData, brush: 'x' });

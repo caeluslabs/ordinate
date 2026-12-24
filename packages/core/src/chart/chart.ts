@@ -19,9 +19,12 @@ import type {
   DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  MarimekkoColumn,
   NetworkData,
   ParallelDatum,
+  StreamgraphData,
   TimelineEvent,
+  VennSet,
   ChartOptions,
   ChartPatch,
   DataEvent,
@@ -150,6 +153,9 @@ type InferData<Row> = {
     | NetworkData
     | ChordData
     | readonly TimelineEvent[]
+    | StreamgraphData
+    | readonly MarimekkoColumn[]
+    | readonly VennSet[]
     | HierarchyNode
     | SankeyData
     | GaugeData

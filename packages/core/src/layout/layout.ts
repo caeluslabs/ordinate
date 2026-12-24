@@ -350,7 +350,13 @@ export function layoutChart(
     series[0].type !== 'parallel' &&
     series[0].type !== 'network' &&
     series[0].type !== 'chord' &&
-    series[0].type !== 'timeline'
+    series[0].type !== 'timeline' &&
+    series[0].type !== 'radialBar' &&
+    series[0].type !== 'waffle' &&
+    series[0].type !== 'streamgraph' &&
+    series[0].type !== 'marimekko' &&
+    series[0].type !== 'venn' &&
+    series[0].type !== 'contour'
   ) {
     const scope = legendScope(options);
     const items: string[] = [],

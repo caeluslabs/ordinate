@@ -256,6 +256,59 @@ export type SeriesSpec =
       encode: CartesianEncode;
       stack?: never;
       stackMode?: never;
+    }
+  | {
+      type: 'radialBar';
+      encode: { name: string; value: string; color?: string };
+      max?: number;
+      startAngle?: number;
+      endAngle?: number;
+      innerRadius?: number | `${number}%`;
+      outerRadius?: number | `${number}%`;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'waffle';
+      encode: { name: string; value: string; color?: string };
+      rows?: number;
+      columns?: number;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'ohlc';
+      encode: { x: string; y: string; open: string; high: string; low: string; close: string };
+      grouped?: boolean;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'streamgraph';
+      encode: CartesianEncode;
+      offset?: 'wiggle' | 'silhouette' | 'expand';
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'marimekko';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'contour';
+      encode: { x: string; y: string };
+      levels?: number;
+      bandwidth?: number;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'venn';
+      encode: CartesianEncode;
+      stack?: never;
+      stackMode?: never;
     };
 
 /**

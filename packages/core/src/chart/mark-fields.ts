@@ -16,7 +16,12 @@ export function markFields(
 ) {
   const { spec, axis } = series;
   const isPie = spec.type === 'pie';
-  const named = isPie || spec.type === 'funnel' || spec.type === 'polarBar';
+  const named =
+    isPie ||
+    spec.type === 'funnel' ||
+    spec.type === 'polarBar' ||
+    spec.type === 'radialBar' ||
+    spec.type === 'waffle';
   const { cat, val } = channels(spec);
   return {
     series,

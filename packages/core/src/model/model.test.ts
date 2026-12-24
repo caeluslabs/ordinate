@@ -507,4 +507,52 @@ it('maps bullet, calendar, gantt, errorBar, and tree to their compositions', () 
       { type: 'text', encode: { x: 'date', y: 'title', text: 'title' } },
     ],
   });
+  expect(
+    compose({
+      type: 'radialBar',
+      encode: { name: 'n', value: 'v' },
+      innerRadius: '25%',
+      outerRadius: '90%',
+    }),
+  ).toEqual({
+    coordinate: { type: 'polar', innerRadius: '25%', outerRadius: '90%' },
+    marks: [{ type: 'arc', encode: { angle: 'v', group: 'n', color: 'n' } }],
+  });
+  expect(compose({ type: 'waffle', encode: { name: 'n', value: 'v' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode: { x: 'n', y: 'v', color: 'n' } }],
+  });
+  expect(
+    compose({
+      type: 'ohlc',
+      encode: { x: 'd', y: 'c', open: 'o', high: 'h', low: 'l', close: 'c' },
+    }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'line', encode: { x: 'd', y: 'h' } }],
+  });
+  expect(compose({ type: 'streamgraph', encode: { x: 'name', y: 'values' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'area', encode: { x: 'name', y: 'values' } }],
+  });
+  expect(
+    compose({ type: 'marimekko', encode: { x: 'column', y: 'value', color: 'segment' } }),
+  ).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [{ type: 'rect', encode: { x: 'column', y: 'value', color: 'segment' } }],
+  });
+  expect(compose({ type: 'contour', encode: { x: 'px', y: 'py' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'area', encode: { x: 'px', y: 'py' } },
+      { type: 'line', encode: { x: 'px', y: 'py' } },
+    ],
+  });
+  expect(compose({ type: 'venn', encode: { x: 'key', y: 'value' } })).toEqual({
+    coordinate: { type: 'cartesian' },
+    marks: [
+      { type: 'point', encode: { x: 'key', y: 'value' } },
+      { type: 'text', encode: { x: 'key', y: 'value', text: 'key' } },
+    ],
+  });
 });

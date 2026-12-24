@@ -307,6 +307,11 @@ export function prepareData(
       series.spec.type === 'pack' ||
       series.spec.type === 'icicle' ||
       series.spec.type === 'timeline' ||
+      series.spec.type === 'radialBar' ||
+      series.spec.type === 'waffle' ||
+      series.spec.type === 'streamgraph' ||
+      series.spec.type === 'marimekko' ||
+      series.spec.type === 'venn' ||
       !series.axis
     )
       continue;

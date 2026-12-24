@@ -521,14 +521,133 @@ const ALL_FIXTURES: ReadonlyArray<{
     supportsColor: true,
     extraTokenPaths: [{ style: { lineColor: '$missing' }, expectedPath: 'lineColor' }],
   },
+  {
+    type: 'radialBar',
+    options: {
+      type: 'radialBar',
+      id: 's',
+      max: 100,
+      data: [
+        { name: 'Core', value: 85 },
+        { name: 'Web', value: 62 },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [{ style: { trackColor: '$missing' }, expectedPath: 'trackColor' }],
+  },
+  {
+    type: 'waffle',
+    options: {
+      type: 'waffle',
+      id: 's',
+      data: [
+        { name: 'Organic', value: 60 },
+        { name: 'Direct', value: 40 },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [{ style: { emptyColor: '$missing' }, expectedPath: 'emptyColor' }],
+  },
+  {
+    type: 'ohlc',
+    options: {
+      type: 'ohlc',
+      id: 's',
+      data: [
+        ['Mon', 10, 15, 8, 13],
+        ['Tue', 13, 18, 11, 12],
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+    extraTokenPaths: [
+      { style: { risingColor: '$missing' }, expectedPath: 'risingColor' },
+      { style: { fallingColor: '$missing' }, expectedPath: 'fallingColor' },
+    ],
+  },
+  {
+    type: 'streamgraph',
+    options: {
+      type: 'streamgraph',
+      id: 's',
+      data: {
+        labels: ['Q1', 'Q2', 'Q3'],
+        series: [
+          { name: 'A', values: [12, 20, 15] },
+          { name: 'B', values: [8, 14, 18] },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'marimekko',
+    options: {
+      type: 'marimekko',
+      id: 's',
+      data: [
+        {
+          name: 'NA',
+          segments: [
+            { name: 'Pro', value: 40 },
+            { name: 'Std', value: 20 },
+          ],
+        },
+        {
+          name: 'EU',
+          segments: [
+            { name: 'Pro', value: 25 },
+            { name: 'Std', value: 15 },
+          ],
+        },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'contour',
+    options: {
+      type: 'contour',
+      id: 's',
+      levels: 5,
+      data: [
+        [1, 2],
+        [2, 3],
+        [2.5, 2.5],
+        [5, 6],
+        [5.5, 5.5],
+        [6, 6.2],
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
+  {
+    type: 'venn',
+    options: {
+      type: 'venn',
+      id: 's',
+      data: [
+        { sets: ['A'], value: 30 },
+        { sets: ['B'], value: 25 },
+        { sets: ['A', 'B'], value: 10 },
+      ],
+      animation: false,
+    },
+    supportsColor: true,
+  },
 ];
 
-describe('all 33 built-in chart types consistency audit', () => {
+describe('all 40 built-in chart types consistency audit', () => {
   it('covers every series exported from @caelushq/ordinate/series', () => {
     const exported = Object.keys(seriesEntry).sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(33);
+    expect(audited).toHaveLength(40);
   });
 
   it.each(ALL_FIXTURES)(

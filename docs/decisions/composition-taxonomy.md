@@ -67,5 +67,12 @@
 | `network`                                | line, point       | cartesian                | force-directed or circular node-link layout      |
 | `chord`                                  | arc, area         | polar                    | proportional outer arcs and flow ribbons         |
 | `timeline`                               | line, point, text | cartesian                | chronological spine with alternating milestones  |
+| `radialBar`                              | arc               | polar                    | concentric rounded value tracks from outer in    |
+| `waffle`                                 | rect              | cartesian                | Hamilton-rounded proportional unit tile grid     |
+| `ohlc`                                   | line              | cartesian                | high-low spine with open/close ticks; `dodge`    |
+| `streamgraph`                            | area              | cartesian                | wiggle/silhouette/expand stacked smooth ribbons  |
+| `marimekko`                              | rect              | cartesian                | variable-width proportional stacked columns      |
+| `contour`                                | area, line        | cartesian                | 2D Gaussian KDE Marching Squares bands/isolines  |
+| `venn`                                   | point, text       | cartesian                | proportional 1–3 set overlapping circles         |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.
