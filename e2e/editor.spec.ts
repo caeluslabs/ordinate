@@ -555,13 +555,13 @@ for (let start = 0; start < examples.length; start += 4)
           const count = await rows.count();
           const points = card.getByRole('slider', { name: 'Data points' });
           if (
-            ['Pie', 'Hierarchy', 'Flow', 'Geo'].includes(example.category) ||
+            ['Pie', 'Radial', 'Proportion', 'Hierarchy', 'Flow', 'Geo', 'Timeline'].includes(
+              example.category,
+            ) ||
             [
               'bullet-kpis',
               'calendar-heatmap',
-              'gantt-roadmap',
               'parallel-coordinates',
-              'product-timeline',
               'streamgraph-traffic',
             ].includes(example.slug)
           ) {
@@ -579,7 +579,7 @@ for (let start = 0; start < examples.length; start += 4)
             await rows.last().locator('.numeric').first().fill('33');
             await tab('Display');
             await expect(points).toHaveValue(String(count));
-            const minimum = example.category === 'Radar' ? 3 : 2;
+            const minimum = example.slug === 'radar' ? 3 : 2;
             await points.fill(String(minimum));
             await tab('Data');
             await expect(rows).toHaveCount(minimum);

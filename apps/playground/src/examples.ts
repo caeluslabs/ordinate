@@ -35,21 +35,23 @@ export interface Example {
   readonly slug: string;
   readonly title: string;
   readonly category:
-    | 'Line'
-    | 'Bar'
-    | 'Pie'
     | 'Area'
-    | 'Mixed'
-    | 'Scatter'
-    | 'Radar'
-    | 'Heatmap'
-    | 'Histogram'
-    | 'Range'
-    | 'Financial'
+    | 'Bar'
     | 'Distribution'
-    | 'Hierarchy'
+    | 'Financial'
     | 'Flow'
-    | 'Geo';
+    | 'Geo'
+    | 'Heatmap'
+    | 'Hierarchy'
+    | 'Line'
+    | 'Mixed'
+    | 'Multivariate'
+    | 'Pie'
+    | 'Proportion'
+    | 'Radial'
+    | 'Range'
+    | 'Scatter'
+    | 'Timeline';
   readonly description: string;
   /** Additional categories available when expanding the data point slider. */
   readonly pointLabels?: readonly string[];
@@ -553,7 +555,7 @@ const tabularExamples: readonly Example[] = [
   {
     slug: 'radar',
     title: 'Radar',
-    category: 'Radar',
+    category: 'Multivariate',
     range: [35, 95],
     description: 'Compare product scores. Higher scores sit farther from the center.',
     options: () => ({
@@ -616,7 +618,7 @@ const tabularExamples: readonly Example[] = [
   {
     slug: 'histogram',
     title: 'Histogram',
-    category: 'Histogram',
+    category: 'Distribution',
     range: [12, 96],
     description:
       'Distribution of API response times in ms. Observations group automatically into bins.',
@@ -785,7 +787,7 @@ const tabularExamples: readonly Example[] = [
   {
     slug: 'gauge',
     title: 'Gauge',
-    category: 'Pie',
+    category: 'Radial',
     range: [15, 95],
     description: 'Polar KPI dial tracking current CPU utilization against a 0–100% range.',
     options: () => ({
@@ -916,7 +918,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'funnel',
     title: 'Funnel',
-    category: 'Flow',
+    category: 'Proportion',
     range: [1, 50],
     description: 'Conversion stages from first visit through purchase as proportional trapezoids.',
     options: () => ({
@@ -933,7 +935,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'polar-bar',
     title: 'Polar bar',
-    category: 'Pie',
+    category: 'Radial',
     range: [1, 50],
     description: 'Categories arranged in equal angular slots with radial length mapped to value.',
     options: () => ({
@@ -1013,7 +1015,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'gantt-roadmap',
     title: 'Gantt chart',
-    category: 'Range',
+    category: 'Timeline',
     range: [0, 100],
     description:
       'Project timeline with group colors, progress overlays, milestones, and dependency arrows.',
@@ -1211,7 +1213,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'parallel-coordinates',
     title: 'Parallel coordinates',
-    category: 'Radar',
+    category: 'Multivariate',
     range: [10, 95],
     description: 'Multi-dimensional vehicle profiles plotted across normalized vertical axes.',
     options: () => ({
@@ -1417,7 +1419,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'product-timeline',
     title: 'Timeline chart',
-    category: 'Range',
+    category: 'Timeline',
     range: [1, 365],
     description: 'Chronological product milestones with alternating callouts along a UTC spine.',
     options: () => ({
@@ -1436,7 +1438,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'radial-bar',
     title: 'Radial bar',
-    category: 'Pie',
+    category: 'Radial',
     range: [10, 100],
     description: 'Concentric circular progress rings comparing team OKR attainment.',
     options: () => ({
@@ -1455,7 +1457,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'waffle-share',
     title: 'Waffle chart',
-    category: 'Pie',
+    category: 'Proportion',
     range: [5, 65],
     description: 'Proportional 10×10 unit grid visualizing acquisition channel mix.',
     options: () => ({
@@ -1516,7 +1518,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'marimekko-market',
     title: 'Marimekko',
-    category: 'Pie',
+    category: 'Proportion',
     range: [10, 80],
     description: 'Variable-width columns showing regional market size and product tier mix.',
     options: () => ({
@@ -1583,7 +1585,7 @@ export const examples: readonly Example[] = [
   {
     slug: 'venn-overlap',
     title: 'Venn diagram',
-    category: 'Flow',
+    category: 'Proportion',
     range: [5, 60],
     description:
       'Proportional overlapping circles highlighting cross-functional skill intersections.',
