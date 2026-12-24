@@ -12,7 +12,11 @@ import type {
 } from '../animate/reconciler.js';
 import type {
   BoxplotSummary,
+  BulletItem,
+  CalendarDatum,
   CandlestickDatum,
+  ErrorBarDatum,
+  GanttTask,
   ChartOptions,
   ChartPatch,
   DataEvent,
@@ -132,6 +136,10 @@ type InferData<Row> = {
     | readonly WaterfallItem[]
     | readonly (readonly number[])[]
     | readonly BoxplotSummary[]
+    | readonly BulletItem[]
+    | readonly CalendarDatum[]
+    | readonly GanttTask[]
+    | readonly ErrorBarDatum[]
     | HierarchyNode
     | SankeyData
     | GaugeData

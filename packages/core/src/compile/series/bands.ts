@@ -10,7 +10,7 @@ import {
   type SeriesNormalizeContext,
 } from '../series-compiler.js';
 
-type BandSeries = 'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick';
+type BandSeries = 'bar' | 'rangeBar' | 'waterfall' | 'boxplot' | 'candlestick' | 'errorBar';
 
 /** A chart state is scoped to a single series family. Stacks occupy their own slots. */
 export function bandNormalizer(
@@ -44,10 +44,10 @@ function parseBand(
         );
   const valueAxis = orientation === 'horizontal' ? axis!.x : axis!.y;
   const scale = axes[valueAxis]?.type;
-  if (type === 'boxplot' || type === 'candlestick') {
+  if (type === 'boxplot' || type === 'candlestick' || type === 'errorBar') {
     if (scale === 'category' || scale === 'time')
       invalidOption(
-        `${type === 'boxplot' ? 'Boxplot' : 'Candlestick'} values require linear or log axes`,
+        `${type === 'boxplot' ? 'Boxplot' : type === 'candlestick' ? 'Candlestick' : 'Error bar'} values require linear or log axes`,
         `axes.${valueAxis}.type`,
       );
   } else if (scale === 'log')

@@ -1,7 +1,11 @@
 // DOM-free SSR entry for `@caelushq/ordinate/server` (Amendment A10).
 import type {
   BoxplotSummary,
+  BulletItem,
+  CalendarDatum,
   CandlestickDatum,
+  ErrorBarDatum,
+  GanttTask,
   ChartOptions,
   FullOptions,
   HierarchyNode,
@@ -32,6 +36,10 @@ type InferData<Row> = {
     | readonly WaterfallItem[]
     | readonly (readonly number[])[]
     | readonly BoxplotSummary[]
+    | readonly BulletItem[]
+    | readonly CalendarDatum[]
+    | readonly GanttTask[]
+    | readonly ErrorBarDatum[]
     | HierarchyNode
     | SankeyData
     | GaugeData;
@@ -50,9 +58,14 @@ import { resolveColor, resolveTheme, token as internalToken } from '../theme/the
 import {
   bar,
   boxplot,
+  bullet,
+  calendar,
   candlestick,
+  errorBar,
   funnel,
+  gantt,
   polarBar,
+  tree,
   treemap,
   sunburst,
   sankey,
@@ -71,9 +84,14 @@ import {
 const BUILTIN_SERIES: readonly InternalUsable[] = [
   bar,
   boxplot,
+  bullet,
+  calendar,
   candlestick,
+  errorBar,
   funnel,
+  gantt,
   polarBar,
+  tree,
   treemap,
   sunburst,
   sankey,

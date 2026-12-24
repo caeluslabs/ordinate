@@ -19,6 +19,13 @@ export type SeriesSpec =
       stackMode?: never;
     }
   | {
+      type: 'tree';
+      encode: CartesianEncode;
+      layout?: 'horizontal' | 'vertical';
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
       type: 'heatmap';
       encode: CartesianEncode & { color: string };
       stack?: never;
@@ -149,6 +156,34 @@ export type SeriesSpec =
       type: 'map';
       encode: { x: string; y: string; color: string };
       projection?: GeoProjection;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'bullet';
+      encode: { x: string; y: string };
+      orientation?: 'horizontal' | 'vertical';
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'calendar';
+      encode: { x: string; y: string; color: string };
+      year?: number;
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'gantt';
+      encode: { x: string; y: string };
+      stack?: never;
+      stackMode?: never;
+    }
+  | {
+      type: 'errorBar';
+      encode: { x: string; y: string; low: string; high: string };
+      orientation?: 'vertical' | 'horizontal';
+      grouped?: boolean;
       stack?: never;
       stackMode?: never;
     };

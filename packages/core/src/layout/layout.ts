@@ -342,7 +342,12 @@ export function layoutChart(
   }
 
   let legend: LayoutLegendInput | undefined;
-  if (settings.enabled !== false && series[0].type !== 'heatmap') {
+  if (
+    settings.enabled !== false &&
+    series[0].type !== 'heatmap' &&
+    series[0].type !== 'calendar' &&
+    series[0].type !== 'map'
+  ) {
     const scope = legendScope(options);
     const items: string[] = [],
       ids: string[] = [];

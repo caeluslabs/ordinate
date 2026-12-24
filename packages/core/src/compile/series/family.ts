@@ -2,6 +2,7 @@ import { labelGrid } from '../label-grid.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import {
   checkArray,
+  checkEnum,
   checkObj,
   checkString,
   checkNumber,
@@ -17,9 +18,9 @@ import {
   type LinkHitTarget,
   type SeriesCompiler,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, TAU } from './helpers.js';
+import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
 
-type Family = 'treemap' | 'sunburst' | 'sankey';
+type Family = 'treemap' | 'sunburst' | 'sankey' | 'tree';
 type Vertex = {
   id?: string;
   name: string;
@@ -150,12 +151,27 @@ function graph(input: unknown, path: string, rows: Vertex[], raw: unknown[]) {
 
 export function familyCompiler(type: Family): SeriesCompiler {
   const radial = type === 'sunburst',
-    flow = type === 'sankey';
+    flow = type === 'sankey',
+    isTree = type === 'tree';
   return {
     type,
     normalizer: {
-      extraKeys: ['color', 'style'],
+      extraKeys: isTree ? ['color', 'style', 'layout'] : ['color', 'style'],
       exclusiveMessage: 'Cannot mix ' + type + ' with other series',
+      ...(isTree && {
+        parseSeries({ raw, path }) {
+          const layout =
+            raw['layout'] === undefined
+              ? 'horizontal'
+              : checkEnum(
+                  raw['layout'],
+                  ['horizontal', 'vertical'],
+                  'layout',
+                  joinPath(path, 'layout'),
+                );
+          return { specFields: { layout } };
+        },
+      }),
       initChart({ input, sharedData, tooltip }) {
         if (input['axes'] !== undefined) invalidOption('No axes for ' + type, 'axes');
         if (input['labels'] !== undefined) invalidOption('Use node names', 'labels');
@@ -180,40 +196,49 @@ export function familyCompiler(type: Family): SeriesCompiler {
               coordinate: { type: 'polar' },
               marks: [{ type: 'arc', encode: { angle: 'value', group: 'name' } }],
             }
-          : {
-              coordinate: { type: 'cartesian' },
-              marks: flow
-                ? [
-                    { type: 'area', encode },
-                    { type: 'rect', encode },
-                  ]
-                : [{ type: 'rect', encode }],
-            };
+          : isTree
+            ? {
+                coordinate: { type: 'cartesian' },
+                marks: [
+                  { type: 'line', encode },
+                  { type: 'point', encode },
+                ],
+              }
+            : {
+                coordinate: { type: 'cartesian' },
+                marks: flow
+                  ? [
+                      { type: 'area', encode },
+                      { type: 'rect', encode },
+                    ]
+                  : [{ type: 'rect', encode }],
+              };
       },
     },
-    ...(!flow && {
-      resolveDrill,
-      nextDrill(rawRows: readonly unknown[], currentIndex: number, clickedIndex: number) {
-        const rows = rawRows as readonly Vertex[];
-        if (
-          currentIndex < 0 ||
-          currentIndex >= rows.length ||
-          clickedIndex < 0 ||
-          clickedIndex >= rows.length ||
-          clickedIndex === currentIndex
-        )
-          return null;
-        if (radial) {
-          if (!rows[clickedIndex]!.children.length) return null;
-          let p = rows[clickedIndex]!.parent;
-          while (p !== -1 && p !== currentIndex) p = rows[p]!.parent;
-          return p === currentIndex ? vertexPath(rows, clickedIndex) : null;
-        }
-        let node = clickedIndex;
-        while (node !== -1 && rows[node]!.parent !== currentIndex) node = rows[node]!.parent;
-        return node !== -1 && rows[node]!.children.length > 0 ? vertexPath(rows, node) : null;
-      },
-    }),
+    ...(!flow &&
+      !isTree && {
+        resolveDrill,
+        nextDrill(rawRows: readonly unknown[], currentIndex: number, clickedIndex: number) {
+          const rows = rawRows as readonly Vertex[];
+          if (
+            currentIndex < 0 ||
+            currentIndex >= rows.length ||
+            clickedIndex < 0 ||
+            clickedIndex >= rows.length ||
+            clickedIndex === currentIndex
+          )
+            return null;
+          if (radial) {
+            if (!rows[clickedIndex]!.children.length) return null;
+            let p = rows[clickedIndex]!.parent;
+            while (p !== -1 && p !== currentIndex) p = rows[p]!.parent;
+            return p === currentIndex ? vertexPath(rows, clickedIndex) : null;
+          }
+          let node = clickedIndex;
+          while (node !== -1 && rows[node]!.parent !== currentIndex) node = rows[node]!.parent;
+          return node !== -1 && rows[node]!.children.length > 0 ? vertexPath(rows, node) : null;
+        },
+      }),
     compile(ctx) {
       const { series, table, theme, states, nodeRef, paletteColor, seriesIndex } = ctx;
       const nodes: SceneNode[] = [],
@@ -234,7 +259,7 @@ export function familyCompiler(type: Family): SeriesCompiler {
       const plot = { ...ctx.plot, width, x: ctx.plot.x + width * seriesIndex };
       const style = resolveStyleColors(series.style, theme, 'series[' + seriesIndex + '].style');
       const color = (i: number) => style.fill ?? (series.color ? ctx.baseColor : paletteColor(i));
-      const drillEnabled = !flow && !!series.drilldown;
+      const drillEnabled = !flow && !isTree && !!series.drilldown;
       const resolvedRoot =
         drillEnabled && ctx.drillPath?.length ? resolveDrill(rows, ctx.drillPath) : 0;
       const activeRoot = resolvedRoot >= 0 ? resolvedRoot : 0;
@@ -294,7 +319,114 @@ export function familyCompiler(type: Family): SeriesCompiler {
       };
       let depth = 0;
       for (const row of rows) depth = Math.max(depth, row.level);
-      if (flow) {
+      if (isTree) {
+        const vertical = series.spec.type === 'tree' && series.spec.layout === 'vertical';
+        const leaves: number[] = [];
+        const slot = new Float64Array(rows.length);
+        const branch = new Int32Array(rows.length);
+        rows.forEach((r, i) => {
+          if (!r.children.length) leaves.push(i);
+          if (r.parent === 0) branch[i] = i;
+          else if (r.parent > 0) branch[i] = branch[r.parent]!;
+        });
+        const leafCount = Math.max(1, leaves.length);
+        leaves.forEach((idx, k) => {
+          slot[idx] = leafCount === 1 ? 0.5 : k / (leafCount - 1);
+        });
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const ch = rows[i]!.children;
+          if (ch.length) slot[i] = (slot[ch[0]!]! + slot[ch[ch.length - 1]!]!) / 2;
+        }
+        const rootW = ctx.measurer.measure(rows[0]!.name, LABEL_FONT).width;
+        let maxLeafW = 0;
+        for (const li of leaves) {
+          maxLeafW = Math.max(maxLeafW, ctx.measurer.measure(rows[li]!.name, LABEL_FONT).width);
+        }
+        const padL = vertical ? 24 : Math.min(86, rootW + 16);
+        const padR = vertical ? 24 : Math.min(110, maxLeafW + 18);
+        const padT = vertical ? 26 : 18;
+        const padB = vertical ? 26 : 18;
+        const spanW = Math.max(1, plot.width - padL - padR);
+        const spanH = Math.max(1, plot.height - padT - padB);
+        const pos = rows.map((r, i) => {
+          const dt = depth === 0 ? 0.5 : r.level / depth;
+          const bt = slot[i]!;
+          return vertical
+            ? ([plot.x + padL + bt * spanW, plot.y + padT + dt * spanH] as const)
+            : ([plot.x + padL + dt * spanW, plot.y + padT + bt * spanH] as const);
+        });
+        const maxVal = Math.max(1, rows[0]!.value);
+        const baseR = Math.max(3.5, Math.min(6, (vertical ? spanW : spanH) / (leafCount * 4)));
+        const branchIndex = new Map<number, number>();
+        rows[0]!.children.forEach((ci, k) => branchIndex.set(ci, k));
+        const strokeEdge = theme.tokens['border'] ?? '#cbd5e1';
+
+        for (let i = 1; i < rows.length; i++) {
+          const p = rows[i]!.parent;
+          const [px, py] = pos[p]!;
+          const [cx, cy] = pos[i]!;
+          const d = vertical
+            ? `M ${px} ${py} C ${px} ${(py + cy) / 2} ${cx} ${(py + cy) / 2} ${cx} ${cy}`
+            : `M ${px} ${py} C ${(px + cx) / 2} ${py} ${(px + cx) / 2} ${cy} ${cx} ${cy}`;
+          nodes.push({ kind: 'path', d, style: { stroke: strokeEdge, strokeWidth: 1.5 } });
+        }
+
+        const labelBox = labelGrid(plot, 4);
+        rows.forEach((row, i) => {
+          const [nx, ny] = pos[i]!;
+          const r = Number(
+            (baseR * (0.75 + 0.55 * Math.sqrt(Math.max(0, row.value) / maxVal))).toFixed(2),
+          );
+          const bi = i === 0 ? 0 : (branchIndex.get(branch[i]!) ?? 0);
+          const fill = color(bi);
+          nodes.push({
+            kind: 'circle',
+            id: `node-${i}`,
+            cx: nx,
+            cy: ny,
+            r,
+            ref: nodeRef(i),
+            style: { fill, stroke: theme.background, strokeWidth: 1.5, ...style },
+          });
+          anchors.push({
+            x: nx,
+            y: ny,
+            seriesId: series.id,
+            dataIndex: i,
+            key: i,
+            value: row.value,
+            kind: 'circle',
+            color: fill,
+          });
+          const isLeaf = !row.children.length;
+          const align: 'start' | 'middle' | 'end' = vertical
+            ? 'middle'
+            : i === 0
+              ? 'end'
+              : isLeaf
+                ? 'start'
+                : 'middle';
+          const lx = vertical ? nx : i === 0 ? nx - r - 6 : isLeaf ? nx + r + 6 : nx;
+          const ly = vertical
+            ? isLeaf
+              ? ny + r + 11
+              : ny - r - 9
+            : i === 0 || isLeaf
+              ? ny
+              : ny - r - 9;
+          const maxW = vertical
+            ? Math.max(48, spanW / Math.max(2, leafCount * 0.6))
+            : isLeaf
+              ? padR - 6
+              : padL + 20;
+          const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
+          const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
+          const rx = align === 'start' ? lx + tw / 2 : align === 'end' ? lx - tw / 2 : lx;
+          if (txt && labelBox.reserve(rx, ly, tw)) {
+            texts.push(middleTextNode(txt, lx, ly, theme.tokens['text'] ?? '#0f172a', align));
+          }
+        });
+      } else if (flow) {
         const columns: number[][] = Array.from({ length: depth + 1 }, () => []);
         // Divide before summing or multiplying. Column totals can overflow even
         // when each individual node is finite, and subnormal weights are legal.

@@ -297,6 +297,10 @@ export function prepareData(
       series.spec.type === 'pie' ||
       series.spec.type === 'funnel' ||
       series.spec.type === 'polarBar' ||
+      series.spec.type === 'bullet' ||
+      series.spec.type === 'calendar' ||
+      series.spec.type === 'gantt' ||
+      series.spec.type === 'tree' ||
       !series.axis
     )
       continue;

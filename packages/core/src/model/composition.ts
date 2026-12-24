@@ -87,6 +87,7 @@ export type MarkOf<T extends MarkType, Row> = Extract<Mark<Row>, { type: T }>;
  */
 export type Coordinate =
   | { type: 'radar' }
+  | { type: 'calendar' }
   | { type: 'geo'; projection?: GeoProjection }
   | { type: 'cartesian'; transpose?: boolean }
   | {

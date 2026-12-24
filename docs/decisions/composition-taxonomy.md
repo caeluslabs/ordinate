@@ -49,5 +49,10 @@
 | `funnel`                                 | area              | cartesian                | centered proportional stage trapezoids           |
 | `polarBar`                               | arc               | polar                    | equal angular slots, radial value mapping        |
 | `map`                                    | area              | geo                      | geographic projection and bounding-box fit       |
+| `bullet`                                 | rect, line        | cartesian (transpose)    | qualitative range bands and target marker        |
+| `calendar`                               | rect              | calendar                 | UTC week-by-weekday matrix, color scale          |
+| `gantt`                                  | rect, point, line | cartesian, transpose     | timeline intervals, progress, dependency elbows  |
+| `errorBar`                               | line, point       | cartesian                | uncertainty caps; `dodge` when shared axes       |
+| `tree`                                   | line, point       | cartesian                | tidy leaf-slot hierarchy with Bézier edges       |
 
 Tested in `model/model.test.ts`. A new family is not done until its row exists here and in that test.

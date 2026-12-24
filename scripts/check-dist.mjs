@@ -47,8 +47,12 @@ const PUBLIC_ENTRIES = [
     exports: [
       'bar',
       'boxplot',
+      'bullet',
+      'calendar',
       'candlestick',
+      'errorBar',
       'funnel',
+      'gantt',
       'gauge',
       'heatmap',
       'histogram',
@@ -61,6 +65,7 @@ const PUBLIC_ENTRIES = [
       'sankey',
       'scatter',
       'sunburst',
+      'tree',
       'treemap',
       'waterfall',
     ],
@@ -147,7 +152,7 @@ function declaredValueExports(path) {
     const registry = exports.find((symbol) => symbol.name === 'SeriesTypeRegistry');
     assert.ok(registry, path + ' missing family registry');
     const type = checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(registry));
-    for (const family of ['sankey', 'sunburst', 'treemap', 'map'])
+    for (const family of ['sankey', 'sunburst', 'tree', 'treemap', 'map'])
       assert.ok(type.getProperty(family), path + ' missing ' + family);
   }
   return exports
