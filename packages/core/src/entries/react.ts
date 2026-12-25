@@ -17,6 +17,7 @@ import type {
   ChartOptions,
   ChartPatch,
   DataEvent,
+  DrilldownEvent,
   FullOptions,
   InitOptions,
   OrdinateError as OrdinateErrorContract,
@@ -65,6 +66,7 @@ export interface OrdinateChartProps<
   /** Trusted pre-rendered SVG markup from `@caelushq/ordinate/server` for SSR hydration. */
   readonly ssrSvg?: string | undefined;
   readonly onClick?: ((event: DataEvent<Row>) => void) | undefined;
+  readonly onDrilldown?: ((event: DrilldownEvent) => void) | undefined;
   readonly onPointerEnter?: ((event: DataEvent<Row>) => void) | undefined;
   readonly onPointerLeave?: ((event: DataEvent<Row>) => void) | undefined;
   readonly onRendered?: ((event: { revision: number }) => void) | undefined;
@@ -87,6 +89,8 @@ export interface OrdinateChartRef<
   resize(): ChartContract<Row, A, I>;
   setZoom(ranges: ZoomRanges<NoInfer<A>>): ChartContract<Row, A, I>;
   resetZoom(): ChartContract<Row, A, I>;
+  drillTo(path: readonly string[], seriesId?: I): ChartContract<Row, A, I>;
+  drillUp(seriesId?: I): ChartContract<Row, A, I>;
   append(data: StreamInput<NoInfer<Row>>): ChartContract<Row, A, I>;
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): ChartContract<Row, A, I>;
   flush(): Promise<void>;
@@ -127,6 +131,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     id,
     ssrSvg,
     onClick,
+    onDrilldown,
     onPointerEnter,
     onPointerLeave,
     onRendered,
@@ -151,6 +156,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
 
   const handlers = {
     onClick,
+    onDrilldown,
     onPointerEnter,
     onPointerLeave,
     onRendered,
@@ -185,6 +191,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
 
     const unsubs: Unsubscribe[] = [
       instance.on('click', (e) => handlersRef.current.onClick?.(e)),
+      instance.on('drilldown', (e) => handlersRef.current.onDrilldown?.(e)),
       instance.on('pointerenter', (e) => handlersRef.current.onPointerEnter?.(e)),
       instance.on('pointerleave', (e) => handlersRef.current.onPointerLeave?.(e)),
       instance.on('rendered', (e) => handlersRef.current.onRendered?.(e)),
@@ -226,6 +233,8 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
       resize: () => requireChart(chartRef.current).resize(),
       setZoom: (ranges) => requireChart(chartRef.current).setZoom(ranges),
       resetZoom: () => requireChart(chartRef.current).resetZoom(),
+      drillTo: (path, seriesId) => requireChart(chartRef.current).drillTo(path, seriesId),
+      drillUp: (seriesId) => requireChart(chartRef.current).drillUp(seriesId),
       append: (...args: unknown[]) => {
         const c = requireChart(chartRef.current);
         return args.length >= 2
@@ -320,8 +329,10 @@ export type {
   ChartPatch,
   Color,
   DataEvent,
+  DrilldownEvent,
   ErrorCode,
   FullOptions,
+  HierarchyNode,
   InitOptions,
   RasterExportOptions,
   ShorthandOptions,

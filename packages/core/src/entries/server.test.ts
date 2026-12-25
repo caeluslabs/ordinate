@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ChartOptions, ThemeRegistration } from '../api/ordinate-api.js';
+import type { ChartOptions, MapData, ThemeRegistration } from '../api/ordinate-api.js';
+import { map } from './geo.js';
 import { bar } from './series.js';
 import {
   OrdinateError,
@@ -170,6 +171,37 @@ describe('@caelushq/ordinate/server', () => {
     expect(() =>
       renderToSVG({ type: 'gauge', data: [50], style: { trackColor: '$missing' } }),
     ).toThrow(OrdinateError);
+  });
+
+  it('infers shorthand MapData cleanly when geo map registration is passed via use', () => {
+    const data: MapData = {
+      geo: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            id: 'A',
+            properties: { name: 'Alpha' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [0, 0],
+                  [10, 0],
+                  [10, 10],
+                  [0, 10],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+      values: [{ id: 'A', value: 42 }],
+    };
+    const svg = renderToSVG({ type: 'map', data }, { width: 400, height: 240, use: map });
+    expect(svg).toBe(renderToSVG({ type: 'map', data }, { width: 400, height: 240, use: map }));
+    expect(svg).toContain('<path ');
   });
 });
 

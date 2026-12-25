@@ -949,3 +949,28 @@ const vennData = [{ sets: ['A'], value: 30 }, { sets: ['B'], value: 25 }, { sets
 new Chart('#c', { type: 'venn', id: 'vn', data: vennData, style: { fillOpacity: 0.34, strokeWidth: 2 } });
 // @ts-expect-error venn does not support brush
 new Chart('#c', { type: 'venn', data: vennData, brush: 'x' });
+
+// ---- v1.0 stabilization: runtime-aligned states validation ----
+new Chart('#c', { type: 'candlestick', id: 'cs-st', data: [['Mon', 10, 15, 8, 13]], states: { hover: { borderRadius: 2, fill: '#fff', stroke: '#000' } } });
+new Chart('#c', { type: 'gauge', id: 'g-st', data: [50], states: { hover: { borderRadius: 4, fill: '#0ea5e9' } } });
+new Chart('#c', { type: 'waffle', id: 'wf-st', data: [{ name: 'A', value: 10 }], states: { hover: { borderRadius: 3, opacity: 0.9 } } });
+new Chart('#c', { type: 'boxplot', id: 'bp-st', labels: ['A'], data: [[1, 2, 3, 4, 5]], states: { hover: { fill: '#dbeafe', stroke: '#1d4ed8' } } });
+new Chart('#c', { type: 'contour', id: 'ct-st', data: [[1, 2], [2, 3]], states: { hover: { opacity: 1 } } });
+new Chart('#c', { type: 'network', id: 'net-st', data: netData, states: { hover: { stroke: '#0f172a', strokeWidth: 2 } } });
+new Chart('#c', { type: 'scatter', id: 'sc-st', data: [[1, 2]], states: { hover: { fill: '#f97316', stroke: '#fff', opacity: 1 } } });
+// @ts-expect-error candlestick states only allow BarStyle properties
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 15, 8, 13]], states: { hover: { risingColor: '#16a34a' } } });
+// @ts-expect-error gauge states only allow BarStyle properties
+new Chart('#c', { type: 'gauge', data: [50], states: { hover: { pointer: true } } });
+// @ts-expect-error boxplot states only allow GraphicStyle properties
+new Chart('#c', { type: 'boxplot', labels: ['A'], data: [[1, 2, 3, 4, 5]], states: { hover: { boxWidth: 24 } } });
+// @ts-expect-error contour states only allow GraphicStyle properties
+new Chart('#c', { type: 'contour', data: [[1, 2], [2, 3]], states: { hover: { showPoints: true } } });
+// @ts-expect-error waffle states only allow BarStyle properties
+new Chart('#c', { type: 'waffle', data: [{ name: 'A', value: 10 }], states: { hover: { gap: 4 } } });
+// @ts-expect-error network states only allow GraphicStyle properties
+new Chart('#c', { type: 'network', data: netData, states: { hover: { nodeRadius: 12 } } });
+// @ts-expect-error scatter states only allow GraphicStyle properties
+new Chart('#c', { type: 'scatter', data: [[1, 2]], states: { hover: { radius: 8 } } });
+// @ts-expect-error SeriesPatch states reject series-specific keys not accepted at runtime
+scatter.update({ series: [{ id: 'sample', states: { hover: { wickWidth: 2 } } }] });

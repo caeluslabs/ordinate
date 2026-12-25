@@ -4,7 +4,7 @@ Update this file in the same commit as any feature or fix.
 
 Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
-**Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
+**Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
 ## Visible data and interactive charts
 
@@ -44,6 +44,10 @@ Audited ARIA output and accessible tables across all 41 chart types (`all-series
 
 Profiled all 41 chart types and optimized six compiler hot paths with zero runtime dependencies and zero bundle-ceiling increases: `pack-wide-80` `37.62 → 0.92 ms` (**41.0×**), `timeline-500` `12.27 → 0.70 ms` (**17.6×**), `network-300n` `92.60 → 10.05 ms` (**9.2×**), `network-100n` `11.43 → 1.43 ms` (**8.0×**), `contour-10k` `39.48 → 7.52 ms` (**5.3×**), `density-20k` `7.25 → 4.51 ms` (**1.6×**), `gantt-200` `1.25 → 0.87 ms` (**1.4×**), `violin-10x2k` `4.53 → 3.59 ms` (**1.3×**), and `O(n·m)` prefix sum in `streamgraph` wiggle baseline. Extended `scripts/bench-series.mjs` (`--all-families`, covering all 28 newer chart types including `map`) and `scripts/bench-retention.mjs` (`--families`, verifying 13 newer families including drillable `treemap`/`sunburst` and `map`) while preserving all CI JSON schemas. Full Chromium 161.0.8219.4 audit passed with **0 long tasks** on 1M stress (`initial 14.7 ms`, `resize 11.1 ms`, `replacement 13.8 ms`), WebGL 2 100k scatter submit **10.5×** faster than Canvas (`7.8 vs 82.0 ms`), **0 dropped frames / 0 over-25 ms** streaming (10 s real-time p95 `16.8 ms`, `0 B` backing drift), **0 leaked listeners/DOM nodes/WeakRefs** across 1M-line, lifecycle cycles, and all 13 newer families. See [BENCHMARKS.md](BENCHMARKS.md#pre-release-performance-and-memory-audit-v100-rc1-prep).
 
+## Public API review and stabilization (Priority 7)
+
+Audited all 11 package exports, all 178 contract types, all 41 series normalizers, and `dist/*.d.{ts,cts}`. Aligned `SeriesBase<I, S, St = S>` and `SeriesFields.states` in `packages/core/src/api/ordinate-api.d.ts` with exact runtime `checkStateStyle` validation (`BarStyle` or `GraphicStyle`) across 24 series options (with matching positive and `@ts-expect-error` assertions in `check.ts`), added `onDrilldown` prop, `drillTo`/`drillUp` ref methods, and `DrilldownEvent`/`HierarchyNode` type exports to `@caelushq/ordinate/react`, added `MapData` to `@caelushq/ordinate/server` shorthand `InferData` inference, re-exported `type Registration` from `@caelushq/ordinate/webgl`, added `linkCharts` identity/validation tests in `index.test.ts`, and expanded `scripts/check-dist.mjs` to enforce all 7 `SeriesTypeRegistry` keys, identical public type sets across `.`/`./core`/`./all`, `Registration` on `/webgl`, and `DrilldownEvent`/`onDrilldown`/`drillTo`/`drillUp` on `/react`. Zero bundle ceilings raised.
+
 ## Bundle size and tree shaking optimization
 
 Eliminated all top-level side effects across every built ESM chunk (**0 impure chunks >200 B**, down from 12): decoupled `defineOptions` into the leaf `packages/core/src/chart/define-options.ts`, made `Chart.#sharedCheck` lazy and `DATA_EVENTS` / `OrdinateChart` / `BUILTIN_COMPILERS` / `INTERVALS` / `EMPTY_*` typed arrays pure, and replaced all 23 top-level style-schema spreads (plus `GRAPHIC_STYLE_SCHEMA`, `SERIES_KEYS`, and `SCATTER_ENCODE_KEYS`) with pure helpers (`graphicStyleValidator`, `Object.assign`, `words`). Split the 6 hierarchy/flow series (`treemap`, `sunburst`, `sankey`, `tree`, `icicle`, `pack`) inside `family.ts` into independent compilers wrapped by `withFamily` so single-family consumers drop sibling layout code (**−4,473 to −5,236 B gzip** each), replaced hardcoded series-type lists in `data/engine.ts` (5-type + 18-type lists), `layout/layout.ts` (14-type list), and `chart/mark-utils.ts` with `SeriesTraits` (`namedNumeric`, `hideChartLegend`) and `'value' in spec.encode`, and added regression gates in `scripts/check-dist.mjs` for utility tree-shaking, 6-way family isolation, and unused style-schema exclusion.
@@ -70,7 +74,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | `dist/geo.js`        |      11,153 B |      12,142 B |     39,261 B |         13,312 B |            1,170 B |
 | `dist/all.js`        |     160,798 B |     161,581 B |    623,375 B |        161,792 B |              211 B |
 | `dist/server.js`     |     111,909 B |     112,343 B |    442,586 B |        113,152 B |              809 B |
-| `dist/react.js`      |     161,841 B |     162,630 B |    627,772 B |        162,816 B |              186 B |
+| `dist/react.js`      |     161,841 B |     162,675 B |    628,053 B |        162,816 B |              141 B |
 | `dist/internal.js`   |     163,153 B |     163,931 B |    632,389 B |        164,352 B |              421 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
@@ -421,8 +425,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 ## Not implemented
 
-- **Remaining subpath entries:** None for A10 (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react` and `/webgl` are all implemented).
-- **Additional chart families:** The implemented types are `bar`, `line`, `pie`, `scatter`, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`, `treemap`, `sunburst` and `sankey`. Other A5 types remain open.
+- **Remaining subpath entries:** None for A10 (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`, and `/geo` are all implemented).
+- **Additional chart families:** 40 built-in series plus optional `@caelushq/ordinate/geo` (`map`) are implemented (41 total). Further specialized A5 types remain outside v1.0.0-rc.1 scope.
 
 ## Known gaps
 

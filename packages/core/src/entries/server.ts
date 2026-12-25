@@ -8,6 +8,7 @@ import type {
   DumbbellDatum,
   ErrorBarDatum,
   GanttTask,
+  MapData,
   MarimekkoColumn,
   NetworkData,
   ParallelDatum,
@@ -58,7 +59,8 @@ type InferData<Row> = {
     | readonly VennSet[]
     | HierarchyNode
     | SankeyData
-    | GaugeData;
+    | GaugeData
+    | MapData;
 };
 import { defineOptions as internalDefineOptions } from '../chart/define-options.js';
 import { compileSceneCore } from '../compile/compile-scene-core.js';

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Chart as InternalChart } from './chart/chart.js';
+import { linkCharts as InternalLinkCharts } from './chart/link.js';
 import { OrdinateError as InternalOrdinateError } from './diagnostics/errors.js';
-import { Chart, OrdinateError, defineOptions, token, type ErrorCode } from './index.js';
+import { Chart, OrdinateError, defineOptions, linkCharts, token, type ErrorCode } from './index.js';
 
 // Compile-only verification that public `Chart` matches the 3-arg v0.4 contract without leaking `ChartServices`.
 function _assertPublicContract(): void {
@@ -42,5 +43,16 @@ describe('public entry (@caelushq/ordinate)', () => {
     expect(code).toBe('invalid-option');
     expect(err.path).toBe('axes.y.min');
     expect(() => new Chart('#chart', raw)).toThrow(OrdinateError);
+  });
+
+  it('exports linkCharts matching internal identity and validating chart instances', () => {
+    expect(linkCharts).toBe(InternalLinkCharts);
+    expect(() => linkCharts([{} as never])).toThrow(
+      expect.objectContaining({ code: 'invalid-option', path: 'charts[0]' }),
+    );
+    const unsub = linkCharts([]);
+    expect(typeof unsub).toBe('function');
+    unsub();
+    unsub();
   });
 });

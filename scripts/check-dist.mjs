@@ -169,8 +169,28 @@ function declaredValueExports(path) {
     const registry = exports.find((symbol) => symbol.name === 'SeriesTypeRegistry');
     assert.ok(registry, path + ' missing family registry');
     const type = checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(registry));
-    for (const family of ['sankey', 'sunburst', 'tree', 'treemap', 'map'])
+    for (const family of ['icicle', 'map', 'pack', 'sankey', 'sunburst', 'tree', 'treemap'])
       assert.ok(type.getProperty(family), path + ' missing ' + family);
+  }
+  if (path.startsWith('dist/webgl.')) {
+    assert.ok(
+      exports.some((symbol) => symbol.name === 'Registration'),
+      path + ' missing Registration type export',
+    );
+  }
+  if (path.startsWith('dist/react.')) {
+    assert.ok(
+      exports.some((symbol) => symbol.name === 'DrilldownEvent'),
+      path + ' missing DrilldownEvent type export',
+    );
+    const propsSym = exports.find((symbol) => symbol.name === 'OrdinateChartProps');
+    const refSym = exports.find((symbol) => symbol.name === 'OrdinateChartRef');
+    assert.ok(propsSym && refSym, path + ' missing React prop/ref types');
+    const propsType = checker.getDeclaredTypeOfSymbol(propsSym);
+    const refType = checker.getDeclaredTypeOfSymbol(refSym);
+    assert.ok(propsType.getProperty('onDrilldown'), path + ' missing onDrilldown prop');
+    assert.ok(refType.getProperty('drillTo'), path + ' missing drillTo ref method');
+    assert.ok(refType.getProperty('drillUp'), path + ' missing drillUp ref method');
   }
   return exports
     .filter((symbol) => {
@@ -182,6 +202,35 @@ function declaredValueExports(path) {
     })
     .map((symbol) => symbol.name)
     .sort();
+}
+
+function declaredTypeExports(path) {
+  const file = program.getSourceFile(fileURLToPath(new URL(path, coreDir)));
+  return checker
+    .getExportsOfModule(checker.getSymbolAtLocation(file))
+    .filter((symbol) => {
+      if (!(symbol.flags & ts.SymbolFlags.Alias)) return symbol.flags & ts.SymbolFlags.Type;
+      return (
+        Boolean(checker.getTypeOnlyAliasDeclaration(symbol)) ||
+        Boolean(checker.getAliasedSymbol(symbol).flags & ts.SymbolFlags.Type)
+      );
+    })
+    .map((symbol) => symbol.name)
+    .sort();
+}
+
+for (const ext of ['d.ts', 'd.cts']) {
+  const indexTypes = declaredTypeExports(`dist/index.${ext}`);
+  assert.deepEqual(
+    declaredTypeExports(`dist/core.${ext}`),
+    indexTypes,
+    `dist/core.${ext} type exports must match dist/index.${ext}`,
+  );
+  assert.deepEqual(
+    declaredTypeExports(`dist/all.${ext}`),
+    indexTypes,
+    `dist/all.${ext} type exports must match dist/index.${ext}`,
+  );
 }
 
 const loadedEsm = {};

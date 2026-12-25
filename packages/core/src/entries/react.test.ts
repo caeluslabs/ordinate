@@ -7,7 +7,9 @@ import {
   defineOptions,
   token,
   useChart,
+  type DrilldownEvent,
   type OrdinateChartProps,
+  type OrdinateChartRef,
 } from './react.js';
 import { renderToSVG } from './server.js';
 
@@ -49,5 +51,33 @@ describe('@caelushq/ordinate/react', () => {
     expect(html).toBe('<div class="hook-chart"></div>');
     expect(token('accent-1', 0.5)).toBe('$accent-1/50');
     expect(new OrdinateError('not-rendered', 'missing')).toBeInstanceOf(OrdinateError);
+  });
+
+  it('exposes onDrilldown prop and drillTo/drillUp ref typing for drillable charts', () => {
+    const options = defineOptions({
+      type: 'treemap',
+      drilldown: true,
+      data: {
+        name: 'root',
+        children: [{ name: 'A', children: [{ name: 'A1', value: 10 }] }],
+      },
+    });
+    const onDrilldown = (e: DrilldownEvent) => {
+      void e.seriesId;
+      void e.path;
+      void e.node;
+    };
+    const html = renderToStaticMarkup(
+      createElement<OrdinateChartProps<never, never, string>>(OrdinateChart, {
+        options,
+        onDrilldown,
+      }),
+    );
+    expect(html).toContain('<div');
+    const _checkRef = (ref: OrdinateChartRef) => {
+      ref.drillTo(['A']);
+      ref.drillUp();
+    };
+    void _checkRef;
   });
 });
