@@ -67,6 +67,8 @@ Eliminated all top-level side effects across every built ESM chunk (**0 impure c
 
 ## Bundle size (`pnpm size`)
 
+With Node 22.24.0, the first modular React build exceeded four entry ceilings and the root consumer ceiling. Sharing named-value normalization across pie, funnel, polar bar, radial bar and waffle reduced React from 163,284 to 162,793 B gzip (23 B remaining), root from 162,165 to 161,676 B and the minified root consumer from 117,371 to 117,110 B. All existing budget and consumer checks remain in force. These figures use the CI Node version, which compresses identical inputs differently from the earlier measurements below.
+
 The [profile before live SVG](BENCHMARKS.md#zoom-and-streaming-follow-up) measured 71,289 B for the minified gzip root import, up 288 B. The earlier [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
 
 Local measurements use the locked repository toolchain on macOS arm64 with Node v22.23.5, esbuild 0.28.2 and gzip level 9. Each entry includes its reachable ESM chunks. Linux CI can produce a different gzip size for identical bytes. Root and `/all` include transitions. For `/core`, register `animate` from `/components` to enable transitions. Explicitly enabling animation without registration raises an error at `animation`. Effective headroom is the smaller of the absolute and cumulative growth allowances. [Bundle-size regression policy](decisions/bundle-size-regression-policy.md)

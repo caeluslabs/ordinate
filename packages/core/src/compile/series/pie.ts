@@ -1,9 +1,8 @@
-import { invalidOption } from '../../diagnostics/errors.js';
 import { pieLegendId } from '../../layout/legend.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { isPlainObject } from '../../normalize/option-object.js';
-import { isFiniteNum, checkNumber, words } from '../../normalize/validate.js';
+import { isFiniteNum, words } from '../../normalize/validate.js';
 import { checkBarPieStyle, polarRadii, polarGeometry, TAU } from './helpers.js';
+import { namedValueNormalizer } from './named-value.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -12,49 +11,12 @@ import {
   type SeriesCompilerContext,
 } from '../series-compiler.js';
 
-const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
-
 /** Registered Scene IR compiler for `pie` / donut series. */
 export const pieSeriesCompiler: SeriesCompiler = {
   type: 'pie',
-  normalizer: {
-    traits: { namedNumeric: true },
+  normalizer: /* @__PURE__ */ namedValueNormalizer('pie', {
     extraKeys: /* @__PURE__ */ words('color style encode innerRadius outerRadius'),
-    encodeKeys: PIE_ENCODE_KEYS,
-    reqChannels: ['name', 'value'],
-    numericMin: 0,
-    numericEncode: { name: '__name', value: '__value' },
     checkStyle: checkBarPieStyle,
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'pie')) {
-        if (input['axes'] !== undefined) invalidOption('Pie does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Pie uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
-    validateRow(row, enc, prefix) {
-      const name = row[enc['name']!];
-      if (typeof name !== 'string' && !isFiniteNum(name)) {
-        invalidOption('Expected a string or finite number', prefix + enc['name']!);
-      }
-      checkNumber(row[enc['value']!], prefix + enc['value']!, 0);
-    },
-    parseItems(localData, dataPath) {
-      return {
-        kind: 'pie',
-        items: localData.map((el, i) => {
-          if (!isPlainObject(el) || typeof el['name'] !== 'string') {
-            invalidOption('Expected { name: string, value: number }', `${dataPath}[${i}]`);
-          }
-          return {
-            name: el['name'],
-            value: checkNumber(el['value'], `${dataPath}[${i}].value`, 0),
-          };
-        }),
-      };
-    },
     parseSeries({ raw, path }) {
       return { specFields: polarRadii(raw, path) };
     },
@@ -79,7 +41,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
         ],
       };
     },
-  },
+  }),
   compile(ctx: SeriesCompilerContext) {
     const {
       series: s,

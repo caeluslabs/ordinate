@@ -1,7 +1,6 @@
 import type { RadialBarStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkColor,
   checkNumber,
@@ -29,59 +28,23 @@ import {
   pushGroupLegend,
   resolveRadiusPx,
 } from './helpers.js';
+import { namedValueNormalizer } from './named-value.js';
 
 const DEG = Math.PI / 180;
-const ENCODE_KEYS = ['name', 'value', 'color'] as const;
 
 /** Registered Scene IR compiler for concentric `radialBar` progress ring charts. */
 export const radialBarSeriesCompiler: SeriesCompiler = {
   type: 'radialBar',
-  normalizer: {
+  normalizer: /* @__PURE__ */ namedValueNormalizer('radialBar', {
     extraKeys: /* @__PURE__ */ words(
       'color style encode max startAngle endAngle innerRadius outerRadius',
     ),
-    exclusiveMessage: 'Cannot mix radialBar with other series',
-    encodeKeys: ENCODE_KEYS,
-    reqChannels: ['name', 'value'],
-    numericMin: 0,
-    numericEncode: { name: '__name', value: '__value' },
-    traits: { namedNumeric: true, hideChartLegend: true, acceptsLabels: true },
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
       trackColor: checkColor,
       borderRadius: vNum0,
       gap: (v, p) => checkNumber(v, p, 0),
     }),
     checkStateStyle: checkBarPieStyle,
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'radialBar')) {
-        if (input['axes'] !== undefined) invalidOption('radialBar does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('radialBar uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
-    validateRow(row, enc, prefix) {
-      const name = row[enc['name']!];
-      if (typeof name !== 'string' && !isFiniteNum(name)) {
-        invalidOption('Expected a string or finite number', prefix + enc['name']!);
-      }
-      checkNumber(row[enc['value']!], prefix + enc['value']!, 0);
-    },
-    parseItems(localData, dataPath) {
-      return {
-        kind: 'pie',
-        items: localData.map((el, i) => {
-          if (!isPlainObject(el) || typeof el['name'] !== 'string') {
-            invalidOption('Expected { name: string, value: number }', `${dataPath}[${i}]`);
-          }
-          return {
-            name: el['name'],
-            value: checkNumber(el['value'], `${dataPath}[${i}].value`, 0),
-          };
-        }),
-      };
-    },
     parseSeries({ raw, path }) {
       const max =
         raw['max'] === undefined ? undefined : checkPositive(raw['max'], joinPath(path, 'max'));
@@ -128,7 +91,7 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
         ],
       };
     },
-  },
+  }),
   compile(ctx: SeriesCompilerContext) {
     const {
       series: s,

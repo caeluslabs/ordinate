@@ -1065,3 +1065,24 @@ describe('normalizeOptions dataLabels validation', () => {
     });
   });
 });
+
+describe.each(['pie', 'funnel', 'polarBar', 'radialBar', 'waffle'])('%s named values', (type) => {
+  it('keeps chart-specific diagnostics and the original data path', () => {
+    const options = { type, data: [{ name: 'A', value: 1 }] };
+    const label = type === 'pie' ? 'Pie' : type;
+    expectError(() => normalizeOptions({ ...options, axes: {} }), {
+      code: 'invalid-option',
+      path: 'axes',
+      message: label + ' does not support axes',
+    });
+    expectError(() => normalizeOptions({ ...options, tooltip: { trigger: 'axis' } }), {
+      code: 'invalid-option',
+      path: 'tooltip.trigger',
+      message: label + ' uses item tooltips',
+    });
+    expectError(() => normalizeOptions({ type, data: [{ name: 'A', value: -1 }] }), {
+      code: 'invalid-option',
+      path: 'data[0].value',
+    });
+  });
+});
