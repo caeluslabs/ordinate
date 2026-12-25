@@ -239,8 +239,17 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
     }
 
     if (rawStyle?.valueText !== false) {
-      const formatted = Number.isInteger(rawValue) ? String(rawValue) : String(round(rawValue));
-      const fontSize = Math.max(12, Math.min(36, Math.round(rInner * 0.42)));
+      const formatted = Number.isInteger(rawValue)
+        ? String(rawValue)
+        : String(Number(rawValue.toPrecision(4)));
+      let fontSize = Math.max(12, Math.min(36, Math.round(rInner * 0.42)));
+      const maxTextW = Math.max(24, rInner * 1.6);
+      const tw = ctx.measurer.measure(formatted, {
+        family: 'Inter, system-ui, sans-serif',
+        size: fontSize,
+        weight: 600,
+      }).width;
+      if (tw > maxTextW) fontSize = Math.max(10, Math.floor((fontSize * maxTextW) / tw));
       nodes.push({
         ...middleTextNode(
           formatted,

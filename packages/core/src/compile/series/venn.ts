@@ -2,6 +2,7 @@ import type { VennStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import {
   checkArray,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkPositive,
@@ -20,7 +21,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { middleTextNode } from './helpers.js';
+import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
 const VENN_KEYS = /* @__PURE__ */ words('sets value label');
 const VENN_STYLE_SCHEMA: ObjectSchema = {
@@ -73,7 +74,7 @@ export const vennSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix venn with other series',
     checkStyle: /* @__PURE__ */ styleValidator(VENN_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(VENN_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'venn')) {
         if (input['axes'] !== undefined) invalidOption('venn does not support axes', 'axes');
@@ -96,9 +97,11 @@ export const vennSeriesCompiler: SeriesCompiler = {
         const item = checkObj(arr[i], VENN_KEYS, 'venn set field', p);
         const rawSets = checkArray(item['sets'], joinPath(p, 'sets'));
         if (!rawSets.length) invalidOption('sets must be non-empty', joinPath(p, 'sets'));
-        const unique = [
-          ...new Set(rawSets.map((s, si) => checkString(s, `${p}.sets[${si}]`))),
-        ].sort();
+        const setNames = rawSets.map((s, si) => checkString(s, `${p}.sets[${si}]`));
+        if (new Set(setNames).size !== setNames.length) {
+          invalidOption('Duplicate set name in Venn tuple', joinPath(p, 'sets'));
+        }
+        const unique = [...setNames].sort();
         const key = unique.join(' & ');
         if (seenKeys.has(key)) invalidOption(`Duplicate Venn region '${key}'`, joinPath(p, 'sets'));
         seenKeys.add(key);
@@ -244,7 +247,10 @@ export const vennSeriesCompiler: SeriesCompiler = {
         cx: c.cx,
         cy: c.cy,
         r: c.r,
-        style: { fill: c.color, opacity: fillOpacity },
+        style: {
+          fill: c.color,
+          opacity: resolved.opacity ?? fillOpacity,
+        },
         ...(single && { ref: nodeRef(single.i) }),
       });
     });
@@ -256,11 +262,16 @@ export const vennSeriesCompiler: SeriesCompiler = {
         cx: c.cx,
         cy: c.cy,
         r: c.r,
-        style: { stroke: c.color, strokeWidth, opacity: 0.9 },
+        style: {
+          stroke: resolved.stroke ?? c.color,
+          strokeWidth: resolved.strokeWidth ?? strokeWidth,
+          opacity: 0.9,
+          ...(resolved.lineDash && { lineDash: resolved.lineDash }),
+        },
       });
     });
 
-    // Outward set labels
+    // Outward set labels (clamped/truncated within plot)
     circles.forEach((c) => {
       const dx = c.cx - centX;
       const dy = c.cy - centY;
@@ -268,10 +279,17 @@ export const vennSeriesCompiler: SeriesCompiler = {
       const lx = round(c.cx + (dx / len) * (c.r + 14));
       const ly = round(c.cy + (dy / len) * (c.r + 14) - (names.length === 1 ? c.r + 14 : 0));
       const anchor = Math.abs(dx) < 8 ? 'middle' : dx > 0 ? 'start' : 'end';
-      nodes.push(middleTextNode(c.name, lx, ly, textColor, anchor));
+      const maxW =
+        anchor === 'end'
+          ? Math.max(16, lx - plot.x - 2)
+          : anchor === 'start'
+            ? Math.max(16, plot.x + plot.width - lx - 2)
+            : Math.max(16, Math.min(lx - plot.x, plot.x + plot.width - lx) * 2 - 4);
+      const txt = truncateLabel(c.name, maxW, LABEL_FONT, ctx.measurer);
+      nodes.push(middleTextNode(txt, lx, ly, textColor, anchor));
     });
 
-    // Region count labels and anchors for every datum
+    // Region count labels, intersection hit-targets, and anchors for every datum
     rows.forEach((row, i) => {
       let rx = centX;
       let ry = centY;
@@ -290,6 +308,24 @@ export const vennSeriesCompiler: SeriesCompiler = {
         if (members.length) {
           rx = members.reduce((a, c) => a + c.cx, 0) / members.length;
           ry = members.reduce((a, c) => a + c.cy, 0) / members.length;
+          const hr = Math.max(10, Math.min(...members.map((m) => m.r)) * 0.36);
+          const ring: number[] = [];
+          let d = '';
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            const px = round(rx + Math.cos(a) * hr);
+            const py = round(ry + Math.sin(a) * hr);
+            ring.push(px, py);
+            d += k === 0 ? `M ${px} ${py}` : ` L ${px} ${py}`;
+          }
+          nodes.push({
+            kind: 'path',
+            id: `venn-hit-${i}`,
+            d: d + ' Z',
+            hitPolygons: [ring],
+            style: { fill: 'transparent' },
+            ref: nodeRef(i),
+          });
         }
       }
       nodes.push(
@@ -298,7 +334,7 @@ export const vennSeriesCompiler: SeriesCompiler = {
       anchors.push({
         seriesId: s.id,
         dataIndex: i,
-        key: row.key,
+        key: table.keyed ? table.keys[i]! : i,
         x: round(rx),
         y: round(ry),
         color: paletteColor(Math.max(0, names.indexOf(row.sets[0]!))),

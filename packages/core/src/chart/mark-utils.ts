@@ -6,6 +6,8 @@ const vertical = { cat: 'x', val: 'y' } as const;
 const horizontal = { cat: 'y', val: 'x' } as const;
 
 export function channels(spec: SeriesSpec) {
+  if (spec.type === 'gantt' || spec.type === 'timeline') return horizontal;
+  if (spec.type === 'bullet') return vertical;
   return 'orientation' in spec && spec.orientation === 'horizontal' ? horizontal : vertical;
 }
 

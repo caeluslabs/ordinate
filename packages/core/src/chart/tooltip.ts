@@ -108,8 +108,16 @@ export function indexTooltip(
   const mode: 'item' | 'axis' =
     options.tooltip.trigger === 'auto'
       ? (cartesian.length > 1 &&
-          cartesian.some((s) => s.type !== 'scatter' && s.type !== 'histogram')) ||
-        cartesian.some((s) => s.spec.type === 'line' || s.spec.type === 'rangeArea')
+          cartesian.some(
+            (s) =>
+              s.type !== 'scatter' &&
+              s.type !== 'histogram' &&
+              s.type !== 'hexbin' &&
+              s.type !== 'contour',
+          )) ||
+        cartesian.some(
+          (s) => s.spec.type === 'line' || s.spec.type === 'rangeArea' || s.spec.type === 'density',
+        )
         ? 'axis'
         : 'item'
       : options.tooltip.trigger;

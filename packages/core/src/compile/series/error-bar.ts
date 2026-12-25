@@ -4,6 +4,7 @@ import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkNumber,
+  checkGraphicStyle,
   checkObj,
   checkPositive,
   GRAPHIC_STYLE_SCHEMA,
@@ -37,9 +38,10 @@ export const errorBarSeriesCompiler: SeriesCompiler = {
   normalizer: /* @__PURE__ */ bandNormalizer('errorBar', {
     encodeKeys: ERROR_BAR_ENCODE_KEYS,
     checkStyle: /* @__PURE__ */ styleValidator(ERROR_BAR_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(ERROR_BAR_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,
+      clipBounded: true,
       acceptsLabels: true,
       valueHeader: 'Interval',
       formatCell: (spec, table, index, fmt, format) => {

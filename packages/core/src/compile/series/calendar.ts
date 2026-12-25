@@ -21,9 +21,10 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode } from './helpers.js';
+import { checkBarPieStyle, isDarkBg, LABEL_FONT, middleTextNode } from './helpers.js';
 
 const DEFAULT_CALENDAR_PALETTE = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
+const DARK_CALENDAR_PALETTE = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -104,7 +105,7 @@ function rampColor(
   missing: string,
 ): string {
   if (value === null || !isFiniteNum(value) || min > max) return missing;
-  if (min === max) return colors[0]!;
+  if (min === max) return colors[colors.length - 1]!;
   const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const idx = Math.min(colors.length - 1, Math.floor(ratio * colors.length));
   return colors[idx]!;
@@ -117,7 +118,7 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style year'),
     exclusiveMessage: 'Cannot mix calendar with other series',
     checkStyle: /* @__PURE__ */ styleValidator(CALENDAR_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(CALENDAR_STYLE_SCHEMA),
+    checkStateStyle: checkBarPieStyle,
     normalizeAppearance(theme, palette) {
       if (palette && palette.length < 2) {
         invalidOption('Calendar needs at least two colors', 'palette');
@@ -191,7 +192,11 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly CalendarRow[];
     const userStyle = (s.style ?? {}) as CalendarStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const colors = theme.hasPalette ? theme.palette : DEFAULT_CALENDAR_PALETTE;
+    const colors = theme.hasPalette
+      ? theme.palette
+      : isDarkBg(theme.background)
+        ? DARK_CALENDAR_PALETTE
+        : DEFAULT_CALENDAR_PALETTE;
     if (colors.length < 2) invalidOption('Calendar needs at least two colors', 'theme.palette');
     const missing = theme.tokens['border'] ?? '#e2e8f0';
     const gap = userStyle.cellGap ?? 2;
@@ -202,8 +207,11 @@ export const calendarSeriesCompiler: SeriesCompiler = {
       maxVal = -Infinity,
       minMs = Infinity,
       maxMs = -Infinity;
+    const yearStart = spec.year !== undefined ? Date.UTC(spec.year, 0, 1) : -Infinity;
+    const yearEnd = spec.year !== undefined ? Date.UTC(spec.year, 11, 31) : Infinity;
     const rowByMs = new Map<number, { row: CalendarRow; index: number }>();
     rows.forEach((row, index) => {
+      if (row.ms < yearStart || row.ms > yearEnd) return;
       if (row.ms < minMs) minMs = row.ms;
       if (row.ms > maxMs) maxMs = row.ms;
       if (row.value !== null && isFiniteNum(row.value)) {
@@ -213,8 +221,9 @@ export const calendarSeriesCompiler: SeriesCompiler = {
       rowByMs.set(row.ms, { row, index });
     });
 
-    const startDay = spec.year !== undefined ? Date.UTC(spec.year, 0, 1) : minMs;
-    const endDay = spec.year !== undefined ? Date.UTC(spec.year, 11, 31) : maxMs;
+    const startDay = spec.year !== undefined ? yearStart : minMs;
+    const endDay = spec.year !== undefined ? yearEnd : maxMs;
+    if (!Number.isFinite(startDay) || !Number.isFinite(endDay)) return { nodes, anchors };
     const startDow = new Date(startDay).getUTCDay();
     const gridStart = startDay - startDow * DAY_MS;
     const totalDays = Math.floor((endDay - gridStart) / DAY_MS) + 1;
@@ -223,17 +232,18 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     const keyH = legend && plot.height > 75 ? 24 : 0;
     const headerH = 18;
     const leftW = 30;
-    const gridY = plot.y + (legend === 'top' ? keyH : 0) + headerH;
     const availW = Math.max(1, plot.width - leftW - 4);
     const availH = Math.max(1, plot.height - keyH - headerH - 4);
-    const step = Math.max(3, Math.min(availW / weeks, availH / 7));
-    const cell = Math.max(1.5, step - Math.min(gap, step * 0.35));
+    const step = Math.max(1, Math.min(availW / weeks, availH / 7));
+    const cell = Math.max(0.75, step - Math.min(gap, step * 0.35));
     const gridW = weeks * step;
     const gridH = 7 * step;
     const gridX = plot.x + leftW + Math.max(0, (availW - gridW) / 2);
+    const gridY =
+      plot.y + (legend === 'top' ? keyH : 0) + headerH + Math.max(0, (availH - gridH) / 2);
 
-    // Weekday ticks
-    if (leftW >= 24) {
+    // Weekday ticks (skip crowding when rows are very short)
+    if (leftW >= 24 && step >= 7) {
       for (const [dow, label] of [
         [1, 'Mon'],
         [3, 'Wed'],
@@ -312,7 +322,7 @@ export const calendarSeriesCompiler: SeriesCompiler = {
       if (minVal > maxVal) {
         label('No data', center);
       } else {
-        const ramp = minVal === maxVal ? [colors[0]!] : colors;
+        const ramp = minVal === maxVal ? [colors[colors.length - 1]!] : colors;
         const lo = String(minVal);
         const hi = minVal === maxVal ? '' : String(maxVal);
         const w = (t: string) => measurer.measure(t, LABEL_FONT).width;

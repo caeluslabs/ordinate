@@ -64,11 +64,9 @@ function chartKindLabel(options: CanonicalOptions): string {
   const t = options.series[0]?.type;
   if (!t || !options.series.every((s) => s.type === t)) return 'Combo chart';
   const label =
-    t === 'rangeBar'
-      ? 'Range bar'
-      : t === 'rangeArea'
-        ? 'Range area'
-        : `${t[0]!.toUpperCase()}${t.slice(1)}`;
+    t === 'ohlc'
+      ? 'OHLC'
+      : t[0]!.toUpperCase() + t.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
   return `${label} chart`;
 }
 
@@ -261,7 +259,11 @@ export function indexAria(
           ? ['X', 'Y']
           : type === 'histogram'
             ? ['Range', 'Count']
-            : ['Category', 'Value'];
+            : type === 'hexbin'
+              ? ['Bin', 'Count']
+              : type === 'contour'
+                ? ['Level', 'Density']
+                : ['Category', 'Value'];
       headers = [
         axes[axis?.[cat] ?? '']?.title ?? category,
         axes[axis?.[val] ?? '']?.title ?? traits?.valueHeader ?? value,

@@ -5,6 +5,7 @@ import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkArray,
   checkColor,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkPositive,
@@ -87,7 +88,8 @@ function parseDimensions(raw: unknown, path: string): ResolvedDim[] {
 }
 
 function formatTick(v: number): string {
-  return Math.abs(v) >= 100 ? String(Math.round(v)) : Number(v.toFixed(1)).toString();
+  if (v === 0) return '0';
+  return Math.abs(v) >= 100 ? String(Math.round(v)) : String(Number(v.toPrecision(3)));
 }
 
 /** Registered Scene IR compiler for multi-axis `parallel` coordinates plots. */
@@ -97,12 +99,22 @@ export const parallelSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style dimensions'),
     exclusiveMessage: 'Cannot mix parallel with other series',
     checkStyle: /* @__PURE__ */ styleValidator(PARALLEL_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(PARALLEL_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
-      valueHeader: 'Group',
+      valueHeader: 'Values',
+      readValue: (_spec, table) => (i) => {
+        const row = table.rows[i] as ParallelRow | undefined;
+        const firstDim = row?.dims[0]?.key;
+        return row && firstDim ? (row.values[firstDim] ?? null) : null;
+      },
       formatCell: (_spec, table, index) => {
         const row = table.rows[index] as ParallelRow | undefined;
-        return row?.group ?? '—';
+        if (!row) return '—';
+        const summary = row.dims
+          .slice(0, 3)
+          .map((d) => `${d.name}: ${formatTick(row.values[d.key]!)}`)
+          .join(', ');
+        return row.group ? `${row.group} (${summary})` : summary;
       },
     },
     initChart({ input, tooltip, types }) {
@@ -200,12 +212,12 @@ export const parallelSeriesCompiler: SeriesCompiler = {
         groupColors.set(row.group, paletteColor(groupColors.size));
       }
     }
-    const showLegend = groupColors.size > 1;
+    const showLegend = groupColors.size > 1 && ctx.showLegend !== false;
     const headerH = 34;
     const legendH = showLegend ? 24 : 8;
-    const sidePad = 32;
+    const sidePad = 36;
     const axisTop = plot.y + headerH;
-    const axisBottom = plot.y + plot.height - legendH - 8;
+    const axisBottom = Math.max(axisTop + 1, plot.y + plot.height - legendH - 8);
     const axisH = Math.max(1, axisBottom - axisTop);
     const spanW = Math.max(1, plot.width - sidePad * 2);
     const axisXs = dims.map((_, di) => round(plot.x + sidePad + (di / (dims.length - 1)) * spanW));
@@ -220,18 +232,29 @@ export const parallelSeriesCompiler: SeriesCompiler = {
           if (dim.max === undefined && v > max) max = v;
         }
       }
-      if (min === max) {
-        min -= 1;
-        max += 1;
+      if (min >= max) {
+        if (dim.min !== undefined) max = min + 1;
+        else if (dim.max !== undefined) min = max - 1;
+        else {
+          min -= 1;
+          max += 1;
+        }
       }
       const ticks = niceTicks(min, max, 4);
       const lo = dim.min ?? Math.min(min, ticks[0] ?? min);
       const hi = dim.max ?? Math.max(max, ticks.at(-1) ?? max);
+      const safeHi = hi > lo ? hi : lo + 1;
       return {
         lo,
-        hi,
+        hi: safeHi,
         ticks,
-        toY: (v: number) => round(axisBottom - ((v - lo) / Math.max(1e-9, hi - lo)) * axisH),
+        toY: (v: number) =>
+          round(
+            Math.max(
+              axisTop,
+              Math.min(axisBottom, axisBottom - ((v - lo) / (safeHi - lo)) * axisH),
+            ),
+          ),
       };
     });
 
@@ -244,19 +267,26 @@ export const parallelSeriesCompiler: SeriesCompiler = {
       let midX = axisXs[0]!;
       let midY = axisTop + axisH / 2;
       const midIdx = Math.floor(dims.length / 2);
+      const pts: [number, number][] = [];
       dims.forEach((dim, di) => {
         const x = axisXs[di]!;
         const y = scales[di]!.toY(row.values[dim.key]!);
+        pts.push([x, y]);
         d += d ? ` L ${x} ${y}` : `M ${x} ${y}`;
         if (di === midIdx) {
           midX = x;
           midY = y;
         }
       });
+      // Thin ribbon polygon so hitTest catches pointer anywhere along the polyline.
+      const hitRing: number[] = [];
+      for (const [px, py] of pts) hitRing.push(px, round(py - 4));
+      for (let k = pts.length - 1; k >= 0; k--) hitRing.push(pts[k]![0], round(pts[k]![1] + 4));
       nodes.push({
         kind: 'path',
         id: `parallel-${i}`,
         d,
+        hitPolygons: [hitRing],
         style: { stroke, strokeWidth: lineWidth, opacity },
         ref: nodeRef(i),
       });
@@ -316,7 +346,7 @@ export const parallelSeriesCompiler: SeriesCompiler = {
       }
     });
 
-    if (showLegend) pushGroupLegend(nodes, groupColors, plot, textColor, measurer);
+    pushGroupLegend(nodes, groupColors, plot, textColor, measurer, showLegend);
 
     return { nodes, anchors, meta: { seriesId: s.id, type: 'parallel', states } };
   },

@@ -23,6 +23,8 @@ import {
   type SeriesCompilerContext,
 } from '../series-compiler.js';
 import {
+  checkBarPieStyle,
+  isDarkBg,
   LABEL_FONT,
   middleTextNode,
   polarRadii,
@@ -53,7 +55,7 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
     numericEncode: { name: '__name', value: '__value' },
     traits: { acceptsLabels: true },
     checkStyle: /* @__PURE__ */ styleValidator(RADIAL_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(RADIAL_STYLE_SCHEMA),
+    checkStateStyle: checkBarPieStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'radialBar')) {
         if (input['axes'] !== undefined) invalidOption('radialBar does not support axes', 'axes');
@@ -164,30 +166,36 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
     const startDeg = s.spec.startAngle ?? 0;
     const endDeg = s.spec.endAngle ?? 270;
     const sweepDeg = Math.max(1, Math.min(360, endDeg - startDeg));
-    const showLegend = sweepDeg > 300;
+    const showLegend = sweepDeg > 300 && ctx.showLegend !== false;
     const legendH = showLegend ? 24 : 0;
     const minDim = Math.min(plot.width, plot.height - legendH);
     const maxR = Math.max(0, minDim / 2 - 8);
+    if (maxR <= 0) return { nodes: [], anchors: [] };
     const outerR = resolveRadiusPx(s.spec.outerRadius, maxR, maxR * 0.92);
-    const innerR = resolveRadiusPx(s.spec.innerRadius, maxR, maxR * 0.28);
-    if (maxR <= 0 || innerR >= outerR) return { nodes: [], anchors: [] };
+    const innerR = resolveRadiusPx(s.spec.innerRadius, maxR, Math.min(maxR * 0.28, outerR * 0.5));
+    if (innerR >= outerR) {
+      invalidOption(
+        'Resolved radialBar innerRadius must be less than outerRadius',
+        `series[${idx}].innerRadius`,
+      );
+    }
 
     const userStyle = (s.style ?? {}) as RadialBarStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${idx}].style`);
+    const fallbackTrack = isDarkBg(theme.background) ? '#334155' : '#cbd5e1';
     const trackColor =
       userStyle.trackColor !== undefined
         ? (resolveStyleColors(
             { fill: userStyle.trackColor },
             theme,
             `series[${idx}].style.trackColor`,
-          ).fill ??
-          theme.tokens['border'] ??
-          '#cbd5e1')
-        : (theme.tokens['border'] ?? '#cbd5e1');
+          ).fill ?? fallbackTrack)
+        : fallbackTrack;
     const textColor = theme.tokens['text'] ?? '#0f172a';
     const count = table.rows.length;
-    const gap = count > 1 ? Math.min(userStyle.gap ?? 5, (outerR - innerR) / (count * 2.5)) : 0;
-    const ringW = Math.max(4, (outerR - innerR - gap * (count - 1)) / count);
+    const avail = outerR - innerR;
+    const gap = count > 1 ? Math.min(userStyle.gap ?? 5, avail / (count * 2.5)) : 0;
+    const ringW = Math.max(1, (avail - gap * (count - 1)) / count);
     const cornerR = userStyle.borderRadius ?? round(ringW / 2);
     const cx = round(plot.x + plot.width / 2);
     const cy = round(plot.y + (plot.height - legendH) / 2);
@@ -247,7 +255,7 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
       anchors.push({
         seriesId: s.id,
         dataIndex: i,
-        key: table.keyed ? table.keys[i]! : label,
+        key: table.keyed ? table.keys[i]! : i,
         x: round(cx + midR * Math.sin(midAngle)),
         y: round(cy - midR * Math.cos(midAngle)),
         color: fill,
@@ -255,8 +263,9 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
         value: v,
       });
 
-      if (!showLegend && startDeg === 0 && endDeg <= 300) {
-        const txt = `${label} ${Math.round(v)}`;
+      if (!showLegend && startDeg === 0 && endDeg <= 300 && ringW + gap >= 10) {
+        const valStr = Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(3)));
+        const txt = `${label} ${valStr}`;
         const lx = round(cx - 8);
         const ly = round(cy - midR);
         if (lx - measurer.measure(txt, LABEL_FONT).width >= plot.x - 4) {
@@ -266,7 +275,7 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
     }
 
     if (showLegend && legendMap.size > 1) {
-      pushGroupLegend(nodes, legendMap, plot, textColor, measurer);
+      pushGroupLegend(nodes, legendMap, plot, textColor, measurer, showLegend);
     }
     return { nodes, anchors, meta: { seriesId: s.id, type: 'radialBar', states } };
   },

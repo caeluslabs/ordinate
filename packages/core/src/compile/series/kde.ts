@@ -73,7 +73,9 @@ export function silvermanBandwidth(sorted: readonly number[], q1: number, q3: nu
     if (bw > 0 && Number.isFinite(bw)) return bw;
   }
   const span = sorted[n - 1]! - sorted[0]!;
-  return span > 0 ? span / 6 : Math.max(0.5, Math.abs(sorted[0]!) * 0.05 || 1);
+  return span > 0 && Number.isFinite(span)
+    ? span / 6
+    : Math.max(0.5, Math.abs(sorted[0]!) * 0.05 || 1);
 }
 
 /** Evaluates a normalized Gaussian kernel density estimate over a padded sample range. */
@@ -82,6 +84,7 @@ export function gaussianKde(
   explicitBandwidth?: number,
   steps = 48,
   padFactor = 1.5,
+  positiveOnly = false,
 ): KdeCurve {
   const { q1, q3, min, max } = quantiles(sorted);
   const bw =
@@ -89,13 +92,14 @@ export function gaussianKde(
       ? explicitBandwidth
       : silvermanBandwidth(sorted, q1, q3);
   const pad = bw * padFactor;
-  const lo = min - pad;
+  const lo = positiveOnly && min > 0 ? Math.max(min * 0.5, min - pad) : min - pad;
   const hi = max + pad;
   const count = Math.max(2, steps);
   const xs = new Array<number>(count);
   const ys = new Array<number>(count);
   const norm = INV_SQRT_2PI / (sorted.length * bw);
-  const step = (hi - lo) / (count - 1);
+  const span = hi - lo;
+  const step = Number.isFinite(span) ? span / (count - 1) : 0;
   let maxY = 0;
   for (let k = 0; k < count; k++) {
     const x = k === count - 1 ? hi : lo + k * step;

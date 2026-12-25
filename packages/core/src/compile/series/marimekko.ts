@@ -2,6 +2,7 @@ import type { MarimekkoStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import {
   checkArray,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkString,
@@ -20,7 +21,13 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
+import {
+  contrastText,
+  LABEL_FONT,
+  middleTextNode,
+  pushGroupLegend,
+  truncateLabel,
+} from './helpers.js';
 
 const COL_KEYS = /* @__PURE__ */ words('name segments');
 const SEG_KEYS = /* @__PURE__ */ words('name value');
@@ -45,7 +52,16 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix marimekko with other series',
     checkStyle: /* @__PURE__ */ styleValidator(MK_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(MK_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
+    traits: {
+      valueHeader: 'Value',
+      formatCell: (_spec, table, index, fmt, format) => {
+        const row = table.rows[index] as MekkoRow | undefined;
+        if (!row) return '—';
+        const pct = row.colTotal > 0 ? Math.round((row.value / row.colTotal) * 100) : 0;
+        return `${row.segment}: ${format(row.value, fmt)} (${pct}%)`;
+      },
+    },
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'marimekko')) {
         if (input['axes'] !== undefined) invalidOption('marimekko does not support axes', 'axes');
@@ -155,14 +171,16 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
     const grandTotal = cols.reduce((a, c) => a + c.total, 0);
     if (grandTotal <= 0) return { nodes: [], anchors: [] };
 
+    const showLegend = segColors.size > 1 && ctx.showLegend !== false;
     const leftAxisW = 38;
     const topH = 30;
-    const legendH = segColors.size > 1 ? 24 : 0;
+    const legendH = showLegend ? 24 : 0;
     const innerX = plot.x + leftAxisW;
     const innerY = plot.y + topH;
     const innerW = Math.max(1, plot.width - leftAxisW - 8);
     const innerH = Math.max(1, plot.height - topH - legendH - 6);
-    const usableW = Math.max(1, innerW - gap * (cols.length - 1));
+    const colGap = cols.length > 1 ? Math.min(gap, (innerW * 0.2) / (cols.length - 1)) : 0;
+    const usableW = Math.max(1, innerW - colGap * (cols.length - 1));
     const borderColor = theme.tokens['border'] ?? '#cbd5e1';
     const textColor = theme.tokens['text'] ?? '#0f172a';
 
@@ -204,9 +222,12 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
         );
       }
 
-      const usableH = Math.max(1, innerH - gap * (col.items.length - 1));
+      const nonZeroCount = col.items.filter(({ row }) => row.value > 0).length;
+      const segGap = nonZeroCount > 1 ? Math.min(gap, (innerH * 0.2) / (nonZeroCount - 1)) : 0;
+      const usableH = Math.max(1, innerH - segGap * Math.max(0, nonZeroCount - 1));
       let curBottom = innerY + innerH;
       for (const { row, i } of col.items) {
+        if (!(row.value > 0)) continue;
         const frac = row.value / col.total;
         const h = Math.max(0, frac * usableH);
         const y = round(curBottom - h);
@@ -227,7 +248,7 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
         anchors.push({
           seriesId: s.id,
           dataIndex: i,
-          key: `${row.column} · ${row.segment}`,
+          key: table.keyed ? table.keys[i]! : i,
           x: round(cx + colW / 2),
           y: round(y + h / 2),
           color: fill,
@@ -240,17 +261,18 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
               `${Math.round(frac * 100)}%`,
               headerX,
               round(y + h / 2),
-              '#ffffff',
+              contrastText(fill),
               'middle',
             ),
           );
         }
-        curBottom -= h + gap;
+        curBottom -= h + segGap;
       }
-      cx += colW + gap;
+      cx += colW + colGap;
     }
 
-    if (segColors.size > 1) pushGroupLegend(nodes, segColors, plot, textColor, measurer);
+    if (segColors.size > 1)
+      pushGroupLegend(nodes, segColors, plot, textColor, measurer, showLegend);
     return { nodes, anchors, meta: { seriesId: s.id, type: 'marimekko', states } };
   },
 };

@@ -18,6 +18,7 @@ import {
   polarRadii,
   resolveRadiusPx,
   TAU,
+  truncateLabel,
 } from './helpers.js';
 
 const NAMED_VALUE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
@@ -162,22 +163,25 @@ export const funnelSeriesCompiler: SeriesCompiler = {
       nodes.push({
         kind: 'path',
         d: `M ${round(cx - topW / 2)} ${round(y0)} L ${round(cx + topW / 2)} ${round(y0)} L ${round(cx + botW / 2)} ${round(y1)} L ${round(cx - botW / 2)} ${round(y1)} Z`,
+        hitPolygons: [
+          [
+            round(cx - topW / 2),
+            round(y0),
+            round(cx + topW / 2),
+            round(y0),
+            round(cx + botW / 2),
+            round(y1),
+            round(cx - botW / 2),
+            round(y1),
+          ],
+        ],
+        ref: nodeRef(i),
         style: {
           stroke: theme.background,
           strokeWidth: 1.5,
           ...explicitStyle,
           fill,
         },
-      });
-      const hitW = Math.max(topW, botW, 12);
-      nodes.push({
-        kind: 'rect',
-        x: round(cx - hitW / 2),
-        y: round(y0),
-        width: round(hitW),
-        height: round(stageH),
-        ref: nodeRef(i),
-        style: { fill: 'transparent' },
       });
       anchors.push({
         seriesId: s.id,
@@ -191,9 +195,13 @@ export const funnelSeriesCompiler: SeriesCompiler = {
       });
 
       if (stageH >= 18) {
-        const label = String(row[nameField] ?? '');
+        const rawLabel = String(row[nameField] ?? '');
+        const label =
+          ctx.measurer.measure(rawLabel, LABEL_FONT).width + 8 <= plot.width
+            ? rawLabel
+            : truncateLabel(rawLabel, Math.max(12, plot.width - 10), LABEL_FONT, ctx.measurer);
         const labelW = ctx.measurer.measure(label, LABEL_FONT).width + 8;
-        if (labelW <= plot.width) {
+        if (label && labelW <= plot.width) {
           labels.push(
             {
               kind: 'rect',
@@ -272,9 +280,13 @@ export const polarBarSeriesCompiler: SeriesCompiler = {
     const minDim = Math.min(plot.width, plot.height);
     const labelPad = minDim > 80 ? 18 : 4;
     const maxR = Math.max(0, minDim / 2 - labelPad);
+    if (maxR <= 0) return { nodes: [], anchors: [] };
     const outerR = resolveRadiusPx(coord.outerRadius, maxR, maxR);
-    const innerR = resolveRadiusPx(coord.innerRadius, maxR, maxR * 0.15);
-    if (maxR > 0 && innerR >= outerR) {
+    const innerR =
+      coord.innerRadius !== undefined
+        ? resolveRadiusPx(coord.innerRadius, maxR, maxR * 0.15)
+        : Math.min(maxR * 0.15, outerR * 0.5);
+    if (innerR >= outerR) {
       invalidOption(
         'Resolved polarBar innerRadius must be less than outerRadius',
         `series[${idx}].innerRadius`,
@@ -314,11 +326,34 @@ export const polarBarSeriesCompiler: SeriesCompiler = {
 
     for (let i = 0; i < count; i++) {
       const v = values[i]!;
-      if (v <= 0) continue;
       const row = table.rows[i]!;
       const start = i * step + pad / 2;
       const end = (i + 1) * step - pad / 2;
       const mid = (start + end) / 2;
+      if (labelPad >= 18) {
+        const dx = Math.sin(mid);
+        const dy = -Math.cos(mid);
+        const anchor = dx < -0.25 ? 'end' : dx > 0.25 ? 'start' : 'middle';
+        const lx = cx + (outerR + 8) * dx;
+        const ly = cy + (outerR + 10) * dy;
+        const maxW =
+          anchor === 'end'
+            ? Math.max(0, lx - plot.x - 2)
+            : anchor === 'start'
+              ? Math.max(0, plot.x + plot.width - lx - 2)
+              : Math.min(lx - plot.x, plot.x + plot.width - lx) * 2 - 4;
+        const raw = String(row[nameField] ?? '');
+        const label =
+          ctx.measurer.measure(raw, LABEL_FONT).width <= maxW
+            ? raw
+            : maxW >= 18
+              ? truncateLabel(raw, maxW, LABEL_FONT, ctx.measurer)
+              : '';
+        if (label && ly - 6 >= plot.y && ly + 6 <= plot.y + plot.height) {
+          labels.push(middleTextNode(label, round(lx), round(ly), muted, anchor));
+        }
+      }
+      if (v <= 0) continue;
       const barOuter = innerR + (v / maxVal) * spanR;
       const midR = (innerR + barOuter) / 2;
       const color = colorField
@@ -355,21 +390,6 @@ export const polarBarSeriesCompiler: SeriesCompiler = {
         kind: 'arc',
         value: v,
       });
-
-      if (labelPad >= 18) {
-        const label = String(row[nameField] ?? '');
-        const labelW = ctx.measurer.measure(label, LABEL_FONT).width;
-        const lx = cx + (outerR + 10) * Math.sin(mid);
-        const ly = cy - (outerR + 10) * Math.cos(mid);
-        if (
-          lx - labelW / 2 >= plot.x &&
-          lx + labelW / 2 <= plot.x + plot.width &&
-          ly - 6 >= plot.y &&
-          ly + 6 <= plot.y + plot.height
-        ) {
-          labels.push(middleTextNode(label, round(lx), round(ly), muted));
-        }
-      }
     }
 
     for (const node of labels) nodes.push(node);

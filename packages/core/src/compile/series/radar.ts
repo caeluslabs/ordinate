@@ -110,22 +110,24 @@ export const radarSeriesCompiler: SeriesCompiler = {
           const p = point(i, radius);
           nodes.push({ kind: 'path', d: `M${cx} ${cy}L${p.x} ${p.y}`, style });
         }
-        for (let i = 1; i <= rings; i++)
-          nodes.push(
-            middleTextNode(
-              String(Number((max * (i / rings)).toPrecision(3))),
-              cx - 5,
-              cy - (radius * i) / rings + 6,
-              theme.mutedText,
-              'end',
-              10,
-            ),
-          );
+        if (radius / rings >= 12) {
+          for (let i = 1; i <= rings; i++)
+            nodes.push(
+              middleTextNode(
+                String(Number((max * (i / rings)).toPrecision(3))),
+                cx - 5,
+                cy - (radius * i) / rings + 6,
+                theme.mutedText,
+                'end',
+                10,
+              ),
+            );
+        }
       }
       for (const [i, { row, dx }] of spokes.entries()) {
         const { x, y } = point(i, radius + 14);
         const center = Math.abs(dx) < 0.1;
-        const space = center ? plot.width * 0.5 : plot.width / 2 - Math.abs(x - cx);
+        const space = Math.max(16, center ? plot.width * 0.5 : plot.width / 2 - Math.abs(x - cx));
         nodes.push(
           middleTextNode(
             truncateLabel(String(row[encode.x]), space, LABEL_FONT, measurer),

@@ -4,6 +4,7 @@ import type { SeriesSpec } from '../../model/from-series.js';
 import {
   checkArray,
   checkColor,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkPositive,
@@ -66,9 +67,10 @@ export const timelineSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix timeline with other series',
     checkStyle: /* @__PURE__ */ styleValidator(TIMELINE_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(TIMELINE_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       valueHeader: 'Date',
+      readValue: (_spec, table) => (i) => (table.rows[i] as TimelineRow | undefined)?.ms ?? null,
       formatCell: (_spec, table, index) => {
         const row = table.rows[index] as TimelineRow | undefined;
         return row ? fmtDate(row.ms) : '—';
@@ -175,9 +177,9 @@ export const timelineSeriesCompiler: SeriesCompiler = {
       if (r.ms < minMs) minMs = r.ms;
       if (r.ms > maxMs) maxMs = r.ms;
     });
-    const showLegend = groupColors.size > 1;
+    const showLegend = groupColors.size > 1 && ctx.showLegend !== false;
     const legendH = showLegend ? 24 : 0;
-    const sidePad = 48;
+    const sidePad = Math.min(48, Math.max(24, plot.width * 0.14));
     const trackX0 = plot.x + sidePad;
     const trackX1 = Math.max(trackX0 + 1, plot.x + plot.width - sidePad);
     const spineY = round(plot.y + (plot.height - legendH) / 2);
@@ -209,13 +211,21 @@ export const timelineSeriesCompiler: SeriesCompiler = {
     }
 
     const order = rows.map((_, i) => i).sort((a, b) => rows[a]!.ms - rows[b]!.ms);
-    const maxStem = Math.max(36, Math.min(82, (plot.height - legendH) * 0.34));
+    const maxStem = Math.max(18, Math.min(82, (plot.height - legendH) * 0.34 - 16));
     const textColor = theme.tokens['text'] ?? '#0f172a';
     const labelBox = labelGrid(plot, 4);
+    const seenDates = new Map<number, number>();
 
     order.forEach((origIdx, rank) => {
       const row = rows[origIdx]!;
-      const x = round(scale(row.ms));
+      const dup = seenDates.get(row.ms) ?? 0;
+      seenDates.set(row.ms, dup + 1);
+      const x = round(
+        Math.max(
+          plot.x + dotR + 2,
+          Math.min(plot.x + plot.width - dotR - 2, scale(row.ms) + dup * (dotR * 2 + 2)),
+        ),
+      );
       const above = rank % 2 === 0;
       const tier = Math.floor(rank / 2) % 2;
       const stemLen = round(maxStem * (tier === 0 ? 0.56 : 0.96));
@@ -237,7 +247,7 @@ export const timelineSeriesCompiler: SeriesCompiler = {
           cx: x,
           cy: spineY,
           r: dotR,
-          style: { fill, stroke: theme.background, strokeWidth: 2 },
+          style: { stroke: theme.background, strokeWidth: 2, ...resolved, fill },
           ref: nodeRef(origIdx),
         },
       );
@@ -260,15 +270,18 @@ export const timelineSeriesCompiler: SeriesCompiler = {
         measurer.measure(title, LABEL_FONT).width,
         measurer.measure(dateStr, LABEL_FONT).width,
       );
-      if (labelBox.reserve(x, (titleY + dateY) / 2, boxW + 6)) {
+      const lx = round(
+        Math.max(plot.x + boxW / 2 + 2, Math.min(plot.x + plot.width - boxW / 2 - 2, x)),
+      );
+      if (labelBox.reserve(lx, (titleY + dateY) / 2, boxW + 6)) {
         nodes.push(
-          middleTextNode(title, x, titleY, textColor, 'middle'),
-          middleTextNode(dateStr, x, dateY, theme.mutedText, 'middle'),
+          middleTextNode(title, lx, titleY, textColor, 'middle'),
+          middleTextNode(dateStr, lx, dateY, theme.mutedText, 'middle'),
         );
       }
     });
 
-    if (showLegend) pushGroupLegend(nodes, groupColors, plot, textColor, measurer);
+    pushGroupLegend(nodes, groupColors, plot, textColor, measurer, showLegend);
 
     return { nodes, anchors, meta: { seriesId: s.id, type: 'timeline', states } };
   },

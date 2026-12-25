@@ -3,6 +3,7 @@ import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
   checkArray,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkString,
@@ -14,6 +15,7 @@ import {
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
+  resolveStyleColors,
   round,
   type DatumAnchor,
   type SeriesCompiler,
@@ -58,6 +60,7 @@ function parseChordData(input: unknown, path: string) {
       const v = checkNumber(rowArr[j], `${path}.matrix[${i}][${j}]`, 0);
       row.push(v);
       totals[i]! += v;
+      totals[j]! += v;
       grandTotal += v;
     }
     matrix.push(row);
@@ -79,7 +82,7 @@ export const chordSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix chord with other series',
     checkStyle: /* @__PURE__ */ styleValidator(CHORD_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(CHORD_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       valueHeader: 'Total',
       formatCell: (_spec, table, index, fmt, format) => {
@@ -115,7 +118,18 @@ export const chordSeriesCompiler: SeriesCompiler = {
     },
   },
   compile(ctx: SeriesCompilerContext) {
-    const { series: s, table, paletteColor, states, theme, plot, measurer, nodeRef, hidden } = ctx;
+    const {
+      series: s,
+      seriesIndex,
+      table,
+      paletteColor,
+      states,
+      theme,
+      plot,
+      measurer,
+      nodeRef,
+      hidden,
+    } = ctx;
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
     if (hidden?.has(s.id) || !table.rows.length || plot.width <= 0 || plot.height <= 0) {
@@ -125,13 +139,14 @@ export const chordSeriesCompiler: SeriesCompiler = {
     const n = rows.length;
     const matrix = rows[0]!.matrix;
     const userStyle = (s.style ?? {}) as ChordStyle;
-    const padAngle = userStyle.padAngle ?? 0.045;
+    const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
+    const padAngle = Math.min(userStyle.padAngle ?? 0.045, (TAU * 0.5) / Math.max(1, n));
     const ribbonOpacity = userStyle.ribbonOpacity ?? 0.42;
 
     const cx = plot.x + plot.width / 2;
     const cy = plot.y + plot.height / 2;
-    const labelMargin = 68;
-    const rOuter = Math.max(24, Math.min(plot.width / 2 - labelMargin, plot.height / 2 - 28));
+    const labelMargin = Math.min(68, plot.width * 0.24);
+    const rOuter = Math.max(12, Math.min(plot.width / 2 - labelMargin, plot.height / 2 - 24));
     const thickness = Math.max(8, Math.min(18, rOuter * 0.12));
     const rInner = Math.max(12, rOuter - thickness);
 
@@ -209,6 +224,7 @@ export const chordSeriesCompiler: SeriesCompiler = {
     // Outer group arcs & rim labels.
     const textColor = theme.tokens['text'] ?? '#0f172a';
     for (let i = 0; i < n; i++) {
+      if (!(arcSum[i]! > 0)) continue;
       const col = paletteColor(i);
       const a0 = startA[i]!;
       const a1 = endA[i]!;
@@ -222,7 +238,12 @@ export const chordSeriesCompiler: SeriesCompiler = {
         outerRadius: round(rOuter),
         startAngle: a0,
         endAngle: a1,
-        style: { fill: col, stroke: theme.background, strokeWidth: 1.5 },
+        style: {
+          stroke: theme.background,
+          strokeWidth: 1.5,
+          ...resolved,
+          fill: resolved.fill ?? col,
+        },
         ref: nodeRef(i),
       });
       const [ax, ay] = pt((rInner + rOuter) / 2, mid);
@@ -232,7 +253,7 @@ export const chordSeriesCompiler: SeriesCompiler = {
         key: table.keys[i]!,
         x: ax,
         y: ay,
-        color: col,
+        color: resolved.fill ?? col,
         kind: 'arc',
         value: rows[i]!.total,
       });
@@ -240,7 +261,7 @@ export const chordSeriesCompiler: SeriesCompiler = {
       const align: 'start' | 'middle' | 'end' =
         sinM > 0.15 ? 'start' : sinM < -0.15 ? 'end' : 'middle';
       const [lx, ly] = pt(rOuter + 12, mid);
-      const txt = truncateLabel(rows[i]!.name, Math.max(40, labelMargin - 6), LABEL_FONT, measurer);
+      const txt = truncateLabel(rows[i]!.name, Math.max(24, labelMargin - 6), LABEL_FONT, measurer);
       nodes.push(middleTextNode(txt, lx, ly, textColor, align));
     }
 

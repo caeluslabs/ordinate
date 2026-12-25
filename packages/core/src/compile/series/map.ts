@@ -20,9 +20,10 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
+import { isDarkBg, LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
 const DEFAULT_MAP_PALETTE = ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1e40af'];
+const DARK_MAP_PALETTE = ['#1e3a5f', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd'];
 const MAX_MERCATOR_LAT = 85.051129;
 const DEG_TO_RAD = Math.PI / 180;
 const EXTRA_KEYS = /* @__PURE__ */ words('color style projection');
@@ -227,7 +228,7 @@ function mapColor(
   missing: string,
 ): string {
   if (value === null || !isFiniteNum(value) || min > max) return missing;
-  if (min === max) return colors[0]!;
+  if (min === max) return colors[colors.length - 1]!;
   const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const idx = Math.min(colors.length - 1, Math.floor(ratio * colors.length));
   return colors[idx]!;
@@ -316,7 +317,11 @@ export const mapSeriesCompiler: SeriesCompiler = {
     const projection: GeoProjection = spec.projection ?? 'equirectangular';
     const legend = spec.legend ?? 'bottom';
     const rows = table.rows as readonly MapRow[];
-    const colors = theme.hasPalette ? theme.palette : DEFAULT_MAP_PALETTE;
+    const colors = theme.hasPalette
+      ? theme.palette
+      : isDarkBg(theme.background)
+        ? DARK_MAP_PALETTE
+        : DEFAULT_MAP_PALETTE;
     if (colors.length < 2) invalidOption('Map needs at least two colors', 'theme.palette');
     const missing = theme.tokens['border'] ?? '#e2e8f0';
     const userStyle = resolveStyleColors(s.style, theme, `series[${seriesIndex}].style`);
@@ -396,16 +401,17 @@ export const mapSeriesCompiler: SeriesCompiler = {
 
       if (!hitPolygons.length) continue;
 
+      const featFill = userStyle.fill ?? fill;
       nodes.push({
         kind: 'path',
         id: `feature-${i}`,
         d,
         hitPolygons,
         style: {
-          fill,
-          stroke: theme.background,
-          strokeWidth: 1,
           ...userStyle,
+          fill: featFill,
+          stroke: userStyle.stroke ?? theme.background,
+          strokeWidth: userStyle.strokeWidth ?? 1,
         },
         ref: nodeRef(i),
       });
@@ -418,7 +424,7 @@ export const mapSeriesCompiler: SeriesCompiler = {
         key: table.keyed ? table.keys[i]! : row.id,
         x: cx,
         y: cy,
-        color: fill,
+        color: featFill,
         kind: 'rect',
         value: row.value,
       });
@@ -461,7 +467,7 @@ export const mapSeriesCompiler: SeriesCompiler = {
       if (minVal > maxVal) {
         label('No data', center);
       } else {
-        const ramp = minVal === maxVal ? [colors[0]!] : colors;
+        const ramp = minVal === maxVal ? [colors[colors.length - 1]!] : colors;
         const lo = String(minVal);
         const hi = minVal === maxVal ? '' : String(maxVal);
         const width = (t: string) => measurer.measure(t, LABEL_FONT).width;

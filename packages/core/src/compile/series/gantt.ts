@@ -22,7 +22,14 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
+import {
+  checkBarPieStyle,
+  contrastText,
+  LABEL_FONT,
+  middleTextNode,
+  pushGroupLegend,
+  truncateLabel,
+} from './helpers.js';
 
 const GANTT_TASK_KEYS = /* @__PURE__ */ words('id name start end progress group dependsOn');
 const GANTT_STYLE_SCHEMA: ObjectSchema = {
@@ -151,9 +158,14 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix gantt with other series',
     checkStyle: /* @__PURE__ */ styleValidator(GANTT_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(GANTT_STYLE_SCHEMA),
+    checkStateStyle: checkBarPieStyle,
     traits: {
       valueHeader: 'Progress',
+      readValue: (_spec, table) => (i) => {
+        const row = table.rows[i] as GanttRow | undefined;
+        if (!row) return null;
+        return row.progress !== undefined ? row.progress : (row.endMs - row.startMs) / 86_400_000;
+      },
       formatCell: (_spec, table, index) => {
         const row = table.rows[index] as GanttRow | undefined;
         if (!row) return '—';
@@ -262,7 +274,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const padMs = span * 0.04;
     const borderColor = theme.tokens['border'] ?? '#cbd5e1';
     const textColor = theme.tokens['text'] ?? '#0f172a';
-    const showLegend = legendGroups.size > 1;
+    const showLegend = legendGroups.size > 1 && ctx.showLegend !== false;
     const legendH = showLegend ? 24 : 0;
     const headerH = 26;
     const bodyY = plot.y + headerH;
@@ -272,7 +284,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const trackX = plot.x + labelW;
     const trackW = Math.max(1, plot.width - labelW - rightPad);
     const slot = bodyH / rows.length;
-    const barH = Math.max(10, Math.min(userStyle.barHeight ?? 20, slot * 0.54));
+    const barH = Math.max(4, Math.min(userStyle.barHeight ?? 20, slot * 0.54));
     const diamondR = Math.max(6, Math.min(9, barH * 0.44));
     const scale = createTimeScale(
       [new Date(minMs - padMs), new Date(maxMs + padMs)],
@@ -429,7 +441,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
             Math.abs(i - srcIdx) === 1 ? (startY + endY) / 2 : target.cy - dir * slot * 0.5,
           );
           const outX = round(startX + stub);
-          const inX = round(tipX - lead);
+          const inX = round(Math.max(trackX + 2, tipX - lead));
           pts = [
             [startX, startY],
             [outX, startY],
@@ -513,6 +525,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
               height: round(barH),
               radius: round(Math.min(r, progW / 2)),
               style: { fill: progressFill ?? fill },
+              ref: nodeRef(i),
             });
           }
           nodes.push({
@@ -527,12 +540,19 @@ export const ganttSeriesCompiler: SeriesCompiler = {
           const pctLabel = `${Math.round(row.progress * 100)}%`;
           const pctW = measurer.measure(pctLabel, LABEL_FONT).width;
           const progW = row.progress > 0 ? Math.min(w, Math.max(2, w * row.progress)) : 0;
+          const progColor = progressFill ?? fill;
           const outX = round(x0 + w + 7);
           if (!outgoing.has(i) && outX + pctW <= rightLimit) {
             nodes.push(middleTextNode(pctLabel, outX, round(cy), theme.mutedText, 'start'));
           } else if (progW >= pctW + 8) {
             nodes.push(
-              middleTextNode(pctLabel, round(x0 + progW - 6), round(cy), '#ffffff', 'end'),
+              middleTextNode(
+                pctLabel,
+                round(x0 + progW - 6),
+                round(cy),
+                contrastText(progColor),
+                'end',
+              ),
             );
           } else if (w - progW >= pctW + 8) {
             nodes.push(middleTextNode(pctLabel, round(x0 + w - 6), round(cy), textColor, 'end'));
@@ -542,7 +562,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
                 pctLabel,
                 round(x0 + w / 2),
                 round(cy),
-                row.progress >= 0.5 ? '#ffffff' : textColor,
+                row.progress >= 0.5 ? contrastText(progColor) : textColor,
                 'middle',
               ),
             );
@@ -573,7 +593,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
       });
     });
 
-    if (showLegend) pushGroupLegend(nodes, legendGroups, plot, textColor, measurer);
+    pushGroupLegend(nodes, legendGroups, plot, textColor, measurer, showLegend);
 
     return {
       nodes,

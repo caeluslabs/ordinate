@@ -346,6 +346,7 @@ export function layoutChart(
     settings.enabled !== false &&
     series[0].type !== 'heatmap' &&
     series[0].type !== 'calendar' &&
+    series[0].type !== 'gantt' &&
     series[0].type !== 'map' &&
     series[0].type !== 'parallel' &&
     series[0].type !== 'network' &&
@@ -356,7 +357,7 @@ export function layoutChart(
     series[0].type !== 'streamgraph' &&
     series[0].type !== 'marimekko' &&
     series[0].type !== 'venn' &&
-    series[0].type !== 'contour'
+    !series.every((s) => s.type === 'contour')
   ) {
     const scope = legendScope(options);
     const items: string[] = [],

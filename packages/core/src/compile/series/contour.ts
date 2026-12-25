@@ -3,6 +3,7 @@ import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
   checkColor,
+  checkGraphicStyle,
   checkNumber,
   checkPositive,
   GRAPHIC_STYLE_SCHEMA,
@@ -18,7 +19,7 @@ import {
   type DatumAnchor,
   type SeriesCompiler,
 } from '../series-compiler.js';
-import { cartesianCompiler, cartesianCompose } from './helpers.js';
+import { cartesianCompiler, cartesianCompose, isDarkBg } from './helpers.js';
 import { quantiles, silvermanBandwidth } from './kde.js';
 
 const CONTOUR_ENCODE_KEYS = /* @__PURE__ */ words('x y');
@@ -33,8 +34,8 @@ const LIGHT_RAMP = [
   '#3b0764',
 ];
 const DARK_RAMP = [
-  '#2e1065',
-  '#5b21b6',
+  '#4c1d95',
+  '#6d28d9',
   '#a21caf',
   '#e11d48',
   '#f97316',
@@ -56,13 +57,6 @@ const CONTOUR_STYLE_SCHEMA: ObjectSchema = {
     return v;
   },
 };
-
-function isDarkBg(bg: string): boolean {
-  const m = /^#([0-9a-f]{6})$/i.exec(bg.trim());
-  if (!m) return false;
-  const n = parseInt(m[1]!, 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.5;
-}
 
 type Pt = readonly [number, number];
 
@@ -162,12 +156,13 @@ export const contourSeriesCompiler: SeriesCompiler = {
   type: 'contour',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis levels bandwidth'),
+    traits: { clipBounded: true },
     cartesian: true,
     encodeKeys: CONTOUR_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
     checkStyle: /* @__PURE__ */ styleValidator(CONTOUR_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(CONTOUR_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     validateRow(row, enc, prefix) {
       checkNumber(row[enc['x']!], prefix + enc['x']!);
       checkNumber(row[enc['y']!], prefix + enc['y']!);
@@ -298,6 +293,10 @@ export const contourSeriesCompiler: SeriesCompiler = {
       const threshold = maxD * ((l + 0.65) / (levels + 0.35));
       let fillD = '';
       let lineD = '';
+      const hitPolygons: number[][] = [];
+      let anchorX = peakX;
+      let anchorY = peakY;
+      let hasAnchor = false;
       for (let gy = 0; gy < gridN; gy++) {
         const y0 = plot.y + gy * cellH;
         const y1 = y0 + cellH;
@@ -318,7 +317,23 @@ export const contourSeriesCompiler: SeriesCompiler = {
             ],
             threshold,
           );
-          if (poly.length >= 3) fillD += appendPoly(poly);
+          if (poly.length >= 3) {
+            fillD += appendPoly(poly);
+            const flat: number[] = [];
+            for (const p of poly) flat.push(round(p[0]), round(p[1]));
+            hitPolygons.push(flat);
+            if (!hasAnchor) {
+              let sx0 = 0;
+              let sy0 = 0;
+              for (const p of poly) {
+                sx0 += p[0];
+                sy0 += p[1];
+              }
+              anchorX = sx0 / poly.length;
+              anchorY = sy0 / poly.length;
+              hasAnchor = true;
+            }
+          }
           lineD += isoSegments(x0, y0, x1, y1, v00, v10, v11, v01, threshold);
         }
       }
@@ -328,6 +343,7 @@ export const contourSeriesCompiler: SeriesCompiler = {
           kind: 'path',
           id: `contour-fill-${l}`,
           d: fillD.trim(),
+          hitPolygons,
           style: { fill: color, stroke: color, strokeWidth: 0.4, opacity: 0.88 },
           ref: nodeRef(l),
         });
@@ -338,7 +354,7 @@ export const contourSeriesCompiler: SeriesCompiler = {
           id: `contour-iso-${l}`,
           d: lineD.trim(),
           style: {
-            stroke: ramp[Math.min(ramp.length - 1, l + 1)] ?? color,
+            stroke: pickColor(Math.min(levels - 1, l + 1)),
             strokeWidth: strokeW,
             opacity: 0.72,
           },
@@ -348,8 +364,8 @@ export const contourSeriesCompiler: SeriesCompiler = {
         seriesId: s.id,
         dataIndex: l,
         key: `level-${l + 1}`,
-        x: round(peakX),
-        y: round(peakY),
+        x: round(anchorX),
+        y: round(anchorY),
         color,
         kind: 'rect',
         value: round(threshold / ptsX.length),
@@ -369,14 +385,6 @@ export const contourSeriesCompiler: SeriesCompiler = {
       }
     }
 
-    const nodes: SceneNode[] = [
-      {
-        kind: 'group',
-        id: `contour-${s.id}`,
-        clip: { x: plot.x, y: plot.y, width: plot.width, height: plot.height },
-        children,
-      },
-    ];
-    return { nodes, anchors, meta: { seriesId: s.id, type: 'contour', states } };
+    return { nodes: children, anchors, meta: { seriesId: s.id, type: 'contour', states } };
   }),
 };

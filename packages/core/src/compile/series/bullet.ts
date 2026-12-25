@@ -25,11 +25,17 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
+import {
+  checkBarPieStyle,
+  isDarkBg,
+  LABEL_FONT,
+  middleTextNode,
+  truncateLabel,
+} from './helpers.js';
 
 const BULLET_ITEM_KEYS = /* @__PURE__ */ words('name value target ranges');
 const DEFAULT_LIGHT_RANGES = ['#cbd5e1', '#e2e8f0', '#f1f5f9'];
-const DEFAULT_DARK_RANGES = ['#475569', '#334155', '#1e293b'];
+const DEFAULT_DARK_RANGES = ['#475569', '#334155', '#273549'];
 
 const BULLET_STYLE_SCHEMA: ObjectSchema = {
   ...GRAPHIC_STYLE_SCHEMA,
@@ -77,16 +83,6 @@ function parseBulletData(input: unknown, path: string) {
   return { rows, rawData };
 }
 
-function isDarkColor(hex: string): boolean {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return false;
-  const n = parseInt(m[1]!, 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  return r * 0.299 + g * 0.587 + b * 0.114 < 128;
-}
-
 /** Registered Scene IR compiler for qualitative-range KPI `bullet` charts. */
 export const bulletSeriesCompiler: SeriesCompiler = {
   type: 'bullet',
@@ -94,9 +90,10 @@ export const bulletSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style orientation'),
     exclusiveMessage: 'Cannot mix bullet with other series',
     checkStyle: /* @__PURE__ */ styleValidator(BULLET_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(BULLET_STYLE_SCHEMA),
+    checkStateStyle: checkBarPieStyle,
     traits: {
       valueHeader: 'Value',
+      readValue: (_spec, table) => (i) => (table.rows[i] as BulletRow | undefined)?.value ?? null,
       formatCell: (_spec, table, index, fmt, format) => {
         const row = table.rows[index] as BulletRow | undefined;
         if (!row) return '—';
@@ -187,7 +184,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         : (theme.tokens['text'] ?? '#0f172a');
     const targetWidth = userStyle.targetWidth ?? 2.5;
     const radius = userStyle.borderRadius ?? 2;
-    const dark = isDarkColor(theme.background);
+    const dark = isDarkBg(theme.background);
     const defaultRanges = dark ? DEFAULT_DARK_RANGES : DEFAULT_LIGHT_RANGES;
     const rangePalette = userStyle.rangeColors?.length
       ? userStyle.rangeColors.map(
@@ -283,10 +280,10 @@ export const bulletSeriesCompiler: SeriesCompiler = {
           id: `bullet-${i}`,
           x: round(trackX),
           y: round(cy - barH / 2),
-          width: round(vw),
+          width: round(vw > 0 ? vw : 2),
           height: round(barH),
           radius,
-          style: { ...resolved, fill: rowFill },
+          style: { ...resolved, fill: rowFill, ...(vw === 0 && { opacity: 0 }) },
           ref: nodeRef(i),
         });
 
@@ -302,7 +299,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         if (perRow) {
           nodes.push(
             middleTextNode(
-              rightLabels[i]!,
+              truncateLabel(rightLabels[i]!, Math.max(12, rightPad - 10), LABEL_FONT, measurer),
               round(trackX + trackW + 10),
               cy,
               theme.mutedText,
@@ -379,16 +376,17 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         }
 
         const yVal = toY(row.value);
+        const barH = Math.max(0, baseY - yVal);
         const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
         nodes.push({
           kind: 'rect',
           id: `bullet-${i}`,
           x: round(cx - barW / 2),
-          y: yVal,
+          y: barH > 0 ? yVal : round(baseY - 2),
           width: round(barW),
-          height: round(Math.max(0, baseY - yVal)),
+          height: round(barH > 0 ? barH : 2),
           radius,
-          style: { ...resolved, fill: rowFill },
+          style: { ...resolved, fill: rowFill, ...(barH === 0 && { opacity: 0 }) },
           ref: nodeRef(i),
         });
 

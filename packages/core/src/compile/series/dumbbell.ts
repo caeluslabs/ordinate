@@ -4,6 +4,7 @@ import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkColor,
+  checkGraphicStyle,
   checkLabelCount,
   checkNumber,
   checkObj,
@@ -42,9 +43,10 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
   normalizer: /* @__PURE__ */ bandNormalizer('dumbbell', {
     encodeKeys: DUMBBELL_ENCODE_KEYS,
     checkStyle: /* @__PURE__ */ styleValidator(DUMBBELL_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(DUMBBELL_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,
+      clipBounded: true,
       acceptsLabels: true,
       valueHeader: 'Change',
       formatCell: (spec, table, index, fmt, format) => {
@@ -164,7 +166,7 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
           ).stroke ??
           theme.tokens['border'] ??
           '#94a3b8')
-        : (theme.tokens['border'] ?? '#94a3b8');
+        : theme.mutedText;
     const lineWidth = userStyle.lineWidth ?? 2.5;
     const dotR = userStyle.dotRadius ?? 5.5;
 
@@ -195,6 +197,7 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
           cy: horiz ? c : sPx,
           r: dotR,
           style: { fill: startFill, stroke: theme.background, strokeWidth: 1.5 },
+          ref: nodeRef(i),
         },
         {
           kind: 'circle',

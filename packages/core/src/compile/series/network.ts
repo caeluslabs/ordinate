@@ -5,6 +5,7 @@ import {
   checkArray,
   checkColor,
   checkEnum,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkPositive,
@@ -176,9 +177,13 @@ export const networkSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style layout'),
     exclusiveMessage: 'Cannot mix network with other series',
     checkStyle: /* @__PURE__ */ styleValidator(NETWORK_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(NETWORK_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       valueHeader: 'Degree',
+      readValue: (_spec, table) => (i) => {
+        const row = table.rows[i] as NetNodeRow | undefined;
+        return row ? row.value || row.degree : null;
+      },
       formatCell: (_spec, table, index) => {
         const row = table.rows[index] as NetNodeRow | undefined;
         return row ? String(row.value || row.degree) : '—';
@@ -271,14 +276,14 @@ export const networkSeriesCompiler: SeriesCompiler = {
       if (r.value > maxVal) maxVal = r.value;
       if (r.degree > maxDeg) maxDeg = r.degree;
     });
-    const showLegend = legendGroups.size > 1;
-    const legendH = showLegend ? 24 : 0;
+    const showLegend = legendGroups.size > 1 && ctx.showLegend !== false;
+    const legendH = showLegend ? 28 : 0;
     const padX = 28;
     const padY = 18;
     const innerX = plot.x + padX;
     const innerY = plot.y + padY;
     const innerW = Math.max(1, plot.width - padX * 2);
-    const innerH = Math.max(1, plot.height - padY * 2 - legendH);
+    const innerH = Math.max(1, plot.height - padY * 2 - legendH - (showLegend ? 10 : 0));
 
     const xs = new Float64Array(rows.length);
     const ys = new Float64Array(rows.length);
@@ -324,10 +329,18 @@ export const networkSeriesCompiler: SeriesCompiler = {
     for (const l of links) if (l.value > maxLink) maxLink = l.value;
     links.forEach((l, li) => {
       const sw = round(linkWidth * (0.65 + (l.value / maxLink) * 1.35));
+      const x0 = xs[l.source]!;
+      const y0 = ys[l.source]!;
+      const x1 = xs[l.target]!;
+      const y1 = ys[l.target]!;
+      const d =
+        l.source === l.target
+          ? `M ${x0} ${y0} C ${x0 - 22} ${y0 - 28} ${x0 + 22} ${y0 - 28} ${x0} ${y0}`
+          : `M ${x0} ${y0} L ${x1} ${y1}`;
       nodes.push({
         kind: 'path',
         id: `link-${li}`,
-        d: `M ${xs[l.source]!} ${ys[l.source]!} L ${xs[l.target]!} ${ys[l.target]!}`,
+        d,
         style: { stroke: linkColor, strokeWidth: sw, opacity: 0.72 },
       });
     });
@@ -345,7 +358,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
         cx: xs[i]!,
         cy: ys[i]!,
         r,
-        style: { fill, stroke: theme.background, strokeWidth: 2 },
+        style: { stroke: theme.background, strokeWidth: 2, ...resolved, fill },
         ref: nodeRef(i),
       });
       anchors.push({
@@ -366,7 +379,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
       }
     });
 
-    if (showLegend) pushGroupLegend(nodes, legendGroups, plot, textColor, measurer);
+    pushGroupLegend(nodes, legendGroups, plot, textColor, measurer, showLegend);
 
     return { nodes, anchors, meta: { seriesId: s.id, type: 'network', states } };
   },

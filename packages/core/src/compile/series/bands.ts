@@ -27,7 +27,7 @@ export function bandNormalizer(
   options: Omit<SeriesNormalizer, 'extraKeys'>,
 ): SeriesNormalizer {
   const keys =
-    type === 'candlestick'
+    type === 'candlestick' || type === 'ohlc'
       ? ''
       : type === 'bar'
         ? ' orientation stack stackMode'
@@ -64,6 +64,7 @@ function parseBand(
   if (
     type === 'boxplot' ||
     type === 'candlestick' ||
+    type === 'ohlc' ||
     type === 'errorBar' ||
     type === 'violin' ||
     type === 'dumbbell'
@@ -75,11 +76,13 @@ function parseBand(
             ? 'Boxplot'
             : type === 'candlestick'
               ? 'Candlestick'
-              : type === 'errorBar'
-                ? 'Error bar'
-                : type === 'violin'
-                  ? 'Violin'
-                  : 'Dumbbell'
+              : type === 'ohlc'
+                ? 'OHLC'
+                : type === 'errorBar'
+                  ? 'Error bar'
+                  : type === 'violin'
+                    ? 'Violin'
+                    : 'Dumbbell'
         } values require linear or log axes`,
         `axes.${valueAxis}.type`,
       );
@@ -90,7 +93,7 @@ function parseBand(
     const key = `${orientation}:${axis!.x}:${axis!.y}`;
     groups.set(key, (groups.get(key) ?? 0) + 1);
   }
-  if (type === 'candlestick') return {};
+  if (type === 'candlestick' || type === 'ohlc') return {};
   return {
     specFields: { orientation },
     ...(type === 'bar' &&
@@ -146,7 +149,7 @@ export function bandSlot(
     axis.kind === 'band'
       ? axis.scale.bandwidth
       : spacing
-        ? spacing(axis, read, len, span, series.type === 'candlestick')
+        ? spacing(axis, read, len, span, series.type === 'candlestick' || series.type === 'ohlc')
         : Math.max(4, (span / Math.max(1, len)) * 0.65);
   const dodge =
     'stack' in series.spec && series.spec.stack

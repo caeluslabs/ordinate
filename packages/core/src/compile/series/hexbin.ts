@@ -3,6 +3,7 @@ import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
   checkColor,
+  checkGraphicStyle,
   checkNumber,
   checkPositive,
   GRAPHIC_STYLE_SCHEMA,
@@ -18,11 +19,11 @@ import {
   type DatumAnchor,
   type SeriesCompiler,
 } from '../series-compiler.js';
-import { cartesianCompiler, cartesianCompose } from './helpers.js';
+import { cartesianCompiler, cartesianCompose, isDarkBg } from './helpers.js';
 
 const HEXBIN_ENCODE_KEYS = /* @__PURE__ */ words('x y');
 const LIGHT_RAMP = ['#fef3c7', '#86efac', '#2dd4bf', '#38bdf8', '#3b82f6', '#4338ca'];
-const DARK_RAMP = ['#1e1b4b', '#3730a3', '#0284c7', '#14b8a6', '#4ade80', '#fde047'];
+const DARK_RAMP = ['#312e81', '#4338ca', '#0284c7', '#14b8a6', '#4ade80', '#fde047'];
 const SQRT3 = Math.sqrt(3);
 const HEXBIN_STYLE_SCHEMA: ObjectSchema = {
   ...GRAPHIC_STYLE_SCHEMA,
@@ -33,13 +34,6 @@ const HEXBIN_STYLE_SCHEMA: ObjectSchema = {
     return v.map((c, i) => checkColor(c, `${p}[${i}]`));
   },
 };
-
-function isDarkBg(bg: string): boolean {
-  const m = /^#([0-9a-f]{6})$/i.exec(bg.trim());
-  if (!m) return false;
-  const n = parseInt(m[1]!, 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.5;
-}
 
 function cubeRound(qf: number, rf: number): readonly [number, number] {
   const sf = -qf - rf;
@@ -59,12 +53,13 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
   type: 'hexbin',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis radius'),
+    traits: { clipBounded: true },
     cartesian: true,
     encodeKeys: HEXBIN_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
     checkStyle: /* @__PURE__ */ styleValidator(HEXBIN_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(HEXBIN_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     validateRow(row, enc, prefix) {
       checkNumber(row[enc['x']!], prefix + enc['x']!);
       checkNumber(row[enc['y']!], prefix + enc['y']!);
@@ -161,8 +156,8 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
         seriesId: s.id,
         dataIndex: idx,
         key: `${bin.q}:${bin.r}`,
-        x: round(cx),
-        y: round(cy),
+        x: round(Math.max(plot.x, Math.min(plot.x + plot.width, cx))),
+        y: round(Math.max(plot.y, Math.min(plot.y + plot.height, cy))),
         color: fill,
         kind: 'circle',
         value: bin.count,

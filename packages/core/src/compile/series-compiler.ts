@@ -133,6 +133,7 @@ export interface SeriesCompilerContext {
   readonly measurer: TextMeasurer;
   readonly scales: ReadonlyMap<string, BuiltAxisScale>;
   readonly hidden?: ReadonlySet<string>;
+  readonly showLegend?: boolean;
   readonly nodeRef: (dataIndex: number) => NodeRef;
   readonly encodeColor: (row: DataRow, field: string | undefined, fallback: string) => string;
   readonly paletteColor: (index: number) => string;

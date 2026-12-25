@@ -5,6 +5,7 @@ import {
   checkArray,
   checkBool,
   checkColor,
+  checkGraphicStyle,
   checkLabelCount,
   checkPositive,
   GRAPHIC_STYLE_SCHEMA,
@@ -51,9 +52,10 @@ export const violinSeriesCompiler: SeriesCompiler = {
   type: 'violin',
   normalizer: /* @__PURE__ */ bandNormalizer('violin', {
     checkStyle: /* @__PURE__ */ styleValidator(VIOLIN_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(VIOLIN_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,
+      clipBounded: true,
       acceptsLabels: true,
       valueHeader: 'Median',
       formatCell: (_spec, table, index, fmt, format) => {
@@ -63,8 +65,13 @@ export const violinSeriesCompiler: SeriesCompiler = {
     },
     extraDomainFields: (_spec, isValue) => (isValue ? ['__lo', '__hi'] : []),
     parseSource(ctx) {
-      const { raw, path, labels, readArray, parsed } = ctx;
+      const { raw, path, labels, readArray, parsed, axes, axis } = ctx;
+      if (raw['encode'] !== undefined) {
+        invalidOption("'encode' is not supported on 'violin' series", joinPath(path, 'encode'));
+      }
       const horiz = parsed.specFields?.['orientation'] === 'horizontal';
+      const valAxis = horiz ? axis?.x : axis?.y;
+      const positiveOnly = valAxis !== undefined && axes[valAxis]?.type === 'log';
       const bandwidth =
         raw['bandwidth'] === undefined
           ? undefined
@@ -77,7 +84,7 @@ export const violinSeriesCompiler: SeriesCompiler = {
         const samples = checkArray(el, itemPath);
         const sorted = sortedFinite(samples, itemPath);
         const q = quantiles(sorted);
-        const kde = gaussianKde(sorted, bandwidth, 40, 1.5);
+        const kde = gaussianKde(sorted, bandwidth, 40, 1.5, positiveOnly);
         return {
           __cat: labels?.[i] ?? String(i + 1),
           __min: q.min,
@@ -146,23 +153,36 @@ export const violinSeriesCompiler: SeriesCompiler = {
 
       let forward = '';
       let backward = '';
+      const fwdPts: number[] = [];
+      const bwdPts: number[] = [];
       for (let k = 0; k < xs.length; k++) {
         const vp = mapCoord(valBuilt, xs[k]!);
         if (vp === undefined) continue;
         const w = round((ys[k]! / maxY) * halfW);
         const v = round(vp);
-        const ptPos = horiz ? `${v} ${round(c + w)}` : `${round(c + w)} ${v}`;
-        const ptNeg = horiz ? `${v} ${round(c - w)}` : `${round(c - w)} ${v}`;
+        const xp = horiz ? v : round(c + w);
+        const yp = horiz ? round(c + w) : v;
+        const xn = horiz ? v : round(c - w);
+        const yn = horiz ? round(c - w) : v;
+        fwdPts.push(xp, yp);
+        bwdPts.push(xn, yn);
+        const ptPos = `${xp} ${yp}`;
+        const ptNeg = `${xn} ${yn}`;
         forward += forward ? ` L ${ptPos}` : `M ${ptPos}`;
         backward = ` L ${ptNeg}` + backward;
       }
       if (!forward) continue;
-      const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
+      const ring = [...fwdPts];
+      for (let k = bwdPts.length - 2; k >= 0; k -= 2) ring.push(bwdPts[k]!, bwdPts[k + 1]!);
+      const rowFill =
+        resolved.fill ??
+        (s.color !== undefined || ctx.stackContext.series.length > 1 ? baseColor : paletteColor(i));
       const rowStroke = resolved.stroke ?? rowFill;
       nodes.push({
         kind: 'path',
         id: `violin-${i}`,
         d: `${forward}${backward} Z`,
+        hitPolygons: [ring],
         style: {
           fill: rowFill,
           stroke: rowStroke,

@@ -104,7 +104,11 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     case 'numeric': {
       const { values, labels } = source;
       const catF =
-        series.type === 'pie' || series.type === 'funnel' || series.type === 'polarBar'
+        series.type === 'pie' ||
+        series.type === 'funnel' ||
+        series.type === 'polarBar' ||
+        series.type === 'radialBar' ||
+        series.type === 'waffle'
           ? '__name'
           : '__category';
       const hm = series.type === 'heatmap';

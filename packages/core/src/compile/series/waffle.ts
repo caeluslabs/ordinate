@@ -21,7 +21,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { pushGroupLegend } from './helpers.js';
+import { checkBarPieStyle, pushGroupLegend } from './helpers.js';
 
 const ENCODE_KEYS = ['name', 'value', 'color'] as const;
 const WAFFLE_STYLE_SCHEMA: ObjectSchema = {
@@ -65,7 +65,7 @@ export const waffleSeriesCompiler: SeriesCompiler = {
     numericEncode: { name: '__name', value: '__value' },
     traits: { acceptsLabels: true },
     checkStyle: /* @__PURE__ */ styleValidator(WAFFLE_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(WAFFLE_STYLE_SCHEMA),
+    checkStateStyle: checkBarPieStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'waffle')) {
         if (input['axes'] !== undefined) invalidOption('waffle does not support axes', 'axes');
@@ -156,7 +156,7 @@ export const waffleSeriesCompiler: SeriesCompiler = {
     const counts = apportion(values, totalCells);
     const userStyle = (s.style ?? {}) as WaffleStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${idx}].style`);
-    const gap = userStyle.gap ?? 3;
+    const rawGap = userStyle.gap ?? 3;
     const radius = userStyle.borderRadius ?? 3;
     const emptyColor =
       userStyle.emptyColor !== undefined
@@ -169,12 +169,14 @@ export const waffleSeriesCompiler: SeriesCompiler = {
           '#e2e8f0')
         : (theme.tokens['border'] ?? '#e2e8f0');
 
-    const legendH = 26;
+    const showLegend = table.rows.length > 1 && ctx.showLegend !== false;
+    const legendH = showLegend ? 26 : 0;
     const availW = Math.max(1, plot.width - 16);
     const availH = Math.max(1, plot.height - legendH - 8);
+    const gap = Math.min(rawGap, Math.floor(Math.min(availW / gridCols, availH / gridRows) * 0.25));
     const cellW = (availW - gap * (gridCols - 1)) / gridCols;
     const cellH = (availH - gap * (gridRows - 1)) / gridRows;
-    const cell = Math.max(2, Math.min(cellW, cellH));
+    const cell = Math.max(0.5, Math.min(cellW, cellH));
     const totalW = cell * gridCols + gap * (gridCols - 1);
     const totalH = cell * gridRows + gap * (gridRows - 1);
     const startX = plot.x + (plot.width - totalW) / 2;
@@ -259,7 +261,14 @@ export const waffleSeriesCompiler: SeriesCompiler = {
         });
       }
     }
-    pushGroupLegend(nodes, legendMap, plot, theme.tokens['text'] ?? '#0f172a', measurer);
+    pushGroupLegend(
+      nodes,
+      legendMap,
+      plot,
+      theme.tokens['text'] ?? '#0f172a',
+      measurer,
+      showLegend,
+    );
     return { nodes, anchors, meta: { seriesId: s.id, type: 'waffle', states } };
   },
 };

@@ -8,6 +8,7 @@ import type { AnyRow } from '../../normalize/types.js';
 import {
   checkCategory,
   checkColor,
+  checkGraphicStyle,
   checkNumber,
   checkPositive,
   styleValidator,
@@ -219,7 +220,7 @@ export const ohlcSeriesCompiler: SeriesCompiler = {
       formatCell: /* @__PURE__ */ summaryCell('ohlc', CANDLESTICK_ENCODE_KEYS, 'O H L C'),
     },
     checkStyle: /* @__PURE__ */ styleValidator(OHLC_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(OHLC_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'ohlc' ? [spec.encode.low, spec.encode.high] : [],
     parseSource(ctx) {
@@ -310,27 +311,22 @@ export const ohlcSeriesCompiler: SeriesCompiler = {
       const cx = round(rx + bodyWidth / 2);
       const color = close >= open ? risingColor : fallingColor;
       const d = `M ${cx} ${round(yHigh)} L ${cx} ${round(yLow)} M ${round(cx - tick)} ${round(yOpen)} L ${cx} ${round(yOpen)} M ${cx} ${round(yClose)} L ${round(cx + tick)} ${round(yClose)}`;
-      nodes.push(
-        {
-          kind: 'path',
-          id: `ohlc-${i}`,
-          d,
-          style: {
-            stroke: color,
-            strokeWidth: lineWidth,
-            ...(rawStyle?.opacity !== undefined && { opacity: rawStyle.opacity }),
-          },
+      const x0 = round(cx - tick - 1);
+      const x1 = round(cx + tick + 1);
+      const y0 = round(Math.min(yHigh, yLow));
+      const y1 = round(Math.max(y0 + 4, Math.max(yHigh, yLow)));
+      nodes.push({
+        kind: 'path',
+        id: `ohlc-${i}`,
+        d,
+        hitPolygons: [[x0, y0, x1, y0, x1, y1, x0, y1]],
+        style: {
+          stroke: color,
+          strokeWidth: lineWidth,
+          ...(rawStyle?.opacity !== undefined && { opacity: rawStyle.opacity }),
         },
-        {
-          kind: 'rect',
-          x: round(cx - tick - 1),
-          y: round(Math.min(yHigh, yLow)),
-          width: round(tick * 2 + 2),
-          height: round(Math.max(4, Math.abs(yLow - yHigh))),
-          style: { fill: color, opacity: 0 },
-          ref: nodeRef(i),
-        },
-      );
+        ref: nodeRef(i),
+      });
       anchors.push({
         seriesId: s.id,
         dataIndex: i,

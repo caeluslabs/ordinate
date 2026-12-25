@@ -7,7 +7,7 @@ import { Chart as BuiltinChart } from '../../entries/builtin-chart.js';
 import { renderToSVG } from '../../entries/server.js';
 import { normalizeOptions } from '../../normalize/normalize.js';
 import { hitTest } from '../../scene/hit-test.js';
-import type { ArcNode, GroupNode, RectNode, Scene } from '../../scene/types.js';
+import type { ArcNode, GroupNode, PathNode, Scene } from '../../scene/types.js';
 import { createApproximateMeasurer } from '../../text/measurer.js';
 
 function makeEnv(width = 480, height = 320) {
@@ -135,11 +135,18 @@ describe('funnel and polarBar series', () => {
     await chart.flush();
     const clicks: DataEvent<never>[] = [];
     chart.on('click', (e) => clicks.push(e));
-    const hitRect = seriesGroup(env.getScene()).children.find(
-      (n): n is RectNode => n.kind === 'rect' && n.ref?.dataIndex === 1,
+    const hitPath = seriesGroup(env.getScene()).children.find(
+      (n): n is PathNode => n.kind === 'path' && n.ref?.dataIndex === 1,
     )!;
-    const hx = hitRect.x + hitRect.width / 2;
-    const hy = hitRect.y + hitRect.height / 2;
+    const poly = hitPath.hitPolygons![0]!;
+    let hx = 0;
+    let hy = 0;
+    for (let i = 0; i < poly.length; i += 2) {
+      hx += poly[i]!;
+      hy += poly[i + 1]!;
+    }
+    hx /= poly.length / 2;
+    hy /= poly.length / 2;
     env.move(hx, hy);
     expect(env.setTooltip).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -168,7 +175,7 @@ describe('funnel and polarBar series', () => {
     expect(svg.match(/<path /g)).toHaveLength(3);
     expect(svg.match(/<circle /g)).toHaveLength(2);
     expect(svg).toContain('>North<');
-    expect(svg).not.toContain('>South<');
+    expect(svg).toContain('>South<');
     expect(svg).not.toMatch(/NaN|Infinity/);
 
     const env = makeEnv(400, 320);

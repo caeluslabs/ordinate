@@ -36,17 +36,25 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     157,943 B |     157,943 B |    610,881 B |        158,976 B |            1,033 B |
-| `dist/core.js`       |      57,377 B |      58,397 B |    213,061 B |         58,880 B |              483 B |
-| `dist/series.js`     |      78,238 B |      78,238 B |    321,739 B |         79,360 B |            1,122 B |
-| `dist/components.js` |      32,009 B |      32,130 B |    111,297 B |         33,024 B |              894 B |
+| `dist/index.js`      |     161,035 B |     161,035 B |    622,434 B |        162,048 B |            1,013 B |
+| `dist/core.js`       |      57,377 B |      58,603 B |    213,728 B |         58,880 B |              277 B |
+| `dist/series.js`     |      81,089 B |      81,089 B |    332,451 B |         82,176 B |            1,087 B |
+| `dist/components.js` |      32,009 B |      32,227 B |    111,572 B |         33,024 B |              797 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,272 B |          9,728 B |               86 B |
 | `dist/webgl.js`      |       9,008 B |       9,704 B |     30,071 B |         10,240 B |              536 B |
-| `dist/geo.js`        |      11,153 B |      11,492 B |     37,164 B |         13,312 B |            1,820 B |
-| `dist/all.js`        |     157,945 B |     157,945 B |    610,893 B |        158,976 B |            1,031 B |
-| `dist/server.js`     |     109,218 B |     109,218 B |    432,230 B |        110,336 B |            1,118 B |
-| `dist/react.js`      |     158,983 B |     158,983 B |    615,312 B |        160,000 B |            1,017 B |
-| `dist/internal.js`   |     160,387 B |     160,387 B |    620,147 B |        161,536 B |            1,149 B |
+| `dist/geo.js`        |      11,153 B |      11,880 B |     38,596 B |         13,312 B |            1,432 B |
+| `dist/all.js`        |     161,037 B |     161,037 B |    622,446 B |        162,048 B |            1,011 B |
+| `dist/server.js`     |     112,216 B |     112,216 B |    443,508 B |        113,408 B |            1,192 B |
+| `dist/react.js`      |     162,083 B |     162,083 B |    626,865 B |        163,072 B |              989 B |
+| `dist/internal.js`   |     163,475 B |     163,475 B |    631,700 B |        164,608 B |            1,133 B |
+
+### PR justification for 41-chart visual and functional consistency audit
+
+Compared with `0e4723e` on the same locked toolchain (macOS arm64, Node v22.23.5, esbuild 0.28.2, gzip level 9), fixing visual, dark-theme, contrast, hit-testing (`hitPolygons`), tooltip/ARIA channel, validation (`checkStateStyle` across 18 newer series), `log` KDE, `legend: false`, and edge-case bugs across 28 series files updates only the 6 full-bundle entries and minified `root` consumer (+2,354 to +3,100 B gzip; Priority 4 will optimize bundle size and ratchet baselines back down):
+
+- **Full-bundle entries (`size-budget.json` & `size-policy.json`):** `dist/index.js` `157,943 → 161,035 B` (+3,092 B, ceiling `162,048 B`), `dist/series.js` `78,238 → 81,089 B` (+2,851 B, ceiling `82,176 B`), `dist/all.js` `157,945 → 161,037 B` (+3,092 B, ceiling `162,048 B`), `dist/server.js` `109,218 → 112,216 B` (+2,998 B, ceiling `113,408 B`), `dist/react.js` `158,983 → 162,083 B` (+3,100 B, ceiling `163,072 B`), and `dist/internal.js` `160,387 → 163,475 B` (+3,088 B, ceiling `164,608 B`).
+- **Minified `root` & standalone (`size-policy.json` & `build-standalone.mjs`):** `root` `113,814 → 116,168 B` (+2,354 B, ceiling `117,248 B`); standalone Zopfli gzip `105,032 → 107,290 B` (+2,258 B, ceiling `108,544 B`, Brotli `93,288 B`).
+- **Unchanged modular entries & consumers:** `dist/core.js` (`58,603 / 58,880 B`), `dist/components.js` (`32,227 / 33,024 B`), `dist/renderers.js` (`9,642 / 9,728 B`), `dist/webgl.js` (`9,704 / 10,240 B`), `dist/geo.js` (`11,880 / 13,312 B`), and all 5 modular Canvas consumers (`bar-canvas`, `line-canvas`, `bar-canvas-tooltip`, `bar-canvas-a11y`, `bar-canvas-components`) stay within existing ceilings with unchanged baselines, zero runtime dependencies added, and 40×40 tree-shaking isolation passing.
 
 ### PR justification for Phase 4 specialized visualizations
 
@@ -294,6 +302,8 @@ Use pre-change Components as its baseline. The other four exceed the cumulative 
 With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional registration reduces that increase to 433 B. Line + Canvas grows by 429 B. Distribution checks verify that both the gesture handler and viewport calculation drop out of unrelated modular builds. All modular consumer baselines and limits stay fixed.
 
 ## Implemented
+
+- **41-chart visual & functional consistency audit (Priority 1):** Audited all 40 built-in series plus `@caelushq/ordinate/geo` (`map`) across light and dark themes, hit-testing, tooltips/ARIA, exports, and validation. Closed all 18 `checkStateStyle` `$token` validation bypasses; added direct `hitPolygons` hit-testing for `streamgraph`, `violin`, `funnel`, `contour`, `ohlc`, `parallel`, and `venn` intersections; moved `contour` clipping onto its series group so interaction states apply directly; added Sankey selection/dimmed state support, `density` profile styling, and `parallel` stroke selection; fixed `numeric` shorthand category names (`radialBar`, `waffle`), `channels()` for `bullet`/`gantt`/`timeline`, `streamgraph` numeric total `encode.y`, `marimekko` segment tooltips/ARIA, `parallel` dimension summaries & tick formatting, `tooltip` `'auto'` mode for `hexbin`/`contour`/`density`, `a11y` `chartKindLabel` & `dataTable` headers, `ohlc` guards in `bands.ts`, and `log` KDE clamping in `kde.ts`; added shared `isDarkBg`/`contrastText` helpers with dark-theme ramps (`heatmap`, `calendar`, `map`, `bullet`, `hexbin`, `contour`, `radialBar`), contrast-aware inline labels (`gantt`, `pack`, `icicle`, `streamgraph`, `marimekko`), single-leaf `pack` fill, `legend: false` clamping in `pushGroupLegend`, duplicate-legend fix for `gantt`, `gauge` center text precision/fit, `polarBar` zero-value perimeter labels, `network` self-loops, `chord` symmetric totals & `padAngle` clamp, `timeline` same-date offset, `waffle` gap scaling, `pie` legend fill sync, `dumbbell` stem contrast & dual-dot `ref`, and expanded `all-series-audit.test.ts` to all 41 chart types.
 
 - Numeric line tuples use validated coordinate columns. Line compilation samples projected columns before building paths, and theme or palette patches reuse built-in line geometry. Layout and data changes invalidate the cache. Full-resolution exports bypass it.
 - The Browser performance workflow runs on pushes to main and on manual dispatch to track main branch history for the 1M headless and Canvas workloads and gzip sizes for 30 package consumer fixtures. [Reading the reports](BENCHMARKS.md#reading-the-performance-history)

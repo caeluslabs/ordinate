@@ -103,13 +103,15 @@ export const pieSeriesCompiler: SeriesCompiler = {
     let visibleSlices = 0;
     const legendColors: Array<readonly [string, string]> = [];
 
+    const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
     table.rows.forEach((r, i) => {
       const sliceId = pieLegendId(s.id, table.keys[i] ?? i);
-      const sc = colorField
+      const base = colorField
         ? encodeColor(r, colorField, paletteColor(i))
         : s.color
           ? baseColor
           : paletteColor(i);
+      const sc = colorField ? base : (explicitStyle.fill ?? base);
       legendColors.push([sliceId, sc]);
       if (hidden?.has(sliceId)) return;
       const v = r[valField];
@@ -120,10 +122,10 @@ export const pieSeriesCompiler: SeriesCompiler = {
     });
     if (total <= 0) return { nodes: [], anchors: [], legendColors };
 
-    const { geometry, midR } = polarGeometry(ctx, s.composition.coordinate);
+    const { geometry, midR, maxR } = polarGeometry(ctx, s.composition.coordinate);
+    if (maxR <= 0) return { nodes: [], anchors: [], legendColors };
     const { cx: rCx, cy: rCy } = geometry;
     const cornerRadius = s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
-    const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
 
     const nodes: SceneNode[] = [];
     const anchors: DatumAnchor[] = [];
@@ -135,7 +137,7 @@ export const pieSeriesCompiler: SeriesCompiler = {
       if (!isFiniteNum(v) || v <= 0) return;
       const sweep = (v / total) * TAU;
       const mid = angle + sweep / 2;
-      const fill = colorField ? color : (explicitStyle.fill ?? color);
+      const fill = color;
       nodes.push({
         kind: 'arc',
         ...geometry,

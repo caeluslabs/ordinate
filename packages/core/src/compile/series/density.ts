@@ -1,13 +1,7 @@
 import type { LineStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import {
-  checkBool,
-  checkGraphicStyle,
-  checkPositive,
-  joinPath,
-  words,
-} from '../../normalize/validate.js';
+import { checkGraphicStyle, checkPositive, joinPath, words } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -15,7 +9,13 @@ import {
   type DatumAnchor,
   type SeriesCompiler,
 } from '../series-compiler.js';
-import { cartesianCompiler, cartesianCompose, linearBaseline } from './helpers.js';
+import {
+  cartesianCompiler,
+  cartesianCompose,
+  checkLineStyle,
+  linearBaseline,
+  normalizeArea,
+} from './helpers.js';
 import { gaussianKde, sortedFinite } from './kde.js';
 
 const DENSITY_ENCODE_KEYS = /* @__PURE__ */ words('value');
@@ -27,26 +27,28 @@ export const densitySeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style encode axis bandwidth area'),
     cartesian: true,
     encodeKeys: DENSITY_ENCODE_KEYS,
-    checkStyle: checkGraphicStyle,
+    checkStyle: checkLineStyle,
     checkStateStyle: checkGraphicStyle,
     traits: {
       includeZero: true,
       linearValue: true,
+      clipBounded: true,
       valueHeader: 'Density',
     },
+    parseSeries({ raw, path }) {
+      const area = normalizeArea(raw, path);
+      return {
+        area,
+        specFields: { area: area ? area.enabled : true },
+      };
+    },
     parseSource(ctx) {
-      const { raw, path, readArray, readRecords } = ctx;
+      const { raw, path, readArray, readRecords, axes, axis } = ctx;
       const bandwidth =
         raw['bandwidth'] === undefined
           ? undefined
           : checkPositive(raw['bandwidth'], joinPath(path, 'bandwidth'));
-      let area = true;
-      if (raw['area'] !== undefined) {
-        if (typeof raw['area'] === 'boolean')
-          area = checkBool(raw['area'], true, joinPath(path, 'area'));
-        else if (raw['area'] && typeof raw['area'] === 'object') area = true;
-        else invalidOption('Expected boolean or { style } for area', joinPath(path, 'area'));
-      }
+      const positiveOnly = axis?.x !== undefined && axes[axis.x]?.type === 'log';
       let values: readonly unknown[];
       let sourcePath: string;
       if (raw['encode'] !== undefined) {
@@ -62,15 +64,12 @@ export const densitySeriesCompiler: SeriesCompiler = {
         invalidOption('Density chart requires at least 2 observations', sourcePath);
       }
       const sorted = sortedFinite(values, sourcePath);
-      const kde = gaussianKde(sorted, bandwidth, 72, 2.2);
+      const kde = gaussianKde(sorted, bandwidth, 72, 2.2, positiveOnly);
       const rows = kde.xs.map((x, i) => ({ __x: x, __density: kde.ys[i]! }));
       return {
         source: { kind: 'records', rows, rawData: rows },
         encode: { x: '__x', y: '__density' },
-        specFields: {
-          area,
-          ...(bandwidth !== undefined && { bandwidth }),
-        },
+        ...(bandwidth !== undefined && { specFields: { bandwidth } }),
       };
     },
     compose(rawSpec) {
@@ -138,7 +137,7 @@ export const densitySeriesCompiler: SeriesCompiler = {
     if (areaEnabled) {
       nodes.push({
         kind: 'path',
-        id: 'density-area',
+        id: 'area-0',
         d: `${lineD} L ${lastX} ${basePx} L ${firstX} ${basePx} Z`,
         style: {
           fill: areaStyle?.fill ?? stroke,
@@ -148,11 +147,12 @@ export const densitySeriesCompiler: SeriesCompiler = {
     }
     nodes.push({
       kind: 'path',
-      id: 'density-line',
+      id: 'line-0',
       d: lineD,
       style: {
         stroke,
         strokeWidth,
+        ...(resolved.opacity !== undefined && { opacity: resolved.opacity }),
         ...(resolved.lineDash && { lineDash: resolved.lineDash }),
       },
       ref: nodeRef(0),

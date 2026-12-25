@@ -5,6 +5,7 @@ import {
   checkArray,
   checkCategory,
   checkEnum,
+  checkGraphicStyle,
   checkNumber,
   checkObj,
   checkString,
@@ -22,7 +23,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, pushGroupLegend } from './helpers.js';
+import { contrastText, LABEL_FONT, middleTextNode, pushGroupLegend } from './helpers.js';
 
 const DATA_KEYS = /* @__PURE__ */ words('labels series');
 const ITEM_KEYS = /* @__PURE__ */ words('name values');
@@ -36,6 +37,7 @@ const STREAM_STYLE_SCHEMA: ObjectSchema = {
 type StreamRow = {
   readonly name: string;
   readonly values: readonly number[];
+  readonly value: number;
   readonly labels: readonly string[];
 };
 
@@ -67,7 +69,7 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style offset'),
     exclusiveMessage: 'Cannot mix streamgraph with other series',
     checkStyle: /* @__PURE__ */ styleValidator(STREAM_STYLE_SCHEMA),
-    checkStateStyle: /* @__PURE__ */ styleValidator(STREAM_STYLE_SCHEMA),
+    checkStateStyle: checkGraphicStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'streamgraph')) {
         if (input['axes'] !== undefined) invalidOption('streamgraph does not support axes', 'axes');
@@ -103,12 +105,13 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
           );
         }
         const values = arr.map((v, j) => checkNumber(v, `${sp}.values[${j}]`, 0));
-        rows.push({ name, values, labels });
+        const value = values.reduce((a, b) => a + b, 0);
+        rows.push({ name, values, value, labels });
         rawData.push(isPlainObject(item) ? item : { name, values });
       }
       return {
         source: { kind: 'records', rows, rawData },
-        encode: { x: 'name', y: 'name' },
+        encode: { x: 'name', y: 'value' },
       };
     },
     parseSeries({ raw, path }) {
@@ -205,8 +208,9 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
     }
     const spanY = Math.max(1e-6, maxY - minY);
     const padY = spanY * 0.04;
+    const showLegend = m > 1 && ctx.showLegend !== false;
     const axisH = 22;
-    const legendH = m > 1 ? 24 : 0;
+    const legendH = showLegend ? 24 : 0;
     const innerX = plot.x + 12;
     const innerW = Math.max(1, plot.width - 24);
     const innerY = plot.y + 8;
@@ -229,11 +233,13 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
         style: { stroke: borderColor, strokeWidth: 1, opacity: 0.4 },
       });
       const tw = measurer.measure(labels[t]!, LABEL_FONT).width;
-      if (tx - lastTickX >= Math.max(40, tw + 12)) {
+      const anchor = t === 0 ? 'start' : t === n - 1 ? 'end' : 'middle';
+      const lx = anchor === 'start' ? tx : anchor === 'end' ? tx - tw : tx - tw / 2;
+      if (lx >= lastTickX) {
         nodes.push(
-          middleTextNode(labels[t]!, tx, round(innerY + innerH + 12), theme.mutedText, 'middle'),
+          middleTextNode(labels[t]!, tx, round(innerY + innerH + 12), theme.mutedText, anchor),
         );
-        lastTickX = tx;
+        lastTickX = lx + tw + 10;
       }
     }
 
@@ -265,20 +271,27 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
         sumVal += row.values[t]!;
       }
       const d = `${curve(topPts, 'M')} ${curve([...botPts].reverse(), 'L')} Z`;
+      const hitRing: number[] = [];
+      for (const [px, py] of topPts) hitRing.push(round(px), round(py));
+      for (let k = botPts.length - 1; k >= 0; k--)
+        hitRing.push(round(botPts[k]![0]), round(botPts[k]![1]));
       nodes.push({
         kind: 'path',
         id: `stream-${i}`,
         d,
+        hitPolygons: [hitRing],
         style: {
+          stroke: theme.background,
+          strokeWidth: 0.75,
           ...resolved,
           fill,
           opacity: resolved.opacity ?? 0.92,
-          stroke: theme.background,
-          strokeWidth: 0.75,
         },
         ref: nodeRef(i),
       });
-      const anchorX = round(xAt(bestT));
+      const anchorX = round(
+        bestT === 0 ? xAt(0) + 1 : bestT === n - 1 ? xAt(n - 1) - 1 : xAt(bestT),
+      );
       const anchorY = round((yAt(y1[i]![bestT]!) + yAt(y0[i]![bestT]!)) / 2);
       anchors.push({
         seriesId: s.id,
@@ -297,11 +310,12 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
         anchorX - tw / 2 >= innerX + 4 &&
         anchorX + tw / 2 <= innerX + innerW - 4
       ) {
-        streamLabels.push(middleTextNode(row.name, anchorX, anchorY, '#ffffff', 'middle'));
+        streamLabels.push(middleTextNode(row.name, anchorX, anchorY, contrastText(fill), 'middle'));
       }
     }
     for (const lbl of streamLabels) nodes.push(lbl);
-    if (legendMap.size > 1) pushGroupLegend(nodes, legendMap, plot, textColor, measurer);
+    if (legendMap.size > 1)
+      pushGroupLegend(nodes, legendMap, plot, textColor, measurer, showLegend);
     return { nodes, anchors, meta: { seriesId: s.id, type: 'streamgraph', states } };
   },
 };

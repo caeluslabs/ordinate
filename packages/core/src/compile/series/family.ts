@@ -18,7 +18,7 @@ import {
   type LinkHitTarget,
   type SeriesCompiler,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
+import { contrastText, LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
 
 type Family = 'treemap' | 'sunburst' | 'sankey' | 'tree' | 'pack' | 'icicle';
 type Vertex = {
@@ -433,10 +433,18 @@ export function familyCompiler(type: Family): SeriesCompiler {
               ? ny
               : ny - r - 9;
           const maxW = vertical
-            ? Math.max(48, spanW / Math.max(2, leafCount * 0.6))
+            ? Math.max(
+                32,
+                Math.min(
+                  spanW / Math.max(2, leafCount * 0.6),
+                  Math.min(nx - plot.x, plot.x + plot.width - nx) * 2 - 4,
+                ),
+              )
             : isLeaf
-              ? padR - 6
-              : padL + 20;
+              ? Math.max(16, padR - 6)
+              : i === 0
+                ? Math.max(16, padL - r - 8)
+                : Math.max(16, padL + 20);
           const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
           const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
           const rx = align === 'start' ? lx + tw / 2 : align === 'end' ? lx - tw / 2 : lx;
@@ -575,8 +583,9 @@ export function familyCompiler(type: Family): SeriesCompiler {
           const cy = absY[idx]!;
           const r = absR[idx]!;
           const isLeaf = !row.children.length;
+          const isContainerRoot = idx === 0 && !isLeaf;
           const bi = idx === 0 ? 0 : (branchIndex.get(branch[idx]!) ?? 0);
-          const fill = idx === 0 ? (theme.tokens['border'] ?? '#e2e8f0') : color(bi);
+          const fill = isContainerRoot ? (theme.tokens['border'] ?? '#e2e8f0') : color(bi);
           nodes.push({
             kind: 'circle',
             id: `pack-${idx}`,
@@ -584,17 +593,16 @@ export function familyCompiler(type: Family): SeriesCompiler {
             cy,
             r,
             ref: nodeRef(idx),
-            style:
-              idx === 0
-                ? {
-                    fill,
-                    opacity: 0.14,
-                    stroke: theme.tokens['border'] ?? '#cbd5e1',
-                    strokeWidth: 1,
-                  }
-                : isLeaf
-                  ? { fill, opacity: 0.86, stroke: theme.background, strokeWidth: 1.5, ...style }
-                  : { fill, opacity: 0.18, stroke: fill, strokeWidth: 1.25 },
+            style: isContainerRoot
+              ? {
+                  fill,
+                  opacity: 0.14,
+                  stroke: theme.tokens['border'] ?? '#cbd5e1',
+                  strokeWidth: 1,
+                }
+              : isLeaf
+                ? { fill, opacity: 0.86, stroke: theme.background, strokeWidth: 1.5, ...style }
+                : { fill, opacity: 0.18, stroke: fill, strokeWidth: 1.25 },
           });
           anchors.push({
             x: cx,
@@ -613,7 +621,7 @@ export function familyCompiler(type: Family): SeriesCompiler {
               const txt = truncateLabel(row.name, maxW, LABEL_FONT, ctx.measurer);
               const tw = ctx.measurer.measure(txt, LABEL_FONT).width + 4;
               if (txt && tw <= maxW + 6 && labelBox.reserve(cx, cy, tw)) {
-                texts.push(middleTextNode(txt, cx, cy, '#ffffff', 'middle'));
+                texts.push(middleTextNode(txt, cx, cy, contrastText(fill), 'middle'));
               }
             }
           } else if (!isLeaf && idx > 0 && r >= 30) {
@@ -689,7 +697,9 @@ export function familyCompiler(type: Family): SeriesCompiler {
                   txt,
                   x + w / 2,
                   y + h / 2,
-                  idx === 0 ? (theme.tokens['text'] ?? '#0f172a') : '#ffffff',
+                  idx === 0 || opacity < 0.65
+                    ? (theme.tokens['text'] ?? '#0f172a')
+                    : contrastText(style.fill ?? fill),
                   'middle',
                 ),
               );

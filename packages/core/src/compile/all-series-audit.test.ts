@@ -6,21 +6,30 @@ import { indexAria, toAriaHostState } from '../chart/a11y.js';
 import { indexTooltip, resolveTooltip } from '../chart/tooltip.js';
 import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
 import { BUILTIN_USABLES } from '../entries/default-plugin.js';
+import { map as mapSeries } from '../entries/geo.js';
 import * as seriesEntry from '../entries/series.js';
 import { prepareData } from '../data/engine.js';
 import { layoutChart } from '../layout/layout.js';
-import { normalizeOptions } from '../normalize/normalize.js';
+import { normalizeOptionsCore } from '../normalize/normalize-core.js';
 import { createRegistry } from '../registry/registry.js';
 import { hitTest } from '../scene/hit-test.js';
 import { indexPoints } from '../scene/point-hit.js';
 import { toSvg } from '../scene/to-svg.js';
 import type { Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
+import type { SeriesCompiler } from '../compile/series-compiler.js';
 import { applyInteractionStates, compileSceneCore, markStateKey } from './compile-scene-core.js';
 
 const measurer = createApproximateMeasurer();
 const builtinRegistry = createRegistry();
 builtinRegistry.use(BUILTIN_USABLES);
+builtinRegistry.use(mapSeries);
+BuiltinChart.use(mapSeries);
+const normalize = (opts: unknown) =>
+  normalizeOptionsCore(
+    opts,
+    (type) => builtinRegistry.require<SeriesCompiler>('series', type).normalizer!,
+  );
 
 function makeHeadlessChart(options: ChartOptions) {
   let lastScene: Scene | null = null;
@@ -640,20 +649,74 @@ const ALL_FIXTURES: ReadonlyArray<{
     },
     supportsColor: true,
   },
+  {
+    type: 'map',
+    options: {
+      type: 'map',
+      id: 's',
+      data: {
+        geo: {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              id: 'A',
+              properties: { name: 'Alpha' },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [
+                  [
+                    [-60, 10],
+                    [-10, 10],
+                    [-10, 50],
+                    [-60, 50],
+                    [-60, 10],
+                  ],
+                ],
+              },
+            },
+            {
+              type: 'Feature',
+              id: 'B',
+              properties: { name: 'Beta' },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [
+                  [
+                    [10, -30],
+                    [60, -30],
+                    [60, 20],
+                    [10, 20],
+                    [10, -30],
+                  ],
+                ],
+              },
+            },
+          ],
+        },
+        values: [
+          { id: 'A', value: 30 },
+          { id: 'B', value: 70 },
+        ],
+      },
+      animation: false,
+    },
+    supportsColor: true,
+  },
 ];
 
-describe('all 40 built-in chart types consistency audit', () => {
-  it('covers every series exported from @caelushq/ordinate/series', () => {
-    const exported = Object.keys(seriesEntry).sort();
+describe('all 41 built-in chart types consistency audit', () => {
+  it('covers every series exported from @caelushq/ordinate/series plus geo map', () => {
+    const exported = [...Object.keys(seriesEntry), 'map'].sort();
     const audited = ALL_FIXTURES.map((f) => f.type).sort();
     expect(audited).toEqual(exported);
-    expect(audited).toHaveLength(40);
+    expect(audited).toHaveLength(41);
   });
 
   it.each(ALL_FIXTURES)(
     '$type compiles, renders SVG, applies interaction states, builds tooltip/ARIA, and runs full Chart lifecycle',
     async ({ type, options }) => {
-      const canonical = normalizeOptions(options as never);
+      const canonical = normalize(options);
       const data = prepareData(canonical);
       const layout = layoutChart(canonical, data, { width: 480, height: 300, measurer });
       const compiled = compileSceneCore(canonical, data, {
@@ -856,4 +919,177 @@ describe('all 40 built-in chart types consistency audit', () => {
       chart.dispose();
     },
   );
+
+  it('fixes cross-chart hit testing, tooltips/ARIA, numeric shorthand, state validation, log KDE, and legend:false', async () => {
+    // 1. Direct hitTest succeeds on previously unhittable series (streamgraph, violin, funnel, contour, ohlc, parallel, venn intersection, map)
+    for (const type of [
+      'streamgraph',
+      'violin',
+      'funnel',
+      'contour',
+      'ohlc',
+      'parallel',
+      'venn',
+      'map',
+    ]) {
+      const fixture = ALL_FIXTURES.find((f) => f.type === type)!;
+      const canonical = normalize(fixture.options);
+      const data = prepareData(canonical);
+      const layout = layoutChart(canonical, data, { width: 480, height: 300, measurer });
+      const compiled = compileSceneCore(canonical, data, {
+        width: 480,
+        height: 300,
+        measurer,
+        layout,
+        registry: builtinRegistry,
+      });
+      let hitCount = 0;
+      for (let i = 0; i < compiled.anchors.count; i++) {
+        if (hitTest(compiled.scene, compiled.anchors.xs[i]!, compiled.anchors.ys[i]!)) hitCount++;
+      }
+      expect(hitCount, `${type} anchors should be directly hit-testable`).toBeGreaterThan(0);
+      if (type === 'streamgraph' || type === 'violin' || type === 'funnel' || type === 'ohlc') {
+        expect(hitCount, `${type} every anchor hit`).toBe(compiled.anchors.count);
+      }
+      if (type === 'venn') {
+        const lastIdx = compiled.anchors.count - 1;
+        const interHit = hitTest(
+          compiled.scene,
+          compiled.anchors.xs[lastIdx]!,
+          compiled.anchors.ys[lastIdx]!,
+        );
+        expect(interHit?.ref.dataIndex).toBe(lastIdx);
+      }
+    }
+
+    // 2. Meaningful tooltip/ARIA labels for bullet, gantt, timeline, streamgraph, marimekko, parallel
+    const checkAria = (opts: ChartOptions, expectSub: string) => {
+      const c = normalize(opts);
+      const d = prepareData(c);
+      const l = layoutChart(c, d, { width: 480, height: 300, measurer });
+      const comp = compileSceneCore(c, d, {
+        width: 480,
+        height: 300,
+        measurer,
+        layout: l,
+        registry: builtinRegistry,
+      });
+      const aria = indexAria(c, d, new Set(), comp.anchors, new Set(), comp.axisFormats);
+      expect(aria.itemAt(0)?.announcement).toContain(expectSub);
+    };
+    checkAria(
+      { type: 'bullet', data: [{ name: 'Revenue', value: 80, target: 90, ranges: [50, 100] }] },
+      'Revenue:',
+    );
+    checkAria(
+      {
+        type: 'gantt',
+        data: [{ id: 'a', name: 'Spec Phase', start: '2026-01-01', end: '2026-01-05' }],
+      },
+      'Spec Phase:',
+    );
+    checkAria(
+      { type: 'timeline', data: [{ id: 'e1', date: '2026-01-10', title: 'Alpha Launch' }] },
+      'Alpha Launch:',
+    );
+    checkAria(
+      {
+        type: 'streamgraph',
+        data: { labels: ['Q1', 'Q2'], series: [{ name: 'Stream', values: [12, 20] }] },
+      },
+      'Stream: 32',
+    );
+    checkAria(
+      {
+        type: 'marimekko',
+        data: [{ name: 'NA', segments: [{ name: 'Enterprise', value: 40 }] }],
+      },
+      'Enterprise:',
+    );
+    checkAria(
+      {
+        type: 'parallel',
+        dimensions: ['mpg', 'hp'],
+        data: [{ name: 'Car', values: { mpg: 32, hp: 180 } }],
+      },
+      'mpg: 32',
+    );
+
+    // 3. radialBar and waffle numeric shorthand with labels preserve category names
+    for (const type of ['radialBar', 'waffle'] as const) {
+      const c = normalize({ type, labels: ['Alpha', 'Beta'], data: [60, 40], animation: false });
+      const d = prepareData(c);
+      const l = layoutChart(c, d, { width: 480, height: 300, measurer });
+      const comp = compileSceneCore(c, d, {
+        width: 480,
+        height: 300,
+        measurer,
+        layout: l,
+        registry: builtinRegistry,
+      });
+      const svg = toSvg(comp.scene);
+      expect(svg).toContain('Alpha');
+      expect(svg).toContain('Beta');
+    }
+
+    // 4. Newer series reject series-specific keys & missing tokens inside states.*
+    expect(() =>
+      makeHeadlessChart({
+        type: 'bullet',
+        data: [{ name: 'A', value: 50, ranges: [100] }],
+        states: { hover: { targetColor: '$missing' } },
+      } as never),
+    ).toThrow(/unknown|invalid|targetColor/i);
+    expect(() =>
+      makeHeadlessChart({
+        type: 'ohlc',
+        data: [['Mon', 10, 15, 8, 13]],
+        states: { hover: { risingColor: '$missing' } },
+      } as never),
+    ).toThrow(/unknown|invalid|risingColor/i);
+    expect(() =>
+      makeHeadlessChart({
+        type: 'contour',
+        data: [
+          [1, 2],
+          [3, 4],
+        ],
+        states: { hover: { colorRange: ['$missing', '#000'] } },
+      } as never),
+    ).toThrow(/unknown|invalid|colorRange/i);
+
+    // 5. violin and density work cleanly on log axes with strictly positive observations
+    const vd = makeHeadlessChart({
+      type: 'density',
+      data: [1, 2, 3, 4, 5],
+      axes: { x: { type: 'log' } },
+      animation: false,
+    });
+    expect(await vd.chart.export('svg')).toContain('<path');
+    vd.chart.dispose();
+
+    const vv = makeHeadlessChart({
+      type: 'violin',
+      labels: ['A'],
+      data: [[1, 2, 3, 4, 5]],
+      axes: { y: { type: 'log' } },
+      animation: false,
+    });
+    expect(await vv.chart.export('svg')).toContain('<path');
+    vv.chart.dispose();
+
+    // 6. legend: false suppresses inline group legends
+    const ganttNoLeg = makeHeadlessChart({
+      type: 'gantt',
+      legend: false,
+      data: [
+        { id: 'a', name: 'A', start: '2026-01-01', end: '2026-01-05', group: 'Plan' },
+        { id: 'b', name: 'B', start: '2026-01-06', end: '2026-01-10', group: 'Build' },
+      ],
+      animation: false,
+    });
+    const gSvg = await ganttNoLeg.chart.export('svg');
+    expect(gSvg).not.toContain('>Plan<');
+    ganttNoLeg.chart.dispose();
+  });
 });

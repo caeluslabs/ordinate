@@ -3,9 +3,16 @@ import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import type { SceneNode } from '../../scene/types.js';
 import { type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
-import { cartesianCompose, LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
+import {
+  cartesianCompose,
+  isDarkBg,
+  LABEL_FONT,
+  middleTextNode,
+  truncateLabel,
+} from './helpers.js';
 
 const HEATMAP_PALETTE = ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1e40af'];
+const DARK_HEATMAP_PALETTE = ['#1e3a5f', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd'];
 
 interface HeatmapChartState {
   low: number;
@@ -75,7 +82,11 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
     if (s.spec.type !== 'heatmap' || !s.heatmap) return { nodes, anchors };
     const { encode } = s.spec;
     const { min, max, legend } = s.heatmap;
-    const colors = theme.hasPalette ? theme.palette : HEATMAP_PALETTE;
+    const colors = theme.hasPalette
+      ? theme.palette
+      : isDarkBg(theme.background)
+        ? DARK_HEATMAP_PALETTE
+        : HEATMAP_PALETTE;
     if (colors.length < 2) {
       invalidOption('Heatmap needs at least two colors', 'theme.palette');
     }
@@ -103,15 +114,22 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
 
     if (seriesIndex === 0) {
       const bottom = y0 + plot.height - keyHeight;
-      let next = plot.x;
+      let next = x0;
       table.rows.forEach((row, i) => {
         const v = row[encode.x];
-        const text = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
-        const half = width(text) / 2;
+        const raw = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
         const x = x0 + (i + 0.5) * w;
-        if (x - half >= next && x + half <= plot.x + plot.width) {
+        const maxW = Math.min(w - 2, (plot.x + plot.width - x) * 2, (x - next) * 2);
+        const text =
+          width(raw) <= maxW
+            ? raw
+            : maxW >= 18
+              ? truncateLabel(raw, maxW, LABEL_FONT, measurer)
+              : '';
+        if (text) {
+          const half = width(text) / 2;
           label(text, x, bottom - 10);
-          next = x + half + 8;
+          next = x + half + 6;
         }
       });
       if (keyHeight) {
@@ -119,9 +137,11 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
         const center = plot.x + plot.width / 2;
         if (min > max) label('No data', center, y);
         else {
-          const ramp = min === max ? [colors[0]!] : colors;
-          const lo = String(min),
-            hi = min === max ? '' : String(max);
+          const ramp = min === max ? [colors[colors.length - 1]!] : colors;
+          const fmt = (n: number) =>
+            Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)));
+          const lo = fmt(min),
+            hi = min === max ? '' : fmt(max);
           const space = plot.width - width(lo) - width(hi) - 16;
           const step = Math.min(22, space / ramp.length);
           if (step > 0) {

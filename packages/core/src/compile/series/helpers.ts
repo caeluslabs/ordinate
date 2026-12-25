@@ -15,6 +15,7 @@ import {
   words,
   type ObjectSchema,
 } from '../../normalize/validate.js';
+import { parseColor } from '../../theme/parse-color.js';
 import type { SceneNode, SceneStyle, TextNode } from '../../scene/types.js';
 import type { TextMeasurer } from '../../text/measurer.js';
 import type { LinearScale } from '../../scales/linear.js';
@@ -220,6 +221,23 @@ export function cartesianCompiler<T extends SeriesSpec['type']>(
   };
 }
 
+function colorLum(color: string): number | null {
+  const rgba = parseColor(color);
+  return rgba ? 0.299 * Number(rgba[0]) + 0.587 * Number(rgba[1]) + 0.114 * Number(rgba[2]) : null;
+}
+
+/** True when `color` parses to a dark RGB luminance (< 128). */
+export function isDarkBg(color: string): boolean {
+  const lum = colorLum(color);
+  return lum !== null && lum < 128;
+}
+
+/** High-contrast foreground text color (`#0f172a` or `#ffffff`) for a background fill. */
+export function contrastText(color: string): string {
+  const lum = colorLum(color);
+  return lum !== null && lum > 158 ? '#0f172a' : '#ffffff';
+}
+
 /** Render a centered horizontal swatch legend along the bottom edge of `plot`. */
 export function pushGroupLegend(
   nodes: SceneNode[],
@@ -232,14 +250,32 @@ export function pushGroupLegend(
   },
   textColor: string,
   measurer: TextMeasurer,
+  show = true,
 ): void {
+  if (!show || !groups.size) return;
   const entries = [...groups.entries()];
-  const widths = entries.map(([label]) => 14 + measurer.measure(label, LABEL_FONT).width);
-  const gap = 16;
-  const totalW = widths.reduce((a, b) => a + b, 0) + gap * (entries.length - 1);
-  let lx = round(plot.x + (plot.width - totalW) / 2);
+  const gap = Math.min(16, Math.max(6, plot.width * 0.03));
+  const rawLabels = entries.map(([label]) => label);
+  const measureTotal = (labels: readonly string[]) => {
+    const widths = labels.map((label) => 14 + measurer.measure(label, LABEL_FONT).width);
+    return {
+      widths,
+      total: widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, labels.length - 1),
+    };
+  };
+  let labels = rawLabels;
+  let { widths, total } = measureTotal(labels);
+  if (total > plot.width && entries.length > 0) {
+    const perLabel = Math.max(
+      14,
+      (plot.width - gap * Math.max(0, entries.length - 1)) / entries.length - 14,
+    );
+    labels = rawLabels.map((l) => truncateLabel(l, perLabel, LABEL_FONT, measurer));
+    ({ widths, total } = measureTotal(labels));
+  }
+  let lx = round(Math.max(plot.x, plot.x + (plot.width - total) / 2));
   const ly = round(plot.y + plot.height - 10);
-  entries.forEach(([label, col], idx) => {
+  entries.forEach(([, col], idx) => {
     nodes.push(
       {
         kind: 'rect',
@@ -250,8 +286,8 @@ export function pushGroupLegend(
         radius: 2,
         style: { fill: col },
       },
-      middleTextNode(label, lx + 14, ly, textColor, 'start'),
+      middleTextNode(labels[idx]!, lx + 14, ly, textColor, 'start'),
     );
-    lx += widths[idx]! + gap;
+    lx = round(lx + widths[idx]! + gap);
   });
 }
