@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import type { HostEnvironment } from '../adapter/dom-host.js';
 import type { ChartOptions } from '../api/ordinate-api.js';
-import { indexAria, toAriaHostState } from '../chart/a11y.js';
+import { indexAria, nextFocus, toAriaHostState } from '../chart/a11y.js';
 import { indexTooltip, resolveTooltip } from '../chart/tooltip.js';
 import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
 import { BUILTIN_USABLES } from '../entries/default-plugin.js';
@@ -761,8 +761,9 @@ describe('all 41 built-in chart types consistency audit', () => {
           (Array.isArray(tip.rows) && tip.rows.length > 0),
       ).toBe(true);
 
+      const ariaCanonical = normalize({ ...options, aria: { keyboard: true, dataTable: true } });
       const ariaIndex = indexAria(
-        canonical,
+        ariaCanonical,
         data,
         new Set(),
         compiled.anchors,
@@ -772,7 +773,26 @@ describe('all 41 built-in chart types consistency audit', () => {
       );
       const ariaState = toAriaHostState(ariaIndex, 0, () => false);
       expect(ariaState?.label.length).toBeGreaterThan(0);
+      expect(ariaIndex.description.length).toBeGreaterThan(0);
       expect(ariaIndex.count).toBeGreaterThan(0);
+      const badText = (s: string | undefined) => !s || /\b(?:undefined|NaN)\b|\[object /.test(s);
+      expect(badText(ariaState?.label)).toBe(false);
+      expect(badText(ariaIndex.description)).toBe(false);
+      expect(badText(ariaIndex.itemAt(0)?.announcement)).toBe(false);
+      expect(badText(ariaIndex.itemAt(ariaIndex.count - 1)?.announcement)).toBe(false);
+      const dt = ariaIndex.dataTable!;
+      expect(dt).toBeDefined();
+      expect(dt.headers.length).toBeGreaterThanOrEqual(2);
+      expect(dt.rows).toHaveLength(ariaIndex.count);
+      for (const h of dt.headers) expect(badText(h)).toBe(false);
+      for (const row of dt.rows) {
+        expect(row).toHaveLength(dt.headers.length);
+        for (const cell of row) expect(badText(cell)).toBe(false);
+      }
+      expect(nextFocus('Home', null, ariaIndex.count)).toBe(0);
+      expect(nextFocus('End', 0, ariaIndex.count)).toBe(ariaIndex.count - 1);
+      expect(nextFocus('ArrowRight', ariaIndex.count - 1, ariaIndex.count)).toBe(0);
+      expect(nextFocus('ArrowLeft', 0, ariaIndex.count)).toBe(ariaIndex.count - 1);
 
       const { chart, scene } = makeHeadlessChart(options);
       await chart.flush();

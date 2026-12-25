@@ -6,6 +6,7 @@ import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
 import { hitTest } from '../scene/hit-test.js';
 import type { ArcNode, CircleNode, GroupNode, RectNode, Scene, TextNode } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
+import type { AriaHostState } from './a11y.js';
 
 const nestedTree: HierarchyNode = {
   name: 'Company',
@@ -35,8 +36,10 @@ const nestedTree: HierarchyNode = {
 
 function makeEnv(width = 400, height = 300) {
   let lastScene: Scene | null = null;
+  let lastAria: AriaHostState | null = null;
   let onClick: ((x: number, y: number) => void) | undefined;
   let onMove: ((x: number, y: number) => void) | undefined;
+  let onKey: ((key: string, event?: Event) => void) | undefined;
   const cursor = vi.fn<(value: string) => void>();
   const adapter: GraphicsAdapter = {
     measurer: createApproximateMeasurer(),
@@ -55,6 +58,13 @@ function makeEnv(width = 400, height = 300) {
     measure: () => ({ width, height }),
     observeResize: () => () => {},
     setCursor: cursor,
+    setAria: (state) => {
+      lastAria = state;
+    },
+    bindKeyboard: (handlers) => {
+      onKey = (key, event) => handlers.onKey(key, event);
+      return () => {};
+    },
     bindPointer: (handlers) => {
       onClick = (x, y) => handlers.onClick(x, y);
       onMove = (x, y) => handlers.onMove(x, y);
@@ -64,8 +74,10 @@ function makeEnv(width = 400, height = 300) {
   return {
     services: { adapter, host },
     getScene: () => lastScene!,
+    getAria: () => lastAria,
     click: (x: number, y: number) => onClick?.(x, y),
     move: (x: number, y: number) => onMove?.(x, y),
+    key: (key: string) => onKey?.(key, { preventDefault() {} } as unknown as Event),
     cursor,
   };
 }
@@ -277,5 +289,36 @@ describe('hierarchical drill-down', () => {
     });
     await chart.flush();
     expect(textValues(env.getScene())).not.toContain('›');
+  });
+
+  it('supports keyboard drill-in with Enter and drill-up with Backspace on treemap and sunburst', async () => {
+    for (const type of ['treemap', 'sunburst'] as const) {
+      const env = makeEnv(420, 420);
+      const chart = new BuiltinChart(
+        '#c',
+        { type, data: nestedTree, drilldown: true },
+        undefined,
+        env.services,
+      );
+      await chart.flush();
+      const events: DrilldownEvent[] = [];
+      chart.on('drilldown', (e) => events.push(e));
+      const rootDesc = env.getAria()?.description;
+
+      env.key('Home');
+      expect(env.getAria()?.announcement).toMatch(/\(1 of /);
+      env.key('Enter');
+      await chart.flush();
+      expect(events).toHaveLength(1);
+      expect(events[0]!.path).toEqual(['Engineering']);
+      expect(env.getAria()?.description).not.toBe(rootDesc);
+
+      env.key('Backspace');
+      await chart.flush();
+      expect(events).toHaveLength(2);
+      expect(events[1]!.path).toEqual([]);
+      expect(env.getAria()?.description).toBe(rootDesc);
+      chart.dispose();
+    }
   });
 });

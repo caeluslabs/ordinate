@@ -45,14 +45,19 @@ for (const view of [
   'react-dark',
   'narrow',
   'react-narrow',
+  'mobile-dialog',
+  'forced-colors',
   'svg',
 ]) {
   test('accessibility ' + view, async ({ page, browserName }) => {
-    if (view.endsWith('narrow')) await page.setViewportSize({ width: 320, height: 700 });
+    if (view.endsWith('narrow') || view === 'mobile-dialog') {
+      await page.setViewportSize({ width: 320, height: view === 'mobile-dialog' ? 640 : 700 });
+    }
+    if (view === 'forced-colors') await page.emulateMedia({ forcedColors: 'active' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(view.startsWith('react') ? '/react.html' : '/');
     await expect(page.locator('canvas').first()).toBeAttached();
-    if (['editor', 'display', 'palette', 'code'].includes(view)) {
+    if (['editor', 'display', 'palette', 'code', 'mobile-dialog', 'forced-colors'].includes(view)) {
       await page
         .locator('#grouped-bars [data-action=' + (view === 'code' ? 'code' : 'expand') + ']')
         .click();
@@ -71,6 +76,27 @@ for (const view of [
       await expect(page.locator('#demo-hook table')).toBeVisible();
     }
     await audit(page);
+    if (view === 'mobile-dialog') {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+      await page.locator('#grouped-bars [data-tab=display]').click();
+      await audit(page);
+    }
+    if (view === 'forced-colors' && browserName === 'chromium') {
+      const displayTab = page.locator('#grouped-bars [data-tab=display]');
+      await page.locator('#grouped-bars [data-tab=data]').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(displayTab).toBeFocused();
+      await expect(displayTab).toHaveCSS('outline-style', 'solid');
+      const host = page.locator('#grouped-bars .stage-layer').first();
+      await host.focus();
+      await expect(host).toHaveCSS('outline-style', 'solid');
+      await page.keyboard.press('Tab');
+      const legendBtn = host.getByRole('button').first();
+      await expect(legendBtn).toBeFocused();
+      await expect(legendBtn).toHaveCSS('outline-style', 'solid');
+    }
     if (view === 'code' && browserName === 'chromium') {
       await page.emulateMedia({ forcedColors: 'active' });
       const source = page.locator('#grouped-bars').getByLabel('Chart code');
@@ -374,7 +400,133 @@ test('Chromium exposes legend toggles and live point values to assistive technol
     await expect.poll(pressed).toBe('false');
     await page.keyboard.press('Enter');
     await expect.poll(pressed).toBe('true');
+
+    // Verify chart host roleDescription, label, and description in AX tree.
+    const chartNode = (await tree()).find(
+      (n) =>
+        (n.role?.value === 'group' || n.role?.value === 'region') &&
+        n.properties?.some(
+          (p) => p.name.toLowerCase() === 'roledescription' && p.value.value === 'chart',
+        ),
+    );
+    expect(chartNode?.name?.value).toBeTruthy();
+
+    // Verify React Demo 4 exposes semantic table/columnheader/row/cell roles.
+    await page.goto('/react.html');
+    await page.locator('#demo-hook summary').click();
+    await expect(page.locator('#demo-hook table')).toBeVisible();
+    await expect
+      .poll(async () => {
+        const roles = new Set((await tree()).map((n) => n.role?.value));
+        return ['table', 'columnheader', 'row', 'cell'].every((r) => roles.has(r));
+      })
+      .toBe(true);
   } finally {
     await session.detach();
+  }
+});
+
+test('WCAG 1.4.12 text spacing keeps gallery and expanded dialog accessible without overflow', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('canvas').first()).toBeAttached();
+  await page.addStyleTag({
+    content: `
+      * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }
+      p { margin-bottom: 2em !important; }
+    `,
+  });
+  await audit(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.locator('#grouped-bars [data-action=expand]').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await audit(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
+test('keyboard drilldown enters a treemap branch with Enter and exits with Backspace', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const card = page.locator('#treemap');
+  await card.locator('[data-action=code]').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const code = card.getByLabel('Chart code');
+  const next = (await code.inputValue()).replace(
+    /type:\s*['"]treemap['"]/,
+    'type: "treemap", drilldown: true',
+  );
+  expect(next).toContain('drilldown: true');
+  await code.fill(next);
+  await expect(card.locator('.error')).toBeEmpty();
+  const host = card.locator('.stage-layer').first();
+  await host.focus();
+  // Wait for debounced code auto-apply before testing keyboard drilldown.
+  await expect(async () => {
+    await host.press('Home');
+    const live = host.locator('[aria-live="polite"]');
+    await expect(live).toHaveText(/\(1 of 7\)/);
+    await host.press('Enter');
+    await host.press('Home');
+    await expect(live).toHaveText(/\(1 of 3\)/);
+  }).toPass({ timeout: 5000 });
+  const live = host.locator('[aria-live="polite"]');
+  await host.press('Backspace');
+  await host.press('Home');
+  await expect(live).toHaveText(/\(1 of 7\)/);
+});
+
+test('data editor retains focus inside the dialog when deleting rows or slices', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const slug of ['grouped-bars', 'donut-devices']) {
+    const card = page.locator('#' + slug);
+    await card.getByRole('button', { name: 'Expand chart' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const firstDelete = dialog.locator('.table-scroll button.delete').first();
+    await firstDelete.focus();
+    await page.keyboard.press('Enter');
+    const staysInDialog = await page.evaluate(() => {
+      const dlg = document.querySelector('dialog[open]');
+      const active = document.activeElement;
+      return Boolean(dlg && active && active !== document.body && dlg.contains(active));
+    });
+    expect(staysInDialog).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});
+
+test('representative chart families expose clean live keyboard announcements', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const expected: ReadonlyArray<[string, RegExp]> = [
+    ['hexbin-density', /^Bin 1: \d+ \(1 of \d+\)$/],
+    ['contour-density', /^Level 1: .+ \(1 of \d+\)$/],
+    ['sankey', /: .+ \(1 of \d+\)$/],
+    ['heatmap', /: .+ \(1 of \d+\)$/],
+    ['gantt-roadmap', /: .+ \(1 of \d+\)$/],
+  ];
+  for (const [slug, pattern] of expected) {
+    const card = page.locator('#' + slug);
+    await card.getByRole('button', { name: 'Expand chart' }).click();
+    const host = card.locator('.stage-layer').first();
+    await host.focus();
+    await host.press('Home');
+    const live = host.locator('[aria-live="polite"]');
+    await expect(live).toHaveText(pattern);
+    const text = await live.innerText();
+    expect(text).not.toMatch(/\b(?:undefined|NaN)\b|\[object /);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
   }
 });

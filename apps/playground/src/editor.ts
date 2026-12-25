@@ -411,8 +411,23 @@ export function createEditor(
     },
     remove(index) {
       const grid = dataGrid(current.options);
-      if (grid && grid.count > (grid.minCount ?? 1))
+      if (grid && grid.count > (grid.minCount ?? 1)) {
+        const active = document.activeElement;
+        const fromTable = panel('data').querySelector('.table-scroll')?.contains(active) ?? false;
+        const fromRemoveBtn = active === action('remove');
         perform(() => grid.remove(chart, index), undefined, false, true);
+        if (fromTable) {
+          const table = panel('data').querySelector('.table-scroll')!;
+          const deletes = table.querySelectorAll<HTMLButtonElement>('button.delete');
+          const target =
+            deletes[Math.min(index, deletes.length - 1)] ??
+            table.querySelector<HTMLInputElement>('input') ??
+            action('add');
+          target.focus({ preventScroll: true });
+        } else if (fromRemoveBtn && action('remove').disabled) {
+          action('add').focus({ preventScroll: true });
+        }
+      }
     },
     color(input, index, value) {
       const o = current.options;

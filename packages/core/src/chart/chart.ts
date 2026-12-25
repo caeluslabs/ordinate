@@ -1412,6 +1412,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       .get<A11yComponentDefinition>('component', 'a11y')
       ?.nextFocus(key, this.#focusedIndex, count);
     if (key === 'Escape') return this.#handleBlur(event, true);
+    if (key === 'Backspace' && this.#drillPaths.size > 0) {
+      const fSid = this.#focusedIndex !== null ? itemAt(this.#focusedIndex)?.seriesId : undefined;
+      const sid = fSid && this.#drillPaths.has(fSid) ? fSid : this.#drillPaths.keys().next().value;
+      if (sid !== undefined) {
+        event?.preventDefault?.();
+        this.drillUp(sid as I);
+        return;
+      }
+    }
     const index = next ?? (key === 'Enter' || key === ' ' ? this.#focusedIndex : null);
     if (index === null) return;
     const item = itemAt(index);

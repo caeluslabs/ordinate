@@ -6,6 +6,7 @@ import { pieLegendId } from '../layout/legend.js';
 import type { CanonicalOptions } from '../normalize/types.js';
 import { channels, valueReader } from './mark-utils.js';
 import {
+  aggregatedLabel,
   percentLabel,
   markFields,
   categoryText,
@@ -166,13 +167,21 @@ export function indexAria(
 
   let visibleSeriesCount = 0;
 
+  const seriesAt = (ai: number) => cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
   const hasCart = series.some((s) => s.spec.type !== 'pie');
   for (const s of series) {
     const table = data.tables.get(s.id);
     const refs = byRef?.get(s.id);
     if (!table || (direct ? s.id !== cols.seriesIds[0] : !refs)) continue;
     const len = table.rawData.length;
-    const keyAt = (i: number) => (table.keyed ? table.keys[i]! : i);
+    const agg = s.spec.type === 'hexbin' || s.spec.type === 'contour';
+    const keyAt = (i: number) => {
+      if (agg) {
+        const ai = refs?.[i] ?? -1;
+        return (ai >= 0 ? cols.keys?.[ai] : undefined) ?? i;
+      }
+      return table.keyed ? table.keys[i]! : i;
+    };
     const fields = markFields(s, table, axisFormats);
     const { isPie: pie, label: sLabel, getCat } = fields;
     const prefix = multiSeries && sLabel ? `${sLabel}, ` : '';
@@ -190,6 +199,14 @@ export function indexAria(
 
     const before = itemCount;
     const texts = (i: number) => {
+      if (agg) {
+        const ai = refs?.[i] ?? -1;
+        const val = ai >= 0 ? cols.values[ai]! : null;
+        return [
+          aggregatedLabel(s.spec.type, i)!,
+          val !== null && Number.isFinite(val) ? formatValue(val, undefined) : '—',
+        ];
+      }
       const value = getVal(i);
       const text = valueText(fields, i, value, formatValue);
       if (pie) {
@@ -208,7 +225,11 @@ export function indexAria(
       cells: multiSeries ? (i) => [sLabel || s.id, ...texts(i)] : texts,
     });
     if (!order) itemCount = cols.count;
-    else {
+    else if (agg) {
+      for (let ai = 0; ai < cols.count; ai++) {
+        if (seriesAt(ai) === s.id) order[itemCount++] = ai;
+      }
+    } else {
       for (let i = 0; i < len; i++) {
         const ai = refs![i]!;
         if (ai < 0 || !visible(i) || (pie && !getVal(i))) continue;
@@ -218,7 +239,6 @@ export function indexAria(
     if (itemCount > before) visibleSeriesCount++;
   }
 
-  const seriesAt = (ai: number) => cols.seriesIds[cols.seriesIndices?.[ai] ?? 0]!;
   const itemAt = (idx: number) => {
     if (idx < 0 || idx >= itemCount) return;
     const ai = order?.[idx] ?? idx;

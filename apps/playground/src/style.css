@@ -1415,6 +1415,7 @@ h2 button:disabled {
   .search:focus-within,
   .code-area:focus-within,
   .table-scroll td:focus-within,
+  .tabs button:focus-visible,
   .stage-layer:focus-visible,
   .react-stage :focus-visible {
     outline: 2px solid Highlight;

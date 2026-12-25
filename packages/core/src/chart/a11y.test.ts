@@ -1,11 +1,12 @@
-import { buildAriaModel } from './scene-indexes.js';
+import { buildAriaModel, buildTooltipIndex } from './scene-indexes.js';
 import { describe, expect, it, vi } from 'vitest';
 import { compileScene } from '../compile/compile-scene.js';
 import { prepareData } from '../data/engine.js';
-import { pieLegendId } from '../layout/layout.js';
+import { layoutChart, pieLegendId } from '../layout/layout.js';
 import { normalizeOptions } from '../normalize/normalize.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import { toAriaHostState } from './a11y.js';
+import { resolveTooltip } from './tooltip.js';
 
 const measurer = createApproximateMeasurer();
 
@@ -247,5 +248,103 @@ describe('buildAriaModel & toAriaHostState', () => {
       { idx: 2, ann: 'Mar: 25' },
     ]);
     expect(model.dataTable?.rows).toHaveLength(3);
+  });
+
+  it('uses aggregated bin/level labels and compiled values for hexbin and contour ARIA & tooltips', () => {
+    const hexOpts = normalizeOptions({
+      type: 'hexbin',
+      radius: 14,
+      data: [
+        [1, 1],
+        [1.02, 1.01],
+        [1.01, 0.99],
+        [10, 10],
+        [10.02, 10.01],
+      ],
+      aria: { keyboard: true, dataTable: true },
+    });
+    const hexData = prepareData(hexOpts);
+    const hexLayout = layoutChart(hexOpts, hexData, { width: 400, height: 300, measurer });
+    const hexCompiled = compileScene(hexOpts, hexData, {
+      width: 400,
+      height: 300,
+      measurer,
+      layout: hexLayout,
+    });
+    const hexAria = buildAriaModel(
+      hexCompiled.scene,
+      hexOpts,
+      hexData,
+      undefined,
+      hexCompiled.anchors,
+    );
+    expect(hexAria.dataTable?.headers).toEqual(['Bin', 'Count']);
+    expect(hexAria.dataTable?.rows).toEqual([
+      ['Bin 1', '3'],
+      ['Bin 2', '2'],
+    ]);
+    expect(toAriaHostState(hexAria, 0, () => false)?.announcement).toBe('Bin 1: 3 (1 of 2)');
+    const hexTipIdx = buildTooltipIndex(
+      hexCompiled.scene,
+      hexOpts,
+      hexData,
+      hexLayout,
+      hexCompiled.theme,
+      hexCompiled.anchors,
+    );
+    const hexTip = resolveTooltip(hexTipIdx, hexAria.items[0]!.x, hexAria.items[0]!.y, {
+      ref: { seriesId: hexOpts.series[0]!.id, dataIndex: 0 },
+      x: hexAria.items[0]!.x,
+      y: hexAria.items[0]!.y,
+    });
+    expect(hexTip?.title).toBe('Bin 1');
+
+    const contourOpts = normalizeOptions({
+      type: 'contour',
+      levels: 6,
+      data: [
+        [1, 1],
+        [1.3, 1.2],
+        [5, 5],
+        [5.2, 4.9],
+      ],
+      aria: { keyboard: true, dataTable: true },
+    });
+    const cData = prepareData(contourOpts);
+    const cLayout = layoutChart(contourOpts, cData, { width: 400, height: 300, measurer });
+    const cCompiled = compileScene(contourOpts, cData, {
+      width: 400,
+      height: 300,
+      measurer,
+      layout: cLayout,
+    });
+    const cAria = buildAriaModel(cCompiled.scene, contourOpts, cData, undefined, cCompiled.anchors);
+    expect(cAria.dataTable?.headers).toEqual(['Level', 'Density']);
+    expect(cAria.dataTable?.rows).toHaveLength(6);
+    expect(cAria.dataTable?.rows.map((r) => r[0])).toEqual([
+      'Level 1',
+      'Level 2',
+      'Level 3',
+      'Level 4',
+      'Level 5',
+      'Level 6',
+    ]);
+    expect(toAriaHostState(cAria, 0, () => false)?.announcement).toMatch(
+      /^Level 1: .+ \(1 of 6\)$/,
+    );
+    const cTipIdx = buildTooltipIndex(
+      cCompiled.scene,
+      contourOpts,
+      cData,
+      cLayout,
+      cCompiled.theme,
+      cCompiled.anchors,
+    );
+    const cTip = resolveTooltip(cTipIdx, cAria.items[0]!.x, cAria.items[0]!.y, {
+      ref: { seriesId: contourOpts.series[0]!.id, dataIndex: 0 },
+      x: cAria.items[0]!.x,
+      y: cAria.items[0]!.y,
+    });
+    expect(cTip?.title).toBe('Level 1');
   });
 });

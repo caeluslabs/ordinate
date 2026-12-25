@@ -36,6 +36,10 @@ Verified all 54 playground cards and `/react.html` controls, editing, exports, a
 
 Added shared `truncateLabel` in `packages/core/src/text/measurer.ts` (re-exported by `compile/series/helpers.ts`) to ellipsize overflowing titles/subtitles and capped vertical axis labels (`<= 38%` width, min `48px`) in narrow containers, automatic right/left-to-bottom legend reflow when `availWidth < 340` and a side legend exceeds `35%` of available width, and non-band horizontal tick overlap/right-edge clamping in `compile-scene-core.ts` (zero changes to desktop golden masters; only `dist/core.js` ceiling adjusted `+512 B`). Upgraded mobile usability in the playground and `/react.html`: full-screen `#inspect` bottom-sheet layout at `<= 640px` with safe-area padding, single-line ellipsized dialog titles, tabs visible above the fold at `320×568`, horizontally scrollable `.zoom-presets`/`.stream-controls`, `16px` editable input font sizing to prevent iOS Safari auto-zoom, larger touch targets (`>= 36–44px`), bordered mobile `#shortcuts` button, and scrollable table wrappers in React Demo 4.
 
+## Accessibility testing and fixes (Priority 5)
+
+Audited ARIA output and accessible tables across all 41 chart types (`all-series-audit.test.ts`), fixed `hexbin` and `contour` reporting raw input coordinates instead of compiled bins/levels in tooltips/ARIA/tables (and `indexAnchorRefs` truncating `contour` levels when `levels > rawData.length`), added `Backspace` keyboard drill-up parity for drillable `treemap` and `sunburst` charts, restored predictable focus after deleting rows/slices in the playground Data editor (`apps/playground/src/editor.ts`), added `.tabs button:focus-visible` to `@media (forced-colors: active)`, and expanded `e2e/accessibility.spec.ts` with `mobile-dialog` (`320×640`), `forced-colors`, WCAG 1.4.12 text-spacing, keyboard drilldown, delete focus retention, multi-family live announcement, and extended CDP AX-tree table checks. Zero bundle ceilings raised (`dist/core.js`: `59,022 / 59,392 B`, `dist/components.js`: `32,512 / 33,024 B`, `dist/index.js`: `161,212 / 161,792 B`). See [accessibility-audit.md](accessibility-audit.md) for remaining manual screen-reader/physical-device checks.
+
 ## Bundle size and tree shaking optimization
 
 Eliminated all top-level side effects across every built ESM chunk (**0 impure chunks >200 B**, down from 12): decoupled `defineOptions` into the leaf `packages/core/src/chart/define-options.ts`, made `Chart.#sharedCheck` lazy and `DATA_EVENTS` / `OrdinateChart` / `BUILTIN_COMPILERS` / `INTERVALS` / `EMPTY_*` typed arrays pure, and replaced all 23 top-level style-schema spreads (plus `GRAPHIC_STYLE_SCHEMA`, `SERIES_KEYS`, and `SCATTER_ENCODE_KEYS`) with pure helpers (`graphicStyleValidator`, `Object.assign`, `words`). Split the 6 hierarchy/flow series (`treemap`, `sunburst`, `sankey`, `tree`, `icicle`, `pack`) inside `family.ts` into independent compilers wrapped by `withFamily` so single-family consumers drop sibling layout code (**−4,473 to −5,236 B gzip** each), replaced hardcoded series-type lists in `data/engine.ts` (5-type + 18-type lists), `layout/layout.ts` (14-type list), and `chart/mark-utils.ts` with `SeriesTraits` (`namedNumeric`, `hideChartLegend`) and `'value' in spec.encode`, and added regression gates in `scripts/check-dist.mjs` for utility tree-shaking, 6-way family isolation, and unused style-schema exclusion.
@@ -53,17 +57,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     160,795 B |     160,868 B |    620,947 B |        161,792 B |              924 B |
-| `dist/core.js`       |      57,377 B |      58,923 B |    214,603 B |         59,392 B |              469 B |
+| `dist/index.js`      |     160,795 B |     161,212 B |    622,320 B |        161,792 B |              580 B |
+| `dist/core.js`       |      57,377 B |      59,022 B |    214,957 B |         59,392 B |              370 B |
 | `dist/series.js`     |      80,829 B |      80,897 B |    330,890 B |         81,920 B |            1,023 B |
-| `dist/components.js` |      32,009 B |      32,246 B |    111,635 B |         33,024 B |              778 B |
+| `dist/components.js` |      32,009 B |      32,512 B |    112,654 B |         33,024 B |              512 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,288 B |          9,728 B |               86 B |
 | `dist/webgl.js`      |       9,008 B |       9,711 B |     30,087 B |         10,240 B |              529 B |
 | `dist/geo.js`        |      11,153 B |      12,026 B |     39,029 B |         13,312 B |            1,286 B |
-| `dist/all.js`        |     160,798 B |     160,869 B |    620,959 B |        161,792 B |              923 B |
+| `dist/all.js`        |     160,798 B |     161,213 B |    622,332 B |        161,792 B |              579 B |
 | `dist/server.js`     |     111,909 B |     111,978 B |    441,543 B |        113,152 B |            1,174 B |
-| `dist/react.js`      |     161,841 B |     161,909 B |    625,356 B |        162,816 B |              907 B |
-| `dist/internal.js`   |     163,153 B |     163,225 B |    629,973 B |        164,352 B |            1,127 B |
+| `dist/react.js`      |     161,841 B |     162,259 B |    626,729 B |        162,816 B |              557 B |
+| `dist/internal.js`   |     163,153 B |     163,569 B |    631,346 B |        164,352 B |              783 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
 

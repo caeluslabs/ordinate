@@ -1,6 +1,16 @@
 # WCAG 2.2 AA readiness review
 
-Reviewed December 20, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers the built gallery, expanded editor, React demos, Canvas interaction layer and SVG previews. This is a readiness assessment. Conformance remains unverified, especially for essential mark contrast, screen-reader navigation of legends and physical touch behavior. Embedding applications control their data, labels, palettes and surrounding actions.
+Reviewed December 25, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers all 41 built-in/geo chart types, the built gallery, expanded editor, React demos, Canvas interaction layer, and SVG previews. This is a readiness assessment. Conformance remains unverified until manual screen-reader, 400% zoom/OS magnifier, and physical touch-device runs are completed. Embedding applications control their data, labels, palettes, and surrounding actions.
+
+## December 25 follow-up (Priority 5)
+
+Automated accessibility coverage and fixes added:
+
+- **All-41-chart ARIA & data-table audit (`packages/core/src/compile/all-series-audit.test.ts`):** Verifies every series exported from `@caelushq/ordinate/series` plus `map` generates non-empty `label`, `description`, `announcement`, and `dataTable` headers/rows with zero `undefined`, `NaN`, or `[object` leaks, matching row/column lengths, and wrapping `Home`/`End`/`ArrowLeft`/`ArrowRight` navigation.
+- **`hexbin` & `contour` aggregated ARIA and tooltips (`mark-fields.ts`, `a11y.ts`, `tooltip.ts`):** Fixed `hexbin` and `contour` previously announcing/exporting raw input coordinates instead of compiled bin counts / density levels, and fixed `indexAnchorRefs` truncating `contour` levels when `levels > rawData.length`. Both now announce `Bin 1: <count>` / `Level 1: <density>` consistently across tooltips, live regions, and accessible data tables.
+- **Keyboard drill-up parity (`chart.ts`, `drilldown.test.ts`, `e2e/accessibility.spec.ts`):** Added `Backspace` drill-up for drilldown-enabled `treemap` and `sunburst` charts (matching `Enter` drill-in), with ARIA description and live announcement updates verified in both unit tests and Chromium E2E.
+- **Data-editor delete focus restoration (`apps/playground/src/editor.ts`):** Removing a row/column/slice in the Data tab now moves focus predictably to a remaining `.delete` button (or first input / `Add` button) instead of dropping focus to `document.body`.
+- **High-contrast focus & expanded axe-core WCAG 2.2 AA scans (`apps/playground/src/style.css`, `e2e/accessibility.spec.ts`):** Added `.tabs button:focus-visible` to `@media (forced-colors: active)`, added `mobile-dialog` (`320×640` Data & Display tabs), `forced-colors` focus outline assertions, WCAG 1.4.12 text-spacing reflow & overflow checks (`line-height: 1.5`, `letter-spacing: 0.12em`, `word-spacing: 0.16em`, `p { margin-bottom: 2em }`), multi-family live announcement checks (`hexbin`, `contour`, `sankey`, `heatmap`, `gantt`), and extended Chromium CDP `Accessibility.getFullAXTree` assertions to verify chart `roleDescription` (`chart`) plus React Demo 4's semantic `table`/`columnheader`/`row`/`cell` roles.
 
 ## December 20 follow-up
 

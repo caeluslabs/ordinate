@@ -8,6 +8,14 @@ export function percentLabel(value: number, total: number): string {
   return `${Number(((value / total) * 100).toFixed(1))}%`;
 }
 
+export function aggregatedLabel(type: string, dataIndex: number): string | undefined {
+  return type === 'hexbin'
+    ? `Bin ${dataIndex + 1}`
+    : type === 'contour'
+      ? `Level ${dataIndex + 1}`
+      : undefined;
+}
+
 /** Axis bindings and cell readers shared by tooltips and accessible tables. */
 export function markFields(
   series: NormalizedSeries,
@@ -65,14 +73,19 @@ export function valueText(
 export function indexAnchorRefs(cols: AnchorColumns, data: DataEngineResult) {
   const byRef = new Map<string, Int32Array>();
   if (cols.identity) return byRef.set(cols.seriesIds[0]!, cols.dataIndices);
-  const refs = cols.seriesIds.map((id) => {
-    const table = data.tables.get(id);
-    if (!table) return;
-    const arr = new Int32Array(table.rawData.length).fill(-1);
+  const { count, dataIndices, seriesIndices } = cols;
+  const lengths = cols.seriesIds.map((id) => data.tables.get(id)?.rawData.length ?? 0);
+  for (let i = 0; i < count; i++) {
+    const si = seriesIndices ? seriesIndices[i]! : 0;
+    const di = dataIndices[i]!;
+    if (di >= lengths[si]!) lengths[si] = di + 1;
+  }
+  const refs = cols.seriesIds.map((id, si) => {
+    if (!data.tables.has(id)) return;
+    const arr = new Int32Array(lengths[si]!).fill(-1);
     byRef.set(id, arr);
     return arr;
   });
-  const { count, dataIndices, seriesIndices } = cols;
   if (seriesIndices) {
     for (let i = 0; i < count; i++) {
       const ref = refs[seriesIndices[i]!];

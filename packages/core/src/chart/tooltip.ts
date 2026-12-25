@@ -13,6 +13,7 @@ import type { Scene } from '../scene/types.js';
 import type { ResolvedTheme } from '../theme/theme.js';
 import { channels } from './mark-utils.js';
 import {
+  aggregatedLabel,
   indexAnchorRefs,
   percentLabel,
   markFields,
@@ -255,7 +256,8 @@ function finalizeTooltip(
   const firstMeta = index.seriesMetaById.get(firstA.seriesId)!;
   const title = firstMeta.isPie
     ? firstMeta.series.name
-    : categoryText(firstMeta, firstA.dataIndex, index.formatValue);
+    : (aggregatedLabel(firstMeta.series.spec.type, firstA.dataIndex) ??
+      categoryText(firstMeta, firstA.dataIndex, index.formatValue));
   const rows: TooltipRow[] = anchorIndices.map((ai) => {
     const a = materializeAnchor(index.cols, ai);
     const meta = index.seriesMetaById.get(a.seriesId)!;
