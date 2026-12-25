@@ -11,12 +11,10 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkPositive,
-  styleValidator,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
@@ -25,14 +23,6 @@ import { cartesianCompiler, cartesianCompose, checkBarPieStyle } from './helpers
 import { bandNormalizer, bandSlot, spacedBand } from './bands.js';
 
 const CANDLESTICK_ENCODE_KEYS = /* @__PURE__ */ words('x open high low close');
-
-const CANDLESTICK_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  risingColor: checkColor,
-  fallingColor: checkColor,
-  wickWidth: checkPositive,
-  borderRadius: vNum0,
-};
 
 function validateCandle(
   row: AnyRow,
@@ -75,7 +65,12 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
       valueHeader: 'OHLC',
       formatCell: /* @__PURE__ */ summaryCell('candlestick', CANDLESTICK_ENCODE_KEYS, 'O H L C'),
     },
-    checkStyle: /* @__PURE__ */ styleValidator(CANDLESTICK_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      risingColor: checkColor,
+      fallingColor: checkColor,
+      wickWidth: checkPositive,
+      borderRadius: vNum0,
+    }),
     checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'candlestick' ? [spec.encode.low, spec.encode.high] : [],
@@ -201,14 +196,6 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
   }),
 };
 
-const OHLC_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  risingColor: checkColor,
-  fallingColor: checkColor,
-  lineWidth: checkPositive,
-  tickWidth: checkPositive,
-};
-
 /** Registered Scene IR compiler for cartesian `ohlc` bar series. */
 export const ohlcSeriesCompiler: SeriesCompiler = {
   type: 'ohlc',
@@ -219,7 +206,12 @@ export const ohlcSeriesCompiler: SeriesCompiler = {
       valueHeader: 'OHLC',
       formatCell: /* @__PURE__ */ summaryCell('ohlc', CANDLESTICK_ENCODE_KEYS, 'O H L C'),
     },
-    checkStyle: /* @__PURE__ */ styleValidator(OHLC_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      risingColor: checkColor,
+      fallingColor: checkColor,
+      lineWidth: checkPositive,
+      tickWidth: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'ohlc' ? [spec.encode.low, spec.encode.high] : [],

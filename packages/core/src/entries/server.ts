@@ -60,6 +60,7 @@ type InferData<Row> = {
     | SankeyData
     | GaugeData;
 };
+import { defineOptions as internalDefineOptions } from '../chart/define-options.js';
 import { compileSceneCore } from '../compile/compile-scene-core.js';
 import { validateCanonicalTokens, type SeriesCompiler } from '../compile/series-compiler.js';
 import { prepareData } from '../data/engine.js';
@@ -160,7 +161,7 @@ const BUILTIN_SERIES: readonly InternalUsable[] = [
 export const OrdinateError: typeof OrdinateErrorContract = InternalOrdinateError;
 export type OrdinateError = OrdinateErrorContract;
 
-export const defineOptions = ((options: unknown) => options) as typeof defineOptionsContract;
+export const defineOptions: typeof defineOptionsContract = internalDefineOptions;
 export const token: typeof tokenContract = internalToken;
 
 /** Deterministic, DOM-free approximate text measurer suitable for SSR defaults. */

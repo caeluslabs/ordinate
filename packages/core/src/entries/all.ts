@@ -7,7 +7,7 @@ import type {
   linkCharts as linkChartsContract,
   token as tokenContract,
 } from '../api/ordinate-api.js';
-import { defineOptions as internalDefineOptions } from '../chart/chart.js';
+import { defineOptions as internalDefineOptions } from '../chart/define-options.js';
 import { linkCharts as internalLinkCharts } from '../chart/link.js';
 import { OrdinateError as InternalOrdinateError } from '../diagnostics/errors.js';
 import { token as internalToken } from '../theme/theme.js';

@@ -36,6 +36,15 @@ Verified all 54 playground cards and `/react.html` controls, editing, exports, a
 
 Added shared `truncateLabel` in `packages/core/src/text/measurer.ts` (re-exported by `compile/series/helpers.ts`) to ellipsize overflowing titles/subtitles and capped vertical axis labels (`<= 38%` width, min `48px`) in narrow containers, automatic right/left-to-bottom legend reflow when `availWidth < 340` and a side legend exceeds `35%` of available width, and non-band horizontal tick overlap/right-edge clamping in `compile-scene-core.ts` (zero changes to desktop golden masters; only `dist/core.js` ceiling adjusted `+512 B`). Upgraded mobile usability in the playground and `/react.html`: full-screen `#inspect` bottom-sheet layout at `<= 640px` with safe-area padding, single-line ellipsized dialog titles, tabs visible above the fold at `320×568`, horizontally scrollable `.zoom-presets`/`.stream-controls`, `16px` editable input font sizing to prevent iOS Safari auto-zoom, larger touch targets (`>= 36–44px`), bordered mobile `#shortcuts` button, and scrollable table wrappers in React Demo 4.
 
+## Bundle size and tree shaking optimization
+
+Eliminated all top-level side effects across every built ESM chunk (**0 impure chunks >200 B**, down from 12): decoupled `defineOptions` into the leaf `packages/core/src/chart/define-options.ts`, made `Chart.#sharedCheck` lazy and `DATA_EVENTS` / `OrdinateChart` / `BUILTIN_COMPILERS` / `INTERVALS` / `EMPTY_*` typed arrays pure, and replaced all 23 top-level style-schema spreads (plus `GRAPHIC_STYLE_SCHEMA`, `SERIES_KEYS`, and `SCATTER_ENCODE_KEYS`) with pure helpers (`graphicStyleValidator`, `Object.assign`, `words`). Split the 6 hierarchy/flow series (`treemap`, `sunburst`, `sankey`, `tree`, `icicle`, `pack`) inside `family.ts` into independent compilers wrapped by `withFamily` so single-family consumers drop sibling layout code (**−4,473 to −5,236 B gzip** each), replaced hardcoded series-type lists in `data/engine.ts` (5-type + 18-type lists), `layout/layout.ts` (14-type list), and `chart/mark-utils.ts` with `SeriesTraits` (`namedNumeric`, `hideChartLegend`) and `'value' in spec.encode`, and added regression gates in `scripts/check-dist.mjs` for utility tree-shaking, 6-way family isolation, and unused style-schema exclusion.
+
+- **Utility tree-shaking (minified gzip):** `defineOptions` (index/core/server) `40,485 → 90 B` (**−99.8%**), `defineOptions` (react, external `react`) `120,348 → 168 B` (**−99.9%**), `token` (index) `724 → 356 B` (**−50.8%**), `token` (react, external `react`) `120,394 → 433 B` (**−99.6%**), `linkCharts` (core) `40,761 → 1,189 B` (**−97.1%**), `OrdinateError` (core) `163 B`.
+- **Modular consumer savings (minified gzip):** `bar-canvas` `45,875 → 45,130 B` (**−745 B**), `line-canvas` `48,848 → 48,077 B` (**−771 B**), `bar-canvas-tooltip` `49,237 → 48,484 B` (**−753 B**), `bar-canvas-a11y` `49,636 → 48,826 B` (**−810 B**), `bar-canvas-components` `45,962 → 45,185 B` (**−777 B**), `root` `116,371 → 116,312 B` (**−59 B**); all 6 consumer baselines and ceilings remain unchanged with 819–989 B effective headroom.
+- **Family series savings (minified gzip, with `canvas`):** `treemap` `50,111 → 45,299 B` (**−4,812 B**), `sunburst` `50,112 → 45,636 B` (**−4,476 B**), `sankey` `50,112 → 45,157 B` (**−4,955 B**), `tree` `50,110 → 45,172 B` (**−4,938 B**), `icicle` `50,112 → 44,875 B` (**−5,237 B**), `pack` `50,111 → 45,638 B` (**−4,473 B**).
+- **Standalone browser build (`build-standalone.mjs`):** `107,480 → 107,579 B` Zopfli gzip (`+99 B` / `+0.09%`, `965 B` below `108,544 B` ceiling; Brotli `93,606 B`), accepted for the 6-way family split (`family.ts` `+762 B` min raw vs original monolith, saving `4.5–5.2 KB` gzip per family consumer).
+
 ## Bundle size (`pnpm size`)
 
 The [profile before live SVG](BENCHMARKS.md#zoom-and-streaming-follow-up) measured 71,289 B for the minified gzip root import, up 288 B. The earlier [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
@@ -44,17 +53,21 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     161,035 B |     161,035 B |    622,434 B |        162,048 B |            1,013 B |
-| `dist/core.js`       |      57,377 B |      59,120 B |    215,235 B |         59,392 B |              272 B |
-| `dist/series.js`     |      81,089 B |      81,089 B |    332,451 B |         82,176 B |            1,087 B |
-| `dist/components.js` |      32,009 B |      32,227 B |    111,572 B |         33,024 B |              797 B |
-| `dist/renderers.js`  |       7,835 B |       9,642 B |     31,272 B |          9,728 B |               86 B |
-| `dist/webgl.js`      |       9,008 B |       9,704 B |     30,071 B |         10,240 B |              536 B |
-| `dist/geo.js`        |      11,153 B |      11,880 B |     38,596 B |         13,312 B |            1,432 B |
-| `dist/all.js`        |     161,037 B |     161,037 B |    622,446 B |        162,048 B |            1,011 B |
-| `dist/server.js`     |     112,216 B |     112,216 B |    443,508 B |        113,408 B |            1,192 B |
-| `dist/react.js`      |     162,083 B |     162,083 B |    626,865 B |        163,072 B |              989 B |
-| `dist/internal.js`   |     163,475 B |     163,475 B |    631,700 B |        164,608 B |            1,133 B |
+| `dist/index.js`      |     160,795 B |     160,868 B |    620,947 B |        161,792 B |              924 B |
+| `dist/core.js`       |      57,377 B |      58,923 B |    214,603 B |         59,392 B |              469 B |
+| `dist/series.js`     |      80,829 B |      80,897 B |    330,890 B |         81,920 B |            1,023 B |
+| `dist/components.js` |      32,009 B |      32,246 B |    111,635 B |         33,024 B |              778 B |
+| `dist/renderers.js`  |       7,835 B |       9,642 B |     31,288 B |          9,728 B |               86 B |
+| `dist/webgl.js`      |       9,008 B |       9,711 B |     30,087 B |         10,240 B |              529 B |
+| `dist/geo.js`        |      11,153 B |      12,026 B |     39,029 B |         13,312 B |            1,286 B |
+| `dist/all.js`        |     160,798 B |     160,869 B |    620,959 B |        161,792 B |              923 B |
+| `dist/server.js`     |     111,909 B |     111,978 B |    441,543 B |        113,152 B |            1,174 B |
+| `dist/react.js`      |     161,841 B |     161,909 B |    625,356 B |        162,816 B |              907 B |
+| `dist/internal.js`   |     163,153 B |     163,225 B |    629,973 B |        164,352 B |            1,127 B |
+
+### PR justification for downward bundle-size ratchet (Priority 4)
+
+Ratcheted six entry baselines and ceilings strictly **downward** in `packages/core/size-policy.json` and `packages/core/size-budget.json` to lock in the sustained `>= 200 B` gzip reductions: `dist/index.js` (`161,035 → 160,795 B`, ceiling `162,048 → 161,792 B`), `dist/all.js` (`161,037 → 160,798 B`, ceiling `162,048 → 161,792 B`), `dist/series.js` (`81,089 → 80,829 B`, ceiling `82,176 → 81,920 B`), `dist/server.js` (`112,216 → 111,909 B`, ceiling `113,408 → 113,152 B`), `dist/react.js` (`162,083 → 161,841 B`, ceiling `163,072 → 162,816 B`), and `dist/internal.js` (`163,475 → 163,153 B`, ceiling `164,608 → 164,352 B`). All other entry limits (`core`, `components`, `renderers`, `webgl`, `geo`), all six consumer limits, and both growth allowances remain unchanged. Zero ceilings raised and zero runtime dependencies added.
 
 ### PR justification for responsive layouts and mobile usability
 

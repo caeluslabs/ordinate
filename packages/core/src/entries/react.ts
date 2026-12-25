@@ -31,7 +31,7 @@ import type {
   defineOptions as defineOptionsContract,
   token as tokenContract,
 } from '../api/ordinate-api.js';
-import { defineOptions as internalDefineOptions } from '../chart/chart.js';
+import { defineOptions as internalDefineOptions } from '../chart/define-options.js';
 import { OrdinateError as InternalOrdinateError } from '../diagnostics/errors.js';
 import { token as internalToken } from '../theme/theme.js';
 import { Chart as BuiltinChart } from './builtin-chart.js';
@@ -262,7 +262,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
 }
 
 /** Declarative React component wrapping an Ordinate `Chart` instance with SSR SVG support. */
-export const OrdinateChart = forwardRef(OrdinateChartInner) as <
+export const OrdinateChart = /* @__PURE__ */ forwardRef(OrdinateChartInner) as <
   Row = never,
   A extends string = string,
   I extends string = string,

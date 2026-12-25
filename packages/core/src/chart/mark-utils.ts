@@ -16,11 +16,7 @@ export function valueReader(series: NormalizedSeries, table: SeriesTable) {
   if (series.traits?.readValue) return series.traits.readValue(series.spec, table);
   const { spec } = series;
   const read = table.col(
-    spec.type === 'pie' ||
-      spec.type === 'funnel' ||
-      spec.type === 'polarBar' ||
-      spec.type === 'radialBar' ||
-      spec.type === 'waffle'
+    'value' in spec.encode
       ? spec.encode.value
       : spec.type === 'heatmap' || spec.type === 'calendar'
         ? spec.encode.color

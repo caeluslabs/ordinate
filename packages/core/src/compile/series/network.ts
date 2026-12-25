@@ -10,11 +10,9 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { labelGrid } from '../label-grid.js';
@@ -30,12 +28,6 @@ import { LABEL_FONT, middleTextNode, pushGroupLegend, TAU, truncateLabel } from 
 const NETWORK_DATA_KEYS = /* @__PURE__ */ words('nodes links');
 const NETWORK_NODE_KEYS = /* @__PURE__ */ words('id name group value');
 const NETWORK_LINK_KEYS = /* @__PURE__ */ words('source target value');
-const NETWORK_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  nodeRadius: checkPositive,
-  linkColor: checkColor,
-  linkWidth: checkPositive,
-};
 
 interface NetNodeRow extends Record<string, unknown> {
   readonly id: string;
@@ -176,9 +168,14 @@ export const networkSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style layout'),
     exclusiveMessage: 'Cannot mix network with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(NETWORK_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      nodeRadius: checkPositive,
+      linkColor: checkColor,
+      linkWidth: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Degree',
       readValue: (_spec, table) => (i) => {
         const row = table.rows[i] as NetNodeRow | undefined;

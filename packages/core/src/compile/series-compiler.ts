@@ -257,6 +257,8 @@ export interface SeriesTraits {
   readonly linearValue?: boolean;
   readonly clipBounded?: boolean;
   readonly acceptsLabels?: boolean;
+  readonly namedNumeric?: boolean;
+  readonly hideChartLegend?: boolean;
   readonly valueHeader?: string;
   readonly readValue?: (spec: SeriesSpec, table: SeriesTable) => (i: number) => number | null;
   readonly formatCell?: (

@@ -6,11 +6,9 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -25,15 +23,6 @@ const HEXBIN_ENCODE_KEYS = /* @__PURE__ */ words('x y');
 const LIGHT_RAMP = ['#fef3c7', '#86efac', '#2dd4bf', '#38bdf8', '#3b82f6', '#4338ca'];
 const DARK_RAMP = ['#312e81', '#4338ca', '#0284c7', '#14b8a6', '#4ade80', '#fde047'];
 const SQRT3 = Math.sqrt(3);
-const HEXBIN_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  colorRange: (v, p) => {
-    if (!Array.isArray(v) || v.length < 2) {
-      invalidOption('colorRange requires at least 2 colors', p);
-    }
-    return v.map((c, i) => checkColor(c, `${p}[${i}]`));
-  },
-};
 
 function cubeRound(qf: number, rf: number): readonly [number, number] {
   const sf = -qf - rf;
@@ -58,7 +47,14 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
     encodeKeys: HEXBIN_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
-    checkStyle: /* @__PURE__ */ styleValidator(HEXBIN_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      colorRange: (v, p) => {
+        if (!Array.isArray(v) || v.length < 2) {
+          invalidOption('colorRange requires at least 2 colors', p);
+        }
+        return v.map((c, i) => checkColor(c, `${p}[${i}]`));
+      },
+    }),
     checkStateStyle: checkGraphicStyle,
     validateRow(row, enc, prefix) {
       checkNumber(row[enc['x']!], prefix + enc['x']!);

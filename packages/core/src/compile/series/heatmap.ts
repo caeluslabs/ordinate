@@ -23,6 +23,7 @@ interface HeatmapChartState {
 export const heatmapSeriesCompiler: SeriesCompiler = {
   type: 'heatmap',
   normalizer: {
+    traits: { hideChartLegend: true },
     extraKeys: [],
     exclusiveMessage: 'Cannot mix heatmap with other series',
     numericEncode: { x: '__category', y: '__row', color: '__value' },

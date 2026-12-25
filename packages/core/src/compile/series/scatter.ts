@@ -4,13 +4,11 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkPositive,
-  styleValidator,
-  GRAPHIC_STYLE_SCHEMA,
   vEnum,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
-import { cartesianCompiler, cartesianCompose, CART_ENCODE_KEYS } from './helpers.js';
+import { cartesianCompiler, cartesianCompose } from './helpers.js';
 import type { CircleNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
@@ -19,12 +17,7 @@ import {
   type SeriesCompiler,
 } from '../series-compiler.js';
 
-const SCATTER_ENCODE_KEYS = [...CART_ENCODE_KEYS, 'size'];
-const SCATTER_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  radius: checkPositive,
-  shape: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('circle square diamond'), 'shape'),
-};
+const SCATTER_ENCODE_KEYS = /* @__PURE__ */ words('x y color size');
 
 /** Keep input order for overlapping points, stable keys and datum events. */
 export const scatterSeriesCompiler: SeriesCompiler = {
@@ -35,7 +28,10 @@ export const scatterSeriesCompiler: SeriesCompiler = {
     encodeKeys: SCATTER_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
-    checkStyle: /* @__PURE__ */ styleValidator(SCATTER_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      radius: checkPositive,
+      shape: /* @__PURE__ */ vEnum(/* @__PURE__ */ words('circle square diamond'), 'shape'),
+    }),
     checkStateStyle: checkGraphicStyle,
     initChart: () => ({ sizeMax: 0 }),
     validateRow(row, enc, prefix, chartState) {

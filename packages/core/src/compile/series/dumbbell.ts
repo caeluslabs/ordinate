@@ -9,11 +9,9 @@ import {
   checkNumber,
   checkObj,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -28,21 +26,19 @@ import { cartesianCompiler, cartesianCompose } from './helpers.js';
 
 const DUMBBELL_ENCODE_KEYS = /* @__PURE__ */ words('x start end');
 const DUMBBELL_OBJ_KEYS = /* @__PURE__ */ words('name start end');
-const DUMBBELL_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  startColor: checkColor,
-  endColor: checkColor,
-  lineColor: checkColor,
-  lineWidth: checkPositive,
-  dotRadius: checkPositive,
-};
 
 /** Registered Scene IR compiler for Cartesian `dumbbell` (connected dot plot) charts. */
 export const dumbbellSeriesCompiler: SeriesCompiler = {
   type: 'dumbbell',
   normalizer: /* @__PURE__ */ bandNormalizer('dumbbell', {
     encodeKeys: DUMBBELL_ENCODE_KEYS,
-    checkStyle: /* @__PURE__ */ styleValidator(DUMBBELL_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      startColor: checkColor,
+      endColor: checkColor,
+      lineColor: checkColor,
+      lineWidth: checkPositive,
+      dotRadius: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,

@@ -72,10 +72,9 @@ const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
   'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle projection year layout bandwidth dimensions radius rows columns offset levels',
 );
-const SERIES_KEYS = [
-  ...words('id name type data dataKey states dataLabels drilldown draggable'),
-  ...SERIES_EXTRA_KEYS,
-];
+const SERIES_KEYS = /* @__PURE__ */ words(
+  'id name type data dataKey states dataLabels drilldown draggable axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle projection year layout bandwidth dimensions radius rows columns offset levels',
+);
 const COMMON_KEYS = /* @__PURE__ */ words(
   'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom stream axisPointer brush interaction annotations labels radar',
 );

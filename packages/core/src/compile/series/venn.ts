@@ -7,11 +7,9 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -24,11 +22,6 @@ import {
 import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
 const VENN_KEYS = /* @__PURE__ */ words('sets value label');
-const VENN_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  fillOpacity: (v, p) => checkNumber(v, p, 0, 1),
-  strokeWidth: checkPositive,
-};
 
 type VennRow = {
   readonly sets: readonly string[];
@@ -71,9 +64,13 @@ function solveDistance(r1: number, r2: number, targetArea: number): number {
 export const vennSeriesCompiler: SeriesCompiler = {
   type: 'venn',
   normalizer: {
+    traits: { hideChartLegend: true },
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix venn with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(VENN_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      fillOpacity: (v, p) => checkNumber(v, p, 0, 1),
+      strokeWidth: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'venn')) {

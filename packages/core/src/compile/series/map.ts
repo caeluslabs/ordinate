@@ -238,6 +238,7 @@ function mapColor(
 export const mapSeriesCompiler: SeriesCompiler = {
   type: 'map',
   normalizer: {
+    traits: { hideChartLegend: true },
     extraKeys: EXTRA_KEYS,
     exclusiveMessage: 'Cannot mix map with other series',
     normalizeAppearance(theme, palette) {

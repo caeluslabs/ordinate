@@ -6,12 +6,10 @@ import {
   checkArray,
   checkNumber,
   checkObj,
-  GRAPHIC_STYLE_SCHEMA,
   isFiniteNum,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -28,12 +26,6 @@ const DARK_CALENDAR_PALETTE = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-const CALENDAR_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  cellGap: (v, p) => checkNumber(v, p, 0),
-  borderRadius: (v, p) => checkNumber(v, p, 0),
-};
 
 type CalendarRow = {
   readonly date: string;
@@ -115,9 +107,13 @@ function rampColor(
 export const calendarSeriesCompiler: SeriesCompiler = {
   type: 'calendar',
   normalizer: {
+    traits: { hideChartLegend: true },
     extraKeys: /* @__PURE__ */ words('color style year'),
     exclusiveMessage: 'Cannot mix calendar with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(CALENDAR_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      cellGap: (v, p) => checkNumber(v, p, 0),
+      borderRadius: (v, p) => checkNumber(v, p, 0),
+    }),
     checkStateStyle: checkBarPieStyle,
     normalizeAppearance(theme, palette) {
       if (palette && palette.length < 2) {

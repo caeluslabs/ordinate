@@ -38,7 +38,7 @@ function sharedNamedValueNormalizer(
     reqChannels: ['name', 'value'],
     numericMin: 0,
     numericEncode: { name: '__name', value: '__value' },
-    traits: { acceptsLabels: true },
+    traits: { namedNumeric: true, acceptsLabels: true },
     ...(withRadii && { checkStyle: checkBarPieStyle }),
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === type)) {

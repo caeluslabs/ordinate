@@ -9,11 +9,9 @@ import {
   checkNumber,
   checkObj,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -29,10 +27,6 @@ const DATA_KEYS = /* @__PURE__ */ words('labels series');
 const ITEM_KEYS = /* @__PURE__ */ words('name values');
 const OFFSETS = /* @__PURE__ */ words('wiggle silhouette expand');
 const CURVES = /* @__PURE__ */ words('smooth linear');
-const STREAM_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  curve: (v, p) => checkEnum(v, CURVES, 'streamgraph curve', p),
-};
 
 type StreamRow = {
   readonly name: string;
@@ -66,9 +60,12 @@ function linearCurve(pts: readonly (readonly [number, number])[], startCmd: 'M' 
 export const streamgraphSeriesCompiler: SeriesCompiler = {
   type: 'streamgraph',
   normalizer: {
+    traits: { hideChartLegend: true },
     extraKeys: /* @__PURE__ */ words('color style offset'),
     exclusiveMessage: 'Cannot mix streamgraph with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(STREAM_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      curve: (v, p) => checkEnum(v, CURVES, 'streamgraph curve', p),
+    }),
     checkStateStyle: checkGraphicStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'streamgraph')) {

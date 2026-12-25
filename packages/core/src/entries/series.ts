@@ -1,4 +1,11 @@
-import { familyCompiler } from '../compile/series/family.js';
+import {
+  icicleSeriesCompiler,
+  packSeriesCompiler,
+  sankeySeriesCompiler,
+  sunburstSeriesCompiler,
+  treeSeriesCompiler,
+  treemapSeriesCompiler,
+} from '../compile/series/family.js';
 import { builtin } from '../registry/builtin.js';
 import type { Registration } from '../api/ordinate-api.js';
 import { barSeriesCompiler } from '../compile/series/bar.js';
@@ -215,32 +222,26 @@ export const contour: Registration = /* @__PURE__ */ builtin(
 );
 /** Proportional 1–3 set Venn diagram registration for `Chart.use(venn)`. */
 export const venn: Registration = /* @__PURE__ */ builtin('series', 'venn', vennSeriesCompiler);
-const packSeriesCompiler = /* @__PURE__ */ familyCompiler('pack');
 /** Nested circle packing hierarchy registration for `Chart.use(pack)`. */
 export const pack: Registration = /* @__PURE__ */ builtin('series', 'pack', packSeriesCompiler);
-const icicleSeriesCompiler = /* @__PURE__ */ familyCompiler('icicle');
 /** Contiguous level partition icicle chart registration for `Chart.use(icicle)`. */
 export const icicle: Registration = /* @__PURE__ */ builtin(
   'series',
   'icicle',
   icicleSeriesCompiler,
 );
-const treeSeriesCompiler = /* @__PURE__ */ familyCompiler('tree');
 /** Tidy node-link tree diagram registration for `Chart.use(tree)`. */
 export const tree: Registration = /* @__PURE__ */ builtin('series', 'tree', treeSeriesCompiler);
-const treemapSeriesCompiler = /* @__PURE__ */ familyCompiler('treemap');
 export const treemap: Registration = /* @__PURE__ */ builtin(
   'series',
   'treemap',
   treemapSeriesCompiler,
 );
-const sunburstSeriesCompiler = /* @__PURE__ */ familyCompiler('sunburst');
 export const sunburst: Registration = /* @__PURE__ */ builtin(
   'series',
   'sunburst',
   sunburstSeriesCompiler,
 );
-const sankeySeriesCompiler = /* @__PURE__ */ familyCompiler('sankey');
 export const sankey: Registration = /* @__PURE__ */ builtin(
   'series',
   'sankey',

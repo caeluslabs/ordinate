@@ -6,11 +6,9 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -43,20 +41,6 @@ const DARK_RAMP = [
   '#fef08a',
   '#ffffff',
 ];
-const CONTOUR_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  colorRange: (v, p) => {
-    if (!Array.isArray(v) || v.length < 2) {
-      invalidOption('colorRange requires at least 2 colors', p);
-    }
-    return v.map((c, i) => checkColor(c, `${p}[${i}]`));
-  },
-  strokeWidth: checkPositive,
-  showPoints: (v, p) => {
-    if (typeof v !== 'boolean') invalidOption('Expected boolean', p);
-    return v;
-  },
-};
 
 type Pt = readonly [number, number];
 
@@ -156,12 +140,24 @@ export const contourSeriesCompiler: SeriesCompiler = {
   type: 'contour',
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style encode axis levels bandwidth'),
-    traits: { clipBounded: true },
+    traits: { hideChartLegend: true, clipBounded: true },
     cartesian: true,
     encodeKeys: CONTOUR_ENCODE_KEYS,
     allowPoints: true,
     scatterPoints: true,
-    checkStyle: /* @__PURE__ */ styleValidator(CONTOUR_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      colorRange: (v, p) => {
+        if (!Array.isArray(v) || v.length < 2) {
+          invalidOption('colorRange requires at least 2 colors', p);
+        }
+        return v.map((c, i) => checkColor(c, `${p}[${i}]`));
+      },
+      strokeWidth: checkPositive,
+      showPoints: (v, p) => {
+        if (typeof v !== 'boolean') invalidOption('Expected boolean', p);
+        return v;
+      },
+    }),
     checkStateStyle: checkGraphicStyle,
     validateRow(row, enc, prefix) {
       checkNumber(row[enc['x']!], prefix + enc['x']!);

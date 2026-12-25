@@ -15,13 +15,11 @@ import {
   checkGraphicStyle,
   checkNumber,
   checkObj,
-  styleValidator,
   defined,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
@@ -30,15 +28,6 @@ import { bandNormalizer, bandSlot } from './bands.js';
 
 const WATERFALL_ENCODE_KEYS = /* @__PURE__ */ words('x y total');
 const WATERFALL_ITEM_KEYS = /* @__PURE__ */ words('name value total');
-
-const WATERFALL_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  borderRadius: vNum0,
-  positiveColor: checkColor,
-  negativeColor: checkColor,
-  totalColor: checkColor,
-  connector: (v, p) => (typeof v === 'boolean' ? v : checkGraphicStyle(v, p)),
-};
 
 /** Registered Scene IR compiler for cartesian `waterfall` series. */
 export const waterfallSeriesCompiler: SeriesCompiler = {
@@ -73,7 +62,13 @@ export const waterfallSeriesCompiler: SeriesCompiler = {
         return `${sign}${format(delta, fmt)} (Total ${format(end, fmt)})`;
       },
     },
-    checkStyle: /* @__PURE__ */ styleValidator(WATERFALL_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      borderRadius: vNum0,
+      positiveColor: checkColor,
+      negativeColor: checkColor,
+      totalColor: checkColor,
+      connector: (v, p) => (typeof v === 'boolean' ? v : checkGraphicStyle(v, p)),
+    }),
     checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'waterfall'

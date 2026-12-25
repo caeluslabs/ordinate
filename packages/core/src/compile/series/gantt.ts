@@ -7,11 +7,9 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { createTimeScale } from '../../scales/time.js';
@@ -32,13 +30,6 @@ import {
 } from './helpers.js';
 
 const GANTT_TASK_KEYS = /* @__PURE__ */ words('id name start end progress group dependsOn');
-const GANTT_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  borderRadius: (v, p) => checkNumber(v, p, 0),
-  barHeight: checkPositive,
-  progressColor: checkColor,
-  dependencyColor: checkColor,
-};
 
 type GanttRow = {
   readonly id: string;
@@ -157,9 +148,15 @@ export const ganttSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix gantt with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(GANTT_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      borderRadius: (v, p) => checkNumber(v, p, 0),
+      barHeight: checkPositive,
+      progressColor: checkColor,
+      dependencyColor: checkColor,
+    }),
     checkStateStyle: checkBarPieStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Progress',
       readValue: (_spec, table) => (i) => {
         const row = table.rows[i] as GanttRow | undefined;

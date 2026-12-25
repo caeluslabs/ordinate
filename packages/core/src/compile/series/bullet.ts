@@ -9,12 +9,10 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   isFiniteNum,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import { niceTicks } from '../../scales/ticks.js';
 import type { SceneNode } from '../../scene/types.js';
@@ -36,19 +34,6 @@ import {
 const BULLET_ITEM_KEYS = /* @__PURE__ */ words('name value target ranges');
 const DEFAULT_LIGHT_RANGES = ['#cbd5e1', '#e2e8f0', '#f1f5f9'];
 const DEFAULT_DARK_RANGES = ['#475569', '#334155', '#273549'];
-
-const BULLET_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  barWidth: checkPositive,
-  targetColor: checkColor,
-  targetWidth: checkPositive,
-  borderRadius: (v, p) => checkNumber(v, p, 0),
-  rangeColors: (v, p) => {
-    const arr = checkArray(v, p);
-    if (!arr.length) invalidOption('rangeColors must be non-empty', p);
-    return arr.map((c, i) => checkColor(c, `${p}[${i}]`));
-  },
-};
 
 type BulletRow = {
   readonly name: string;
@@ -89,7 +74,17 @@ export const bulletSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style orientation'),
     exclusiveMessage: 'Cannot mix bullet with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(BULLET_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      barWidth: checkPositive,
+      targetColor: checkColor,
+      targetWidth: checkPositive,
+      borderRadius: (v, p) => checkNumber(v, p, 0),
+      rangeColors: (v, p) => {
+        const arr = checkArray(v, p);
+        if (!arr.length) invalidOption('rangeColors must be non-empty', p);
+        return arr.map((c, i) => checkColor(c, `${p}[${i}]`));
+      },
+    }),
     checkStateStyle: checkBarPieStyle,
     traits: {
       valueHeader: 'Value',

@@ -55,7 +55,8 @@ export {
   type TooltipState,
   type TooltipTheme,
 } from './chart/tooltip.js';
-export { defineOptions, type ChartOptions, type ChartServices } from './chart/chart.js';
+export { defineOptions } from './chart/define-options.js';
+export { type ChartOptions, type ChartServices } from './chart/chart.js';
 export { Chart } from './entries/builtin-chart.js';
 export * from './scene/types.js';
 export {

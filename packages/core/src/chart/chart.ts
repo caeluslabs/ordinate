@@ -11,20 +11,6 @@ import type {
   SeriesOrigin,
 } from '../animate/reconciler.js';
 import type {
-  BoxplotSummary,
-  BulletItem,
-  CalendarDatum,
-  CandlestickDatum,
-  ChordData,
-  DumbbellDatum,
-  ErrorBarDatum,
-  GanttTask,
-  MarimekkoColumn,
-  NetworkData,
-  ParallelDatum,
-  StreamgraphData,
-  TimelineEvent,
-  VennSet,
   ChartOptions,
   ChartPatch,
   DataEvent,
@@ -33,15 +19,8 @@ import type {
   EventMap,
   FullOptions,
   HierarchyNode,
-  MapData,
-  SankeyData,
-  GaugeData,
   InitOptions,
   Key,
-  NumericData,
-  PieData,
-  PointData,
-  RangePointData,
   RasterExportOptions,
   Selector,
   ShorthandOptions,
@@ -49,7 +28,6 @@ import type {
   SvgExportOptions,
   Unsubscribe,
   Usable as PublicUsable,
-  WaterfallItem,
   ZoomEvent,
   ZoomRanges,
 } from '../api/ordinate-api.js';
@@ -133,49 +111,8 @@ interface ZoomComponentDefinition {
 
 export type { ChartOptions } from '../api/ordinate-api.js';
 
-type InferData<Row> = {
-  data?:
-    | readonly Row[]
-    | NumericData
-    | PointData
-    | PieData
-    | RangePointData
-    | readonly CandlestickDatum[]
-    | readonly WaterfallItem[]
-    | readonly (readonly number[])[]
-    | readonly BoxplotSummary[]
-    | readonly BulletItem[]
-    | readonly CalendarDatum[]
-    | readonly GanttTask[]
-    | readonly ErrorBarDatum[]
-    | readonly DumbbellDatum[]
-    | readonly ParallelDatum[]
-    | NetworkData
-    | ChordData
-    | readonly TimelineEvent[]
-    | StreamgraphData
-    | readonly MarimekkoColumn[]
-    | readonly VennSet[]
-    | HierarchyNode
-    | SankeyData
-    | GaugeData
-    | MapData;
-};
-
-/** Typed helper for defining and inferring chart options (identity at runtime). */
-export function defineOptions<
-  Row = never,
-  const A extends string = never,
-  const I extends string = string,
->(options: FullOptions<Row, A, I>): FullOptions<Row, A, I>;
-export function defineOptions<
-  Row = never,
-  const A extends string = never,
-  const I extends string = string,
->(options: ShorthandOptions<Row, A, I> & InferData<Row>): ShorthandOptions<Row, A, I>;
-export function defineOptions<T>(options: T): T {
-  return options;
-}
+export { defineOptions } from './define-options.js';
+import type { InferData } from './define-options.js';
 
 /** Injectable factories for headless/server usage and unit tests (no DOM access in `Chart`). */
 export interface ChartServices {
@@ -185,7 +122,9 @@ export interface ChartServices {
   readonly registry?: Registry;
 }
 
-const DATA_EVENTS = new Set<string>(/* @__PURE__ */ words('click pointerenter pointerleave'));
+const DATA_EVENTS = /* @__PURE__ */ new Set<string>(
+  /* @__PURE__ */ words('click pointerenter pointerleave'),
+);
 const ALL_EVENTS: readonly string[] = /* @__PURE__ */ words(
   'click drilldown pointerenter pointerleave rendered resize zoom brush error dispose',
 );
@@ -217,11 +156,14 @@ const createHiddenLegend = (): HiddenLegend => ({ series: new Set(), slices: new
  * scoped events, resize observation, and SVG / raster export.
  */
 export class Chart<Row = never, const A extends string = never, const I extends string = string> {
-  static readonly #sharedCheck = createRegistry(validateBuiltinRegistration);
+  static #sharedCheck: ReturnType<typeof createRegistry> | undefined;
+  static #getSharedCheck(): ReturnType<typeof createRegistry> {
+    return (Chart.#sharedCheck ??= createRegistry(validateBuiltinRegistration));
+  }
 
   /** Atomically expands registrations and plugins for charts using the shared registry. */
   static use(items: PublicUsable | readonly PublicUsable[]): void {
-    Chart.#sharedCheck.use(items as Usable | readonly Usable[]);
+    Chart.#getSharedCheck().use(items as Usable | readonly Usable[]);
   }
 
   // A retained disposed chart must release the host and the entire input graph.
@@ -735,7 +677,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #syncGlobalUsables(): void {
     if (this.#customRegistry) return;
-    const registrations = Chart.#sharedCheck.registrations;
+    const registrations = Chart.#getSharedCheck().registrations;
     if (this.#registeredSynced < registrations.length) {
       this.#registry.use(registrations.slice(this.#registeredSynced));
       this.#registeredSynced = registrations.length;

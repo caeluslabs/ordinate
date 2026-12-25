@@ -13,12 +13,10 @@ import {
   checkLabelCount,
   checkNumber,
   checkPositive,
-  styleValidator,
   checkUnknownKeys,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { PathNode, SceneStyle } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
@@ -48,14 +46,6 @@ function segmentPath(id: string, segments: number[], style: SceneStyle, dense: b
 const BOXPLOT_ENCODE_KEYS = /* @__PURE__ */ words('x min q1 median q3 max');
 const SUMMARY_FIELDS = { min: 'min', q1: 'q1', median: 'median', q3: 'q3', max: 'max' };
 const BOXPLOT_SUMMARY_KEYS = /* @__PURE__ */ words('min q1 median q3 max outliers');
-
-const BOXPLOT_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  boxWidth: checkPositive,
-  medianColor: checkColor,
-  whiskerWidth: checkPositive,
-  outlierRadius: checkPositive,
-};
 
 function validateBox(
   raw: AnyRow,
@@ -158,7 +148,12 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       valueHeader: 'Summary',
       formatCell: /* @__PURE__ */ summaryCell('boxplot', BOXPLOT_ENCODE_KEYS, 'Min Q1 Med Q3 Max'),
     },
-    checkStyle: /* @__PURE__ */ styleValidator(BOXPLOT_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      boxWidth: checkPositive,
+      medianColor: checkColor,
+      whiskerWidth: checkPositive,
+      outlierRadius: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'boxplot' ? [spec.encode.low, spec.encode.high] : [],

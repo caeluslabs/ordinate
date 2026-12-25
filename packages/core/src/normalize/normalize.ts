@@ -20,10 +20,22 @@ export {
   parseColorToken,
 };
 
-export const BUILTIN_COMPILERS: readonly SeriesCompiler[] = BUILTIN_USABLES.filter(
-  (u): u is { readonly kind: 'series'; readonly id: string; readonly definition: SeriesCompiler } =>
-    'kind' in u && u.kind === 'series',
-).map((u) => u.definition);
+function extractSeriesCompilers(usables: readonly unknown[]): readonly SeriesCompiler[] {
+  return usables
+    .filter(
+      (
+        u,
+      ): u is {
+        readonly kind: 'series';
+        readonly id: string;
+        readonly definition: SeriesCompiler;
+      } => typeof u === 'object' && u !== null && 'kind' in u && u.kind === 'series',
+    )
+    .map((u) => u.definition);
+}
+
+export const BUILTIN_COMPILERS: readonly SeriesCompiler[] =
+  /* @__PURE__ */ extractSeriesCompilers(BUILTIN_USABLES);
 
 export const normalizerOf = (type: SeriesSpec['type']): SeriesNormalizer =>
   BUILTIN_COMPILERS.find((c) => c.type === type)!.normalizer!;

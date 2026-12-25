@@ -362,7 +362,7 @@ for (const sym of [
 // Verify consumer bundle tree-shaking using esbuild resolved through tsup.
 const esbuild = createRequire(requireFromCore.resolve('tsup/package.json'))('esbuild');
 const corePath = fileURLToPath(coreDir);
-const buildVirtual = async (contents, minify) => {
+const buildVirtual = async (contents, minify, external = []) => {
   const res = await esbuild.build({
     stdin: { contents, resolveDir: corePath, sourcefile: 'consumer.mjs', loader: 'js' },
     bundle: true,
@@ -373,6 +373,7 @@ const buildVirtual = async (contents, minify) => {
     platform: 'browser',
     logLevel: 'error',
     metafile: true,
+    external,
   });
   return res;
 };
@@ -417,6 +418,9 @@ for (const excluded of [
   'function toSvg',
   'function createSvgAdapter',
   'function svgNode',
+  'wickWidth',
+  'cellGap',
+  'milestoneColor',
 ]) {
   assert.ok(!minCoreBarCode.includes(excluded), `tree-shaken core+bar+canvas leaked ${excluded}`);
 }
@@ -477,6 +481,99 @@ for (const name of seriesNames) {
       `${name} consumer has unexpected compiler set for ${other}`,
     );
   }
+}
+
+// Verify 6-way family isolation so sankey/treemap/pack never pull sibling layouts.
+const familyExclusions = {
+  sankey: [
+    'function hierarchy',
+    'function resolveDrill',
+    'function compilePack',
+    'function compileIcicle',
+  ],
+  treemap: [
+    'function graph',
+    'function compilePack',
+    'function compileIcicle',
+    'function compileSankey',
+  ],
+  pack: ['function graph', 'function resolveDrill', 'function compileIcicle'],
+};
+for (const [family, excluded] of Object.entries(familyExclusions)) {
+  const code = (await buildVirtual(modular(family), false)).outputFiles[0].text;
+  for (const marker of excluded) {
+    assert.ok(!code.includes(marker), `${family} consumer leaked ${marker}`);
+  }
+}
+
+// Verify utility-only imports tree-shake away Chart and the compilation engine.
+const utilityChecks = [
+  {
+    label: 'defineOptions (index)',
+    source:
+      "import { defineOptions } from '@caelushq/ordinate'; console.log(defineOptions({ type: 'bar', data: [1] }));",
+    maxGzip: 512,
+    excluded: ['function normalizeOptionsCore', 'class Chart'],
+  },
+  {
+    label: 'defineOptions (core)',
+    source:
+      "import { defineOptions } from '@caelushq/ordinate/core'; console.log(defineOptions({ type: 'bar', data: [1] }));",
+    maxGzip: 512,
+    excluded: ['function normalizeOptionsCore', 'class Chart'],
+  },
+  {
+    label: 'defineOptions (server)',
+    source:
+      "import { defineOptions } from '@caelushq/ordinate/server'; console.log(defineOptions({ type: 'bar', data: [1] }));",
+    maxGzip: 512,
+    excluded: ['function normalizeOptionsCore', 'class Chart'],
+  },
+  {
+    label: 'defineOptions (react)',
+    source:
+      "import { defineOptions } from '@caelushq/ordinate/react'; console.log(defineOptions({ type: 'bar', data: [1] }));",
+    external: ['react'],
+    maxGzip: 512,
+    excluded: ['function normalizeOptionsCore', 'class Chart'],
+  },
+  {
+    label: 'linkCharts (core)',
+    source: "import { linkCharts } from '@caelushq/ordinate/core'; console.log(linkCharts);",
+    maxGzip: 2560,
+    excluded: ['function compileSceneCore', 'class Chart'],
+  },
+  {
+    label: 'token (index)',
+    source: "import { token } from '@caelushq/ordinate'; console.log(token('accent-1'));",
+    maxGzip: 1024,
+    excluded: ['function normalizeOptionsCore'],
+  },
+  {
+    label: 'token (react)',
+    source: "import { token } from '@caelushq/ordinate/react'; console.log(token('accent-1'));",
+    external: ['react'],
+    maxGzip: 1024,
+    excluded: ['function normalizeOptionsCore'],
+  },
+  {
+    label: 'OrdinateError (core)',
+    source: "import { OrdinateError } from '@caelushq/ordinate/core'; console.log(OrdinateError);",
+    maxGzip: 512,
+    excluded: [],
+  },
+];
+for (const check of utilityChecks) {
+  const unmin = (await buildVirtual(check.source, false, check.external)).outputFiles[0].text;
+  for (const marker of check.excluded) {
+    assert.ok(!unmin.includes(marker), `${check.label} leaked ${marker}`);
+  }
+  const minBytes = (await buildVirtual(check.source, true, check.external)).outputFiles[0].contents;
+  const gz = gzipSync(minBytes, { level: 9 }).length;
+  assert.ok(
+    gz < check.maxGzip,
+    `${check.label} exceeded tree-shaking budget: ${gz} B >= ${check.maxGzip} B`,
+  );
 }
 
 const fixtures = {

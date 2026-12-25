@@ -80,8 +80,8 @@ export interface TooltipGeometry {
   readonly formatValue: ReturnType<typeof createValueFormatter>;
 }
 
-const EMPTY_F64 = new Float64Array(0);
-const EMPTY_I32 = new Int32Array(0);
+const EMPTY_F64 = /* @__PURE__ */ new Float64Array(0);
+const EMPTY_I32 = /* @__PURE__ */ new Int32Array(0);
 
 export function indexTooltip(
   scene: Scene,

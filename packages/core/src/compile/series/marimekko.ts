@@ -6,12 +6,10 @@ import {
   checkNumber,
   checkObj,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -31,11 +29,6 @@ import {
 
 const COL_KEYS = /* @__PURE__ */ words('name segments');
 const SEG_KEYS = /* @__PURE__ */ words('name value');
-const MK_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  gap: (v, p) => checkNumber(v, p, 0),
-  borderRadius: vNum0,
-};
 
 type MekkoRow = {
   readonly column: string;
@@ -51,9 +44,13 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix marimekko with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(MK_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      gap: (v, p) => checkNumber(v, p, 0),
+      borderRadius: vNum0,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Value',
       formatCell: (_spec, table, index, fmt, format) => {
         const row = table.rows[index] as MekkoRow | undefined;

@@ -5,13 +5,11 @@ import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkColor,
   checkNumber,
-  GRAPHIC_STYLE_SCHEMA,
   isFiniteNum,
   joinPath,
-  styleValidator,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -24,12 +22,6 @@ import {
 import { checkBarPieStyle, pushGroupLegend } from './helpers.js';
 
 const ENCODE_KEYS = ['name', 'value', 'color'] as const;
-const WAFFLE_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  gap: (v, p) => checkNumber(v, p, 0),
-  borderRadius: vNum0,
-  emptyColor: checkColor,
-};
 
 function checkGridDim(val: unknown, path: string): number {
   const n = checkNumber(val, path, 1, 40);
@@ -63,8 +55,12 @@ export const waffleSeriesCompiler: SeriesCompiler = {
     reqChannels: ['name', 'value'],
     numericMin: 0,
     numericEncode: { name: '__name', value: '__value' },
-    traits: { acceptsLabels: true },
-    checkStyle: /* @__PURE__ */ styleValidator(WAFFLE_STYLE_SCHEMA),
+    traits: { namedNumeric: true, hideChartLegend: true, acceptsLabels: true },
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      gap: (v, p) => checkNumber(v, p, 0),
+      borderRadius: vNum0,
+      emptyColor: checkColor,
+    }),
     checkStateStyle: checkBarPieStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'waffle')) {

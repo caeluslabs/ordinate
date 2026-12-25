@@ -7,13 +7,12 @@ import {
   BASE_STYLE_SCHEMA,
   checkNumber,
   defined,
+  graphicStyleValidator,
   styleValidator,
   checkStyleOption,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vNum0,
   words,
-  type ObjectSchema,
 } from '../../normalize/validate.js';
 import { parseColor } from '../../theme/parse-color.js';
 import type { SceneNode, SceneStyle, TextNode } from '../../scene/types.js';
@@ -109,12 +108,9 @@ export const cartesianCompose = (
   marks,
 });
 
-const BAR_PIE_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
+export const checkBarPieStyle = /* @__PURE__ */ graphicStyleValidator<BarStyle>({
   borderRadius: vNum0,
-};
-
-export const checkBarPieStyle = /* @__PURE__ */ styleValidator<BarStyle>(BAR_PIE_STYLE_SCHEMA);
+});
 const checkStroke = /* @__PURE__ */ styleValidator<LineStyle>(BASE_STYLE_SCHEMA);
 
 export function checkLineStyle(value: unknown, path: string): LineStyle {

@@ -6,13 +6,11 @@ import {
   checkColor,
   checkNumber,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   isFiniteNum,
   joinPath,
-  styleValidator,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -34,12 +32,6 @@ import {
 
 const DEG = Math.PI / 180;
 const ENCODE_KEYS = ['name', 'value', 'color'] as const;
-const RADIAL_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  trackColor: checkColor,
-  borderRadius: vNum0,
-  gap: (v, p) => checkNumber(v, p, 0),
-};
 
 /** Registered Scene IR compiler for concentric `radialBar` progress ring charts. */
 export const radialBarSeriesCompiler: SeriesCompiler = {
@@ -53,8 +45,12 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
     reqChannels: ['name', 'value'],
     numericMin: 0,
     numericEncode: { name: '__name', value: '__value' },
-    traits: { acceptsLabels: true },
-    checkStyle: /* @__PURE__ */ styleValidator(RADIAL_STYLE_SCHEMA),
+    traits: { namedNumeric: true, hideChartLegend: true, acceptsLabels: true },
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      trackColor: checkColor,
+      borderRadius: vNum0,
+      gap: (v, p) => checkNumber(v, p, 0),
+    }),
     checkStateStyle: checkBarPieStyle,
     initChart({ input, tooltip, types }) {
       if (types?.every((t) => t === 'radialBar')) {

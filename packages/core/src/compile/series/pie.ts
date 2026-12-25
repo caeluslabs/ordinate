@@ -18,6 +18,7 @@ const PIE_ENCODE_KEYS = ['name', 'value', 'color'] as const;
 export const pieSeriesCompiler: SeriesCompiler = {
   type: 'pie',
   normalizer: {
+    traits: { namedNumeric: true },
     extraKeys: /* @__PURE__ */ words('color style encode innerRadius outerRadius'),
     encodeKeys: PIE_ENCODE_KEYS,
     reqChannels: ['name', 'value'],

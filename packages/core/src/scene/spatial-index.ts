@@ -23,7 +23,7 @@ export const SPATIAL_INDEX_THRESHOLD = 64;
 
 const MAX_GRID_DIM = 128;
 const MAX_CELLS_PER_ITEM = 64;
-const EMPTY_U32 = new Uint32Array(0);
+const EMPTY_U32 = /* @__PURE__ */ new Uint32Array(0);
 
 function cellAt(value: number, min: number, size: number, max: number): number {
   const c = Math.floor((value - min) / size);

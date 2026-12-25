@@ -52,29 +52,33 @@ function calendarInterval(step: number, years = false): TimeInterval {
   };
 }
 
-const INTERVALS: readonly TimeInterval[] = [
-  ...[
-    SECOND,
-    5 * SECOND,
-    15 * SECOND,
-    30 * SECOND,
-    MINUTE,
-    5 * MINUTE,
-    15 * MINUTE,
-    30 * MINUTE,
-    HOUR,
-    3 * HOUR,
-    6 * HOUR,
-    12 * HOUR,
-    DAY,
-    2 * DAY,
-    7 * DAY,
-  ].map(fixedInterval),
-  calendarInterval(1),
-  calendarInterval(3),
-  calendarInterval(6),
-  calendarInterval(1, true),
-];
+function buildIntervals(): readonly TimeInterval[] {
+  return [
+    ...[
+      SECOND,
+      5 * SECOND,
+      15 * SECOND,
+      30 * SECOND,
+      MINUTE,
+      5 * MINUTE,
+      15 * MINUTE,
+      30 * MINUTE,
+      HOUR,
+      3 * HOUR,
+      6 * HOUR,
+      12 * HOUR,
+      DAY,
+      2 * DAY,
+      7 * DAY,
+    ].map(fixedInterval),
+    calendarInterval(1),
+    calendarInterval(3),
+    calendarInterval(6),
+    calendarInterval(1, true),
+  ];
+}
+
+const INTERVALS: readonly TimeInterval[] = /* @__PURE__ */ buildIntervals();
 
 function chooseInterval(spanMs: number, targetCount: number): TimeInterval {
   const safeCount = tickCount(targetCount);

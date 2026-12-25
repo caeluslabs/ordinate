@@ -350,23 +350,7 @@ export function layoutChart(
   }
 
   let legend: LayoutLegendInput | undefined;
-  if (
-    settings.enabled !== false &&
-    series[0].type !== 'heatmap' &&
-    series[0].type !== 'calendar' &&
-    series[0].type !== 'gantt' &&
-    series[0].type !== 'map' &&
-    series[0].type !== 'parallel' &&
-    series[0].type !== 'network' &&
-    series[0].type !== 'chord' &&
-    series[0].type !== 'timeline' &&
-    series[0].type !== 'radialBar' &&
-    series[0].type !== 'waffle' &&
-    series[0].type !== 'streamgraph' &&
-    series[0].type !== 'marimekko' &&
-    series[0].type !== 'venn' &&
-    !series.every((s) => s.type === 'contour')
-  ) {
+  if (settings.enabled !== false && !series.every((s) => s.traits?.hideChartLegend)) {
     const scope = legendScope(options);
     const items: string[] = [],
       ids: string[] = [];

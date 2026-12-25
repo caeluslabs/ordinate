@@ -103,14 +103,7 @@ export function materializeSeries(series: NormalizedSeries): SeriesTable {
     }
     case 'numeric': {
       const { values, labels } = source;
-      const catF =
-        series.type === 'pie' ||
-        series.type === 'funnel' ||
-        series.type === 'polarBar' ||
-        series.type === 'radialBar' ||
-        series.type === 'waffle'
-          ? '__name'
-          : '__category';
+      const catF = series.traits?.namedNumeric ? '__name' : '__category';
       const hm = series.type === 'heatmap';
       const name = series.name;
       rawData = values;
@@ -297,29 +290,9 @@ export function prepareData(
   const axisBindings = new Map<string, AxisBindingEntry[]>();
 
   for (const series of options.series) {
-    if (
-      series.spec.type === 'pie' ||
-      series.spec.type === 'funnel' ||
-      series.spec.type === 'polarBar' ||
-      series.spec.type === 'bullet' ||
-      series.spec.type === 'calendar' ||
-      series.spec.type === 'gantt' ||
-      series.spec.type === 'tree' ||
-      series.spec.type === 'parallel' ||
-      series.spec.type === 'network' ||
-      series.spec.type === 'chord' ||
-      series.spec.type === 'pack' ||
-      series.spec.type === 'icicle' ||
-      series.spec.type === 'timeline' ||
-      series.spec.type === 'radialBar' ||
-      series.spec.type === 'waffle' ||
-      series.spec.type === 'streamgraph' ||
-      series.spec.type === 'marimekko' ||
-      series.spec.type === 'venn' ||
-      !series.axis
-    )
-      continue;
+    if (!series.axis) continue;
     const table = tables.get(series.id)!;
+    const enc = series.spec.encode as { readonly x: string; readonly y: string };
     const valueChannel =
       'orientation' in series.spec && series.spec.orientation === 'horizontal' ? 'x' : 'y';
     const visible = !hiddenSeries?.has(series.id);
@@ -328,7 +301,7 @@ export function prepareData(
       const isValue = channel === valueChannel;
       const bindings = axisBindings.get(id) ?? [];
       const add = (field: string) => bindings.push({ series, table, visible, field, isValue });
-      add(series.spec.encode[channel]);
+      add(enc[channel]);
       series.extraDomainFields?.(series.spec, isValue).forEach(add);
       axisBindings.set(id, bindings);
     }

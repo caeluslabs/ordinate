@@ -8,11 +8,9 @@ import {
   checkGraphicStyle,
   checkLabelCount,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -25,13 +23,6 @@ import {
 import { bandNormalizer, bandSlot } from './bands.js';
 import { cartesianCompiler, cartesianCompose } from './helpers.js';
 import { gaussianKde, quantiles, sortedFinite } from './kde.js';
-
-const VIOLIN_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  boxWidth: checkPositive,
-  medianColor: checkColor,
-  showBox: (v, p) => checkBool(v, true, p),
-};
 
 interface ViolinRow extends Record<string, unknown> {
   readonly __cat: string | number | Date;
@@ -51,7 +42,11 @@ interface ViolinRow extends Record<string, unknown> {
 export const violinSeriesCompiler: SeriesCompiler = {
   type: 'violin',
   normalizer: /* @__PURE__ */ bandNormalizer('violin', {
-    checkStyle: /* @__PURE__ */ styleValidator(VIOLIN_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      boxWidth: checkPositive,
+      medianColor: checkColor,
+      showBox: (v, p) => checkBool(v, true, p),
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,

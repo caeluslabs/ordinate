@@ -9,11 +9,9 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import { createTimeScale } from '../../scales/time.js';
 import type { SceneNode } from '../../scene/types.js';
@@ -28,11 +26,6 @@ import {
 import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
 
 const TIMELINE_KEYS = /* @__PURE__ */ words('id date title description group');
-const TIMELINE_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  lineColor: checkColor,
-  dotRadius: checkPositive,
-};
 
 interface TimelineRow extends Record<string, unknown> {
   readonly id: string;
@@ -66,9 +59,13 @@ export const timelineSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix timeline with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(TIMELINE_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      lineColor: checkColor,
+      dotRadius: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Date',
       readValue: (_spec, table) => (i) => (table.rows[i] as TimelineRow | undefined)?.ms ?? null,
       formatCell: (_spec, table, index) => {

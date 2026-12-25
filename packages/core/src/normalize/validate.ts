@@ -158,14 +158,17 @@ export const BASE_STYLE_SCHEMA: ObjectSchema = {
   lineDash: (v, p) => checkArray(v, p).map((n, i) => checkNumber(n, `${p}[${i}]`, 0)),
 };
 
-export const GRAPHIC_STYLE_SCHEMA: ObjectSchema = {
-  fill: checkColor,
-  ...BASE_STYLE_SCHEMA,
-};
+export const GRAPHIC_STYLE_SCHEMA: ObjectSchema = /* @__PURE__ */ Object.assign(
+  { fill: checkColor },
+  BASE_STYLE_SCHEMA,
+);
 
 export function styleValidator<T = GraphicStyle>(schema: ObjectSchema) {
   return (value: unknown, path: string) => checkSchema(value, schema, 'style property', path) as T;
 }
+
+export const graphicStyleValidator = <T = GraphicStyle>(extra: ObjectSchema) =>
+  styleValidator<T>({ ...GRAPHIC_STYLE_SCHEMA, ...extra });
 
 export const checkGraphicStyle = /* @__PURE__ */ styleValidator(GRAPHIC_STYLE_SCHEMA);
 

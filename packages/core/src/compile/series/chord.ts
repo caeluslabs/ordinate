@@ -7,11 +7,9 @@ import {
   checkNumber,
   checkObj,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -24,11 +22,6 @@ import {
 import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
 
 const CHORD_DATA_KEYS = /* @__PURE__ */ words('names matrix');
-const CHORD_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  padAngle: (v, p) => checkNumber(v, p, 0, 0.4),
-  ribbonOpacity: (v, p) => checkNumber(v, p, 0, 1),
-};
 
 interface ChordRow extends Record<string, unknown> {
   readonly name: string;
@@ -81,9 +74,13 @@ export const chordSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix chord with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(CHORD_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      padAngle: (v, p) => checkNumber(v, p, 0, 0.4),
+      ribbonOpacity: (v, p) => checkNumber(v, p, 0, 1),
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Total',
       formatCell: (_spec, table, index, fmt, format) => {
         const row = table.rows[index] as ChordRow | undefined;

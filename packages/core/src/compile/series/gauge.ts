@@ -8,14 +8,12 @@ import {
   checkColor,
   checkString,
   checkNumber,
-  styleValidator,
   checkUnknownKeys,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
   vBool,
   vNum0,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
@@ -29,14 +27,6 @@ import {
 import { checkBarPieStyle, middleTextNode, polarRadii, polarGeometry } from './helpers.js';
 
 const GAUGE_ITEM_KEYS = /* @__PURE__ */ words('name value');
-
-const GAUGE_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  borderRadius: vNum0,
-  trackColor: checkColor,
-  pointer: vBool,
-  valueText: vBool,
-};
 
 function gaugeRatio(value: number, min: number, max: number): number {
   if (value <= min) return 0;
@@ -64,7 +54,12 @@ export const gaugeSeriesCompiler: SeriesCompiler = {
         return `${format(v, fmt)} (${pct}%)`;
       },
     },
-    checkStyle: /* @__PURE__ */ styleValidator(GAUGE_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      borderRadius: vNum0,
+      trackColor: checkColor,
+      pointer: vBool,
+      valueText: vBool,
+    }),
     checkStateStyle: checkBarPieStyle,
     initChart({ input, sharedData, tooltip }) {
       if (input['axes'] !== undefined) invalidOption('Gauge does not support axes', 'axes');

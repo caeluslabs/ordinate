@@ -10,11 +10,9 @@ import {
   checkObj,
   checkPositive,
   checkString,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import { niceTicks } from '../../scales/ticks.js';
 import type { SceneNode } from '../../scene/types.js';
@@ -29,11 +27,6 @@ import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './he
 
 const PARALLEL_DIM_KEYS = /* @__PURE__ */ words('key name min max');
 const PARALLEL_ROW_KEYS = /* @__PURE__ */ words('name group values');
-const PARALLEL_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  lineWidth: checkPositive,
-  axisColor: checkColor,
-};
 
 interface ResolvedDim {
   readonly key: string;
@@ -98,9 +91,13 @@ export const parallelSeriesCompiler: SeriesCompiler = {
   normalizer: {
     extraKeys: /* @__PURE__ */ words('color style dimensions'),
     exclusiveMessage: 'Cannot mix parallel with other series',
-    checkStyle: /* @__PURE__ */ styleValidator(PARALLEL_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      lineWidth: checkPositive,
+      axisColor: checkColor,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
+      hideChartLegend: true,
       valueHeader: 'Values',
       readValue: (_spec, table) => (i) => {
         const row = table.rows[i] as ParallelRow | undefined;

@@ -7,11 +7,9 @@ import {
   checkGraphicStyle,
   checkObj,
   checkPositive,
-  GRAPHIC_STYLE_SCHEMA,
   joinPath,
-  styleValidator,
   words,
-  type ObjectSchema,
+  graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import {
@@ -26,18 +24,16 @@ import { cartesianCompiler, cartesianCompose } from './helpers.js';
 
 const ERROR_BAR_ENCODE_KEYS = /* @__PURE__ */ words('x y low high');
 const ERROR_BAR_OBJ_KEYS = /* @__PURE__ */ words('x value low high');
-const ERROR_BAR_STYLE_SCHEMA: ObjectSchema = {
-  ...GRAPHIC_STYLE_SCHEMA,
-  capWidth: checkPositive,
-  whiskerWidth: checkPositive,
-};
 
 /** Registered Scene IR compiler for composable Cartesian `errorBar` whiskers. */
 export const errorBarSeriesCompiler: SeriesCompiler = {
   type: 'errorBar',
   normalizer: /* @__PURE__ */ bandNormalizer('errorBar', {
     encodeKeys: ERROR_BAR_ENCODE_KEYS,
-    checkStyle: /* @__PURE__ */ styleValidator(ERROR_BAR_STYLE_SCHEMA),
+    checkStyle: /* @__PURE__ */ graphicStyleValidator({
+      capWidth: checkPositive,
+      whiskerWidth: checkPositive,
+    }),
     checkStateStyle: checkGraphicStyle,
     traits: {
       dodge: true,
