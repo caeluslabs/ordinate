@@ -10,7 +10,7 @@ Install the package in a project that bundles JavaScript or TypeScript.
 npm install @caelushq/ordinate
 ```
 
-The package includes its own types. These docs follow the repository version, which can be ahead of npm during the 0.x alpha. For a plain HTML page, see the [standalone build](installation.md#without-a-bundler).
+The package includes its own types. Choose your installed version in the documentation menu for release-specific instructions. **Next** follows development and can be ahead of npm. For a plain HTML page, see the [standalone build](installation.md#without-a-bundler).
 
 ## Your first chart
 

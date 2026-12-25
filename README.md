@@ -2,7 +2,7 @@
 
 A TypeScript library for interactive charts on the web.
 
-**[Documentation](docs/README.md)** · [Quickstart](docs/handbook/introduction.md) · [Chart types](docs/handbook/charts.md) · [API reference](docs/handbook/chart.md) · [Live playground](https://ordinate-playground.pages.dev/)
+**[Documentation](docs/README.md)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](docs/handbook/charts.md) · [API reference](docs/handbook/chart.md) · [Live playground](https://ordinate-playground.pages.dev/)
 
 Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs.html`.
 

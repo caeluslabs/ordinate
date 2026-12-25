@@ -8,6 +8,8 @@ The root `pnpm test` runs the Node size policy and performance history tests fol
 
 After `pnpm build`, run `pnpm exec playwright test --project=chromium --grep docs`. The browser tests visit each [handbook](README.md) page, check internal links and all chart previews, exercise search, copy, navigation, the gallery editor link and mobile layouts, and run accessibility scans.
 
+The same typecheck command checks the release index against the package version and changelog and validates referenced files. The browser checks cover pinned installation commands, version switching, search isolation, URL history, the oldest release and an unknown version. Include `e2e/accessibility.spec.ts` for the archived page audit.
+
 ## Accessibility checks
 
 The browser specs and Playwright configuration are checked by `pnpm typecheck`. The development-only `@types/node` provides the runner globals for CI settings and platform-specific key handling. The workspace uses `axe-core` as a development dependency for browser tests. Its rules check computed contrast, accessible names and ARIA relationships in the rendered document. It ships in neither the library nor the playground. Keyboard, gestures, chart alternatives and screen-reader behavior require additional checks.

@@ -538,3 +538,9 @@ test('representative chart families expose clean live keyboard announcements', a
     await expect(page.getByRole('dialog')).toBeHidden();
   }
 });
+
+test('accessibility of archived documentation', async ({ page }) => {
+  await page.goto('/docs.html?version=0.16.0');
+  await expect(page.locator('h1')).toHaveText('Ordinate v0.16.0');
+  await audit(page);
+});

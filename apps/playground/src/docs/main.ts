@@ -1,4 +1,4 @@
-import { version } from '../../../../packages/core/package.json';
+import { archived, source, versionPicker, version } from './releases.js';
 import { Chart } from '@caelushq/ordinate';
 import { map } from '@caelushq/ordinate/geo';
 import { icon, type Icon } from './icons.js';
@@ -21,8 +21,13 @@ const content = get('main');
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   el.insertAdjacentHTML('afterbegin', icon(el.dataset['icon'] as Icon));
 }
-get('#version').textContent = 'v' + version;
-buildNavigation(nav);
+versionPicker(get('#version'));
+await buildNavigation(nav);
+if (archived) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('.top a[href="#introduction"]')) {
+    link.href = '#' + pages[0]!.id;
+  }
+}
 enableSearch(get('#finder'), get('.search'));
 
 function setTheme(dark: boolean) {
@@ -77,11 +82,22 @@ let preview: ReturnType<typeof mountDemo> | undefined;
 function render(page: Page) {
   current = page;
   preview?.dispose();
-  document.title = page.title + ' · Ordinate Docs';
+  document.title =
+    page.title +
+    (archived && page.id !== 'release' && pages[0]?.id === 'release' ? ' · v' + version : '') +
+    ' · Ordinate Docs';
   const group = page.example ? '<a href="#charts">Chart types</a>' : page.group;
-  get('.crumbs').innerHTML = `${group}${icon('chevron')}<span>${page.title}</span>`;
-  get<HTMLAnchorElement>('#edit').href =
-    'https://github.com/caeluslabs/ordinate/edit/main/docs/handbook/' + page.file + '.md';
+  const label = page.id === 'release' ? 'Overview' : page.title;
+  get('.crumbs').innerHTML = `${group}${icon('chevron')}<span>${label}</span>`;
+  const edit = get<HTMLAnchorElement>('#edit');
+  if (archived) {
+    edit.hidden = pages[0]?.id !== 'release';
+    edit.href = source;
+    edit.innerHTML = icon('external') + 'Release source';
+  } else {
+    edit.href =
+      'https://github.com/caeluslabs/ordinate/edit/main/docs/handbook/' + page.file + '.md';
+  }
   for (const link of nav.querySelectorAll('a')) {
     if (link.hash === '#' + page.file) {
       link.setAttribute('aria-current', 'page');
@@ -96,7 +112,7 @@ function render(page: Page) {
     table.replaceWith(container);
     container.append(table);
   }
-  if (page.id === 'introduction')
+  if (!archived && page.id === 'introduction')
     article.querySelector('p')!.insertAdjacentHTML('afterend', '<div class="demo intro"></div>');
   const panel = article.querySelector<HTMLElement>('.demo');
   preview = panel ? mountDemo(panel, page.example) : undefined;

@@ -273,6 +273,8 @@ Chart.use([bar, canvas]);
 
 ## Documentation
 
+Select your installed version in the [release documentation](https://ordinate-playground.pages.dev/docs.html?version=latest) for pinned examples and release notes.
+
 Start with the [handbook](https://github.com/caeluslabs/ordinate/blob/main/docs/README.md) for guides, examples and the [Chart API](https://github.com/caeluslabs/ordinate/blob/main/docs/handbook/chart.md). It follows the repository version, which may be ahead of the installed package.
 
 See the [repository README](https://github.com/caeluslabs/ordinate#readme) and [`docs/STATUS.md`](https://github.com/caeluslabs/ordinate/blob/main/docs/STATUS.md) for current implementation status, architecture, and design records.

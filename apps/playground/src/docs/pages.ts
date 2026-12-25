@@ -2,7 +2,8 @@
 import type { SeriesOption } from '@caelushq/ordinate';
 import type { Example } from '../examples.js';
 import { examples } from '../examples.js';
-import { icon, type Icon } from './icons.js';
+import { icon } from './icons.js';
+import { archived, releaseChapters, version } from './releases.js';
 import { thumbnail } from './thumbnails.js';
 
 const articles = import.meta.glob<string>('../../../../docs/handbook/*.md', {
@@ -69,7 +70,7 @@ export interface Page {
   id: string;
   title: string;
   group: string;
-  file: Icon;
+  file: string;
   html: string;
   example?: Example;
 }
@@ -135,11 +136,26 @@ function prepare(page: Page) {
       link.href = '#' + href.replace('.md', '').replace('#', '/');
   }
   page.title = article.querySelector('h1')!.textContent!;
-  if (page.id === 'charts') splitCatalog(article);
+  if (page.id === 'charts') {
+    if (!archived) splitCatalog(article);
+    else {
+      // Frozen catalogs retain their original descriptions without running today's examples.
+      for (const heading of article.querySelectorAll('h3')) {
+        const section = heading.textContent!;
+        heading.id = page.id + '/' + slug(section);
+        searchIndex.push({
+          title: page.title,
+          section,
+          href: '#' + heading.id,
+          text: section.toLowerCase(),
+        });
+      }
+    }
+  }
   const react = article.querySelector<HTMLAnchorElement>(
     'a[href="https://ordinate-playground.pages.dev/react.html"]',
   );
-  if (react) react.href = './react.html';
+  if (react && !archived) react.href = './react.html';
   for (const heading of article.querySelectorAll('h1,h2')) {
     const section = heading.matches('h1') ? '' : heading.textContent!;
     const href = '#' + page.id + (section ? '/' + slug(section) : '');
@@ -168,7 +184,22 @@ function prepare(page: Page) {
   page.html = article.innerHTML;
 }
 
-export function buildNavigation(nav: HTMLElement) {
+export async function buildNavigation(nav: HTMLElement) {
+  if (archived) {
+    const chapters = await releaseChapters();
+    const group = chapters[0]?.id === 'release' ? 'Release v' + version : 'Archive';
+    nav.innerHTML = `<h2>${group}</h2>`;
+    for (const { id, html } of chapters) {
+      const page = { id, file: id, group, title: '', html };
+      prepare(page);
+      pages.push(page);
+      nav.insertAdjacentHTML(
+        'beforeend',
+        `<a href="#${id}">${icon(id === 'release' ? 'installation' : 'introduction')}${id === 'release' ? 'Overview' : page.title}</a>`,
+      );
+    }
+    return;
+  }
   for (const [group, files] of groups) {
     nav.insertAdjacentHTML('beforeend', `<h2>${group}</h2>`);
     for (const file of files) {

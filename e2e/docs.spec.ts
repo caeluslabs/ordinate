@@ -104,3 +104,53 @@ test('mobile navigation and dark mode stay usable at 320px', async ({ page }) =>
     );
   }
 });
+
+test('release switcher pins installation, navigation and search to a published version', async ({
+  page,
+}) => {
+  await page.goto('/docs.html#react');
+  const selector = page.getByRole('combobox', { name: 'Documentation version' });
+  await expect(selector).toHaveValue('next');
+  await selector.selectOption('0.16.0');
+  await expect(page.locator('h1')).toHaveText('Ordinate v0.16.0');
+  await expect(page.locator('article')).toContainText('polarBar');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await page.getByRole('button', { name: 'pnpm', exact: true }).click();
+  await expect(page.locator('.install code')).toHaveText('pnpm add @caelushq/ordinate@0.16.0');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('searchbox');
+  await search.fill('hexbin');
+  await expect(page.getByRole('status')).toContainText('No matches');
+  await search.fill('live svg');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/docs\.html\?version=0\.16\.0#live-svg$/);
+  await page.reload();
+  await expect(page.locator('h1')).toHaveText('Live SVG');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Ordinate v0.16.0');
+  await selector.selectOption('0.15.0');
+  await expect(page.locator('article')).toContainText('linkCharts');
+  await expect(page.locator('article')).not.toContainText('polarBar');
+  await selector.selectOption('next');
+  await expect(page.locator('.demo canvas')).toBeVisible();
+});
+
+test('oldest, latest and unavailable releases on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/docs.html?version=missing');
+  await expect(page.locator('h1')).toHaveText('Version unavailable');
+  await page.getByRole('link', { name: 'latest release' }).click();
+  await expect(page.locator('.install code')).toContainText('npm install @caelushq/ordinate@');
+  const select = page.getByRole('combobox');
+  await expect(select.locator('option').nth(1)).toContainText('Latest');
+  await expect(select).toHaveValue(
+    (await select.locator('option').nth(1).getAttribute('value')) as string,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await select.selectOption('0.1.0');
+  await expect(page.locator('.install code')).toHaveText('npm install @caelushq/ordinate@0.1.0');
+  await page.getByRole('link', { name: 'Read the guide' }).click();
+  await expect(page.locator('article code').first()).toContainText('new Chart');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

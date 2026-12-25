@@ -8,7 +8,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 ## Interactive documentation
 
-The [handbook](README.md) covers setup, the 40 built-in series and optional map, guides, integrations and the public API. Run `pnpm dev` and open `/docs.html` for search, live previews and direct links into the gallery editor. Both playgrounds link to the docs. Vite builds the handbook alongside the gallery and React demo. The version label comes from the package manifest. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation and accessibility.
+The [handbook](README.md) covers setup, the 40 built-in series and optional map, guides, integrations and the public API. Run `pnpm dev` and open `/docs.html` for search, live previews and direct links into the gallery editor. Both playgrounds link to the docs. Vite builds the handbook alongside the gallery and React demo. The version picker distinguishes **Next** from [published documentation](README.md#published-releases). The archive includes 45 releases from 0.1.0 through 0.16.0. Each uses its tagged package guide, pinned installer and matching release notes. Changesets records full handbook snapshots for subsequent releases. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation and accessibility.
 
 ## Modular React
 

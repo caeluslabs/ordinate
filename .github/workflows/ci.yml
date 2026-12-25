@@ -66,6 +66,10 @@ jobs:
           fi
           while IFS= read -r f; do
             case "$f" in
+              docs/handbook/*|docs/releases/*|packages/core/CHANGELOG.md)
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
               docs/*|*.md|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE.md|LICENSE|CODE_OF_CONDUCT.md|SECURITY.md)
                 ;;
               *)

@@ -159,13 +159,48 @@ dialog footer,
   font-size: 23px;
   font-weight: 720;
 }
-#version {
+.version {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  min-height: 27px;
   font: 500 12px/21px var(--mono);
   color: var(--muted);
   background: var(--soft);
   padding: 0 6px;
   border-radius: 5px;
   border: 1px solid var(--line);
+}
+.version .icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  transform: rotate(90deg);
+}
+.version:hover,
+.version:focus-within {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.version:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+#version {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.release-note {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--wash);
+  font-size: 14px;
 }
 .top .search {
   height: 37px;
@@ -367,7 +402,7 @@ main {
   height: 14px;
   width: 14px;
 }
-article :is(h1, h2) {
+article :is(h1, h2, h3) {
   color: var(--ink);
   line-height: 1.2;
   scroll-margin-top: calc(var(--top) + 24px);
@@ -807,7 +842,7 @@ dialog footer kbd:last-of-type {
     width: 28px;
     height: 28px;
   }
-  #version {
+  .version {
     margin-left: 5px;
   }
   .sidebar,
@@ -841,7 +876,6 @@ dialog footer kbd:last-of-type {
   }
 }
 @media (max-width: 600px) {
-  #version,
   .top nav .github,
   .top nav a[aria-label='GitHub'] {
     display: none;
@@ -906,6 +940,10 @@ dialog footer kbd:last-of-type {
   .snippet .tools {
     padding: 0 12px;
   }
+  .install pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .install .tools {
     gap: 13px;
   }
@@ -920,6 +958,16 @@ dialog footer kbd:last-of-type {
   td,
   th {
     padding: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .top nav a[href='./'] {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .brand img {
+    display: none;
   }
 }
 @media (max-width: 390px) {
@@ -937,6 +985,9 @@ dialog footer kbd:last-of-type {
     display: none;
   }
   .top #theme {
+    min-width: 32px;
+    min-height: 36px;
+    justify-content: center;
     border: none;
     padding-left: 0;
   }

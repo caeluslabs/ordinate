@@ -84,7 +84,8 @@ export function formatBlock(pre: HTMLElement) {
   header.className = 'tools';
   pre.replaceWith(box);
   box.append(header, pre);
-  if (lang === 'sh' && text === 'npm install @caelushq/ordinate') {
+  const install = /^npm install (@caelushq\/ordinate(?:@\d+\.\d+\.\d+)?)$/.exec(text);
+  if (lang === 'sh' && install) {
     const commands = { npm: 'npm install', pnpm: 'pnpm add', yarn: 'yarn add', bun: 'bun add' };
     for (const [name, cmd] of Object.entries(commands)) {
       const tab = document.createElement('button');
@@ -93,7 +94,7 @@ export function formatBlock(pre: HTMLElement) {
       tab.onclick = () => {
         for (const item of header.querySelectorAll('button'))
           item.ariaPressed = String(item === tab);
-        code.textContent = cmd + ' @caelushq/ordinate';
+        code.textContent = cmd + ' ' + install[1];
         header.querySelector('.copy')?.remove();
         header.append(copyButton(code.textContent));
       };
