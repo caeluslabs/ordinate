@@ -18,11 +18,9 @@ import type {
   ChartPatch,
   DataEvent,
   DrilldownEvent,
-  FullOptions,
   InitOptions,
   OrdinateError as OrdinateErrorContract,
   RasterExportOptions,
-  ShorthandOptions,
   StreamInput,
   SvgExportOptions,
   Unsubscribe,
@@ -43,13 +41,28 @@ export type OrdinateError = OrdinateErrorContract;
 export const defineOptions: typeof defineOptionsContract = internalDefineOptions;
 export const token: typeof tokenContract = internalToken;
 
-type ChartConstructor = {
+// Public Chart has distinct overloads. Keep accepting custom constructors that
+// handle the union directly without requiring the static Chart.use method.
+type ChartConstructor = typeof ChartContract | CustomChartConstructor;
+type CustomChartConstructor = {
   new <Row = never, const A extends string = never, const I extends string = string>(
     container: string | HTMLElement,
-    options: FullOptions<Row, A, I> | ShorthandOptions<Row, A, I>,
+    options: ChartOptions<Row, A, I>,
     init?: InitOptions,
   ): ChartContract<Row, A, I>;
 };
+
+function createChart<Row, A extends string, I extends string>(
+  Ctor: ChartConstructor = BuiltinChart,
+  el: HTMLElement,
+  options: ChartOptions<Row, A, I>,
+  init: InitOptions | undefined,
+) {
+  // Narrow each option shape before overload resolution. Neither public
+  // constructor overload accepts the full union.
+  if (options.series) return new Ctor<Row, A, I>(el, options, init);
+  return new Ctor<Row, A, I>(el, options, init);
+}
 
 export interface OrdinateChartProps<
   Row = never,
@@ -179,12 +192,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     const el = containerRef.current;
     if (!el) return;
 
-    const Ctor = (chartClass ?? (BuiltinChart as unknown as ChartConstructor)) as ChartConstructor;
-    const instance = new Ctor(
-      el,
-      optionsRef.current as unknown as FullOptions<Row, A, I>,
-      initRef.current,
-    );
+    const instance = createChart(chartClass, el, optionsRef.current, initRef.current);
     chartRef.current = instance;
     lastOptionsRef.current = optionsRef.current;
     setHydrated(true);
@@ -300,12 +308,7 @@ export function useChart<Row = never, A extends string = string, I extends strin
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const Ctor = (chartClass ?? (BuiltinChart as unknown as ChartConstructor)) as ChartConstructor;
-    const instance = new Ctor(
-      el,
-      optionsRef.current as unknown as FullOptions<Row, A, I>,
-      initRef.current,
-    );
+    const instance = createChart(chartClass, el, optionsRef.current, initRef.current);
     lastOptionsRef.current = optionsRef.current;
     setChart(instance);
     return () => {

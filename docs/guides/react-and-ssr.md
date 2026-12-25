@@ -132,9 +132,9 @@ export function CustomHookChart({ threshold }: { threshold: number }) {
 
 ## 3. Tree-Shaken Modular React Bundles
 
-In JavaScript, import `Chart` from `@caelushq/ordinate/core`, register only what you need once and pass `chartClass={Chart}`. In strict TypeScript, the current React prop expects a single constructor signature that accepts both option shapes. The public `Chart` has separate overloads. Omit `chartClass` for the default adapter in TSX.
+Import `Chart` from `@caelushq/ordinate/core`, register the modules once and pass `chartClass={Chart}`. For the hook use `useChart(options, undefined, Chart)`.
 
-```jsx
+```tsx
 import { Chart } from '@caelushq/ordinate/core';
 import { bar } from '@caelushq/ordinate/series';
 import { canvas } from '@caelushq/ordinate/renderers';
@@ -143,7 +143,7 @@ import { OrdinateChart } from '@caelushq/ordinate/react';
 
 Chart.use([bar, canvas, tooltip]);
 
-const options = { type: 'bar', data: [12, 25, 18], tooltip: true };
+const options = { type: 'bar', data: [12, 25, 18], tooltip: true } as const;
 export function MinimalBarChart() {
   return <OrdinateChart chartClass={Chart} options={options} style={{ width: 600, height: 320 }} />;
 }

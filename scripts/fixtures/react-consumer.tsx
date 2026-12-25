@@ -1,3 +1,4 @@
+import { Chart } from '@caelushq/ordinate/core';
 import { useRef } from 'react';
 import {
   OrdinateChart,
@@ -24,6 +25,22 @@ export function App() {
         ssrSvg={ssrSvg}
         onDrilldown={onDrilldown}
       />
+      <div ref={ref} />
+    </>
+  );
+}
+
+export function Modular() {
+  const { ref, chart } = useChart({ series: [{ ...options, id: 'orders' }] }, undefined, Chart);
+  chart?.append('orders', [2]);
+  // @ts-expect-error The constructor override must preserve inferred series IDs.
+  chart?.append('unknown', [2]);
+  // @ts-expect-error A constructor returning an unrelated instance is invalid.
+  const invalid = <OrdinateChart options={options} chartClass={Date} />;
+  void invalid;
+  return (
+    <>
+      <OrdinateChart options={options} chartClass={Chart} />
       <div ref={ref} />
     </>
   );

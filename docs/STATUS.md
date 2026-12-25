@@ -10,6 +10,10 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 The [handbook](README.md) covers setup, the 40 built-in series and optional map, guides, integrations and the public API. Run `pnpm dev` and open `/docs.html` for search, live previews and direct links into the gallery editor. Both playgrounds link to the docs. Vite builds the handbook alongside the gallery and React demo. The version label comes from the package manifest. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation and accessibility.
 
+## Modular React
+
+Strict TypeScript accepts the registered `Chart` from `/core` in both [`chartClass` and `useChart`](handbook/react.md#modular-builds). Custom constructors accepting the full options union remain supported. The React 18 and 19 consumer fixture checks the packed declarations, series ID inference and invalid overrides.
+
 ## Visible data and interactive charts
 
 The working tree adds CSV and JSON strings for visible data, customizable collision-aware data labels (`position`, `format`, `show: 'value' | 'percent' | 'both'`, and `TextStyle`) for bar, line, scatter and pie, optional Cartesian crosshairs and brush selection, and an optional visual data zoom slider (`zoom: { slider: true | { height? } }`) for horizontal linear, log and time axes inside the modular `zoom` component (see [A20](design/v0.4-amendments.md#a20-data-zoom-slider)). The playground has 54 examples (organized into 17 accurate categories including `Multivariate`, `Proportion`, `Radial`, and `Timeline`). Try **Grouped bars** for labels and **Dense zoom & pan** for Shift-drag selection. The download menu includes both data formats. See [usage examples](../README.md#data-labels-crosshairs-and-brush-selection) and [A13–A16](design/v0.4-amendments.md#a13-per-family-data-contracts-6-46).
@@ -433,8 +437,6 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **Additional chart families:** 40 built-in series plus optional `@caelushq/ordinate/geo` (`map`) are implemented (41 total). Further specialized A5 types remain outside v1.0.0-rc.1 scope.
 
 ## Known gaps
-
-- **Modular React constructor typing.** The [JavaScript example](guides/react-and-ssr.md#3-tree-shaken-modular-react-bundles) can pass `Chart` from `/core` through `chartClass`. Strict TypeScript rejects that assignment because the React constructor takes a union of option shapes and the public class exposes separate overloads. The default React component and hook work without an override.
 
 - **Component boundaries:** Axis, legend, title and annotations are compatibility-preserving core features. Removing their implementations would change the existing modular contract; see [component boundaries](decisions/component-boundaries.md).
 - **Large semantic accessibility tables (#98):** Tables above 1,000 rows use a native disclosure to create every row on demand, and release the table DOM when closed. Small tables remain eager. Opening a large table still incurs the full DOM cost.

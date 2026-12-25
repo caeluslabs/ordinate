@@ -36,14 +36,12 @@ A new `options` reference calls `replace()` and resets the view. Memoize the opt
 | --------------------------------------------- | ------------------------------------------------------------------------------ |
 | `options`, `init`                             | Chart configuration and optional constructor settings                          |
 | `style`, `id`, `className`                    | Outer container styling and identity                                           |
-| `chartClass`                                  | In JavaScript, pass the registered `Chart` from `/core` for a modular build.   |
+| `chartClass`                                  | Pass the registered `Chart` from `/core` for a modular build.                  |
 | `onReady`                                     | Receive the chart instance after setup                                         |
 | `onClick`, `onPointerEnter`, `onPointerLeave` | Receive mark events                                                            |
 | `onZoom`, `onBrush`, `onDrilldown`            | Observe changes to the current view                                            |
 | `onRendered`, `onResize`, `onError`           | Follow the chart lifecycle                                                     |
 | `ssrSvg`                                      | Trusted [server-rendered SVG](server.md#hydration) for the initial placeholder |
-
-In strict TypeScript, omit `chartClass` to use the default chart. The React prop currently expects a single constructor signature that accepts both option shapes. TypeScript rejects the separate overloads on the public `Chart` class here.
 
 Use an `OrdinateChartRef` for frequent changes. Its `chart` member can be null. After mount you can call `update`, `replace`, `getOption`, `resize`, `append`, `setZoom`, `resetZoom`, `drillTo`, `drillUp`, `flush` or `export`.
 
@@ -61,6 +59,29 @@ export function Trend() {
       <button onClick={() => ref.current?.update({ data: [23, 17, 41] })}>Refresh</button>
     </>
   );
+}
+```
+
+## Modular builds
+
+Register the series and renderer once, then pass the same constructor to the component or as the third argument to `useChart`. Both accept the public overloads in strict TypeScript.
+
+```tsx
+import { Chart } from '@caelushq/ordinate/core';
+import { canvas } from '@caelushq/ordinate/renderers';
+import { bar } from '@caelushq/ordinate/series';
+import { OrdinateChart, useChart } from '@caelushq/ordinate/react';
+
+Chart.use([bar, canvas]);
+const options = { type: 'bar', data: [12, 25, 18] } as const;
+
+export function Orders() {
+  return <OrdinateChart chartClass={Chart} options={options} style={{ height: 320 }} />;
+}
+
+export function OrdersWithHook() {
+  const { ref } = useChart(options, undefined, Chart);
+  return <div ref={ref} style={{ height: 320 }} />;
 }
 ```
 
