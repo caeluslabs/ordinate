@@ -80,6 +80,7 @@ export function createEditor(
     return snapshot.source;
   }
 
+  let lastResolvedElided: ElidedArray[] = [];
   function resolveElided(
     path: string,
     head: readonly unknown[],
@@ -87,10 +88,16 @@ export function createEditor(
     omitted: number,
   ): readonly unknown[] | undefined {
     const cached = elidedCache.get(elidedKey(omitted, head.at(-1), tail[0]));
-    if (cached) return cached;
+    if (cached) {
+      lastResolvedElided.push({ path, head, middle: cached, tail });
+      return cached;
+    }
     if (current.elided === undefined) formatSnapshot(current);
-    return current.elided?.find((entry) => entry.path === path && entry.middle.length === omitted)
-      ?.middle;
+    const found = current.elided?.find(
+      (entry) => entry.path === path && entry.middle.length === omitted,
+    )?.middle;
+    if (found) lastResolvedElided.push({ path, head, middle: found, tail });
+    return found;
   }
   let current: Snapshot = {
     options: initial,
@@ -104,11 +111,71 @@ export function createEditor(
   let codeTime = 0;
   let ring: number | `${number}%` = '60%';
 
+  const DEFAULT_CALENDAR_SCALE = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
+  const DEFAULT_HEXBIN_RAMP = ['#fef3c7', '#86efac', '#2dd4bf', '#38bdf8', '#3b82f6', '#4338ca'];
+  const DEFAULT_CONTOUR_RAMP = [
+    '#fef3c7',
+    '#fde68a',
+    '#fdba74',
+    '#fb923c',
+    '#f43f5e',
+    '#c026d3',
+    '#6d28d9',
+    '#3b0764',
+  ];
+  const DEFAULT_CANDLE_COLORS = ['#16a34a', '#dc2626'];
+
+  function paletteMode(o: Options) {
+    const first = (o.series ?? [o])[0];
+    if (first?.type === 'hexbin') {
+      const custom = first.style?.colorRange;
+      return {
+        kind: 'colorRange' as const,
+        series: first,
+        custom,
+        defaults: DEFAULT_HEXBIN_RAMP,
+      };
+    }
+    if (first?.type === 'contour') {
+      const custom = first.style?.colorRange;
+      return {
+        kind: 'colorRange' as const,
+        series: first,
+        custom,
+        defaults: DEFAULT_CONTOUR_RAMP,
+      };
+    }
+    if (first?.type === 'candlestick' || first?.type === 'ohlc') {
+      const style = first.style;
+      return {
+        kind: 'candle' as const,
+        series: first,
+        custom: Boolean(style?.risingColor || style?.fallingColor),
+        colors: [
+          style?.risingColor ?? DEFAULT_CANDLE_COLORS[0]!,
+          style?.fallingColor ?? DEFAULT_CANDLE_COLORS[1]!,
+        ],
+      };
+    }
+    return { kind: 'palette' as const };
+  }
+
+  function singlePie(o: Options) {
+    if (o.series)
+      return o.series.length === 1 && o.series[0]?.type === 'pie' ? o.series[0] : undefined;
+    return o.type === 'pie' ? o : undefined;
+  }
+
   function colors() {
     const o = current.options;
-    if ((o.series ?? [o])[0]?.type === 'heatmap' && !o.palette)
+    const mode = paletteMode(o);
+    if (mode.kind === 'colorRange') return mode.custom ?? mode.defaults;
+    if (mode.kind === 'candle') return mode.colors;
+    const firstType = (o.series ?? [o])[0]?.type;
+    if (firstType === 'heatmap' && !o.palette)
       return resolveTheme(o.theme ?? 'light', normalizeOptions(o).palette).palette;
-    return resolveTheme(current.options.theme ?? 'light', current.options.palette).palette;
+    if (firstType === 'calendar' && !o.palette) return DEFAULT_CALENDAR_SCALE;
+    return resolveTheme(o.theme ?? 'light', o.palette).palette;
   }
 
   function buttons() {
@@ -152,42 +219,57 @@ export function createEditor(
     paint();
   }
 
-  function syncControls() {
+  function syncControls(reseed = false) {
     const options = current.options;
     const grid = dataGrid(options);
+    const mode = paletteMode(options);
     action('randomize').disabled = !grid || !grid.labels.length;
-    action('add').disabled = !grid;
-    action('remove').disabled = !grid || grid.count <= 1;
-    action('remove').title = grid?.slices ? 'Remove the last slice' : 'Remove the last dataset';
+    action('add').disabled = !grid || grid.canAdd === false;
+    action('remove').disabled = !grid || grid.count <= (grid.minCount ?? 1);
+    const itemLabel = grid?.itemLabel;
+    action('remove').title = grid?.slices
+      ? `Remove the last ${itemLabel ?? 'slice'}`
+      : itemLabel
+        ? `Remove the last ${itemLabel}`
+        : 'Remove the last dataset';
     action('add').title = grid?.heatmap
       ? 'Add a row using the shared color scale'
       : grid?.slices
-        ? 'Add a slice in the next palette color'
-        : 'Add a dataset in the next palette color';
+        ? `Add a ${itemLabel ?? 'slice'} in the next palette color`
+        : itemLabel
+          ? `Add a ${itemLabel}`
+          : 'Add a dataset in the next palette color';
     if (grid?.structure) {
-      const item = grid.structure.kind === 'branch' ? 'top-level branch' : 'flow';
+      const item = itemLabel ?? (grid.structure.kind === 'branch' ? 'top-level branch' : 'flow');
       action('add').title = 'Add a ' + item;
       action('remove').title = 'Remove the last ' + item;
     }
-    // A categorical palette cannot represent the ordered heatmap scale.
-    action('contrast-colors').hidden = Boolean(grid?.heatmap);
-    action('default-colors').disabled = !options.palette;
-    const pie = options.type === 'pie';
+    // A categorical palette cannot represent ordered color scales or candle directions.
+    action('contrast-colors').hidden = Boolean(
+      grid?.heatmap || grid?.colorScale || mode.kind !== 'palette',
+    );
+    action('default-colors').disabled =
+      mode.kind === 'colorRange'
+        ? !mode.custom
+        : mode.kind === 'candle'
+          ? !mode.custom
+          : !options.palette;
+    const pie = singlePie(options);
     get('.slice-controls').hidden = !pie;
     let title = example.title;
     if (pie) {
-      const donut = parseFloat(String(options.innerRadius ?? 0)) > 0;
-      if (donut) ring = options.innerRadius!;
+      const donut = parseFloat(String(pie.innerRadius ?? 0)) > 0;
+      if (donut) ring = pie.innerRadius!;
       title = donut ? 'Donut' : 'Pie';
       action('pie').setAttribute('aria-pressed', String(!donut));
       action('donut').setAttribute('aria-pressed', String(donut));
-      const size = options.style?.borderRadius ?? 0;
+      const size = pie.style?.borderRadius ?? 0;
       radius.max = String(Math.max(32, size));
       radius.value = String(size);
       get<HTMLOutputElement>('.slice-controls output').value = size + ' px';
     }
     action('open').textContent = title;
-    display.sync();
+    display.sync(reseed);
     buttons();
   }
 
@@ -195,14 +277,26 @@ export function createEditor(
     if (tab === 'code') updateCode();
     else if (tab !== 'display') {
       const grid = dataGrid(current.options);
-      if (tab === 'palette') renderPalette(panel(tab), grid, colors(), fields);
-      else renderTable(panel(tab), grid, colors(), fields);
+      if (tab === 'palette') {
+        const mode = paletteMode(current.options);
+        renderPalette(
+          panel(tab),
+          grid,
+          colors(),
+          fields,
+          mode.kind === 'colorRange'
+            ? { isColorScale: true }
+            : mode.kind === 'candle'
+              ? { labels: ['Rising', 'Falling'] }
+              : undefined,
+        );
+      } else renderTable(panel(tab), grid, colors(), fields);
     }
   }
 
   // All controls share one transaction boundary. Only validated snapshots enter
   // history. Consecutive input events from a focused field share one undo step.
-  function edit(change: () => void, field?: HTMLElement, reset = false) {
+  function edit(change: () => void, field?: HTMLElement, reset = false, reseed = false) {
     display.stopStream();
     error.textContent = '';
     const previous = current;
@@ -213,6 +307,10 @@ export function createEditor(
     let elided: ElidedArray[] | undefined;
     if (field === textarea) {
       source = textarea.value;
+      if (lastResolvedElided.length) {
+        elided = lastResolvedElided;
+        rememberElided(elided);
+      }
     } else {
       elided = [];
       source = sourceFor(options, (entry) => elided!.push(entry));
@@ -238,7 +336,7 @@ export function createEditor(
     };
     group = field;
     invalid = false;
-    syncControls();
+    syncControls(reset || reseed || field === textarea);
     if (!field || (field instanceof HTMLInputElement && field.type === 'range')) renderPanel();
     else if (field === textarea) paint();
   }
@@ -253,6 +351,7 @@ export function createEditor(
     }
     if (performance.now() - codeTime > 1200) group = undefined;
     codeTime = performance.now();
+    lastResolvedElided = [];
     try {
       applySource(
         textarea.value,
@@ -282,18 +381,18 @@ export function createEditor(
     error.textContent = '';
     current = next;
     group = undefined;
-    syncControls();
+    syncControls(true);
     renderPanel();
     if (index >= 0) panel(tab).querySelectorAll('input')[index]?.focus({ preventScroll: true });
   }
 
-  function perform(change: () => void, field?: HTMLElement, reset = false) {
+  function perform(change: () => void, field?: HTMLElement, reset = false, reseed = false) {
     applyDraft();
     if (invalid) {
       updateCode();
     }
     try {
-      edit(change, field, reset);
+      edit(change, field, reset, reseed);
     } catch (e) {
       syncControls();
       error.textContent = e instanceof Error ? e.message : String(e);
@@ -308,13 +407,49 @@ export function createEditor(
       const values = grid.columns.map((c) => c.values);
       if (col < 0) keys = keys.map((key, i) => (i === row ? value! : key));
       else values[col] = values[col]!.map((v, i) => (i === row ? (value as number | null) : v));
-      edit(() => grid.save(chart, keys, values), input);
+      edit(() => grid.save(chart, keys, values), input, false, true);
     },
     remove(index) {
       const grid = dataGrid(current.options);
-      if (grid && grid.count > 1) perform(() => grid.remove(chart, index));
+      if (grid && grid.count > (grid.minCount ?? 1))
+        perform(() => grid.remove(chart, index), undefined, false, true);
     },
     color(input, index, value) {
+      const o = current.options;
+      const mode = paletteMode(o);
+      if (mode.kind === 'colorRange') {
+        const colorRange = [...(mode.custom ?? mode.defaults)];
+        colorRange[index] = value;
+        const first = mode.series;
+        const style = { ...first.style, colorRange };
+        if (o.series && first.id) {
+          edit(() => chart.update({ series: [{ id: first.id!, style }] }), input);
+        } else if (o.series) {
+          edit(
+            () => chart.replace({ ...o, series: [{ ...first, style }, ...o.series!.slice(1)] }),
+            input,
+          );
+        } else {
+          edit(() => chart.replace({ ...o, style } as Options), input);
+        }
+        return;
+      }
+      if (mode.kind === 'candle') {
+        const key = index === 0 ? 'risingColor' : 'fallingColor';
+        const first = mode.series;
+        const style = { ...first.style, [key]: value };
+        if (o.series && first.id) {
+          edit(() => chart.update({ series: [{ id: first.id!, style }] }), input);
+        } else if (o.series) {
+          edit(
+            () => chart.replace({ ...o, series: [{ ...first, style }, ...o.series!.slice(1)] }),
+            input,
+          );
+        } else {
+          edit(() => chart.replace({ ...o, style } as Options), input);
+        }
+        return;
+      }
       const palette = [...colors()];
       palette[index] = value;
       edit(() => chart.update({ palette }), input);
@@ -323,6 +458,7 @@ export function createEditor(
 
   function select(name: Tab) {
     applyDraft();
+    if (name !== 'code' && invalid) updateCode();
     tab = name;
     for (const item of tabs) {
       const key = item.dataset['tab'] as Tab;
@@ -430,40 +566,115 @@ export function createEditor(
         ],
       }),
     );
-  action('default-colors').onclick = () => perform(() => chart.update({ palette: null }));
+  action('default-colors').onclick = () =>
+    perform(() => {
+      const o = current.options;
+      const mode = paletteMode(o);
+      if (mode.kind === 'colorRange') {
+        const first = mode.series;
+        const { colorRange: _unused, ...rest } = first.style ?? {};
+        void _unused;
+        if (o.series && first.id) {
+          chart.update({
+            series: [
+              { id: first.id, style: { ...(first.style ?? {}), colorRange: null } } as never,
+            ],
+          });
+        } else if (o.series) {
+          chart.replace({
+            ...o,
+            series: [{ ...first, style: rest }, ...o.series.slice(1)],
+          });
+        } else {
+          chart.replace({ ...o, style: rest } as Options);
+        }
+        return;
+      }
+      if (mode.kind === 'candle') {
+        const first = mode.series;
+        const { risingColor: _r, fallingColor: _f, ...rest } = first.style ?? {};
+        void _r;
+        void _f;
+        if (o.series && first.id) {
+          chart.update({
+            series: [{ id: first.id, style: { risingColor: null, fallingColor: null } } as never],
+          });
+        } else if (o.series) {
+          chart.replace({
+            ...o,
+            series: [{ ...first, style: rest }, ...o.series.slice(1)],
+          });
+        } else {
+          chart.replace({ ...o, style: rest } as Options);
+        }
+        return;
+      }
+      chart.update({ palette: null });
+    });
   action('randomize').onclick = () =>
-    perform(() => {
-      const grid = dataGrid(current.options)!;
-      grid.save(
-        chart,
-        grid.labels,
-        grid.columns.map((_, i) => randomValues(grid, example.range, i)),
-      );
-    });
+    perform(
+      () => {
+        const grid = dataGrid(current.options)!;
+        grid.save(
+          chart,
+          grid.labels,
+          grid.columns.map((_, i) => randomValues(grid, example.range, i)),
+        );
+      },
+      undefined,
+      false,
+      true,
+    );
   action('add').onclick = () =>
-    perform(() => {
-      const grid = dataGrid(current.options)!;
-      grid.add(chart, randomValues(grid, example.range));
-    });
-  action('remove').onclick = () => fields.remove(dataGrid(current.options)!.count - 1);
+    perform(
+      () => {
+        const grid = dataGrid(current.options)!;
+        grid.add(chart, randomValues(grid, example.range));
+      },
+      undefined,
+      false,
+      true,
+    );
+  action('remove').onclick = () => {
+    const grid = dataGrid(current.options)!;
+    const idx =
+      grid.slices || grid.structure || grid.pointList
+        ? grid.count - 1
+        : (grid.columns.at(-1)?.dataset ?? grid.count - 1);
+    fields.remove(idx);
+  };
 
   for (const shape of ['pie', 'donut']) {
     action(shape).onclick = () =>
       perform(() => {
         const options = current.options;
-        if (options.type !== 'pie') return;
+        const pie = singlePie(options);
+        if (!pie) return;
         const innerRadius = shape === 'pie' ? 0 : ring;
-        if (options.id) chart.update({ series: [{ id: options.id, innerRadius }] });
-        else chart.replace({ ...options, innerRadius });
+        if (options.series && pie.id) {
+          chart.update({ series: [{ id: pie.id, innerRadius }] });
+        } else if (options.series) {
+          chart.replace({ ...options, series: [{ ...pie, innerRadius }] });
+        } else if (options.type === 'pie') {
+          if (options.id) chart.update({ series: [{ id: options.id, innerRadius }] });
+          else chart.replace({ ...options, innerRadius });
+        }
       });
   }
   radius.oninput = () =>
     perform(() => {
       const options = current.options;
-      if (options.type !== 'pie') return;
-      const style = { ...options.style, borderRadius: radius.valueAsNumber };
-      if (options.id) chart.update({ series: [{ id: options.id, style }] });
-      else chart.replace({ ...options, style });
+      const pie = singlePie(options);
+      if (!pie) return;
+      const style = { ...pie.style, borderRadius: radius.valueAsNumber };
+      if (options.series && pie.id) {
+        chart.update({ series: [{ id: pie.id, style }] });
+      } else if (options.series) {
+        chart.replace({ ...options, series: [{ ...pie, style }] });
+      } else if (options.type === 'pie') {
+        if (options.id) chart.update({ series: [{ id: options.id, style }] });
+        else chart.replace({ ...options, style });
+      }
     }, radius);
   syncControls();
   return {

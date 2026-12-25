@@ -1033,3 +1033,198 @@ test('scatter resolves one point under the pointer, selects by keyboard and hide
   await expect(card.locator(chartSvg + ' path[fill="#F06565"]')).toHaveCount(0);
   await expect(card.locator(chartSvg + ' circle[stroke-width="2"]')).toHaveCount(1);
 });
+
+test.describe('Priority 2 playground controls, editing, and exports', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await waitForChartsReady(page);
+  });
+
+  test('downloads work inside expanded dialog and Escape closes menu without closing dialog', async ({
+    page,
+  }) => {
+    const card = await expand(page, 'line-area');
+    const details = card.locator('details.download');
+
+    // Escape closes the open download menu while keeping the modal open.
+    await details.locator('summary').click();
+    await expect(details.locator('.formats')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(details.locator('.formats')).toBeHidden();
+    await expect(page.getByRole('dialog')).toBeVisible();
+
+    // JSON, SVG, and PNG 2x buttons are clickable (not occluded by sticky table headers).
+    for (const [selector, ext] of [
+      ['[data-action="json"]', '.json'],
+      ['[data-action="svg"]', '.svg'],
+      ['[data-scale="2"]', '.png'],
+    ] as const) {
+      await details.locator('summary').click();
+      const [dl] = await Promise.all([
+        page.waitForEvent('download'),
+        details.locator(selector).click(),
+      ]);
+      expect(dl.suggestedFilename().endsWith(ext)).toBe(true);
+    }
+  });
+
+  test('hexbin and contour CSV/JSON exports omit mismatched raw input coordinates', async ({
+    page,
+  }) => {
+    for (const slug of ['hexbin-density', 'contour-density']) {
+      const card = await expand(page, slug);
+      const details = card.locator('details.download');
+      await details.locator('summary').click();
+      const [jsonDl] = await Promise.all([
+        page.waitForEvent('download'),
+        details.locator('[data-action="json"]').click(),
+      ]);
+      const stream = await jsonDl.createReadStream();
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) chunks.push(chunk as Buffer);
+      const rows = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows[0]).not.toHaveProperty('x');
+      expect(rows[0]).not.toHaveProperty('y');
+      expect(rows[0]).toHaveProperty('value');
+      await card.getByRole('button', { name: 'Close example' }).click();
+    }
+  });
+
+  test('dumbbell supports multi-series editing and horizontal grid toggling', async ({ page }) => {
+    const card = await expand(page, 'dumbbell-comparison');
+    await card.getByRole('button', { name: 'Add dataset' }).click();
+    await expect(card.locator('.table-scroll th')).toContainText([
+      'Series 2 · Start',
+      'Series 2 · End',
+    ]);
+    await card.getByRole('button', { name: 'Remove dataset' }).click();
+    await expect(card.locator('.table-scroll th')).not.toContainText(['Series 2 · Start']);
+
+    await card.getByRole('tab', { name: 'Display' }).click();
+    await card.getByRole('button', { name: 'Show SVG' }).click();
+    const gridSwitch = card.getByRole('switch', { name: 'Grid lines' });
+    await gridSwitch.uncheck();
+    await gridSwitch.check();
+    await card.getByRole('tab', { name: 'Code' }).click();
+    await expect(card.getByLabel('Chart code')).toHaveValue(/x: \{[\s\S]*grid: true/);
+  });
+
+  test('error bars header delete targets the exact series and pins Mean', async ({ page }) => {
+    const card = await expand(page, 'error-bars');
+    await expect(card.locator('.table-scroll th button.delete')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Add dataset' }).click();
+    await card.getByRole('button', { name: 'Add dataset' }).click();
+    await expect(card.locator('.table-scroll th')).toContainText(['Series 3', 'Series 4']);
+    await card.getByRole('button', { name: 'Remove Series 3' }).click();
+    await expect(card.locator('.table-scroll th')).not.toContainText(['Series 3']);
+    await expect(card.locator('.table-scroll th')).toContainText(['Series 4']);
+  });
+
+  test('parallel coordinates randomize stays within per-dimension bounds', async ({ page }) => {
+    const card = await expand(page, 'parallel-coordinates');
+    await card.getByRole('button', { name: 'Randomize data' }).click();
+    const rows = card.locator('.table-scroll tbody tr');
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i++) {
+      const vals = await rows
+        .nth(i)
+        .locator('input.numeric')
+        .evaluateAll((els) => els.map((e) => Number((e as HTMLInputElement).value)));
+      expect(vals[0]!).toBeGreaterThanOrEqual(15);
+      expect(vals[0]!).toBeLessThanOrEqual(45);
+      expect(vals[1]!).toBeGreaterThanOrEqual(100);
+      expect(vals[1]!).toBeLessThanOrEqual(320);
+      expect(vals[2]!).toBeGreaterThanOrEqual(2000);
+      expect(vals[2]!).toBeLessThanOrEqual(5000);
+      expect(vals[3]!).toBeGreaterThanOrEqual(5);
+      expect(vals[3]!).toBeLessThanOrEqual(11);
+    }
+  });
+
+  test('live streaming preserves buffer count across Display option toggles', async ({ page }) => {
+    const card = await expand(page, 'live-streaming');
+    const reading = card.locator('.stream-reading');
+    await expect(reading).toHaveText('24 / 60 pts');
+    await card.getByRole('button', { name: '+10' }).click();
+    await expect(reading).toHaveText('34 / 60 pts');
+    await card.getByRole('tab', { name: 'Display' }).click();
+    await card.getByRole('switch', { name: 'Grid lines' }).click();
+    await expect(reading).toHaveText('34 / 60 pts');
+    await card.getByRole('button', { name: '+10' }).click();
+    await expect(reading).toHaveText('44 / 60 pts');
+  });
+
+  test('legend switch reflects default visibility and hides when unsupported', async ({ page }) => {
+    for (const slug of ['gantt-roadmap', 'streamgraph-traffic', 'waffle-share']) {
+      const card = await expand(page, slug);
+      await card.getByRole('tab', { name: 'Display' }).click();
+      await expect(card.getByRole('switch', { name: 'Legend' })).toBeChecked();
+      await card.getByRole('button', { name: 'Close example' }).click();
+    }
+    for (const slug of ['chord-diagram', 'venn-overlap', 'contour-density', 'radial-bar']) {
+      const card = await expand(page, slug);
+      await card.getByRole('tab', { name: 'Display' }).click();
+      await expect(card.getByRole('switch', { name: 'Legend' })).toHaveCount(0);
+      await card.getByRole('button', { name: 'Close example' }).click();
+    }
+  });
+
+  test('palette tab edits colorRange and candle colors and restores defaults', async ({ page }) => {
+    for (const slug of ['hexbin-density', 'contour-density', 'candlestick', 'ohlc-bars']) {
+      const card = await expand(page, slug);
+      await card.getByRole('button', { name: 'Show SVG' }).click();
+      await card.getByRole('tab', { name: 'Palette' }).click();
+      const before = await card.locator(chartSvg).evaluate((s) => s.innerHTML);
+      const firstHex = card.getByLabel('Hex color 1', { exact: true });
+      await firstHex.fill('#112233');
+      await expect.poll(() => card.locator(chartSvg).evaluate((s) => s.innerHTML)).not.toBe(before);
+      await card.getByRole('button', { name: 'Restore palette' }).click();
+      await card.getByRole('button', { name: 'Close example' }).click();
+    }
+  });
+
+  test('code tab keeps elided arrays working after editing a boundary point', async ({ page }) => {
+    const card = await expand(page, 'dense-zoom');
+    await card.getByRole('tab', { name: 'Code' }).click();
+    const code = card.getByLabel('Chart code');
+    const src = await code.inputValue();
+    // Edit the 6th point (head.at(-1)) right before "// ... 4,992 more points".
+    const firstEdit = src.replace(/\[5, [^\]]+\]/, '[5, 99.5]');
+    expect(firstEdit).not.toBe(src);
+    await code.fill(firstEdit);
+    await code.press('Control+Enter');
+    await expect(card.locator('.code-status')).toContainText('Live preview');
+
+    // A second edit anywhere in the options must still resolve the omitted middle.
+    const secondEdit = firstEdit.replace('animation: false', 'animation: true');
+    await code.fill(secondEdit);
+    await code.press('Control+Enter');
+    await expect(card.locator('.code-status')).toContainText('Live preview');
+    await expect(code).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  test('canonical funnel series renders an editable Data table without [object Object]', async ({
+    page,
+  }) => {
+    const card = await expand(page, 'funnel');
+    await card.getByRole('tab', { name: 'Code' }).click();
+    const code = card.getByLabel('Chart code');
+    await code.fill(
+      `{ series: [{ type: 'funnel', id: 'f', data: [{ name: 'A', value: 10 }, { name: 'B', value: 5 }] }] }`,
+    );
+    await code.press('Control+Enter');
+    await expect(card.locator('.code-status')).toContainText('Live preview');
+    await card.getByRole('tab', { name: 'Data' }).click();
+    await expect(card.locator('.table-scroll tbody tr')).toHaveCount(2);
+    const val = await card
+      .locator('.table-scroll tbody tr')
+      .first()
+      .locator('input')
+      .first()
+      .inputValue();
+    expect(val).toBe('A');
+  });
+});

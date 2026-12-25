@@ -12,7 +12,7 @@ function download(blob: Blob, filename: string): void {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function mountExample(slot: HTMLElement, example: Example) {
@@ -127,12 +127,21 @@ export function mountExample(slot: HTMLElement, example: Example) {
     dialog.append(card);
     dialog.setAttribute('aria-labelledby', title.id);
     editor.open(trigger === action('code'));
+    const onCancel = (event: Event) => {
+      const openMenu = card.querySelector<HTMLDetailsElement>('details.download[open]');
+      if (!openMenu) return;
+      event.preventDefault();
+      openMenu.open = false;
+      openMenu.querySelector('summary')!.focus();
+    };
+    dialog.addEventListener('cancel', onCancel);
     dialog.showModal();
     action('close').focus();
     chart.resize();
     dialog.addEventListener(
       'close',
       () => {
+        dialog.removeEventListener('cancel', onCancel);
         editor.close();
         action('open').disabled = false;
         slot.append(card);

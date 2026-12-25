@@ -92,38 +92,46 @@ export function renderTable(
     return;
   }
   const scatter =
-    Boolean(grid.columns[0]?.coordinate) && !grid.range && !grid.candlestick && !grid.boxplot;
+    Boolean(grid.columns[0]?.coordinate) &&
+    !grid.range &&
+    !grid.dumbbell &&
+    !grid.candlestick &&
+    !grid.boxplot;
   const hideLabels = scatter || Boolean(grid.histogram);
-  note.textContent = grid.heatmap
-    ? 'Each dataset is a row on the chart. Leave a cell blank for missing data.'
-    : grid.histogram
-      ? 'Edit raw observations. Bins and counts update automatically.'
-      : grid.candlestick
-        ? 'Edit Open, High, Low, and Close values (Low ≤ Open/Close ≤ High).'
-        : grid.boxplot
-          ? 'Edit 5-number summaries (Min ≤ Q1 ≤ Median ≤ Q3 ≤ Max).'
-          : grid.gauge
-            ? 'Edit metric name and KPI value.'
-            : grid.waterfall
-              ? 'Edit positive/negative deltas. Blank total rows aggregate prior steps.'
-              : grid.range
-                ? 'Edit Low and High bounds for each label (Low must be ≤ High).'
-                : grid.radar
-                  ? grid.radarMax === undefined
-                    ? 'Edit the axis labels and scores. All axes share an automatic scale.'
-                    : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
-                  : scatter
-                    ? grid.columns.some((c) => c.coordinate === 'Size')
-                      ? 'Edit X and Y to move a bubble. Size controls its area.'
-                      : 'Edit X or Y to move a point in its dataset.'
-                    : grid.slices
-                      ? 'Edit slice names and values. Values must be zero or greater.'
-                      : grid.columns.some((c) => c.percent)
-                        ? 'Enter margins as percentages. Leave a value blank for a gap.'
-                        : grid.columns.every((c) => c.percentStack)
-                          ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
-                          : 'Edit a cell to update the chart. Leave a value blank for a gap.';
-  if (grid.structure)
+  note.textContent =
+    grid.note ??
+    (grid.heatmap
+      ? 'Each dataset is a row on the chart. Leave a cell blank for missing data.'
+      : grid.histogram
+        ? 'Edit raw observations. Bins and counts update automatically.'
+        : grid.candlestick
+          ? 'Edit Open, High, Low, and Close values (Low ≤ Open/Close ≤ High).'
+          : grid.boxplot
+            ? 'Edit 5-number summaries (Min ≤ Q1 ≤ Median ≤ Q3 ≤ Max).'
+            : grid.gauge
+              ? 'Edit metric name and KPI value.'
+              : grid.waterfall
+                ? 'Edit positive/negative deltas. Blank total rows aggregate prior steps.'
+                : grid.dumbbell
+                  ? 'Edit Start and End values for each category.'
+                  : grid.range
+                    ? 'Edit Low and High bounds for each label (Low must be ≤ High).'
+                    : grid.radar
+                      ? grid.radarMax === undefined
+                        ? 'Edit the axis labels and scores. All axes share an automatic scale.'
+                        : `Edit axis labels and scores from 0 to ${grid.radarMax}.`
+                      : scatter
+                        ? grid.columns.some((c) => c.coordinate === 'Size')
+                          ? 'Edit X and Y to move a bubble. Size controls its area.'
+                          : 'Edit X or Y to move a point in its dataset.'
+                        : grid.slices
+                          ? `Edit ${grid.itemLabel ?? 'slice'} names and values. Values must be zero or greater.`
+                          : grid.columns.some((c) => c.percent)
+                            ? 'Enter margins as percentages. Leave a value blank for a gap.'
+                            : grid.columns.every((c) => c.percentStack)
+                              ? 'Enter counts. Each nonzero total scales to 100% across visible datasets.'
+                              : 'Edit a cell to update the chart. Leave a value blank for a gap.');
+  if (grid.structure && !grid.note)
     note.textContent =
       grid.structure.kind === 'flow'
         ? 'Edit positive link weights. Add or remove one flow at a time.'
@@ -149,12 +157,13 @@ export function renderTable(
           : column.name + ' · ' + column.coordinate
         : column.name + (column.percent ? ' (%)' : ''),
     );
-    if (!grid.slices && !grid.structure) {
+    if (!grid.slices && !grid.structure && !grid.pointList) {
       const index = column.dataset ?? i;
-      if (!grid.heatmap) h.prepend(dot(palette[index % palette.length]!));
+      if (!grid.heatmap && !grid.colorScale) h.prepend(dot(palette[index % palette.length]!));
       if (
-        grid.count > 1 &&
-        ((!scatter && !grid.range && !grid.candlestick && !grid.boxplot) ||
+        grid.count > (grid.minCount ?? 1) &&
+        !(grid.pinnedFirst && index === 0) &&
+        ((!scatter && !grid.range && !grid.dumbbell && !grid.candlestick && !grid.boxplot) ||
           grid.columns[i + 1]?.dataset !== index)
       )
         h.append(removal(column.name, index, edits));
@@ -176,7 +185,8 @@ export function renderTable(
       if (grid.structure) {
         const cell = row.insertCell();
         cell.className = 'structure-label';
-        cell.append(dot(palette[grid.structure.indices[i]! % palette.length]!), label);
+        if (grid.colorScale) cell.textContent = label;
+        else cell.append(dot(palette[grid.structure.indices[i]! % palette.length]!), label);
       } else if (!hideLabels) {
         const field = inputField(grid.labelTitle + ' ' + (i + 1), label, (input) => {
           const text = input.value.trim();
@@ -231,10 +241,11 @@ export function renderTable(
               grid.slices ||
               grid.radar ||
               grid.range ||
+              grid.dumbbell ||
               grid.candlestick ||
               grid.boxplot ||
               grid.gauge ||
-              grid.structure ||
+              (grid.structure && !grid.colorScale && !grid.note?.includes('milestone')) ||
               hideLabels
                 ? numberValue(raw)
                 : null;
@@ -288,19 +299,26 @@ export function renderPalette(
   grid: Grid | undefined,
   colors: readonly string[],
   edits: FieldEdits,
+  opts?: { isColorScale?: boolean; labels?: readonly string[] },
 ) {
   const list = panel.querySelector<HTMLElement>('.colors')!;
   list.replaceChildren();
   const ctx = document.createElement('canvas').getContext('2d')!;
-  panel.querySelector('header span')!.textContent = grid?.heatmap ? 'Color scale' : 'Series colors';
-  panel.querySelector('footer')!.textContent = grid?.heatmap
-    ? 'Colors run from the lowest to the highest value across all rows.'
+  const isScale = Boolean(grid?.heatmap || grid?.colorScale || opts?.isColorScale);
+  panel.querySelector('header span')!.textContent = isScale
+    ? 'Color scale'
+    : opts?.labels
+      ? 'Candle colors'
+      : 'Series colors';
+  panel.querySelector('footer')!.textContent = isScale
+    ? 'Colors run from the lowest to the highest value across all entries.'
     : 'Colors repeat in order. Pick a swatch or enter a hex value.';
   const datasets = grid?.columns.filter(
     (c) =>
       !c.coordinate ||
       c.coordinate === 'X' ||
       c.coordinate === 'Low' ||
+      c.coordinate === 'Start' ||
       c.coordinate === 'Open' ||
       c.coordinate === 'Min',
   );
@@ -331,18 +349,20 @@ export function renderPalette(
       text.value = text.defaultValue = hex;
     };
     const label = document.createElement('span');
-    label.textContent = grid?.heatmap
+    label.textContent = isScale
       ? i === 0
         ? 'Lowest'
         : i === colors.length - 1
           ? 'Highest'
           : 'Band ' + index
       : String(
-          (grid?.structure
-            ? grid.structure.names[i]
-            : grid?.slices
-              ? grid.labels[i]
-              : datasets?.[i]?.name) ?? 'Color ' + index,
+          opts?.labels?.[i] ??
+            (grid?.structure
+              ? grid.structure.names[i]
+              : grid?.slices
+                ? grid.labels[i]
+                : datasets?.[i]?.name) ??
+            'Color ' + index,
         );
     row.append(picker, label, text);
     list.append(row);

@@ -44,9 +44,14 @@ function optionsNode(source: string, comments: OmittedComment[]): AnyNode {
       if (Number.isInteger(count) && count > 0) comments.push({ start, end, count });
     },
   } as const;
-  if (source.trimStart().startsWith('{')) {
-    const obj = parseExpressionAt(source, 0, config);
-    if (!/^\s*;?\s*$/.test(source.slice(obj.end)))
+  const leading = /^(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/.exec(source)![0].length;
+  if (source[leading] === '{') {
+    const obj = parseExpressionAt(source, leading, config);
+    if (
+      !/^(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*;?(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*$/.test(
+        source.slice(obj.end),
+      )
+    )
       throw new CodeError('Unexpected code after options', obj.end);
     return obj;
   }

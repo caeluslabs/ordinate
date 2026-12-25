@@ -147,4 +147,33 @@ describe('visible data serialization', () => {
       { x: 'b', value: 5 },
     ]);
   });
+  it('omits raw input point fields from aggregated hexbin and contour exports', () => {
+    const pts = [
+      [10, 20],
+      [12, 22],
+      [80, 90],
+      [82, 88],
+      [50, 50],
+      [51, 49],
+    ];
+    const hex = files({ type: 'hexbin', id: 'hx', data: pts, radius: 14 });
+    expect(hex.rows.length).toBeGreaterThan(0);
+    for (const row of hex.rows) {
+      expect(row).not.toHaveProperty('x');
+      expect(row).not.toHaveProperty('y');
+      expect(row).toHaveProperty('key');
+      expect(row).toHaveProperty('value');
+    }
+    expect(hex.csv.split('\r\n')[0]).toBe('seriesId,seriesName,dataIndex,key,value');
+
+    const contour = files({ type: 'contour', id: 'ct', data: pts, levels: 4 });
+    expect(contour.rows.length).toBeGreaterThan(0);
+    for (const row of contour.rows) {
+      expect(row).not.toHaveProperty('x');
+      expect(row).not.toHaveProperty('y');
+      expect(row).toHaveProperty('key');
+      expect(row).toHaveProperty('value');
+    }
+    expect(contour.csv.split('\r\n')[0]).toBe('seriesId,seriesName,dataIndex,key,value');
+  });
 });

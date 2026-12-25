@@ -30,6 +30,10 @@ export function exportData(
   const byId = new Map(options.series.map((s) => [s.id, s]));
   const sources = anchors.seriesIds.map((id) => {
     const series = byId.get(id)!;
+    // Aggregated bins/levels index compiled marks rather than raw input rows.
+    if (series.spec.type === 'hexbin' || series.spec.type === 'contour') {
+      return { series, fields: [] as const };
+    }
     const table = data.tables.get(id)!;
     const fields = Object.entries(series.spec.encode).map(([name, field]) => {
       const channel = name === 'name' ? 'label' : name;

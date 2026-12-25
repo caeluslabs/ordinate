@@ -237,6 +237,7 @@ function SsrHydrationDemo() {
           />
         ) : (
           <div
+            key={mountKey}
             data-testid="ssr-preview"
             role="img"
             aria-label={options

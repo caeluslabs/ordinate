@@ -110,7 +110,15 @@ document.addEventListener('click', (event) => {
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.download[open]')) {
     if (!menu.contains(target)) menu.open = false;
   }
-  if (target instanceof HTMLDialogElement) target.close();
+  if (target instanceof HTMLDialogElement && event.detail !== 0) {
+    const rect = target.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) target.close();
+  }
 });
 
 document.addEventListener('keydown', (event) => {

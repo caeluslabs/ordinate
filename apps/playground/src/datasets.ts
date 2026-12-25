@@ -40,10 +40,24 @@ interface Column {
   values: NumericData;
   field?: string | undefined;
   coordinate?:
-    'X' | 'Y' | 'Size' | 'Low' | 'High' | 'Open' | 'Close' | 'Min' | 'Q1' | 'Median' | 'Q3' | 'Max';
+    | 'X'
+    | 'Y'
+    | 'Size'
+    | 'Low'
+    | 'High'
+    | 'Start'
+    | 'End'
+    | 'Open'
+    | 'Close'
+    | 'Min'
+    | 'Q1'
+    | 'Median'
+    | 'Q3'
+    | 'Max';
   dataset?: number;
   percent?: boolean;
   percentStack?: boolean;
+  range?: readonly [number, number];
 }
 
 // A projection of the chart's current data. All writes create fresh arrays:
@@ -55,8 +69,16 @@ export interface Grid {
   slices: boolean;
   structure?: { kind: 'branch' | 'flow'; names: string[]; indices: number[] };
   heatmap?: boolean;
+  colorScale?: boolean;
+  pointList?: boolean;
+  pinnedFirst?: boolean;
+  canAdd?: boolean;
+  minCount?: number;
+  note?: string;
+  itemLabel?: string;
   histogram?: boolean;
   range?: boolean;
+  dumbbell?: boolean;
   candlestick?: boolean;
   waterfall?: boolean;
   boxplot?: boolean;
@@ -92,30 +114,32 @@ function removeSeries(chart: Preview, index: number, field?: string) {
   chart.replace({ ...options, ...(data && { data }), series: [series[0]!, ...series.slice(1)] });
 }
 
-function pieGrid(data: PieData | NumericData, categories?: readonly Label[]): Grid {
+function pieGrid(
+  data: PieData | NumericData,
+  categories: readonly Label[] | undefined,
+  writeData: (chart: Preview, keys: readonly Label[], values: NumericData, named: boolean) => void,
+  addPrefix?: string,
+  itemLabel?: string,
+): Grid {
   const named = typeof data[0] === 'object' && data[0] !== null;
   const labels = named
     ? (data as PieData).map((item) => item.name)
     : (categories ?? data.map((_, i) => String(i)));
   const column = named ? (data as PieData).map((item) => item.value) : (data as NumericData);
-  function write(chart: Preview, keys: readonly Label[], values: NumericData) {
-    if (named) {
-      chart.update({ data: keys.map((name, i) => ({ name: String(name), value: values[i]! })) });
-    } else {
-      chart.update({ labels: keys, data: values });
-    }
-  }
+  const write = (chart: Preview, keys: readonly Label[], values: NumericData) =>
+    writeData(chart, keys, values, named);
   return {
     labels,
-    labelTitle: 'Slice',
+    labelTitle: itemLabel ? itemLabel[0]!.toUpperCase() + itemLabel.slice(1) : 'Slice',
     slices: true,
+    ...(itemLabel !== undefined && { itemLabel }),
     count: data.length,
     columns: [{ name: 'Value', values: column }],
     save(chart, labels, values) {
       write(chart, labels, values[0]!);
     },
     add(chart, values) {
-      const prefix = named ? 'Device ' : 'Slice ';
+      const prefix = addPrefix ?? (named ? 'Device ' : 'Slice ');
       const name = prefix + nextNumber(labels.map(String), prefix);
       write(chart, [...labels, name], [...column, values[0]!]);
     },
@@ -305,6 +329,13 @@ const seriesKeys = new Set([
   'bandwidth',
   'dimensions',
   'radius',
+  'dataLabels',
+  'drilldown',
+  'draggable',
+  'rows',
+  'columns',
+  'offset',
+  'levels',
 ]);
 
 function asSeries(current: Options): FullOptions<ExampleRow> {
@@ -762,9 +793,9 @@ function waterfallGrid(options: Options, series: readonly Series[]): Grid | unde
       values: items.map((it) => (it.total ? null : (it.value ?? null))),
     });
   }
-  const pack = (keys: readonly Label[], vals: NumericData, template?: readonly WaterfallItem[]) =>
+  const pack = (keys: readonly Label[], vals: NumericData) =>
     keys.map((name, r) =>
-      vals[r] === null && template?.[r]?.total
+      vals[r] === null
         ? { name: String(name), total: true }
         : { name: String(name), value: vals[r]! },
     );
@@ -777,16 +808,12 @@ function waterfallGrid(options: Options, series: readonly Series[]): Grid | unde
     count: series.length,
     save(chart, keys, values) {
       if (!options.series) {
-        chart.update({ data: pack(keys, values[0]!, firstItems) });
+        chart.update({ data: pack(keys, values[0]!) });
       } else if (series.every((s) => s.id)) {
         chart.update({
           series: series.map((s, i) => ({
             id: s.id!,
-            data: pack(
-              keys,
-              values[i]!,
-              s.type === 'waterfall' ? (s.data as readonly WaterfallItem[]) : undefined,
-            ),
+            data: pack(keys, values[i]!),
           })),
         });
       } else {
@@ -794,11 +821,7 @@ function waterfallGrid(options: Options, series: readonly Series[]): Grid | unde
           (s, i) =>
             ({
               ...s,
-              data: pack(
-                keys,
-                values[i]!,
-                s.type === 'waterfall' ? (s.data as readonly WaterfallItem[]) : undefined,
-              ),
+              data: pack(keys, values[i]!),
             }) as Series,
         );
         chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
@@ -812,7 +835,7 @@ function waterfallGrid(options: Options, series: readonly Series[]): Grid | unde
         ...template,
         id: seriesId(current.series),
         name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
-        data: pack(labels, values, template.data as readonly WaterfallItem[]),
+        data: pack(labels, values),
       };
       delete added.color;
       if (options.series) chart.update({ series: [added] });
@@ -1101,6 +1124,9 @@ function mapGrid(data: MapData, write: (chart: Preview, data: MapData) => void):
     labels: names,
     labelTitle: 'Region',
     slices: false,
+    colorScale: true,
+    itemLabel: 'region',
+    note: 'Edit values for each region. Leave a cell blank for missing data.',
     structure: { kind: 'branch', names, indices: features.map((_, i) => i) },
     columns: [{ name: 'Value', values }],
     count: features.length,
@@ -1163,6 +1189,8 @@ function bulletGrid(
     labels: names,
     labelTitle: 'Metric',
     slices: false,
+    itemLabel: 'metric',
+    note: 'Edit KPI values. Add or remove one metric at a time.',
     structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
     columns: [{ name: 'Value', values: data.map((d) => d.value) }],
     count: data.length,
@@ -1214,6 +1242,9 @@ function calendarGrid(
     labels: dates,
     labelTitle: 'Date',
     slices: false,
+    colorScale: true,
+    itemLabel: 'day',
+    note: 'Edit daily counts. Leave a cell blank for missing data.',
     structure: { kind: 'branch', names: dates, indices: norm.map((_, i) => i) },
     columns: [{ name: 'Count', values: norm.map((d) => d.value) }],
     count: norm.length,
@@ -1249,33 +1280,41 @@ function ganttGrid(
   const names = data.map((t) => t.name);
   const ids = data.map((t) => t.id);
   const groupIdx = new Map<string, number>();
+  const groupNames: string[] = [];
   const indices = data.map((t) => {
     const key = t.group ?? t.id;
     let idx = groupIdx.get(key);
     if (idx === undefined) {
       idx = groupIdx.size;
       groupIdx.set(key, idx);
+      groupNames.push(key);
     }
     return idx;
   });
+  const isMilestone = (t: GanttTask) => t.start === t.end && t.progress === undefined;
   return {
     labels: names,
     labelTitle: 'Task',
     slices: false,
-    structure: { kind: 'branch', names, indices },
+    itemLabel: 'task',
+    note: 'Edit task progress percentages (0–100%). Leave milestone cells blank.',
+    structure: { kind: 'branch', names: groupNames, indices },
     columns: [
-      { name: 'Progress (%)', values: data.map((t) => Math.round((t.progress ?? 0) * 100)) },
+      {
+        name: 'Progress (%)',
+        values: data.map((t) => (isMilestone(t) ? null : Math.round((t.progress ?? 0) * 100))),
+      },
     ],
     count: data.length,
     save(chart, _, values) {
       write(
         chart,
         data.map((t, i) => {
-          const pct = values[0]![i] ?? 0;
-          if (t.start === t.end && t.progress === undefined && pct === 0) return t;
+          const pct = values[0]![i];
+          if (isMilestone(t) && (pct === null || pct === undefined || pct === 0)) return t;
           return {
             ...t,
-            progress: Math.min(1, Math.max(0, pct / 100)),
+            progress: Math.min(1, Math.max(0, (pct ?? 0) / 100)),
           };
         }),
       );
@@ -1336,10 +1375,14 @@ function errorBarComposedGrid(options: Options): Grid | undefined {
       });
     }
   });
+  const defaultHalf =
+    rows.reduce((sum, r) => sum + (Number(r[hiKey]) - Number(r[loKey]) || 12) / 2, 0) /
+    Math.max(1, rows.length);
   return {
     labels,
     labelTitle: xKey,
     slices: false,
+    pinnedFirst: true,
     columns: cols,
     count: cols.length,
     save(chart, keys, values) {
@@ -1347,7 +1390,7 @@ function errorBarComposedGrid(options: Options): Grid | undefined {
         data: keys.map((key, i) => {
           const r = rows[i];
           const mean = values[0]![i] ?? 0;
-          const half = r ? (Number(r[hiKey]) - Number(r[loKey]) || 12) / 2 : 6;
+          const half = r ? (Number(r[hiKey]) - Number(r[loKey]) || 12) / 2 : defaultHalf;
           const next: ExampleRow = {
             ...(r ?? {}),
             [xKey]: key,
@@ -1375,11 +1418,10 @@ function errorBarComposedGrid(options: Options): Grid | undefined {
       });
     },
     remove(chart, index) {
-      if (index === 0 || cols.length <= 1) return;
-      const targetIdx = index + 1;
-      const target = series[targetIdx];
+      if (index < 2 || cols.length <= 1) return;
+      const target = series[index];
       const field = target?.type === 'bar' ? target.encode?.y : undefined;
-      removeSeries(chart, targetIdx, field);
+      removeSeries(chart, index, field);
     },
   };
 }
@@ -1399,6 +1441,8 @@ function violinGrid(
     labels: names,
     labelTitle: 'Group',
     slices: false,
+    itemLabel: 'group',
+    note: 'Edit group medians to shift each distribution. Add or remove one group at a time.',
     structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
     columns: [{ name: 'Median', values: medians }],
     count: data.length,
@@ -1453,12 +1497,19 @@ function densityGrid(options: Options): Grid | undefined {
     count: list.length,
     save(chart, _, values) {
       if (options.series) {
-        chart.update({
-          series: list.map((s, i) => ({
-            id: s.id!,
-            data: values[i]!.filter((v): v is number => v !== null),
-          })),
-        });
+        if (list.every((s) => s.id)) {
+          chart.update({
+            series: list.map((s, i) => ({
+              id: s.id!,
+              data: values[i]!.filter((v): v is number => v !== null),
+            })),
+          });
+        } else {
+          const next = list.map(
+            (s, i) => ({ ...s, data: values[i]!.filter((v): v is number => v !== null) }) as Series,
+          );
+          chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+        }
       } else {
         chart.update({ data: values[0]!.filter((v): v is number => v !== null) });
       }
@@ -1486,82 +1537,122 @@ function densityGrid(options: Options): Grid | undefined {
   };
 }
 
-function dumbbellGrid(
-  options: Options,
-  write: (chart: Preview, data: readonly DumbbellDatum[]) => void,
-): Grid | undefined {
+function dumbbellGrid(options: Options): Grid | undefined {
   const list = options.series ?? [options];
   const first = list[0];
-  if (!first || first.type !== 'dumbbell' || first.encode) return;
-  const rows = first.data.map((d, i) =>
-    Array.isArray(d)
-      ? { name: String(d[0]), start: Number(d[1]), end: Number(d[2]) }
-      : {
-          name: String((d as { name: unknown }).name ?? i + 1),
-          start: (d as { start: number }).start,
-          end: (d as { end: number }).end,
-        },
-  );
-  const names = rows.map((r) => r.name);
+  if (!first || first.type !== 'dumbbell' || first.encode || !first.data.length) return;
+  const parseRows = (data: readonly DumbbellDatum[]) =>
+    data.map((d, i) =>
+      Array.isArray(d)
+        ? { name: String(d[0]), start: Number(d[1]), end: Number(d[2]) }
+        : {
+            name: String((d as { name: unknown }).name ?? i + 1),
+            start: (d as { start: number }).start,
+            end: (d as { end: number }).end,
+          },
+    );
+  const firstRows = parseRows(first.data);
+  const names = firstRows.map((r) => r.name);
+  const columns: Column[] = [];
+  for (const [dataset, item] of list.entries()) {
+    if (item.type !== 'dumbbell' || item.encode || item.data.length !== names.length) return;
+    const rows = parseRows(item.data);
+    const name = nameOf(item, dataset);
+    columns.push(
+      { name, dataset, coordinate: 'Start', values: rows.map((r) => r.start) },
+      { name, dataset, coordinate: 'End', values: rows.map((r) => r.end) },
+    );
+  }
+  const pack = (keys: readonly Label[], starts: NumericData, ends: NumericData): DumbbellDatum[] =>
+    keys.map((k, i) => [String(k), starts[i] ?? 0, ends[i] ?? 0]);
   return {
     labels: names,
-    labelTitle: 'Team',
+    labelTitle: 'Category',
     slices: false,
-    range: true,
-    columns: [
-      { name: 'Start', dataset: 0, coordinate: 'Low', values: rows.map((r) => r.start) },
-      { name: 'End', dataset: 0, coordinate: 'High', values: rows.map((r) => r.end) },
-    ],
+    dumbbell: true,
+    columns,
     count: list.length,
     save(chart, keys, values) {
-      const next: DumbbellDatum[] = keys.map((k, i) => [
-        String(k),
-        values[0]![i] ?? 0,
-        values[1]![i] ?? 0,
-      ]);
-      write(chart, next);
+      const packed = list.map((_, i) => pack(keys, values[i * 2]!, values[i * 2 + 1]!));
+      if (!options.series) {
+        chart.update({ data: packed[0]! });
+      } else if (list.every((s) => s.id)) {
+        chart.update({
+          series: list.map((s, i) => ({ id: s.id!, data: packed[i]! })),
+        });
+      } else {
+        const next = list.map((s, i) => ({ ...s, data: packed[i]! }) as Series);
+        chart.replace({ ...options, series: [next[0]!, ...next.slice(1)] });
+      }
     },
     add(chart, values) {
-      const id = seriesId(list, 'dumbbell');
-      const n = nextNumber(
-        list.map((s, i) => nameOf(s, i)),
-        'Series ',
-      );
+      const current = asSeries(options);
+      const template = current.series[0];
+      if (template.type !== 'dumbbell' || template.encode) return;
       const addedData: DumbbellDatum[] = names.map((name, i) => {
         const s = values[i] ?? 45;
         return [name, s, s + 12];
       });
-      if (options.series) {
-        chart.update({ series: [{ type: 'dumbbell', id, name: 'Series ' + n, data: addedData }] });
-      } else {
-        const base = asSeries(options);
-        chart.replace({
-          ...base,
-          series: [base.series[0]!, { type: 'dumbbell', id, name: 'Series ' + n, data: addedData }],
-        });
+      const added = {
+        ...template,
+        id: seriesId(current.series, 'dumbbell'),
+        name: 'Series ' + nextNumber(current.series.map(nameOf), 'Series '),
+        data: addedData,
+      };
+      delete added.color;
+      if (added.style) {
+        added.style = { ...added.style };
+        delete added.style.fill;
+        delete added.style.stroke;
       }
+      if (options.series) chart.update({ series: [added] });
+      else chart.replace({ ...current, series: [template, added] });
     },
-    remove(chart, index) {
-      removeSeries(chart, index);
-    },
+    remove: removeSeries,
   };
 }
 
 function parallelGrid(
-  dims: readonly (string | { readonly key: string; readonly name?: string })[],
+  dims: readonly (
+    | string
+    | { readonly key: string; readonly name?: string; readonly min?: number; readonly max?: number }
+  )[],
   data: readonly ParallelDatum[],
   write: (chart: Preview, data: readonly ParallelDatum[]) => void,
 ): Grid {
   const names = data.map((d, i) => d.name ?? `Item ${i + 1}`);
   const keys = dims.map((d) => (typeof d === 'string' ? d : d.key));
   const titles = dims.map((d) => (typeof d === 'string' ? d : (d.name ?? d.key)));
+  const ranges: (readonly [number, number])[] = dims.map((d, ki) => {
+    const key = keys[ki]!;
+    if (typeof d === 'object' && d.min !== undefined && d.max !== undefined) {
+      return [d.min, d.max] as const;
+    }
+    const vals = data.map((item) => item.values[key] ?? 0);
+    return [Math.min(...vals), Math.max(...vals)] as const;
+  });
+  const groupIdx = new Map<string, number>();
+  const groupNames: string[] = [];
+  const indices = data.map((d, i) => {
+    const key = d.group ?? d.name ?? `Item ${i + 1}`;
+    let idx = groupIdx.get(key);
+    if (idx === undefined) {
+      idx = groupIdx.size;
+      groupIdx.set(key, idx);
+      groupNames.push(key);
+    }
+    return idx;
+  });
   return {
     labels: names,
     labelTitle: 'Item',
     slices: false,
-    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    itemLabel: 'item',
+    note: 'Edit dimension values for each item. Add or remove one item at a time.',
+    structure: { kind: 'branch', names: groupNames, indices },
     columns: keys.map((key, ki) => ({
       name: titles[ki]!,
+      range: ranges[ki]!,
       values: data.map((d) => d.values[key] ?? 0),
     })),
     count: data.length,
@@ -1577,16 +1668,13 @@ function parallelGrid(
         }),
       );
     },
-    add(chart, values) {
+    add(chart) {
       const name = 'Item ' + nextNumber(names, 'Item ');
       const nextVals: Record<string, number> = {};
       keys.forEach((key, ki) => {
-        const vals = data.map((d) => d.values[key] ?? 0);
-        const lo = Math.min(...vals);
-        const hi = Math.max(...vals);
-        nextVals[key] = Number(
-          (ki === 0 ? (values[0] ?? (lo + hi) / 2) : (lo + hi) / 2).toFixed(1),
-        );
+        const [lo, hi] = ranges[ki]!;
+        const v = lo + Math.random() * (hi - lo);
+        nextVals[key] = hi - lo >= 20 ? Math.round(v) : Number(v.toFixed(1));
       });
       write(chart, [...data, { name, group: 'Custom', values: nextVals }]);
     },
@@ -1606,6 +1694,9 @@ function hexbinGrid(data: PointData, write: (chart: Preview, data: PointData) =>
     labels,
     labelTitle: 'Point',
     slices: false,
+    pointList: true,
+    itemLabel: 'point',
+    note: 'Edit X and Y coordinates for each sample point.',
     columns: [
       {
         name: 'Cluster',
@@ -1642,12 +1733,14 @@ function networkGrid(data: NetworkData, write: (chart: Preview, data: NetworkDat
   const names = data.nodes.map((n) => n.name ?? n.id);
   const ids = data.nodes.map((n) => n.id);
   const groupIdx = new Map<string, number>();
+  const groupNames: string[] = [];
   const indices = data.nodes.map((n) => {
     const key = n.group ?? n.id;
     let idx = groupIdx.get(key);
     if (idx === undefined) {
       idx = groupIdx.size;
       groupIdx.set(key, idx);
+      groupNames.push(key);
     }
     return idx;
   });
@@ -1655,7 +1748,10 @@ function networkGrid(data: NetworkData, write: (chart: Preview, data: NetworkDat
     labels: names,
     labelTitle: 'Node',
     slices: false,
-    structure: { kind: 'branch', names, indices },
+    minCount: 2,
+    itemLabel: 'node',
+    note: 'Edit node weights. Add or remove one node at a time (minimum 2).',
+    structure: { kind: 'branch', names: groupNames, indices },
     columns: [{ name: 'Weight', values: data.nodes.map((n) => n.value ?? 1) }],
     count: data.nodes.length,
     save(chart, _, values) {
@@ -1692,6 +1788,9 @@ function chordGrid(data: ChordData, write: (chart: Preview, data: ChordData) => 
     labels: names,
     labelTitle: 'Region',
     slices: false,
+    minCount: 2,
+    itemLabel: 'region',
+    note: 'Edit outgoing flow totals. Add or remove one region at a time (minimum 2).',
     structure: { kind: 'branch', names, indices: names.map((_, i) => i) },
     columns: [{ name: 'Flow', values: rowTotals }],
     count: names.length,
@@ -1732,7 +1831,9 @@ function timelineGrid(
   data: readonly TimelineEvent[],
   write: (chart: Preview, data: readonly TimelineEvent[]) => void,
 ): Grid {
-  const yearStart = Date.UTC(2026, 0, 1);
+  const firstYear = data[0] ? new Date(Date.parse(String(data[0].date))).getUTCFullYear() : 2026;
+  const baseYear = Number.isFinite(firstYear) ? firstYear : 2026;
+  const yearStart = Date.UTC(baseYear, 0, 1);
   const toDay = (d: string | number | Date) =>
     Math.max(1, Math.min(365, Math.round((Date.parse(String(d)) - yearStart) / 86_400_000) + 1));
   const fromDay = (day: number) =>
@@ -1740,11 +1841,25 @@ function timelineGrid(
       .toISOString()
       .slice(0, 10);
   const names = data.map((e) => e.title);
+  const groupIdx = new Map<string, number>();
+  const groupNames: string[] = [];
+  const indices = data.map((e) => {
+    const key = e.group ?? e.title;
+    let idx = groupIdx.get(key);
+    if (idx === undefined) {
+      idx = groupIdx.size;
+      groupIdx.set(key, idx);
+      groupNames.push(key);
+    }
+    return idx;
+  });
   return {
     labels: names,
     labelTitle: 'Milestone',
     slices: false,
-    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    itemLabel: 'milestone',
+    note: `Edit milestone day of year (1–365 in ${baseYear}). Add or remove one milestone at a time.`,
+    structure: { kind: 'branch', names: groupNames, indices },
     columns: [{ name: 'Day', values: data.map((e) => toDay(e.date)) }],
     count: data.length,
     save(chart, _, values) {
@@ -1789,6 +1904,8 @@ function streamgraphGrid(
     labels: names,
     labelTitle: 'Stream',
     slices: false,
+    itemLabel: 'stream',
+    note: 'Edit average stream volume. Add or remove one stream at a time.',
     structure: { kind: 'branch', names, indices: data.series.map((_, i) => i) },
     columns: [
       {
@@ -1841,7 +1958,9 @@ function marimekkoGrid(
     labels: names,
     labelTitle: 'Column',
     slices: false,
-    structure: { kind: 'branch', names, indices: data.map((_, i) => i) },
+    itemLabel: 'column',
+    note: 'Edit column totals (segments scale proportionally). Add or remove one column at a time.',
+    structure: { kind: 'branch', names: segNames, indices: data.map((_, i) => i) },
     columns: [
       {
         name: 'Total',
@@ -1904,11 +2023,28 @@ function vennGrid(
   write: (chart: Preview, data: readonly VennSet[]) => void,
 ): Grid {
   const labels = data.map((d) => d.label ?? d.sets.join(' & '));
+  const baseNames = [...new Set(data.flatMap((d) => d.sets))];
+  const existing = new Set(data.map((d) => [...d.sets].sort().join(' & ')));
+  const candidates: string[][] = [];
+  for (let i = 0; i < baseNames.length; i++) {
+    for (let j = i + 1; j < baseNames.length; j++) {
+      candidates.push([baseNames[i]!, baseNames[j]!].sort());
+    }
+  }
+  if (baseNames.length === 3) candidates.push([...baseNames].sort());
+  const nextCandidate = candidates.find((c) => !existing.has(c.join(' & ')));
   return {
     labels,
     labelTitle: 'Region',
     slices: false,
-    structure: { kind: 'branch', names: labels, indices: data.map((_, i) => i) },
+    canAdd: Boolean(nextCandidate),
+    itemLabel: 'intersection',
+    note: 'Edit set and intersection sizes. Add available intersections or remove regions.',
+    structure: {
+      kind: 'branch',
+      names: baseNames,
+      indices: data.map((d) => Math.max(0, baseNames.indexOf(d.sets[0]!))),
+    },
     columns: [{ name: 'Count', values: data.map((d) => d.value) }],
     count: data.length,
     save(chart, _, values) {
@@ -1918,18 +2054,11 @@ function vennGrid(
       );
     },
     add(chart, values) {
-      const baseNames = [...new Set(data.flatMap((d) => d.sets))];
-      const existing = new Set(data.map((d) => [...d.sets].sort().join(' & ')));
-      const candidates: string[][] = [];
-      for (let i = 0; i < baseNames.length; i++) {
-        for (let j = i + 1; j < baseNames.length; j++) {
-          candidates.push([baseNames[i]!, baseNames[j]!].sort());
-        }
-      }
-      if (baseNames.length === 3) candidates.push([...baseNames].sort());
-      const next = candidates.find((c) => !existing.has(c.join(' & ')));
-      if (!next) return;
-      write(chart, [...data, { sets: next, value: Math.max(3, Math.round(values[0] ?? 10)) }]);
+      if (!nextCandidate) return;
+      write(chart, [
+        ...data,
+        { sets: nextCandidate, value: Math.max(3, Math.round(values[0] ?? 10)) },
+      ]);
     },
     remove(chart, index) {
       if (data.length <= 1) return;
@@ -1942,17 +2071,54 @@ function vennGrid(
 }
 
 export function dataGrid(options: Options): Grid | undefined {
-  if (
-    (options.type === 'pie' ||
-      options.type === 'funnel' ||
-      options.type === 'polarBar' ||
-      options.type === 'radialBar' ||
-      options.type === 'waffle') &&
-    !options.encode
-  )
-    return pieGrid(options.data, options.labels);
   const series: readonly Series[] = options.series ?? [options];
   const single = series.length === 1 ? series[0] : undefined;
+  if (
+    single &&
+    (single.type === 'pie' ||
+      single.type === 'funnel' ||
+      single.type === 'polarBar' ||
+      single.type === 'radialBar' ||
+      single.type === 'waffle') &&
+    !single.encode
+  ) {
+    const itemLabel =
+      single.type === 'funnel'
+        ? 'stage'
+        : single.type === 'radialBar' || single.type === 'waffle'
+          ? 'segment'
+          : undefined;
+    const isNamed = typeof single.data[0] === 'object' && single.data[0] !== null;
+    const addPrefix =
+      single.type === 'funnel'
+        ? 'Stage '
+        : single.type === 'radialBar' || single.type === 'waffle'
+          ? 'Segment '
+          : single.type === 'pie' && isNamed
+            ? 'Device '
+            : 'Slice ';
+    return pieGrid(
+      single.data,
+      options.labels,
+      (chart, keys, values, named) => {
+        const nextData = named
+          ? keys.map((name, i) => ({ name: String(name), value: values[i]! }))
+          : values;
+        const nextLabels = named ? {} : { labels: keys };
+        if (options.series) {
+          chart.replace({
+            ...options,
+            ...nextLabels,
+            series: [{ ...single, data: nextData } as Series],
+          });
+        } else {
+          chart.update({ ...nextLabels, data: nextData });
+        }
+      },
+      addPrefix,
+      itemLabel,
+    );
+  }
   if (
     single?.type === 'treemap' ||
     single?.type === 'sunburst' ||
@@ -1985,18 +2151,7 @@ export function dataGrid(options: Options): Grid | undefined {
       else chart.update({ labels, data });
     });
   if (series.every((s) => s.type === 'density')) return densityGrid(options);
-  if (series.every((s) => s.type === 'dumbbell'))
-    return dumbbellGrid(options, (chart, data) => {
-      const first = series[0]!;
-      if (options.series && first.type === 'dumbbell' && !first.encode) {
-        chart.replace({ ...options, series: [{ ...first, data }, ...series.slice(1)] });
-      } else {
-        chart.replace({
-          ...(options as Exclude<Options, FullOptions<ExampleRow>>),
-          data,
-        } as Options);
-      }
-    });
+  if (series.every((s) => s.type === 'dumbbell')) return dumbbellGrid(options);
   if (single?.type === 'parallel')
     return parallelGrid(single.dimensions, single.data, (chart, data) => {
       if (options.series) chart.replace({ ...options, series: [{ ...single, data }] });
@@ -2077,6 +2232,8 @@ export function dataGrid(options: Options): Grid | undefined {
         s.type !== 'treemap' &&
         s.type !== 'sunburst' &&
         s.type !== 'sankey' &&
+        s.type !== 'funnel' &&
+        s.type !== 'polarBar' &&
         s.type !== 'map' &&
         s.type !== 'bullet' &&
         s.type !== 'calendar' &&
@@ -2164,9 +2321,9 @@ export function dataGrid(options: Options): Grid | undefined {
               s.type === 'treemap' ||
               s.type === 'sunburst' ||
               s.type === 'sankey' ||
-              s.type === 'gauge' ||
               s.type === 'funnel' ||
               s.type === 'polarBar' ||
+              s.type === 'gauge' ||
               s.type === 'map' ||
               s.type === 'bullet' ||
               s.type === 'calendar' ||
@@ -2231,6 +2388,14 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
   const source = column ?? grid.columns.find((c) => c.values.length === grid.labels.length)!;
   if (column?.coordinate === 'X') return { source, ...xSampler(column.values) };
   if (column?.coordinate === 'Size') return { source, min: 1, max: 100, sample: sampleSize };
+  if (column?.range) {
+    const [lo, hi] = column.range;
+    const sample = () => {
+      const v = lo + Math.random() * (hi - lo);
+      return hi - lo >= 20 ? Math.round(v) : Number(v.toFixed(1));
+    };
+    return { source, min: lo, max: hi, sample };
+  }
   if (grid.radar) {
     const max = grid.radarMax ?? 100;
     const min = max * 0.35;
@@ -2272,15 +2437,25 @@ function sampler(grid: Grid, range: Example['range'], index?: number) {
     const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
     return { min: lo, max: hi, sample, source };
   }
+  if (grid.dumbbell) {
+    const mid = Math.floor((min + max) / 2);
+    const isEnd = column?.coordinate === 'End';
+    const lo = isEnd ? mid + 1 : min;
+    const hi = isEnd ? max : mid;
+    const sample = () => lo + Math.floor(Math.random() * (hi - lo + 1));
+    return { min: lo, max: hi, sample, source };
+  }
   const sample = () => (min + Math.floor(Math.random() * (max - min + 1))) / (percent ? 100 : 1);
   return { min, max, sample, source };
 }
 
 export function randomValues(grid: Grid, range: Example['range'], index?: number): NumericData {
   const { min, max, sample, source } = sampler(grid, range, index);
-  if (grid.structure) {
+  const column = index === undefined ? undefined : grid.columns[index];
+  if (grid.structure && !column?.range && !grid.colorScale) {
     const weight = () => Math.max(1, sample());
-    return index === undefined ? [weight()] : source.values.map(weight);
+    if (index === undefined) return [weight()];
+    return source.values.map((v) => (v === null ? null : weight()));
   }
   if (grid.slices && index === undefined) return [sample()];
   const values = source.values.map((v) => (v === null ? null : sample()));

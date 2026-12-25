@@ -61,11 +61,14 @@ function changeAreas(chart: Preview, { options, areas }: DisplayState, value: bo
 function horizontal(options: Options) {
   return (options.series ?? [options]).every(
     (s) =>
-      (s.type === 'bar' ||
+      ((s.type === 'bar' ||
         s.type === 'rangeBar' ||
         s.type === 'waterfall' ||
-        s.type === 'boxplot') &&
-      s.orientation === 'horizontal',
+        s.type === 'boxplot' ||
+        s.type === 'violin' ||
+        s.type === 'errorBar') &&
+        s.orientation === 'horizontal') ||
+      (s.type === 'dumbbell' && s.orientation !== 'vertical'),
   );
 }
 
@@ -400,7 +403,7 @@ export function createDisplay(
           },
     );
 
-  function syncDisplay() {
+  function syncDisplay(reseed = false) {
     const { options, points: store } = state();
     const all = options.series ?? [options];
     const lines = all.filter((s) => s.type === 'line' || s.type === 'radar');
@@ -411,11 +414,17 @@ export function createDisplay(
     const streaming = Boolean(options.stream);
     const hasZoom = Boolean(options.zoom);
     const hasPresets = zoomPresets.childElementCount > 0 && hasZoom;
-    if (options !== lastOptions) {
+    if (lastOptions === undefined || reseed) {
       lastOptions = options;
       seedStreamState(options);
       windowX = undefined;
       zoomReading.textContent = 'Full view';
+    } else if (options !== lastOptions) {
+      lastOptions = options;
+      if (options.stream) {
+        bufferedCount = Math.min(options.stream.maxPoints, bufferedCount);
+        updateStreamReading();
+      }
     }
     const bars = all.filter(
       (s) =>
@@ -457,7 +466,14 @@ export function createDisplay(
     const scatter = all.filter((s) => s.type === 'scatter');
     const markers = scatter.length > 0;
     get('.variants').hidden =
-      !canRotate && !line && !curveHost && !stacked && !markers && !streaming && !hasZoom;
+      !canRotate &&
+      !line &&
+      !curveHost &&
+      !stacked &&
+      !markers &&
+      !streaming &&
+      !hasZoom &&
+      !options.brush;
     get('.marker-shape').hidden =
       get('.marker-size').hidden =
       get('.marker-opacity').hidden =
@@ -526,10 +542,33 @@ export function createDisplay(
     const setting = typeof options.legend === 'object' ? options.legend.enabled : options.legend;
     const pie = all.some((s) => s.type === 'pie');
     const gauge = all.some((s) => s.type === 'gauge');
+    const internalLegendTypes = new Set([
+      'gantt',
+      'parallel',
+      'network',
+      'timeline',
+      'waffle',
+      'streamgraph',
+      'marimekko',
+    ]);
+    const isPartialRadialBar = (s: (typeof all)[number]) =>
+      s.type === 'radialBar' && Math.abs((s.endAngle ?? 360) - (s.startAngle ?? 0)) <= 300;
+    const hasNoLegend = all.every(
+      (s) =>
+        s.type === 'chord' || s.type === 'venn' || s.type === 'contour' || isPartialRadialBar(s),
+    );
+    const hasInternalLegend = all.some(
+      (s) => internalLegendTypes.has(s.type) || (s.type === 'radialBar' && !isPartialRadialBar(s)),
+    );
+    legend.parentElement!.hidden = hasNoLegend;
     legend.checked =
       typeof setting === 'boolean'
         ? setting
-        : heatmap || geoMap || pie || all.filter((s) => s.name !== undefined || s.id).length > 1;
+        : heatmap ||
+          geoMap ||
+          pie ||
+          hasInternalLegend ||
+          all.filter((s) => s.name !== undefined || s.id).length > 1;
     grid.parentElement!.hidden =
       pie ||
       heatmap ||
