@@ -1,0 +1,272 @@
+[
+  {
+    "version": "0.16.0",
+    "files": {
+      "readme": "0.14.0"
+    }
+  },
+  {
+    "version": "0.15.0",
+    "files": {
+      "readme": "0.14.0"
+    }
+  },
+  {
+    "version": "0.14.0",
+    "files": {
+      "readme": "0.14.0"
+    }
+  },
+  {
+    "version": "0.13.0",
+    "files": {
+      "readme": "0.13.0"
+    }
+  },
+  {
+    "version": "0.12.2",
+    "files": {
+      "readme": "0.12.0"
+    }
+  },
+  {
+    "version": "0.12.1",
+    "files": {
+      "readme": "0.12.0"
+    }
+  },
+  {
+    "version": "0.12.0",
+    "files": {
+      "readme": "0.12.0"
+    }
+  },
+  {
+    "version": "0.11.0",
+    "files": {
+      "readme": "0.11.0"
+    }
+  },
+  {
+    "version": "0.10.0",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.9.1",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.9.0",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.8.0",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.7.5",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.7.4",
+    "files": {
+      "readme": "0.7.4"
+    }
+  },
+  {
+    "version": "0.7.3",
+    "files": {
+      "readme": "0.7.3"
+    }
+  },
+  {
+    "version": "0.7.2",
+    "files": {
+      "readme": "0.7.0"
+    }
+  },
+  {
+    "version": "0.7.1",
+    "files": {
+      "readme": "0.7.0"
+    }
+  },
+  {
+    "version": "0.7.0",
+    "files": {
+      "readme": "0.7.0"
+    }
+  },
+  {
+    "version": "0.6.0",
+    "files": {
+      "readme": "0.6.0"
+    }
+  },
+  {
+    "version": "0.5.0",
+    "files": {
+      "readme": "0.5.0"
+    }
+  },
+  {
+    "version": "0.4.0",
+    "files": {
+      "readme": "0.4.0"
+    }
+  },
+  {
+    "version": "0.3.11",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.10",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.9",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.8",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.7",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.6",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.5",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.4",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.3",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.2",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.1",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.3.0",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.2.9",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.2.8",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.2.7",
+    "files": {
+      "readme": "0.2.7"
+    }
+  },
+  {
+    "version": "0.2.6",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.5",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.4",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.3",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.2",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.1",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.2.0",
+    "files": {
+      "readme": "0.2.0"
+    }
+  },
+  {
+    "version": "0.1.1",
+    "files": {
+      "readme": "0.1.1"
+    }
+  },
+  {
+    "version": "0.1.0",
+    "files": {
+      "readme": "0.1.0"
+    }
+  }
+]

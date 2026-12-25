@@ -3,6 +3,8 @@ node_modules
 pnpm-lock.yaml
 packages/core/src/api
 docs/design/api-spec.md
+docs/releases/**/*.md
+docs/releases/index.json
 .changeset/*.md
 test-results
 playwright-report

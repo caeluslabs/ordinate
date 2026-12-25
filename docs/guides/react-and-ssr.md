@@ -1,9 +1,9 @@
 # React and Server-Side Rendering (SSR) Guide
 
-`@caelushq/ordinate` ships two dedicated, zero-bloat subpath entries for React and server rendering:
+Use the [React adapter](../handbook/react.md) for a live chart or [server rendering](../handbook/server.md) for an SVG. You can combine them to show a chart before hydration.
 
 - **`@caelushq/ordinate/react`** — declarative `<OrdinateChart>` component, `useChart` hook, imperative `OrdinateChartRef`, and SSR hydration placeholder support (`react >= 18` optional peer dependency, zero JSX runtime coupling).
-- **`@caelushq/ordinate/server`** — pure, DOM-free `renderToSVG`, `compileScene`, and `createApproximateMeasurer` (imports only the 13 built-in series compilers with zero Canvas, DOM host, or component overlay code).
+- **`@caelushq/ordinate/server`** — pure, DOM-free `renderToSVG`, `compileScene`, and `createApproximateMeasurer` with the 40 built-in series. Pass `use: [map]` for geographic charts.
 
 The core package remains zero-runtime-dependency and `sideEffects: false`. Non-React callers never download React code.
 
@@ -29,7 +29,7 @@ export function RevenueChart({ values }: { values: number[] }) {
   );
 
   return (
-    <OrdinateChart
+    <OrdinateChart<number, 'y'>
       options={options}
       style={{ width: '100%', height: 320 }}
       onClick={(e) => console.log('Clicked:', e.datum)}
@@ -40,14 +40,14 @@ export function RevenueChart({ values }: { values: number[] }) {
 
 ### Key props (`OrdinateChartProps`)
 
-| Prop                                                                                                    | Type                      | Behavior                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `options`                                                                                               | `ChartOptions<Row, A, I>` | Chart configuration. Reference changes trigger `chart.replace(options)` (resetting zoom/legend/selection). Memoize it, or use `ref.current.update(patch)`.   |
-| `init`                                                                                                  | `InitOptions`             | Renderer/sizing/DPR config. Changing `renderer`, `width`, `height`, or `devicePixelRatio` tears down and recreates the `Chart` instance.                     |
-| `chartClass`                                                                                            | `typeof Chart`            | Pass `Chart` from `@caelushq/ordinate/core` for tree-shaken modular builds. Changing it recreates the instance.                                              |
-| `ssrSvg`                                                                                                | `string`                  | **Trusted** pre-rendered SVG markup from `@caelushq/ordinate/server`. Rendered in a sibling placeholder removed on mount without reparenting the live chart. |
-| `className`, `style`, `id`                                                                              | standard                  | Applied to the outer container `<div>`. Give it an explicit height (or configure `responsive.aspectRatio`).                                                  |
-| `onClick`, `onPointerEnter`, `onPointerLeave`, `onRendered`, `onResize`, `onZoom`, `onError`, `onReady` | callbacks                 | Stored in a ref so inline arrow functions **never** recreate the chart. If `onReady` throws, the chart cleans up and disposes immediately.                   |
+| Prop                                                                                                                              | Type                      | Behavior                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `options`                                                                                                                         | `ChartOptions<Row, A, I>` | Chart configuration. Reference changes trigger `chart.replace(options)` (resetting zoom/legend/selection). Memoize it, or use `ref.current.update(patch)`.   |
+| `init`                                                                                                                            | `InitOptions`             | Renderer/sizing/DPR config. Changing `renderer`, `width`, `height`, or `devicePixelRatio` tears down and recreates the `Chart` instance.                     |
+| `chartClass`                                                                                                                      | Constructor               | Pass `Chart` from `@caelushq/ordinate/core` for tree-shaken modular builds. Changing it recreates the instance.                                              |
+| `ssrSvg`                                                                                                                          | `string`                  | **Trusted** pre-rendered SVG markup from `@caelushq/ordinate/server`. Rendered in a sibling placeholder removed on mount without reparenting the live chart. |
+| `className`, `style`, `id`                                                                                                        | standard                  | Applied to the outer container `<div>`. Give it an explicit height (or configure `responsive.aspectRatio`).                                                  |
+| `onClick`, `onPointerEnter`, `onPointerLeave`, `onRendered`, `onResize`, `onZoom`, `onBrush`, `onDrilldown`, `onError`, `onReady` | callbacks                 | Stored in a ref so inline arrow functions **never** recreate the chart. If `onReady` throws, the chart cleans up and disposes immediately.                   |
 
 ### Imperative ref (`OrdinateChartRef`)
 
@@ -57,8 +57,15 @@ Use a ref for high-frequency updates, streaming, programmatic zoom, or exports w
 import { useRef } from 'react';
 import { OrdinateChart, type OrdinateChartRef } from '@caelushq/ordinate/react';
 
+const INITIAL_OPTIONS = {
+  type: 'line',
+  data: [],
+  axes: { x: { type: 'time' } },
+  stream: { maxPoints: 120 },
+} as const;
+
 export function LiveMetricsChart() {
-  const chartRef = useRef<OrdinateChartRef<readonly [number, number]>>(null);
+  const chartRef = useRef<OrdinateChartRef>(null);
 
   const pushSample = (x: number, y: number) => {
     chartRef.current?.append([x, y]);
@@ -66,14 +73,20 @@ export function LiveMetricsChart() {
 
   const downloadSvg = async () => {
     const svg = await chartRef.current?.export('svg', { fullResolution: true });
-    return svg;
+    if (!svg) return;
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'metrics.svg';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
     <>
       <button onClick={() => pushSample(Date.now(), Math.random() * 100)}>Append</button>
       <button onClick={downloadSvg}>Export SVG</button>
-      <OrdinateChart
+      <OrdinateChart<never>
         ref={chartRef}
         options={INITIAL_OPTIONS}
         style={{ width: '100%', height: 300 }}
@@ -83,7 +96,7 @@ export function LiveMetricsChart() {
 }
 ```
 
-Available ref members: `chart`, `update(patch)`, `replace(options)`, `getOption()`, `resize()`, `setZoom(ranges)`, `resetZoom()`, `append(data | seriesId, data)`, `flush()`, `export(format, options)`. Methods throw `OrdinateError('not-rendered')` if invoked before mount or after unmount.
+Available ref members: `chart`, `update(patch)`, `replace(options)`, `getOption()`, `resize()`, `setZoom(ranges)`, `resetZoom()`, `drillTo(path, seriesId?)`, `drillUp(seriesId?)`, `append(data)`, `append(seriesId, data)`, `flush()`, `export(format, options)`. Methods throw `OrdinateError('not-rendered')` if invoked before mount or after unmount.
 
 ---
 
@@ -92,34 +105,24 @@ Available ref members: `chart`, `update(patch)`, `replace(options)`, `getOption(
 `useChart` returns `{ ref, chart }`. Its `ref` type (`{ readonly current: HTMLDivElement | null }`) works cleanly with both React 18 and React 19 JSX types.
 
 ```tsx
-import { useEffect, useMemo } from 'react';
-import { useChart, defineOptions } from '@caelushq/ordinate/react';
+import { useMemo } from 'react';
+import { useChart } from '@caelushq/ordinate/react';
 
 export function CustomHookChart({ threshold }: { threshold: number }) {
-  const initialOptions = useMemo(
+  const options = useMemo(
     () =>
-      defineOptions({
-        type: 'line',
+      ({
+        type: 'line' as const,
         data: [
           { x: 'Mon', y: 42, status: 42 > threshold ? 'Alert' : 'Normal' },
           { x: 'Tue', y: 78, status: 78 > threshold ? 'Alert' : 'Normal' },
         ],
         encode: { x: 'x', y: 'y', color: 'status' },
-      }),
-    [], // Keep initialOptions stable; apply incremental updates via chart.update()
+      }) as const,
+    [threshold],
   );
 
-  const { ref, chart } = useChart(initialOptions);
-
-  useEffect(() => {
-    if (!chart) return;
-    chart.update({
-      data: [
-        { x: 'Mon', y: 42, status: 42 > threshold ? 'Alert' : 'Normal' },
-        { x: 'Tue', y: 78, status: 78 > threshold ? 'Alert' : 'Normal' },
-      ],
-    });
-  }, [chart, threshold]);
+  const { ref } = useChart<{ x: string; y: number; status: string }>(options);
 
   return <div ref={ref} style={{ width: '100%', height: 300 }} />;
 }
@@ -129,7 +132,7 @@ export function CustomHookChart({ threshold }: { threshold: number }) {
 
 ## 3. Tree-Shaken Modular React Bundles
 
-To exclude unused series compilers and components from your client bundle, import `Chart` from `@caelushq/ordinate/core`, register only what you need once, and pass `chartClass={Chart}`:
+Import `Chart` from `@caelushq/ordinate/core`, register the modules once and pass `chartClass={Chart}`. For the hook use `useChart(options, undefined, Chart)`.
 
 ```tsx
 import { Chart } from '@caelushq/ordinate/core';
@@ -140,7 +143,8 @@ import { OrdinateChart } from '@caelushq/ordinate/react';
 
 Chart.use([bar, canvas, tooltip]);
 
-export function MinimalBarChart({ options }) {
+const options = { type: 'bar', data: [12, 25, 18], tooltip: true } as const;
+export function MinimalBarChart() {
   return <OrdinateChart chartClass={Chart} options={options} style={{ width: 600, height: 320 }} />;
 }
 ```
@@ -183,7 +187,7 @@ const svg = renderToSVG(
 | `background`     | theme bg                      | CSS color or `$token` (validated eagerly).                                                                 |
 | `fullResolution` | `false`                       | Set `true` to bypass screen-space line decimation for archival SVG exports.                                |
 | `measurer`       | `createApproximateMeasurer()` | Custom `{ measure(text, font), measureMax?(labels, font) }` for exact font metrics.                        |
-| `minimal`        | `false`                       | Set `true` with `use: [bar]` to avoid bundling all 13 series compilers on the server.                      |
+| `minimal`        | `false`                       | Set `true` with `use: [bar]` to register only the bar series.                                              |
 | `use`            | `undefined`                   | Registrations or plugins (e.g. custom named `ThemeRegistration` or series compilers when `minimal: true`). |
 
 Use `compileScene(options, config)` when you need the plain-data Scene IR (`scene.width`, `scene.height`, `scene.root`) or want to call `scene.toSvg({ background })` multiple times without recompiling.

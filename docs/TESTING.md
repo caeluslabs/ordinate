@@ -2,11 +2,19 @@
 
 The root `pnpm test` runs the Node size policy and performance history tests followed by workspace Vitest tests (`pnpm -r test`). These unit tests run without a browser. Browser and Chromium pixel tests are separate commands.
 
+## Handbook checks
+
+`pnpm typecheck` includes `node scripts/check-handbook.mjs`. It checks TypeScript and TSX fences against the public entry aliases. Start independent examples with an import. A following fragment without imports shares the previous block’s scope within that page.
+
+After `pnpm build`, run `pnpm exec playwright test --project=chromium --grep docs`. The browser tests visit each [handbook](README.md) page, check internal links and all chart previews, exercise search, copy, navigation, the gallery editor link and mobile layouts, and run accessibility scans.
+
+The same typecheck command checks the release index against the package version and changelog and validates referenced files. The browser checks cover pinned installation commands, version switching, search isolation, URL history, the oldest release and an unknown version. Include `e2e/accessibility.spec.ts` for the archived page audit.
+
 ## Accessibility checks
 
 The browser specs and Playwright configuration are checked by `pnpm typecheck`. The development-only `@types/node` provides the runner globals for CI settings and platform-specific key handling. The workspace uses `axe-core` as a development dependency for browser tests. Its rules check computed contrast, accessible names and ARIA relationships in the rendered document. It ships in neither the library nor the playground. Keyboard, gestures, chart alternatives and screen-reader behavior require additional checks.
 
-See the [readiness review](accessibility-audit.md). Run `pnpm exec playwright test accessibility` after building to scan ten states per engine. Use the CI artifact `playwright-report-<engine>` or run locally with `--reporter=html`. Inspect the `axe-results` attachments for incomplete checks, including image backgrounds and overlapping text. Chromium also checks focus and text visibility in the code editor under emulated forced colors. Keyboard tests cover skip links, chart navigation, dialog focus and tooltip dismissal.
+See the [readiness review](accessibility-audit.md). Run `pnpm exec playwright test accessibility` after building to scan the gallery, editor, React demos and handbook. Use the CI artifact `playwright-report-<engine>` or run locally with `--reporter=html`. Inspect the `axe-results` attachments for incomplete checks, including image backgrounds and overlapping text. Chromium also checks focus and text visibility in the code editor under emulated forced colors. Keyboard tests cover skip links, chart navigation, dialog focus and tooltip dismissal.
 
 Run `pnpm exec playwright test mobile-touch` for touch taps and synthetic pointer sequences on all three engines. Chromium also exercises native browser touch dispatch via CDP. Firefox and WebKit skip that case. The suite checks gesture routing and scroll intent. Physical device scrolling, magnification and assistive touch remain manual checks. Use `--project=firefox` or another project name to run one engine.
 

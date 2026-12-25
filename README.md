@@ -2,9 +2,11 @@
 
 A TypeScript library for interactive charts on the web.
 
-**[Live Playground](https://ordinate-playground.pages.dev/)** · Explore interactive chart examples and edit their data, styles, and code.
+**[Documentation](docs/README.md)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](docs/handbook/charts.md) · [API reference](docs/handbook/chart.md) · [Live playground](https://ordinate-playground.pages.dev/)
 
-> **Status: 0.x alpha.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs.html`.
+
+> **Status: 0.x alpha.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 
@@ -13,6 +15,12 @@ npm install @caelushq/ordinate
 ```
 
 ## API
+
+Give the chart a container before creating the instance.
+
+```html
+<div id="chart" style="height: 320px"></div>
+```
 
 ```ts
 import { Chart } from '@caelushq/ordinate';
@@ -350,11 +358,11 @@ Chart types are compositions of marks, coordinates and adjustments, not classes.
 
 ## Status
 
-Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 contract types; unstable engine building blocks remain on `@caelushq/ordinate/internal`.
+Full, verified status (module details, known gaps, bundle sizes, and prioritized roadmap) lives in [`docs/STATUS.md`](docs/STATUS.md). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 contract types; unstable engine building blocks remain on `@caelushq/ordinate/internal`.
 
 - [x] API contract v0.4 (`ordinate-api.d.ts` + `check.ts`) including `OrdinateError` / `ErrorCode`
-- [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
-- [x] End-to-end headless pipeline: normalization, composition model (all 16 series: `bar`, `line`/`area`, `pie`/donut, `scatter`/bubble, `radar`, `heatmap`, `histogram`, `rangeBar`, `rangeArea`, `candlestick`, `waterfall`, `boxplot`, `gauge`, `treemap`, `sunburst`, `sankey`), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
+- [x] Public `@caelushq/ordinate` runtime exports (`Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`) with strict 3-arg contract typing and ESM/CJS/DTS smoke verification
+- [x] End-to-end headless pipeline: normalization, composition model ([40 built-in types and the optional map](docs/handbook/charts.md)), data engine, `linear`/`log`/`band`/`time` scales, box layout, theme tokens, scene compiler, Scene IR + `toSvg` replay + hit testing
 - [x] `Chart` controller, microtask scheduler, Canvas 2D, live SVG and optional WebGL adapters, browser host, SVG/raster and CSV/JSON export
 - [x] Interactive tooltip, interactive legend toggling, zoom/pan, streaming (`stream` + `chart.append()`), and pure Scene IR animation reconciler
 - [x] Series `states` (`hover`, `selected`, `dimmed`) & `interaction.selection` (`'single' | 'multiple'`)
@@ -362,10 +370,10 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Automated Chromium, Firefox and WebKit suite (`e2e/*.spec.ts`, CI `browser` job: full suite on Chromium; engine specs on WebKit (PRs) and Firefox (main))
 - [x] npm distribution with ESM, CJS and declaration files
 - [x] Built-artifact Chromium pixel regressions at DPR 1 and 2; opt-in real-browser performance benchmarks (including streaming stress, 30-min memory soak, and zoom/pan FPS)
-- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
+- [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`, `/geo`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
-- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 29 interactive examples in this checkout)
+- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 54 interactive examples in this checkout)
 - [ ] additional A5 chart families
 
 ## Development
@@ -376,7 +384,6 @@ pnpm test            # unit tests
 pnpm typecheck       # includes src/api/check.ts, the API acceptance test
 pnpm lint && pnpm format:check
 pnpm build && pnpm size && pnpm check:dist
-pnpm exec playwright install --with-deps --only-shell chromium
 pnpm exec playwright install --with-deps --only-shell chromium
 pnpm exec playwright install --with-deps firefox webkit
 pnpm test:e2e        # after pnpm build, all three browser engines
@@ -390,11 +397,9 @@ pnpm bench:zoom      # zoom/pan FPS benchmark (add --browser for DPR 2 gestures)
 pnpm --filter playground dev    # live Chart demos in the browser
 ```
 
-For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes all chart types and the same runtime exports as the package root. For precompressed delivery, serve the `.br` or `.gz` copy at the same JavaScript URL when the client accepts it. Set `Content-Encoding` to `br` or `gzip` respectively. Serve the original file without that header for clients that accept neither. Use `Content-Type: text/javascript` and `Vary: Accept-Encoding` for all variants. Use a single copy of the library on the page so registrations share the same chart class.
+For a page without a bundler, run `pnpm build:standalone` or download the `ordinate-standalone` artifact from a successful [CI run](https://github.com/caeluslabs/ordinate/actions/workflows/ci.yml). Copy `dist/standalone/ordinate.min.js` and its license to your site, then use `import { Chart } from './ordinate.min.js'` in a module script. It includes the 40 built-in types and the same runtime exports as the package root. For the optional map, use the `/geo` package entry. For precompressed delivery, serve the `.br` or `.gz` copy at the same JavaScript URL when the client accepts it. Set `Content-Encoding` to `br` or `gzip` respectively. Serve the original file without that header for clients that accept neither. Use `Content-Type: text/javascript` and `Vary: Accept-Encoding` for all variants. Use a single copy of the library on the page so registrations share the same chart class.
 
-Open any of the 29 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
-
-In **Treemap** and **Sunburst**, the Data tab shows each leaf's path and value. Add or remove a top-level branch with the dataset buttons. In **Sankey**, the buttons add or remove a flow. Removing a flow also removes nodes left without connections. **Randomize data** changes weights while keeping the current structure.
+Open any of the 54 examples to edit its live preview. In **Basic line**, switch between **Category** and **Time** to compare the same measurements. Category spaces the runs evenly. Time uses the elapsed time between runs. Scroll or pinch on the Canvas preview to zoom, drag to pan and select **Reset zoom** to return to the full range. You can edit category labels and UTC timestamps independently.
 
 In **Treemap** and **Sunburst**, the Data tab shows each leaf's path and value. Add or remove a top-level branch with the dataset buttons. In **Sankey**, the buttons add or remove a flow. Removing a flow also removes nodes left without connections. **Randomize data** changes weights while keeping the current structure.
 
@@ -417,7 +422,8 @@ Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package
 packages/core/       @caelushq/ordinate (src/adapter, animate, api, chart, compile, data,
                      diagnostics, layout, model, normalize, registry, scales, scene, scheduler,
                      text, theme)
-apps/playground/     Searchable chart gallery with live demos, copyable code and SVG/PNG/CSV/JSON export
+apps/playground/     Interactive handbook and chart gallery with live demos, copyable code and SVG/PNG/CSV/JSON export
+docs/handbook/       User guides and API reference for the documentation site
 docs/design/         contract, architecture, v0.4 amendments
 docs/decisions/      short architecture decision records (ADRs)
 scripts/             bundle checks, headless/browser benchmarks and pixel regressions
