@@ -1,5 +1,37 @@
 # @caelushq/ordinate
 
+## 0.17.0
+
+### Minor Changes
+
+- c83fa07: Add five built-in zero-dependency chart types: `bullet`, `calendar`, `gantt`, `errorBar` (composable Cartesian whiskers), and `tree` (tidy node-link hierarchy). Includes playground gallery examples, Data table editing, server/SSR support, strict 23×23 tree-shaking isolation, and full contract/compile tests.
+- b4c14a8: Add optional zero-dependency choropleth geographic `map` series via `@caelushq/ordinate/geo` with GeoJSON `Polygon`/`MultiPolygon` support, `equirectangular` and `mercator` projections, even-odd polygon hit testing, hover/selection/dimmed states, static color-scale legend, and visible data export.
+- 4807959: Add five built-in zero-dependency chart types: `network` (force-directed / circular node-link graphs), `chord` (circular flow diagrams with quadratic Bézier ribbons), `pack` (nested tangent circle packing), `icicle` (horizontal/vertical level-partitioned hierarchy), and `timeline` (chronological milestone spine with alternating callouts). Includes 5 playground examples (45 total), Data table editing, server/SSR support, strict 33×33 tree-shaking isolation, and full contract/compile tests.
+- 7100d89: Add seven specialized Phase 4 built-in series types (zero runtime dependencies, Amendment A26): `radialBar`, `waffle`, `ohlc`, `streamgraph`, `marimekko`, `contour` (2D Gaussian KDE Marching Squares bands and isolines), and `venn` (proportional 1–3 set overlapping circles). Adds full TypeScript contracts, SSR/Canvas/SVG compilation, playground examples (52 total), and unit/E2E coverage.
+- a9e4238: Stabilize the public TypeScript contract and subpath entry parity ahead of v1.0.0-rc.1:
+
+  - Align `SeriesBase` and `SeriesFields` `states` types across 24 series options (plus `candlestick`, `waterfall`, `gauge`, `bullet`, `calendar`, `gantt`, `radialBar`, `waffle`, `scatter`, `boxplot`, `errorBar`, `violin`, `density`, `dumbbell`, `parallel`, `hexbin`, `network`, `chord`, `timeline`, `ohlc`, `streamgraph`, `marimekko`, `contour`, and `venn`) with exact runtime `checkStateStyle` validation (`BarStyle` or `GraphicStyle`).
+  - Add `onDrilldown` prop, `drillTo`/`drillUp` ref methods, and `DrilldownEvent`/`HierarchyNode` type exports to `@caelushq/ordinate/react`.
+  - Add `MapData` to `@caelushq/ordinate/server` shorthand `InferData` inference.
+  - Re-export `type Registration` from `@caelushq/ordinate/webgl` for parity with other registration entries.
+
+- 7d43b7c: Add five built-in zero-dependency chart types: `violin` (Gaussian KDE distributions with IQR boxes and medians), `density` (overlaid KDE curves with optional area fills), `dumbbell` (connected start/end dot plots), `parallel` (multi-axis parallel coordinates with group coloring and legend), and `hexbin` (2D pointy-top hexagonal density binning). Includes shared pure `kde.ts` helper, 5 playground examples (40 total), Data table editing, server/SSR support, strict 28×28 tree-shaking isolation, and full contract/compile tests.
+
+### Patch Changes
+
+- 461d6de: Fix `hexbin` and `contour` ARIA announcements, accessible tables, and tooltip titles to report compiled bins/levels (including when `contour` `levels` exceeds raw point count), add `Backspace` keyboard drill-up for drillable `treemap`/`sunburst` charts, restore focus predictably after deleting rows/slices in the playground Data editor, and expand WCAG 2.2 automated accessibility coverage across all 41 chart types.
+- 5590ca0: Resolve visual, dark-theme, contrast, hit-testing, tooltip/ARIA, and option-validation inconsistencies across all 41 chart types: fix numeric shorthand category labels for `radialBar`/`waffle`, orientation channels for `gantt`/`timeline`/`bullet`, duplicate `gantt` legend, `contour` clipping and legend gating, `hexbin`/`contour`/`density` tooltip and a11y headers, `ohlc` candlestick band guards, non-transitive Sankey selection, `checkStateStyle` `$token` validation across 18 series, `log`-scale KDE support, `legend: false` support for in-series legends, dark-theme luminance contrast across 20+ series, and `hitPolygons` precision for `funnel`, `streamgraph`, and `calendar`.
+- 153a2ca: Optimize six series compiler hot paths uncovered during pre-release all-family profiling: squared-distance pruning and tangent reachability in circle packing (`pack`), zero-`Math.hypot` force repulsion (`network`), separable bounded 2D Gaussian KDE evaluation (`contour`), allocation-free UTC month/day formatting replacing per-call `toLocaleDateString` (`timeline`, `gantt`), two-pointer `6σ` sliding window in 1D Gaussian KDE (`violin`, `density`), and `O(n·m)` prefix sum for the wiggle baseline (`streamgraph`).
+- 82ed009: Exclude mismatched raw input `x`/`y` row fields from aggregated `hexbin` and `contour` CSV/JSON exports so exported rows cleanly represent compiled bins and density levels.
+- 59355c8: Overhaul Gantt chart layout and routing (top timeline header, column and row dividers, rounded orthogonal dependency connectors with filled triangular arrowheads, opaque-backed progress bars with collision-free percentage labels, milestone halo and date labels, and bottom group legend) and assign sequential palette colors to ungrouped network graph nodes while keeping named groups in the legend. Also deduplicate the shared bottom group legend helper across Gantt, network, parallel, and timeline charts.
+- 0254691: Add a searchable handbook with interactive examples for every chart type, TypeScript guides and API reference pages. Refresh the package README and link to the handbook.
+- 0254691: Accept the overloaded Chart constructor from /core in the React chartClass prop and useChart hook under strict TypeScript.
+- 209230a: Optimize bundle size and tree shaking across all entries: decouple `defineOptions` into a leaf module, eliminate all top-level side effects and impure schema spreads so utility imports (`defineOptions`, `token`, `linkCharts`, `OrdinateError`) tree-shake away `Chart`, split the 6 hierarchy/flow series (`treemap`, `sunburst`, `sankey`, `tree`, `icicle`, `pack`) for independent tree shaking (~4.5–5.2 KB gzip smaller each), move hardcoded series-type lists in `core` to `SeriesTraits`, and add tree-shaking regression assertions to `check-dist`.
+- 0e4723e: Upgrade default palettes and compact-card legibility across charts: distinct per-category palette hues for `violin` and `bullet`, vibrant coral-to-blue defaults for `dumbbell`, multi-hue sequential ramps for `hexbin` (cream-to-indigo) and `contour` (sunset-to-violet), semantic emerald ramp for the choropleth example, richer 4-stream `streamgraph` and 3-way interlocking `venn` gallery demos, plus cleaner labels and spacing in `gantt`, `parallel`, `pack`, `map`, and `network`.
+- 789520f: Improve responsive chart layouts (ellipsized overflowing titles/subtitles, capped/truncated vertical axis labels, automatic mobile legend reflow, horizontal tick overlap skipping) and mobile playground usability.
+- 0254691: Browse documentation by release with version-specific guides, search, installation commands and release notes. Use Next for the development handbook.
+- e17c836: Optimize `@caelushq/ordinate/webgl` dense scatter rendering to hit 60 FPS on the 100k-point benchmark (7.8 ms submit / 15.6 ms update / 16.3 ms frame interval p50) via 16-byte packed vertex attributes, persistent `gl.bufferSubData` reuse, inline color/opacity caching, fragment `discard`, and adaptive opaque stamp-grid deduplication for dense runs (`>= 1024` marks).
+
 ## 0.16.0
 
 ### Minor Changes
