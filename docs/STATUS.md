@@ -40,6 +40,10 @@ Added shared `truncateLabel` in `packages/core/src/text/measurer.ts` (re-exporte
 
 Audited ARIA output and accessible tables across all 41 chart types (`all-series-audit.test.ts`), fixed `hexbin` and `contour` reporting raw input coordinates instead of compiled bins/levels in tooltips/ARIA/tables (and `indexAnchorRefs` truncating `contour` levels when `levels > rawData.length`), added `Backspace` keyboard drill-up parity for drillable `treemap` and `sunburst` charts, restored predictable focus after deleting rows/slices in the playground Data editor (`apps/playground/src/editor.ts`), added `.tabs button:focus-visible` to `@media (forced-colors: active)`, and expanded `e2e/accessibility.spec.ts` with `mobile-dialog` (`320×640`), `forced-colors`, WCAG 1.4.12 text-spacing, keyboard drilldown, delete focus retention, multi-family live announcement, and extended CDP AX-tree table checks. Zero bundle ceilings raised (`dist/core.js`: `59,022 / 59,392 B`, `dist/components.js`: `32,512 / 33,024 B`, `dist/index.js`: `161,212 / 161,792 B`). See [accessibility-audit.md](accessibility-audit.md) for remaining manual screen-reader/physical-device checks.
 
+## Performance and memory benchmarks (Priority 6)
+
+Profiled all 41 chart types and optimized six compiler hot paths with zero runtime dependencies and zero bundle-ceiling increases: `pack-wide-80` `37.62 → 0.92 ms` (**41.0×**), `timeline-500` `12.27 → 0.70 ms` (**17.6×**), `network-300n` `92.60 → 10.05 ms` (**9.2×**), `network-100n` `11.43 → 1.43 ms` (**8.0×**), `contour-10k` `39.48 → 7.52 ms` (**5.3×**), `density-20k` `7.25 → 4.51 ms` (**1.6×**), `gantt-200` `1.25 → 0.87 ms` (**1.4×**), `violin-10x2k` `4.53 → 3.59 ms` (**1.3×**), and `O(n·m)` prefix sum in `streamgraph` wiggle baseline. Extended `scripts/bench-series.mjs` (`--all-families`, covering all 28 newer chart types including `map`) and `scripts/bench-retention.mjs` (`--families`, verifying 13 newer families including drillable `treemap`/`sunburst` and `map`) while preserving all CI JSON schemas. Full Chromium 161.0.8219.4 audit passed with **0 long tasks** on 1M stress (`initial 14.7 ms`, `resize 11.1 ms`, `replacement 13.8 ms`), WebGL 2 100k scatter submit **10.5×** faster than Canvas (`7.8 vs 82.0 ms`), **0 dropped frames / 0 over-25 ms** streaming (10 s real-time p95 `16.8 ms`, `0 B` backing drift), **0 leaked listeners/DOM nodes/WeakRefs** across 1M-line, lifecycle cycles, and all 13 newer families. See [BENCHMARKS.md](BENCHMARKS.md#pre-release-performance-and-memory-audit-v100-rc1-prep).
+
 ## Bundle size and tree shaking optimization
 
 Eliminated all top-level side effects across every built ESM chunk (**0 impure chunks >200 B**, down from 12): decoupled `defineOptions` into the leaf `packages/core/src/chart/define-options.ts`, made `Chart.#sharedCheck` lazy and `DATA_EVENTS` / `OrdinateChart` / `BUILTIN_COMPILERS` / `INTERVALS` / `EMPTY_*` typed arrays pure, and replaced all 23 top-level style-schema spreads (plus `GRAPHIC_STYLE_SCHEMA`, `SERIES_KEYS`, and `SCATTER_ENCODE_KEYS`) with pure helpers (`graphicStyleValidator`, `Object.assign`, `words`). Split the 6 hierarchy/flow series (`treemap`, `sunburst`, `sankey`, `tree`, `icicle`, `pack`) inside `family.ts` into independent compilers wrapped by `withFamily` so single-family consumers drop sibling layout code (**−4,473 to −5,236 B gzip** each), replaced hardcoded series-type lists in `data/engine.ts` (5-type + 18-type lists), `layout/layout.ts` (14-type list), and `chart/mark-utils.ts` with `SeriesTraits` (`namedNumeric`, `hideChartLegend`) and `'value' in spec.encode`, and added regression gates in `scripts/check-dist.mjs` for utility tree-shaking, 6-way family isolation, and unused style-schema exclusion.
@@ -57,17 +61,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     160,795 B |     161,212 B |    622,320 B |        161,792 B |              580 B |
+| `dist/index.js`      |     160,795 B |     161,580 B |    623,363 B |        161,792 B |              212 B |
 | `dist/core.js`       |      57,377 B |      59,022 B |    214,957 B |         59,392 B |              370 B |
-| `dist/series.js`     |      80,829 B |      80,897 B |    330,890 B |         81,920 B |            1,023 B |
+| `dist/series.js`     |      80,829 B |      81,271 B |    331,933 B |         81,920 B |              649 B |
 | `dist/components.js` |      32,009 B |      32,512 B |    112,654 B |         33,024 B |              512 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,288 B |          9,728 B |               86 B |
 | `dist/webgl.js`      |       9,008 B |       9,711 B |     30,087 B |         10,240 B |              529 B |
-| `dist/geo.js`        |      11,153 B |      12,026 B |     39,029 B |         13,312 B |            1,286 B |
-| `dist/all.js`        |     160,798 B |     161,213 B |    622,332 B |        161,792 B |              579 B |
-| `dist/server.js`     |     111,909 B |     111,978 B |    441,543 B |        113,152 B |            1,174 B |
-| `dist/react.js`      |     161,841 B |     162,259 B |    626,729 B |        162,816 B |              557 B |
-| `dist/internal.js`   |     163,153 B |     163,569 B |    631,346 B |        164,352 B |              783 B |
+| `dist/geo.js`        |      11,153 B |      12,142 B |     39,261 B |         13,312 B |            1,170 B |
+| `dist/all.js`        |     160,798 B |     161,581 B |    623,375 B |        161,792 B |              211 B |
+| `dist/server.js`     |     111,909 B |     112,343 B |    442,586 B |        113,152 B |              809 B |
+| `dist/react.js`      |     161,841 B |     162,630 B |    627,772 B |        162,816 B |              186 B |
+| `dist/internal.js`   |     163,153 B |     163,931 B |    632,389 B |        164,352 B |              421 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
 

@@ -516,51 +516,68 @@ function compilePack(s: FamilyState) {
     if (!indices.length) return 0;
     const ordered = [...indices].sort((a, b) => circles[b]!.r - circles[a]!.r);
     const placed: CirclePos[] = [];
-    const placeOn = (a: CirclePos, b: CirclePos, r: number, sign: number): CirclePos => {
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
-        d = Math.hypot(dx, dy) || 1e-6,
-        r1 = a.r + r,
-        r2 = b.r + r,
-        xOff = (d * d + r1 * r1 - r2 * r2) / (2 * d),
-        yOff = Math.sqrt(Math.max(0, r1 * r1 - xOff * xOff)) * sign,
-        ux = dx / d,
-        uy = dy / d;
-      return { x: a.x + ux * xOff - uy * yOff, y: a.y + uy * xOff + ux * yOff, r };
-    };
-    const overlaps = (cand: CirclePos) =>
-      placed.some((p) => Math.hypot(cand.x - p.x, cand.y - p.y) < cand.r + p.r - 1e-3);
     ordered.forEach((idx, k) => {
-      const c = circles[idx]!;
-      if (k === 0) {
-        c.x = c.y = 0;
-      } else if (k === 1) {
-        c.x = placed[0]!.r + c.r;
+      const c = circles[idx]!,
+        r = c.r;
+      if (k < 2) {
+        c.x = k ? placed[0]!.r + r : 0;
         c.y = 0;
       } else {
-        let best: CirclePos | undefined,
-          bestDist = Infinity;
+        let bestX = 0,
+          bestY = 0,
+          bestSq = Infinity;
         for (let i = 0; i < placed.length; i++) {
+          const a = placed[i]!,
+            r1 = a.r + r,
+            r1Sq = r1 * r1;
           for (let j = i + 1; j < placed.length; j++) {
-            for (const sign of [1, -1]) {
-              const cand = placeOn(placed[i]!, placed[j]!, c.r, sign);
-              if (!overlaps(cand)) {
-                const d0 = Math.hypot(cand.x, cand.y);
-                if (d0 < bestDist) {
-                  bestDist = d0;
-                  best = cand;
+            const b = placed[j]!,
+              dx = b.x - a.x,
+              dy = b.y - a.y,
+              dSq = dx * dx + dy * dy,
+              r2 = b.r + r,
+              maxD = r1 + r2;
+            if (dSq > maxD * maxD) continue;
+            const d = Math.sqrt(dSq) || 1e-6,
+              xOff = (dSq + r1Sq - r2 * r2) / (2 * d),
+              yOff = Math.sqrt(Math.max(0, r1Sq - xOff * xOff)),
+              ux = dx / d,
+              uy = dy / d,
+              bx = a.x + ux * xOff,
+              by = a.y + uy * xOff;
+            for (const sgn of [1, -1]) {
+              const cx = bx - uy * yOff * sgn,
+                cy = by + ux * yOff * sgn,
+                d0Sq = cx * cx + cy * cy;
+              if (d0Sq >= bestSq) continue;
+              let hit = false;
+              for (let m = 0; m < placed.length; m++) {
+                if (m === i || m === j) continue;
+                const p = placed[m]!,
+                  sr = p.r + r - 1e-3,
+                  ox = cx - p.x,
+                  oy = cy - p.y;
+                if (ox * ox + oy * oy < sr * sr) {
+                  hit = true;
+                  break;
                 }
+              }
+              if (!hit) {
+                bestSq = d0Sq;
+                bestX = cx;
+                bestY = cy;
               }
             }
           }
         }
-        if (!best) {
+        if (bestSq === Infinity) {
           const a = (k * 2.39996) % TAU,
-            dist = placed.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.y) + p.r), 0) + c.r;
-          best = { x: Math.cos(a) * dist, y: Math.sin(a) * dist, r: c.r };
+            dist = placed.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.y) + p.r), 0) + r;
+          bestX = Math.cos(a) * dist;
+          bestY = Math.sin(a) * dist;
         }
-        c.x = best.x;
-        c.y = best.y;
+        c.x = bestX;
+        c.y = bestY;
       }
       placed.push(c);
     });

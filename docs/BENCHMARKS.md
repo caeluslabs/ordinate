@@ -2,6 +2,72 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## Pre-release performance and memory audit (v1.0.0-rc.1 prep)
+
+Measured December 25, 2026 on Apple M4 (16 GiB RAM), macOS arm64, Node v22.23.5, Chromium 161.0.8219.4, and esbuild 0.28.2 against built ESM (`packages/core/dist/`).
+
+### Compiler hot-path optimizations (before vs after)
+
+Six series compiler hotspots uncovered by profiling all 41 chart types were optimized with zero runtime dependencies and zero visual regressions:
+
+| Workload           | Before (ms) | After p50 / p95 (ms) | Speedup | Optimization                                                                                             |
+| ------------------ | ----------: | -------------------: | ------: | -------------------------------------------------------------------------------------------------------- |
+| `pack-wide-80`     |       37.62 |        0.917 / 0.999 |   41.0× | Tangent reachability guard, distance-first prune, squared-distance overlap check, zero inner allocations |
+| `timeline-500`     |       12.27 |        0.699 / 1.229 |   17.6× | Allocation-free `formatUtcMonthDay` replacing per-call `toLocaleDateString`                              |
+| `network-300n`     |       92.60 |      10.047 / 10.372 |    9.2× | Zero-`Math.hypot` force repulsion (`k² / dist²`) and hoisted inner accumulators                          |
+| `network-100n`     |       11.43 |        1.425 / 1.915 |    8.0× | Same as above                                                                                            |
+| `contour-10k`      |       39.48 |        7.516 / 7.668 |    5.3× | Separable 1D Gaussian outer-product evaluation bounded to `5.66σ`                                        |
+| `contour-2k`       |       12.79 |        4.711 / 5.137 |    2.7× | Same as above                                                                                            |
+| `density-20k`      |        7.25 |        4.505 / 5.248 |    1.6× | Two-pointer `6σ` sliding window over sorted sample in `gaussianKde`                                      |
+| `gantt-200`        |        1.25 |        0.869 / 1.217 |    1.4× | Allocation-free `formatUtcMonthDay` replacing per-call `toLocaleDateString`                              |
+| `violin-10x2k`     |        4.53 |        3.593 / 3.933 |    1.3× | Two-pointer `6σ` sliding window over sorted sample in `gaussianKde`                                      |
+| `streamgraph-5x2k` |       12.44 |      12.528 / 17.918 |    1.0× | `O(n·m)` prefix sum in Byron-Wattenberg wiggle baseline (removes quadratic loop in `m`)                  |
+
+### Extended all-families headless benchmark (`node scripts/bench-series.mjs --all-families`)
+
+Representative compile timings (`p50 / p95` ms, end-to-end `normalize + prepare + layout + compile`):
+
+| Family workload     | Total p50 / p95 | Compile p50 / p95 | Anchors |
+| ------------------- | --------------: | ----------------: | ------: |
+| `treemap-5x3`       |   0.335 / 0.626 |     0.117 / 0.321 |     125 |
+| `treemap-10x3`      |   0.955 / 2.573 |     0.644 / 1.036 |   1,000 |
+| `sunburst-5x3`      |   0.203 / 0.217 |     0.179 / 0.196 |     155 |
+| `icicle-5x3`        |   0.122 / 0.187 |     0.093 / 0.159 |     156 |
+| `tree-5x3`          |   0.261 / 0.688 |     0.234 / 0.274 |     156 |
+| `pack-5x3`          |   0.263 / 0.288 |     0.232 / 0.259 |     156 |
+| `sankey-5x15`       |   0.201 / 0.217 |     0.127 / 0.137 |      75 |
+| `chord-25`          |   0.588 / 1.090 |     0.526 / 1.034 |      25 |
+| `hexbin-10k`        |   2.891 / 6.122 |     1.569 / 5.649 |     556 |
+| `parallel-2kx6`     |   2.655 / 4.394 |     1.441 / 2.953 |   2,000 |
+| `calendar-365`      |   0.363 / 0.423 |     0.203 / 0.244 |     365 |
+| `marimekko-50x5`    |   0.208 / 0.694 |     0.124 / 0.610 |     250 |
+| `waffle-10`         |   0.052 / 0.062 |     0.037 / 0.046 |      10 |
+| `funnel-50`         |   0.069 / 0.084 |     0.053 / 0.065 |      50 |
+| `bullet-50`         |   0.105 / 0.243 |     0.072 / 0.209 |      50 |
+| `dumbbell-500`      |   0.640 / 1.755 |     0.465 / 0.524 |     500 |
+| `errorBar-1k`       |   1.315 / 3.924 |     0.997 / 3.575 |   1,000 |
+| `polarBar-50`       |   0.074 / 0.086 |     0.055 / 0.066 |      50 |
+| `radialBar-30`      |   0.047 / 0.057 |     0.029 / 0.039 |      30 |
+| `ohlc-10k`          | 11.115 / 19.803 |    8.787 / 16.601 |  10,000 |
+| `venn-3sets`        |   0.060 / 0.151 |     0.043 / 0.135 |       7 |
+| `map-200` (`Chart`) |   0.566 / 1.771 |                 — |     200 |
+
+### Core headless, browser stress, rendering, streaming, zoom, and retention results
+
+Reproduced sequentially after `pnpm build`:
+
+- **Headless 1M stress (`node scripts/bench.mjs --stress --json`):** prepare `16.482 / 25.864 ms`, layout `0.012 / 0.017 ms`, compile `17.058 / 35.297 ms`, hover commit `0.009 / 0.021 ms`, cold anchor hit `0.002 ms`, cold separate-circle hit `38.060 ms`, tooltip lookup `0.002 ms`, heap `184.2 MiB`.
+- **Reconciliation (`node --expose-gc scripts/bench-reconcile.mjs`, 20k rects):** ordered `1.934 / 3.241 ms`, reversed `4.093 / 4.805 ms`.
+- **Overlay hit-test (`node scripts/bench-hit-test.mjs`):** 100k marks base build `3.523 / 6.526 ms`, style-only link `0.429 / 0.432 ms`, 1-mark overlay link `0.427 ms` / 1st query `0.0003 ms` / 1k queries `0.262 ms`.
+- **Chromium 1M stress (`node scripts/bench-browser.mjs --stress`, DPR 2):** initial `14.7 / 36.5 ms`, hover `0.3 / 0.4 ms`, selection `0.1 / 0.2 ms`, resize `11.1 / 11.8 ms`, replacement `13.8 / 14.7 ms`, theme `0.2 / 0.2 ms`; **0 long tasks** across all 5 samples; heap `0.92 → 86.25 → 2.26 MiB` after dispose, backing `0.60 → 40.36 → 0.62 MiB`.
+- **Canvas vs WebGL 2 100k scatter (`node scripts/bench-draw.mjs`):** Canvas line submit `0.0 / 0.1 ms` (update `2.2 / 2.4 ms`), Canvas scatter submit `82.0 / 82.7 ms` (update `88.4 / 92.5 ms`), WebGL 2 point sprites submit `7.8 / 7.9 ms` (**10.5× faster** submit, update `15.6 / 19.4 ms`, interval `16.3 / 19.6 ms`, mismatch `0.67%`).
+- **Streaming (`node scripts/bench-stream.mjs --browser --seconds=3 --json`):** 30,000 pts emitted (`9,947 pts/sec` wall-paced across 180 frames), append `0.0 / 0.1 ms`, commit `0.7 / 0.8 ms`, frame interval `16.7 / 16.7 ms`, **0 dropped frames**, **0 long tasks**. Headless `record-60hz-max1000`: `837,551 pts/sec`; `tuple-60hz-max50000`: `430,977 pts/sec`.
+- **Streaming memory (`node scripts/bench-stream-memory.mjs --quick --realtime-seconds=10`):** 700,077 pts streamed (100,077 live in 10 s across 601 frames), `p95IntervalMs: 16.8 ms`, `maxIntervalMs: 17.8 ms`, `over25Ms: 0`, backing drift `0 B`, DOM/listener drift `0`, `0` retained evicted/disposed/cycle objects.
+- **Zoom & pan (`node scripts/bench-zoom.mjs --browser --json`):** `line-linear-100000` wheel `0.4 / 2.4 ms`, drag pan `0.1 / 0.2 ms`, `0` long tasks; `scatter-xy-10000` wheel `0.3 / 1.3 ms`, drag pan `0.2 / 0.3 ms`, `0` long tasks; **0 leaked listeners**.
+- **Accessible table (`node scripts/bench-optional.mjs --tables-only`):** 100,000 rows open `74.4 ms`, replace while open `33.1 ms`, heap `16.41 MB` (disposed to `1.66 MB` and `6` DOM nodes).
+- **Retention — 1M line + 6 lifecycle cycles (`node scripts/bench-retention.mjs`):** backing `34.95 → 0.60 MiB` after dispose (held controller), `0` retained inputs/controllers/hosts, `jsEventListeners` `11 → 0`, `nodes` `12 → 9`.
+- **Retention — 13 newer families (`node scripts/bench-retention.mjs --families`):** `treemap` (with `drillTo`/`drillUp`), `sunburst` (with `drillTo`/`drillUp`), `sankey`, `network`, `pack`, `contour`, `hexbin`, `violin`, `gantt`, `timeline`, `streamgraph`, `parallel`, and `map` all passed double-GC `WeakRef` checks with **`0` retained inputs, `0` retained controllers, `0` retained hosts, `0` listener delta, and `0` DOM node delta** (`backing: 639,448 → 640,237 B`). Note: running two `HeapProfiler.collectGarbage` passes clears single-cycle V8 ephemeron slots on the first drillable chart.
+
 ## Dense scatter rendering
 
 Run `pnpm --filter @caelushq/ordinate build` and `node scripts/bench-draw.mjs` with Playwright Chromium installed. On December 23 the local Apple M4 run used Chromium 161.0.8219.4 with software WebGL 2 through ANGLE/SwiftShader. Each 800 × 400 chart at DPR 1 used 100,000 deterministic samples. A moving X window spanned 95,000 sample intervals. Each run discarded five warmups and measured 30 updates with animation off. The table reports the median in milliseconds.

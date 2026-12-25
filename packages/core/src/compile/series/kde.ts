@@ -97,14 +97,17 @@ export function gaussianKde(
   const count = Math.max(2, steps);
   const xs = new Array<number>(count);
   const ys = new Array<number>(count);
-  const norm = INV_SQRT_2PI / (sorted.length * bw);
+  const norm = INV_SQRT_2PI / (sorted.length * bw),
+    cut = 6 * bw;
   const span = hi - lo;
   const step = Number.isFinite(span) ? span / (count - 1) : 0;
-  let maxY = 0;
+  let maxY = 0,
+    start = 0;
   for (let k = 0; k < count; k++) {
     const x = k === count - 1 ? hi : lo + k * step;
+    while (start < sorted.length && sorted[start]! < x - cut) start++;
     let sum = 0;
-    for (let i = 0; i < sorted.length; i++) {
+    for (let i = start; i < sorted.length && sorted[i]! <= x + cut; i++) {
       const z = (x - sorted[i]!) / bw;
       sum += Math.exp(-0.5 * z * z);
     }

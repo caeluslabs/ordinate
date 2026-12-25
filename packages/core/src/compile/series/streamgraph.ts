@@ -176,11 +176,11 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
         const tot = totals[t]!;
         let weighted = 0;
         if (tot > 0) {
+          let inner = 0;
           for (let i = 0; i < m; i++) {
             const dfi = rows[i]!.values[t]! - rows[i]!.values[t - 1]!;
-            let inner = 0;
-            for (let k = 0; k < i; k++) inner += rows[k]!.values[t]! - rows[k]!.values[t - 1]!;
             weighted += (0.5 * dfi + inner) * rows[i]!.values[t]!;
+            inner += dfi;
           }
           base[t] = base[t - 1]! - weighted / tot;
         } else {

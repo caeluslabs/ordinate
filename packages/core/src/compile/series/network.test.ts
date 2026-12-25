@@ -74,4 +74,29 @@ describe('network series', () => {
     ).toThrow(/Unknown target/);
     expect(() => normalizeOptions({ type: 'network', data, axes: {} })).toThrow(/axes/);
   });
+
+  it('produces finite and distinct positions for a 60-node deterministic force graph', () => {
+    const nodes = Array.from({ length: 60 }, (_, i) => ({
+      id: `n${i}`,
+      name: `Node ${i}`,
+      group: `g${i % 4}`,
+      value: 5 + (i % 10),
+    }));
+    const links = Array.from({ length: 120 }, (_, i) => ({
+      source: `n${i % 60}`,
+      target: `n${(i * 7 + 3) % 60}`,
+      value: 1 + (i % 4),
+    })).filter((l) => l.source !== l.target);
+    const svg = renderToSVG(
+      { type: 'network', data: { nodes, links }, layout: 'force' },
+      { width: 640, height: 420 },
+    );
+    expect(svg).not.toMatch(/NaN|Infinity/);
+    const circles = [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)"/g)];
+    expect(circles).toHaveLength(60);
+    const unique = new Set(
+      circles.map((m) => `${Number(m[1]).toFixed(1)},${Number(m[2]).toFixed(1)}`),
+    );
+    expect(unique.size).toBe(60);
+  });
 });

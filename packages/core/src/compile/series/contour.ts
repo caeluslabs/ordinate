@@ -235,33 +235,42 @@ export const contourSeriesCompiler: SeriesCompiler = {
           )
         : silvermanBandwidth(sy, qy.q1, qy.q3);
 
-    const gridN = 32;
-    const cellW = plot.width / gridN;
-    const cellH = plot.height / gridN;
-    const vals = new Float64Array((gridN + 1) * (gridN + 1));
-    const inv2Bx2 = 1 / (2 * bwX * bwX);
-    const inv2By2 = 1 / (2 * bwY * bwY);
-    let maxD = 0;
-    let peakX = plot.x + plot.width / 2;
-    let peakY = plot.y + plot.height / 2;
-
-    for (let gy = 0; gy <= gridN; gy++) {
-      const py = plot.y + gy * cellH;
-      for (let gx = 0; gx <= gridN; gx++) {
-        const px = plot.x + gx * cellW;
-        let sum = 0;
-        for (let k = 0; k < ptsX.length; k++) {
-          const dx = px - ptsX[k]!;
-          const dy = py - ptsY[k]!;
-          sum += Math.exp(-(dx * dx * inv2Bx2 + dy * dy * inv2By2));
-        }
-        const idxG = gy * (gridN + 1) + gx;
-        vals[idxG] = sum;
-        if (sum > maxD) {
-          maxD = sum;
-          peakX = px;
-          peakY = py;
-        }
+    const gridN = 32,
+      g1 = gridN + 1,
+      cellW = plot.width / gridN,
+      cellH = plot.height / gridN,
+      vals = new Float64Array(g1 * g1),
+      inv2Bx2 = 1 / (2 * bwX * bwX),
+      inv2By2 = 1 / (2 * bwY * bwY),
+      ex = new Float64Array(g1),
+      ey = new Float64Array(g1),
+      cutX = bwX * 5.66,
+      cutY = bwY * 5.66;
+    for (let k = 0; k < ptsX.length; k++) {
+      const xk = ptsX[k]!,
+        yk = ptsY[k]!,
+        gx0 = Math.max(0, Math.floor((xk - cutX - plot.x) / cellW)),
+        gx1 = Math.min(gridN, Math.ceil((xk + cutX - plot.x) / cellW)),
+        gy0 = Math.max(0, Math.floor((yk - cutY - plot.y) / cellH)),
+        gy1 = Math.min(gridN, Math.ceil((yk + cutY - plot.y) / cellH));
+      for (let gx = gx0; gx <= gx1; gx++)
+        ex[gx] = Math.exp(-((plot.x + gx * cellW - xk) ** 2) * inv2Bx2);
+      for (let gy = gy0; gy <= gy1; gy++)
+        ey[gy] = Math.exp(-((plot.y + gy * cellH - yk) ** 2) * inv2By2);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const eyv = ey[gy]!,
+          off = gy * g1;
+        for (let gx = gx0; gx <= gx1; gx++) vals[off + gx]! += eyv * ex[gx]!;
+      }
+    }
+    let maxD = 0,
+      peakX = plot.x + plot.width / 2,
+      peakY = plot.y + plot.height / 2;
+    for (let i = 0; i < vals.length; i++) {
+      if (vals[i]! > maxD) {
+        maxD = vals[i]!;
+        peakX = plot.x + (i % g1) * cellW;
+        peakY = plot.y + ((i / g1) | 0) * cellH;
       }
     }
     if (maxD <= 0) return;

@@ -104,7 +104,8 @@ function forceLayout(
   }
   if (n <= 1) return { xs, ys };
   const area = 400 * 400;
-  const k = Math.sqrt(area / n);
+  const k = Math.sqrt(area / n),
+    kSq = k * k;
   const dx = new Float64Array(n);
   const dy = new Float64Array(n);
   const iterations = 120;
@@ -114,34 +115,39 @@ function forceLayout(
     const temp = 60 * (1 - iter / iterations) + 1;
     // Repulsion between every pair
     for (let i = 0; i < n; i++) {
+      let dxi = dx[i]!,
+        dyi = dy[i]!;
       for (let j = i + 1; j < n; j++) {
-        let vx = xs[i]! - xs[j]!;
-        let vy = ys[i]! - ys[j]!;
-        let dist = Math.hypot(vx, vy);
-        if (dist < 0.01) {
+        let vx = xs[i]! - xs[j]!,
+          vy = ys[i]! - ys[j]!,
+          distSq = vx * vx + vy * vy;
+        if (distSq < 1e-4) {
           vx = (i - j) * 0.01;
           vy = 0.01;
-          dist = Math.hypot(vx, vy);
+          distSq = vx * vx + vy * vy;
         }
-        const f = (k * k) / dist;
-        const fx = (vx / dist) * f;
-        const fy = (vy / dist) * f;
-        dx[i]! += fx;
-        dy[i]! += fy;
+        const sc = kSq / distSq,
+          fx = vx * sc,
+          fy = vy * sc;
+        dxi += fx;
+        dyi += fy;
         dx[j]! -= fx;
         dy[j]! -= fy;
       }
+      dx[i] = dxi;
+      dy[i] = dyi;
     }
     // Attraction along edges
     for (const link of links) {
-      const s = link.source;
-      const t = link.target;
-      const vx = xs[s]! - xs[t]!;
-      const vy = ys[s]! - ys[t]!;
-      const dist = Math.max(0.01, Math.hypot(vx, vy));
-      const f = ((dist * dist) / k) * (0.7 + Math.min(0.8, Math.sqrt(link.value) * 0.15));
-      const fx = (vx / dist) * f;
-      const fy = (vy / dist) * f;
+      const s = link.source,
+        t = link.target,
+        vx = xs[s]! - xs[t]!,
+        vy = ys[s]! - ys[t]!,
+        sc =
+          (Math.max(0.01, Math.sqrt(vx * vx + vy * vy)) / k) *
+          (0.7 + Math.min(0.8, Math.sqrt(link.value) * 0.15)),
+        fx = vx * sc,
+        fy = vy * sc;
       dx[s]! -= fx;
       dy[s]! -= fy;
       dx[t]! += fx;
@@ -151,7 +157,7 @@ function forceLayout(
     for (let i = 0; i < n; i++) {
       dx[i]! -= xs[i]! * 0.08 * k;
       dy[i]! -= ys[i]! * 0.08 * k;
-      const disp = Math.hypot(dx[i]!, dy[i]!);
+      const disp = Math.sqrt(dx[i]! * dx[i]! + dy[i]! * dy[i]!);
       if (disp > 0) {
         const step = Math.min(disp, temp);
         xs[i]! += (dx[i]! / disp) * step;

@@ -276,3 +276,11 @@ export function pushGroupLegend(
     lx = round(lx + widths[idx]! + gap);
   });
 }
+
+const UTC_MONTHS = /* @__PURE__ */ words('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec');
+
+/** Formats a UTC epoch timestamp as short English `Mon D` without constructing Intl.DateTimeFormat. */
+export function formatUtcMonthDay(ms: number): string {
+  const d = new Date(ms);
+  return `${UTC_MONTHS[d.getUTCMonth()]!} ${d.getUTCDate()}`;
+}

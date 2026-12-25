@@ -23,7 +23,13 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
+import {
+  formatUtcMonthDay,
+  LABEL_FONT,
+  middleTextNode,
+  pushGroupLegend,
+  truncateLabel,
+} from './helpers.js';
 
 const TIMELINE_KEYS = /* @__PURE__ */ words('id date title description group');
 
@@ -50,8 +56,7 @@ function parseMs(input: unknown, path: string): number {
   invalidOption('Expected date string, timestamp, or Date', path);
 }
 
-const fmtDate = (ms: number) =>
-  new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtDate = formatUtcMonthDay;
 
 /** Registered Scene IR compiler for chronological milestone `timeline` charts. */
 export const timelineSeriesCompiler: SeriesCompiler = {

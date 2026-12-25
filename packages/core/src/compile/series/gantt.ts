@@ -23,6 +23,7 @@ import {
 import {
   checkBarPieStyle,
   contrastText,
+  formatUtcMonthDay,
   LABEL_FONT,
   middleTextNode,
   pushGroupLegend,
@@ -113,8 +114,7 @@ function parseGanttData(input: unknown, path: string) {
   return { rows, rawData };
 }
 
-const fmtDate = (ms: number) =>
-  new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtDate = formatUtcMonthDay;
 
 type Pt = readonly [number, number];
 

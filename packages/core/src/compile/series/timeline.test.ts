@@ -30,4 +30,19 @@ describe('timeline series', () => {
     ).toThrow(/Duplicate/);
     expect(() => normalizeOptions({ type: 'timeline', data, axes: {} })).toThrow(/axes/);
   });
+
+  it('formats UTC boundary dates cleanly as Mon D without Intl overhead', () => {
+    const svg = renderToSVG(
+      {
+        type: 'timeline',
+        data: [
+          { id: 'start', date: '2026-01-01', title: 'Year Start' },
+          { id: 'end', date: '2026-12-31', title: 'Year End' },
+        ],
+      },
+      { width: 520, height: 240 },
+    );
+    expect(svg).toContain('>Jan 1<');
+    expect(svg).toContain('>Dec 31<');
+  });
 });

@@ -255,3 +255,27 @@ it('renders circle packing and horizontal/vertical icicle charts', () => {
     /layout/,
   );
 });
+
+it('packs 80 wide sibling nodes with finite coordinates and zero pairwise overlap', () => {
+  const wide: HierarchyNode = {
+    name: 'root',
+    children: Array.from({ length: 80 }, (_, i) => ({ name: `c${i}`, value: 10 + (i % 20) * 5 })),
+  };
+  const svg = renderToSVG({ type: 'pack', data: wide }, { width: 600, height: 600 });
+  expect(svg).not.toMatch(/NaN|Infinity/);
+  const circles = [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)].map((m) => ({
+    x: Number(m[1]),
+    y: Number(m[2]),
+    r: Number(m[3]),
+  }));
+  expect(circles).toHaveLength(81);
+  const leaves = circles.slice(1);
+  for (let i = 0; i < leaves.length; i++) {
+    const a = leaves[i]!;
+    for (let j = i + 1; j < leaves.length; j++) {
+      const b = leaves[j]!;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      expect(dist).toBeGreaterThanOrEqual(a.r + b.r - 0.1);
+    }
+  }
+});
