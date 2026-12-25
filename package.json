@@ -11,7 +11,7 @@
     "build": "pnpm -r build",
     "build:standalone": "pnpm --filter @caelushq/ordinate build && node apps/playground/build-standalone.mjs",
     "test": "node --test scripts/size-policy.test.mjs scripts/performance-history.test.mjs && pnpm -r test",
-    "typecheck": "pnpm -r typecheck && tsc -p e2e",
+    "typecheck": "pnpm -r typecheck && tsc -p e2e && node scripts/check-handbook.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

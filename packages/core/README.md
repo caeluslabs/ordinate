@@ -2,7 +2,7 @@
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **Status: 0.x alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
+> **Status: 0.x alpha.** Exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
 
 ## Install
 
@@ -11,6 +11,10 @@ npm install @caelushq/ordinate
 ```
 
 ## Usage
+
+```html
+<div id="chart" style="height: 320px"></div>
+```
 
 ```ts
 import { Chart } from '@caelushq/ordinate';
@@ -223,7 +227,7 @@ Radar uses item tooltips and must occupy its own chart. Modular builds can impor
 
 ### Supported chart types & scales
 
-All 16 registered series compilers are available from the root entry or individually via `@caelushq/ordinate/series`: `bar`, `boxplot`, `candlestick`, `gauge`, `heatmap`, `histogram`, `line` (with optional `area`), `pie` (and donut via `innerRadius`), `radar`, `rangeArea`, `rangeBar`, `scatter` (and bubble via `encode.size`), `waterfall`, `treemap`, `sunburst` and `sankey`. Axes support `category`, `linear`, `time`, and base-10 `log` scales (log scales apply to unstacked continuous series).
+The root entry includes 40 series types. Import individual registrations from `@caelushq/ordinate/series` or register the optional `map` from `@caelushq/ordinate/geo`. See the [chart catalog](https://github.com/caeluslabs/ordinate/blob/main/docs/handbook/charts.md) for data formats and options. Axes support `category`, `linear`, `time`, and base-10 `log` scales (log scales apply to unstacked continuous series).
 
 ### Streaming data
 
@@ -268,6 +272,8 @@ Chart.use([bar, canvas]);
 `Chart.use` is atomic across registrations and nested plugins. Built-in IDs are reserved across the root, `/core`, and `/all` entries; register the supplied definitions rather than overriding them. Re-registering the same definition is a no-op. A successful plugin is expanded once into shared registrations; chart instances receive those definitions, not repeated plugin installations. Failed installations roll back registry changes, not arbitrary external side effects of plugin code.
 
 ## Documentation
+
+Start with the [handbook](https://github.com/caeluslabs/ordinate/blob/main/docs/README.md) for guides, examples and the [Chart API](https://github.com/caeluslabs/ordinate/blob/main/docs/handbook/chart.md). It follows the repository version, which may be ahead of the installed package.
 
 See the [repository README](https://github.com/caeluslabs/ordinate#readme) and [`docs/STATUS.md`](https://github.com/caeluslabs/ordinate/blob/main/docs/STATUS.md) for current implementation status, architecture, and design records.
 

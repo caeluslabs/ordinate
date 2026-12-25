@@ -94,6 +94,14 @@ empty.querySelector('button')!.addEventListener('click', () => {
 });
 filter();
 
+const requested = new URLSearchParams(location.search).get('example');
+if (requested && examples.some(({ slug }) => slug === requested)) {
+  document
+    .getElementById(requested)
+    ?.querySelector<HTMLButtonElement>('[data-action="open"]')
+    ?.click();
+}
+
 for (const button of modes) {
   button.addEventListener('click', () => {
     for (const item of modes) item.setAttribute('aria-pressed', String(item === button));

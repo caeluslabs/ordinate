@@ -43,6 +43,8 @@ for (const view of [
   'code',
   'react',
   'react-dark',
+  'docs',
+  'docs-narrow',
   'narrow',
   'react-narrow',
   'mobile-dialog',
@@ -55,7 +57,9 @@ for (const view of [
     }
     if (view === 'forced-colors') await page.emulateMedia({ forcedColors: 'active' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(view.startsWith('react') ? '/react.html' : '/');
+    await page.goto(
+      view.startsWith('react') ? '/react.html' : view.startsWith('docs') ? '/docs.html' : '/',
+    );
     await expect(page.locator('canvas').first()).toBeAttached();
     if (['editor', 'display', 'palette', 'code', 'mobile-dialog', 'forced-colors'].includes(view)) {
       await page
@@ -76,6 +80,10 @@ for (const view of [
       await expect(page.locator('#demo-hook table')).toBeVisible();
     }
     await audit(page);
+    if (view === 'docs') {
+      await page.getByRole('button', { name: 'Search documentation' }).click();
+      await audit(page);
+    }
     if (view === 'mobile-dialog') {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         320,

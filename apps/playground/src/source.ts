@@ -29,11 +29,12 @@ function literal(
 
   const pad = indent + '  ';
   const array = Array.isArray(value);
-  if (array && value.length > ELIDE_THRESHOLD) {
+  // Only an editor retaining the omitted values can safely abbreviate a large array.
+  if (array && onElide && value.length > ELIDE_THRESHOLD) {
     const head = value.slice(0, ELIDE_HEAD);
     const middle = value.slice(ELIDE_HEAD, -ELIDE_TAIL);
     const tail = value.slice(-ELIDE_TAIL);
-    onElide?.({ path, head, middle, tail });
+    onElide({ path, head, middle, tail });
     const count = middle.length.toLocaleString('en-US');
     return `[\n${formatSlice(head, pad)},\n${pad}// ... ${count} more points\n${formatSlice(tail, pad)}\n${indent}]`;
   }
