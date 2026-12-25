@@ -32,6 +32,10 @@ The [30-minute Chromium run](BENCHMARKS.md#0110-real-time-streaming-verification
 
 Verified all 54 playground cards and `/react.html` controls, editing, exports, and interactions in headless Chromium. Fixed download menu occlusion inside `#inspect` (`.formats` `z-index: 20`), deferred `URL.revokeObjectURL`, Escape cancellation on open download menus inside `<dialog>`, backdrop-only `<dialog>` close clicks, per-`hexbin`/`contour` aggregated CSV/JSON export rows (`packages/core/src/chart/data-export.ts`), multi-series `dumbbell` editing and horizontal gridlines, `errorBars` header delete indexing and pinned `Mean`, `hexbin`/`contour` point-list headers, `parallel` per-dimension random bounds, `live-streaming` buffer/X preservation across Display edits, Legend toggle visibility and initial states (`gantt`, `parallel`, `network`, `timeline`, `waffle`, `streamgraph`, `marimekko`, `chord`, `venn`, `contour`, `radialBar`), Palette editing for `calendar`, `hexbin`/`contour` (`style.colorRange`), and `candlestick`/`ohlc` (`risingColor`/`fallingColor`), canonical `{ series: [...] }` support for `pie`/`funnel`/`polarBar`/`radialBar`/`waffle`, `waterfall` total-row preservation, `timeline` dynamic base year, `gantt` milestone preservation, `venn` `Add` and `network`/`chord` `Remove` button limits, `Code` tab elision persistence across boundary edits, invalid-draft tab switching cleanup, comment-wrapped bare `{ ... }` options, `brush` readout visibility, and responsive SSR SVG sizing plus `Remount` key handling in `/react.html`.
 
+## Responsive layouts and mobile usability
+
+Added shared `truncateLabel` in `packages/core/src/text/measurer.ts` (re-exported by `compile/series/helpers.ts`) to ellipsize overflowing titles/subtitles and capped vertical axis labels (`<= 38%` width, min `48px`) in narrow containers, automatic right/left-to-bottom legend reflow when `availWidth < 340` and a side legend exceeds `35%` of available width, and non-band horizontal tick overlap/right-edge clamping in `compile-scene-core.ts` (zero changes to desktop golden masters; only `dist/core.js` ceiling adjusted `+512 B`). Upgraded mobile usability in the playground and `/react.html`: full-screen `#inspect` bottom-sheet layout at `<= 640px` with safe-area padding, single-line ellipsized dialog titles, tabs visible above the fold at `320×568`, horizontally scrollable `.zoom-presets`/`.stream-controls`, `16px` editable input font sizing to prevent iOS Safari auto-zoom, larger touch targets (`>= 36–44px`), bordered mobile `#shortcuts` button, and scrollable table wrappers in React Demo 4.
+
 ## Bundle size (`pnpm size`)
 
 The [profile before live SVG](BENCHMARKS.md#zoom-and-streaming-follow-up) measured 71,289 B for the minified gzip root import, up 288 B. The earlier [distribution review](BENCHMARKS.md#distribution-size-review) measured a 551,408 B npm tarball and a 71,001 B minified gzip root import. The package ships the original TypeScript once for source maps and shares a private declaration module per format.
@@ -41,7 +45,7 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
 | `dist/index.js`      |     161,035 B |     161,035 B |    622,434 B |        162,048 B |            1,013 B |
-| `dist/core.js`       |      57,377 B |      58,603 B |    213,728 B |         58,880 B |              277 B |
+| `dist/core.js`       |      57,377 B |      59,120 B |    215,235 B |         59,392 B |              272 B |
 | `dist/series.js`     |      81,089 B |      81,089 B |    332,451 B |         82,176 B |            1,087 B |
 | `dist/components.js` |      32,009 B |      32,227 B |    111,572 B |         33,024 B |              797 B |
 | `dist/renderers.js`  |       7,835 B |       9,642 B |     31,272 B |          9,728 B |               86 B |
@@ -51,6 +55,10 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 | `dist/server.js`     |     112,216 B |     112,216 B |    443,508 B |        113,408 B |            1,192 B |
 | `dist/react.js`      |     162,083 B |     162,083 B |    626,865 B |        163,072 B |              989 B |
 | `dist/internal.js`   |     163,475 B |     163,475 B |    631,700 B |        164,608 B |            1,133 B |
+
+### PR justification for responsive layouts and mobile usability
+
+Adding shared `truncateLabel` (moved to zero-dep leaf `packages/core/src/text/measurer.ts` to keep `series` and `geo` chunks unentangled), narrow-viewport title/subtitle ellipsis, side-legend reflow to bottom (`availWidth < 340` and width `> 35%`), vertical axis label width capping (`<= 38%`, min `48px`), and non-band horizontal tick overlap/right-edge clamping raises only `dist/core.js` from `58,603 → 59,120 B` gzip (`215,235 B` raw, `+517 B`; `+1,743 B` vs unchanged baseline `57,377 B`, under the `2,304 B` `entryGrowthBytes` limit). Only `dist/core.js` ceiling in `size-budget.json` increases `+512 B` (`58,880 → 59,392 B`); all other 10 entry ceilings (`index` `161,401 / 162,048 B`, `series` `81,185 / 82,176 B`, `geo` `11,990 / 13,312 B`, etc.) and all consumer ceilings remain unchanged with zero runtime dependencies added. Priority 4 immediately follows to optimize bundle sizes and ratchet baselines/ceilings back down.
 
 ### PR justification for 41-chart visual and functional consistency audit
 

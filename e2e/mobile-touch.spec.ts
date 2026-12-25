@@ -173,3 +173,73 @@ test.describe('Mobile and touch interactions', () => {
     }
   });
 });
+
+test.describe('Responsive layouts and mobile usability', () => {
+  for (const vp of [
+    { width: 320, height: 568 },
+    { width: 375, height: 812 },
+  ]) {
+    test(`keeps gallery, dialog sheet, controls, and React demos usable at ${vp.width}×${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await expect(page.locator('#grid .card[data-rendered-revision]').first()).toBeVisible();
+
+      // Zero horizontal page overflow.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        vp.width,
+      );
+
+      // Comfortable touch targets on mobile chrome.
+      const shortcutsBox = (await page.locator('#shortcuts').boundingBox())!;
+      expect(shortcutsBox.width).toBeGreaterThanOrEqual(36);
+      expect(shortcutsBox.height).toBeGreaterThanOrEqual(36);
+
+      const navLinkBox = (await page.locator('.masthead nav a').first().boundingBox())!;
+      expect(navLinkBox.height).toBeGreaterThanOrEqual(36);
+
+      // Full-screen inspect sheet on mobile with visible tabs above the fold.
+      await page.locator('#grouped-bars [data-action="expand"]').click();
+      const dialog = page.locator('#inspect');
+      await expect(dialog).toBeVisible();
+      const dlgBox = (await dialog.boundingBox())!;
+      expect(dlgBox.width).toBeGreaterThanOrEqual(vp.width - 2);
+
+      const hdrOverflow = await dialog.evaluate((d) => {
+        const h = d.querySelector('.card > header')!;
+        return h.scrollWidth > h.clientWidth + 1;
+      });
+      expect(hdrOverflow).toBe(false);
+
+      const tabsBox = (await dialog.locator('.tabs').boundingBox())!;
+      expect(tabsBox.y + tabsBox.height).toBeLessThanOrEqual(vp.height);
+      const firstTabBox = (await dialog.locator('.tabs button').first().boundingBox())!;
+      expect(firstTabBox.height).toBeGreaterThanOrEqual(42);
+
+      // Mobile Data table input uses >= 16px font to avoid iOS auto-zoom.
+      const inputFontSize = await dialog
+        .locator('.table-scroll input.numeric')
+        .first()
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(inputFontSize).toBeGreaterThanOrEqual(16);
+      await dialog.locator('[data-action="close"]').click();
+
+      // Dense zoom presets scroll horizontally instead of overflowing the dialog.
+      await page.locator('#dense-zoom [data-action="expand"]').click();
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
+      await dialog.locator('[data-action="close"]').click();
+
+      // React playground has zero horizontal overflow and comfortable buttons.
+      await page.goto('/react.html');
+      await expect(page.locator('#demo-declarative canvas')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        vp.width,
+      );
+      const reactBtnBox = (await page.locator('#demo-declarative button').first().boundingBox())!;
+      expect(reactBtnBox.height).toBeGreaterThanOrEqual(36);
+    });
+  }
+});

@@ -38,3 +38,22 @@ export function createApproximateMeasurer(averageCharWidth = 0.56, lineHeight = 
     }),
   };
 }
+
+/** Ellipsizes `text` to fit within `maxWidth` using `measurer`; returns `text` unchanged when it fits. */
+export function truncateLabel(
+  text: string,
+  maxWidth: number,
+  font: TextFont,
+  measurer: TextMeasurer,
+): string {
+  if (maxWidth <= 0) return text;
+  const w = measurer.measure(text, font).width;
+  if (w <= maxWidth) return text;
+  const chars = Array.from(text);
+  return (
+    chars
+      .slice(0, Math.max(0, Math.floor((chars.length * maxWidth) / w) - 1))
+      .join('')
+      .trimEnd() + '…'
+  );
+}

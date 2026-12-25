@@ -1171,8 +1171,62 @@ h2 button:disabled {
   }
   #shortcuts {
     font-size: 0;
-    padding: 4px;
+    padding: 0;
     gap: 0;
+    width: 38px;
+    height: 38px;
+    justify-content: center;
+    background: white;
+    border: 1px solid #dce1e9;
+    border-radius: 7px;
+    box-shadow: 0 1px 2px #1f315208;
+  }
+  .masthead nav a {
+    min-height: 40px;
+    padding: 0 4px;
+  }
+  .filter {
+    min-height: 40px;
+    padding: 2px 6px 2px 2px;
+    border-radius: 7px;
+  }
+  .switch button {
+    min-width: 54px;
+    min-height: 36px;
+    padding: 5px 10px;
+  }
+  .controls .button,
+  .controls select {
+    min-height: 38px;
+    padding: 0 7px;
+  }
+  .tabs {
+    gap: 0;
+    padding: 0 8px;
+  }
+  .tabs button {
+    flex: 1;
+    min-height: 44px;
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .table-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+  .table-scroll .delete {
+    width: 32px;
+    height: 32px;
+  }
+  .formats button {
+    min-height: 42px;
+  }
+  .table-scroll input,
+  .colors input:not([type='color']),
+  .radar-max input,
+  .stream-window input {
+    font-size: 16px;
   }
   .brand {
     font-size: 19px;
@@ -1204,10 +1258,6 @@ h2 button:disabled {
   .search input::placeholder {
     font-size: 14px;
   }
-  .switch button {
-    min-width: 54px;
-    padding: 5px 10px;
-  }
   h1 {
     font-size: 21px;
   }
@@ -1233,18 +1283,62 @@ h2 button:disabled {
   .controls {
     gap: 6px;
   }
-  .controls .button,
-  .controls select {
-    padding: 0 7px;
-  }
   .description {
     font-size: 13px;
+  }
+}
+@media (max-width: 640px) {
+  #inspect {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #inspect .card {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  #inspect .stage {
+    height: clamp(195px, 31dvh, 300px);
+  }
+  #inspect .card > header {
+    gap: 2px;
+    padding: 8px 8px 8px 12px;
+  }
+  #inspect h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #inspect h2 button {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .zoom-presets,
+  .stream-controls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .zoom-presets .button,
+  .stream-controls .button {
+    flex-shrink: 0;
   }
 }
 @media (max-width: 480px) {
   .table-scroll input[type='datetime-local'] {
     min-width: 196px;
-    font-size: 12px;
+    font-size: 16px;
     padding-inline: 6px;
   }
   .table-scroll table:has(input[type='datetime-local']) th div {
@@ -1256,12 +1350,12 @@ h2 button:disabled {
     flex-shrink: 0;
   }
   .history {
-    padding-right: 3px;
-    margin-right: 2px;
+    padding-right: 4px;
+    margin-right: 3px;
   }
   #inspect .icon {
-    width: 28px;
-    height: 34px;
+    width: 34px;
+    height: 38px;
   }
   #inspect .card > header {
     gap: 0;

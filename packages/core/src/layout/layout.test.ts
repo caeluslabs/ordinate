@@ -519,4 +519,109 @@ describe('layoutChart', () => {
     const layout = layoutChart(wideOpts, wideData, { width: 420, height: 240, measurer });
     expect(layout.resolvedAxes?.get('y')?.labels).toEqual(wideLabels);
   });
+
+  it('adapts titles, side legends, vertical axis labels, and numeric ticks on narrow screens', () => {
+    // 1. Long title & subtitle ellipsize cleanly inside narrow width.
+    const titledOpts = normalizeOptions({
+      type: 'bar',
+      title: 'Quarterly Regional Enterprise Revenue Performance (FY2026)',
+      subtitle: 'Comparison across North America, EMEA, and Asia-Pacific business units',
+      labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+      data: [100, 140, 120, 180],
+    });
+    const titled = layoutChart(titledOpts, prepareData(titledOpts), {
+      width: 280,
+      height: 220,
+      measurer,
+    });
+    expect(titled.title!.text.endsWith('…')).toBe(true);
+    expect(titled.subtitle!.text.endsWith('…')).toBe(true);
+    expect(
+      measurer.measure(titled.title!.text, { family: 'Inter', size: 16, weight: 600 }).width,
+    ).toBeLessThanOrEqual(248);
+
+    // 2. Side legend reflows to bottom at narrow width (280px), stays right at 400px.
+    const sideOpts = normalizeOptions({
+      labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+      legend: { position: 'right' },
+      series: [
+        { type: 'bar', id: 'a', name: 'Enterprise Cloud', data: [100, 140, 120, 180] },
+        { type: 'bar', id: 'b', name: 'Self-Serve Growth', data: [80, 95, 110, 130] },
+      ],
+    });
+    const narrowSide = layoutChart(sideOpts, prepareData(sideOpts), {
+      width: 280,
+      height: 220,
+      measurer,
+    });
+    expect(narrowSide.legend!.position).toBe('bottom');
+    expect(narrowSide.plot.width).toBeGreaterThan(180);
+
+    const wideSide = layoutChart(sideOpts, prepareData(sideOpts), {
+      width: 400,
+      height: 220,
+      measurer,
+    });
+    expect(wideSide.legend!.position).toBe('right');
+
+    // 3. Long horizontal bar Y-axis labels cap at <= 38% width and ellipsize in compiled scene.
+    const hOpts = normalizeOptions({
+      type: 'bar',
+      orientation: 'horizontal',
+      labels: [
+        'Enterprise Cloud Infrastructure',
+        'Customer Acquisition & Retention',
+        'Developer Platform Services',
+      ],
+      data: [420, 315, 245],
+    });
+    const hData = prepareData(hOpts);
+    const hLayout = layoutChart(hOpts, hData, { width: 280, height: 220, measurer });
+    expect(hLayout.axes.get('y')!.maxLabelWidth).toBeLessThanOrEqual(Math.floor(280 * 0.38));
+    expect(hLayout.plot.width).toBeGreaterThan(120);
+    const hScene = compileScene(hOpts, hData, { width: 280, height: 220, measurer });
+    const hTexts: string[] = [];
+    const walk = (n: { kind: string; text?: string; children?: readonly unknown[] }) => {
+      if (n.kind === 'text' && n.text) hTexts.push(n.text);
+      if (n.kind === 'group' && n.children) n.children.forEach((c) => walk(c as never));
+    };
+    walk(hScene.scene.root as never);
+    expect(hTexts.some((t) => t.endsWith('…'))).toBe(true);
+
+    // 4. Non-zoomed linear X-axis ticks at 260px avoid overlaps and right-edge overflow.
+    const xOpts = normalizeOptions({
+      type: 'scatter',
+      data: [
+        [100000, 10],
+        [250000, 20],
+        [500000, 35],
+        [750000, 45],
+        [1000000, 60],
+      ],
+    });
+    const xScene = compileScene(xOpts, prepareData(xOpts), { width: 260, height: 200, measurer });
+    const xTicks: { x0: number; x1: number }[] = [];
+    const walkX = (n: {
+      kind: string;
+      x?: number;
+      y?: number;
+      text?: string;
+      anchor?: string;
+      children?: readonly unknown[];
+    }) => {
+      if (n.kind === 'text' && n.text && n.y! > 165) {
+        const w = measurer.measure(n.text, { family: 'Inter', size: 11 }).width;
+        const a = n.anchor ?? 'start';
+        const x0 = a === 'middle' ? n.x! - w / 2 : a === 'end' ? n.x! - w : n.x!;
+        xTicks.push({ x0, x1: x0 + w });
+      }
+      if (n.kind === 'group' && n.children) n.children.forEach((c) => walkX(c as never));
+    };
+    walkX(xScene.scene.root as never);
+    xTicks.sort((a, b) => a.x0 - b.x0);
+    for (const t of xTicks) expect(t.x1).toBeLessThanOrEqual(260);
+    for (let i = 1; i < xTicks.length; i++) {
+      expect(xTicks[i]!.x0).toBeGreaterThanOrEqual(xTicks[i - 1]!.x1);
+    }
+  });
 });

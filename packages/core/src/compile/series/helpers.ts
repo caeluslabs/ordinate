@@ -156,19 +156,8 @@ export function middleTextNode(
   };
 }
 
-export function truncateLabel(
-  text: string,
-  maxWidth: number,
-  font: { readonly family: string; readonly size: number },
-  measurer: TextMeasurer,
-): string {
-  const width = measurer.measure(text, font).width;
-  if (width <= maxWidth) return text;
-  const chars = Array.from(text);
-  return (
-    chars.slice(0, Math.max(0, Math.floor((chars.length * maxWidth) / width) - 1)).join('') + '…'
-  );
-}
+import { truncateLabel } from '../../text/measurer.js';
+export { truncateLabel };
 
 export function profileStyles({
   series: s,

@@ -353,25 +353,27 @@ function UseChartLineColorDemo() {
       </div>
       <details>
         <summary>Latency by time and status</summary>
-        <table>
-          <caption>Latency and threshold status</caption>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Latency</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {classify(threshold).map((row) => (
-              <tr key={row.t}>
-                <th scope="row">{row.t}</th>
-                <td>{row.ms} ms</td>
-                <td>{row.status}</td>
+        <div className="react-table-wrap">
+          <table>
+            <caption>Latency and threshold status</caption>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Latency</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {classify(threshold).map((row) => (
+                <tr key={row.t}>
+                  <th scope="row">{row.t}</th>
+                  <td>{row.ms} ms</td>
+                  <td>{row.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </section>
   );

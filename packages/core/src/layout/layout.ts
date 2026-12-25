@@ -7,7 +7,7 @@ import { logTicks, niceLogDomain } from '../scales/log.js';
 import { niceDomain, niceTicks } from '../scales/ticks.js';
 import { niceTimeDomain, timeTicks } from '../scales/time.js';
 import { containsPoint } from '../scene/bounds.js';
-import type { TextFont, TextMeasurer } from '../text/measurer.js';
+import { truncateLabel, type TextFont, type TextMeasurer } from '../text/measurer.js';
 import { horizontalAxis } from './position.js';
 import { legendScope, pieLegendId } from './legend.js';
 import type {
@@ -64,11 +64,12 @@ export function hitTestLegend(
 }
 
 function layoutLegend(
-  { items, ids, position, scope }: LayoutLegendInput,
+  input: LayoutLegendInput,
   box: { left: number; top: number; right: number; bottom: number },
   font: TextFont,
   measurer: TextMeasurer,
 ): LegendLayout | undefined {
+  const { items, ids, position, scope } = input;
   if (items.length === 0) return undefined;
   const horizontal = horizontalAxis(position);
   const availWidth = Math.max(0, box.right - box.left);
@@ -93,6 +94,9 @@ function layoutLegend(
     if (!horizontal) width = Math.max(width, rowWidth);
     return { x, y: top, ...(id !== undefined && { id }), label, width: w, height };
   });
+  if (!horizontal && availWidth < 340 && width > availWidth * 0.35) {
+    return layoutLegend({ ...input, position: 'bottom' }, box, font, measurer);
+  }
   const height = top + rowHeight;
   const x = position === 'right' ? box.right - width : box.left;
   const y = position === 'bottom' ? box.bottom - height : box.top;
@@ -136,11 +140,13 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
     gap: number,
   ): TitleLayout | undefined => {
     if (!item) return undefined;
-    const height = measurer.measure(item.text, font).height;
-    const rect = { x: box.left, y: box.top, width: Math.max(0, box.right - box.left), height };
+    const avail = Math.max(0, box.right - box.left);
+    const text = truncateLabel(item.text, avail, font, measurer);
+    const height = measurer.measure(text, font).height;
+    const rect = { x: box.left, y: box.top, width: avail, height };
     box.top += height + gap;
     return {
-      text: item.text,
+      text,
       align: item.align,
       x: alignX(rect, item.align),
       y: rect.y + rect.height / 2,
@@ -180,6 +186,8 @@ export function computeLayout(input: LayoutInput, measurer: TextMeasurer): Chart
     }
     const titleH = title ? measurer.measure(title, axisTitleFont).height : 0;
     const vert = !horizontalAxis(position);
+    const capW = Math.max(48, Math.floor(input.width * 0.38));
+    if (vert && maxW > capW) maxW = capW;
     const thickness = (vert ? maxW : maxH) + TICK_GAP + (titleH > 0 ? titleH + GAP / 2 : 0);
     const offset = reserve(box, position, thickness);
     return { id, position, vert, offset, thickness, maxW, maxH, titleH };

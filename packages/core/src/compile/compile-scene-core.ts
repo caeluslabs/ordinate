@@ -23,7 +23,7 @@ import { createLinearScale } from '../scales/linear.js';
 import { createLogScale } from '../scales/log.js';
 import { createTimeScale } from '../scales/time.js';
 import type { GroupNode, NodeRef, Scene, SceneNode, SceneStyle, TextNode } from '../scene/types.js';
-import type { TextMeasurer } from '../text/measurer.js';
+import { truncateLabel, type TextMeasurer } from '../text/measurer.js';
 import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 import {
   barRadii,
@@ -299,6 +299,8 @@ export function compileSceneCore(
             )
           : 1;
       const cachedLabels = cached?.get(id)?.labels;
+      const tickFont = { family: FONT, size: 11 };
+      const zoomed = Boolean(options.zoom.axes?.includes(id));
       let tickIndex = 0;
       let nextLabel = 0;
       for (let i = 0; i < built.ticks.length; i++) {
@@ -314,17 +316,33 @@ export function compileSceneCore(
           );
         }
         if (tickIndex++ % stride) continue;
-        if (isHoriz && options.zoom.axes?.includes(id)) {
-          const half = axisLayout.maxLabelWidth / 2;
-          if (coord - half < nextLabel || coord + half > config.width) continue;
-          nextLabel = coord + half + 6;
+        let tx = isHoriz ? coord : pos === 'left' ? left - 8 : right + 8;
+        let anchor: 'start' | 'middle' | 'end' = isHoriz
+          ? 'middle'
+          : pos === 'left'
+            ? 'end'
+            : 'start';
+        if (isHoriz && (built.kind !== 'band' || zoomed)) {
+          const lw =
+            built.kind === 'band'
+              ? axisLayout.maxLabelWidth
+              : config.measurer.measure(label, tickFont).width;
+          const half = lw / 2;
+          if (coord - half < nextLabel) continue;
+          if (coord + half > config.width) {
+            if (zoomed || (tx = config.width - 2) - lw < nextLabel) continue;
+            anchor = 'end';
+          }
+          nextLabel = (anchor === 'end' ? tx : coord + half) + 6;
         }
         axisNodes.push(
           textNode(
-            isHoriz ? coord : pos === 'left' ? left - 8 : right + 8,
+            tx,
             isHoriz ? (pos === 'bottom' ? bottom + 12 : top - 12) : coord,
-            label,
-            isHoriz ? 'middle' : pos === 'left' ? 'end' : 'start',
+            isHoriz
+              ? label
+              : truncateLabel(label, axisLayout.maxLabelWidth, tickFont, config.measurer),
+            anchor,
             11,
             mutedText,
           ),
