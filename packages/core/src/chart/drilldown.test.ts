@@ -321,4 +321,44 @@ describe('hierarchical drill-down', () => {
       chart.dispose();
     }
   });
+
+  it('truncates overflowing breadcrumb labels on narrow viewports to keep pills clickable', async () => {
+    const env = makeEnv(200, 200);
+    const deepTree: HierarchyNode = {
+      name: 'OrganizationRoot',
+      children: [
+        {
+          name: 'PlatformEngineering',
+          children: [
+            {
+              name: 'InfrastructureTeam',
+              children: [{ name: 'CoreService', value: 10 }],
+            },
+          ],
+        },
+      ],
+    };
+    const chart = new BuiltinChart(
+      '#c',
+      { type: 'treemap', data: deepTree, drilldown: true },
+      undefined,
+      env.services,
+    );
+    await chart.flush();
+    chart.drillTo(['PlatformEngineering', 'InfrastructureTeam']);
+    await chart.flush();
+
+    const pills = seriesGroup(env.getScene()).children.filter(
+      (n): n is RectNode => n.kind === 'rect' && !n.ref && n.height === 18,
+    );
+    expect(pills.length).toBe(3);
+    expect(textValues(env.getScene()).some((t) => t.endsWith('…'))).toBe(true);
+    // Ancestor pill stays clickable to drill back to root.
+    const events: DrilldownEvent[] = [];
+    chart.on('drilldown', (e) => events.push(e));
+    env.click(pills[0]!.x + pills[0]!.width / 2, pills[0]!.y + pills[0]!.height / 2);
+    await chart.flush();
+    expect(events[0]!.path).toEqual([]);
+    chart.dispose();
+  });
 });

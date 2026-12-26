@@ -28,7 +28,7 @@ import type { BandScale } from '../scales/band.js';
 import type { LinearScale } from '../scales/linear.js';
 import type { LogScale } from '../scales/log.js';
 import type { TimeScale } from '../scales/time.js';
-import type { NodeRef, SceneNode, SceneStyle } from '../scene/types.js';
+import type { GroupNode, NodeRef, SceneNode, SceneStyle } from '../scene/types.js';
 import { resolveColor, type ResolvedTheme } from '../theme/theme.js';
 
 export const round = (n: number): number => Math.round(n * 100) / 100;
@@ -104,7 +104,15 @@ export interface SeriesInteractionMeta {
     ReadonlyMap<number, { readonly x: number; readonly y: number; readonly color?: string }>,
     'size' | 'get' | 'has'
   >;
-  readonly sankeyLinks?: readonly { readonly source: number; readonly target: number }[];
+  readonly applyInteraction?: (
+    group: GroupNode,
+    textColor: string,
+    interaction: {
+      readonly hovered: number | null;
+      readonly hoveredLink: number | null;
+      readonly active: ReadonlySet<number>;
+    },
+  ) => GroupNode;
 }
 
 export interface CompiledInteractionMeta {
@@ -336,6 +344,7 @@ export interface SeriesCompiler {
   readonly type: string;
   readonly normalizer?: SeriesNormalizer;
   compile(ctx: SeriesCompilerContext): SeriesCompilerResult;
+  hitLink?(targets: readonly LinkHitTarget[], x: number, y: number): LinkHitTarget | null;
   resolveDrill?(rows: readonly unknown[], path: readonly string[]): number;
   nextDrill?(
     rows: readonly unknown[],

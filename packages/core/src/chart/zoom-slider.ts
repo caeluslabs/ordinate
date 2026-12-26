@@ -72,15 +72,18 @@ function buildSparklinePath(
   slider: Rect,
   options: CanonicalOptions,
   data: DataEngineResult,
+  hidden?: ReadonlySet<string>,
 ): string | null {
-  const series = options.series.find((s) => s.axis?.x === state.axisId);
+  const series =
+    options.series.find((s) => s.axis?.x === state.axisId && !hidden?.has(s.id)) ??
+    options.series.find((s) => s.axis?.x === state.axisId);
   if (!series) return null;
   const table = data.tables.get(series.id);
   const count = table?.rawData.length ?? 0;
   if (!table || count < 2) return null;
   const encode = series.spec.encode as Record<string, string | undefined>;
   const xField = encode['x'];
-  const yField = encode['y'];
+  const yField = encode['y'] ?? encode['close'] ?? encode['high'];
   if (!xField || !yField) return null;
   const readX = table.col(xField);
   const readY = table.col(yField);
@@ -130,6 +133,7 @@ export function buildSliderNodes(
   theme: ResolvedTheme,
   fullAxes: CanonicalOptions['axes'],
   currentAxes: CanonicalOptions['axes'],
+  hidden?: ReadonlySet<string>,
 ): readonly SceneNode[] {
   const slider = layout.slider;
   if (!slider || slider.width <= 0 || slider.height <= 0) return [];
@@ -153,7 +157,7 @@ export function buildSliderNodes(
     },
   ];
 
-  const spark = buildSparklinePath(state, slider, options, data);
+  const spark = buildSparklinePath(state, slider, options, data, hidden);
   if (spark) {
     nodes.push({
       kind: 'path',

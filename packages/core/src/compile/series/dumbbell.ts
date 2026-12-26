@@ -22,6 +22,7 @@ import {
   type SeriesCompiler,
 } from '../series-compiler.js';
 import { bandNormalizer, bandSlot } from './bands.js';
+import { styleColor } from './style-color.js';
 import { cartesianCompiler, cartesianCompose } from './helpers.js';
 
 const DUMBBELL_ENCODE_KEYS = /* @__PURE__ */ words('x start end');
@@ -137,32 +138,9 @@ export const dumbbellSeriesCompiler: SeriesCompiler = {
     const { len, thickness, position } = bandSlot(ctx, catBuilt, horiz, catField);
     const userStyle = (s.style ?? {}) as DumbbellStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const endFill =
-      userStyle.endColor !== undefined
-        ? (resolveStyleColors(
-            { fill: userStyle.endColor },
-            theme,
-            `series[${seriesIndex}].style.endColor`,
-          ).fill ?? baseColor)
-        : (resolved.fill ?? baseColor);
-    const startFill =
-      userStyle.startColor !== undefined
-        ? (resolveStyleColors(
-            { fill: userStyle.startColor },
-            theme,
-            `series[${seriesIndex}].style.startColor`,
-          ).fill ?? paletteColor(1))
-        : paletteColor(1);
-    const lineStroke =
-      userStyle.lineColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.lineColor },
-            theme,
-            `series[${seriesIndex}].style.lineColor`,
-          ).stroke ??
-          theme.tokens['border'] ??
-          '#94a3b8')
-        : theme.mutedText;
+    const endFill = styleColor(ctx, 'endColor', resolved.fill ?? baseColor);
+    const startFill = styleColor(ctx, 'startColor', paletteColor(1));
+    const lineStroke = styleColor(ctx, 'lineColor', theme.mutedText);
     const lineWidth = userStyle.lineWidth ?? 2.5;
     const dotR = userStyle.dotRadius ?? 5.5;
 

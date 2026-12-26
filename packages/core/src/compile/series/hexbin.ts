@@ -1,8 +1,6 @@
 import type { HexbinStyle } from '../../api/ordinate-api.js';
-import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
-  checkColor,
   checkGraphicStyle,
   checkNumber,
   checkPositive,
@@ -11,12 +9,8 @@ import {
   graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
-import {
-  resolveStyleColors,
-  round,
-  type DatumAnchor,
-  type SeriesCompiler,
-} from '../series-compiler.js';
+import { round, type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import { checkColorList, styleColorList } from './style-color.js';
 import { cartesianCompiler, cartesianCompose, isDarkBg } from './helpers.js';
 
 const HEXBIN_ENCODE_KEYS = /* @__PURE__ */ words('x y');
@@ -48,12 +42,7 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
     allowPoints: true,
     scatterPoints: true,
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      colorRange: (v, p) => {
-        if (!Array.isArray(v) || v.length < 2) {
-          invalidOption('colorRange requires at least 2 colors', p);
-        }
-        return v.map((c, i) => checkColor(c, `${p}[${i}]`));
-      },
+      colorRange: /* @__PURE__ */ checkColorList('colorRange requires at least 2 colors', 2),
     }),
     checkStateStyle: checkGraphicStyle,
     validateRow(row, enc, prefix) {
@@ -73,7 +62,7 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
     },
   },
   compile: /* @__PURE__ */ cartesianCompiler('hexbin', (ctx, spec, xBuilt, yBuilt) => {
-    const { series: s, seriesIndex, table, states, theme, nodeRef } = ctx;
+    const { series: s, table, states, theme, nodeRef } = ctx;
     if (
       (xBuilt.kind !== 'linear' && xBuilt.kind !== 'log') ||
       (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log') ||
@@ -83,15 +72,11 @@ export const hexbinSeriesCompiler: SeriesCompiler = {
     }
     const radius = Math.max(4, spec.radius ?? 14);
     const userStyle = (s.style ?? {}) as HexbinStyle;
-    const ramp = userStyle.colorRange?.length
-      ? userStyle.colorRange.map(
-          (c, i) =>
-            resolveStyleColors({ fill: c }, theme, `series[${seriesIndex}].style.colorRange[${i}]`)
-              .fill ?? c,
-        )
-      : isDarkBg(theme.background)
-        ? DARK_RAMP
-        : LIGHT_RAMP;
+    const ramp = styleColorList(
+      ctx,
+      'colorRange',
+      isDarkBg(theme.background) ? DARK_RAMP : LIGHT_RAMP,
+    );
 
     const bins = new Map<string, { q: number; r: number; count: number }>();
     const { plot } = ctx;

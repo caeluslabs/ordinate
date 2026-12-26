@@ -23,6 +23,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
+import { checkColorList, styleColor, styleColorList } from './style-color.js';
 import {
   checkBarPieStyle,
   isDarkBg,
@@ -45,12 +47,15 @@ type BulletRow = {
 function parseBulletData(input: unknown, path: string) {
   const arr = checkArray(input, path);
   if (!arr.length) invalidOption('Bullet chart requires at least one item', path);
+  const seen = new Set<string>();
   const rows: BulletRow[] = [];
   const rawData: { name: string; value: number; target?: number; ranges: readonly number[] }[] = [];
   for (let i = 0; i < arr.length; i++) {
     const p = `${path}[${i}]`;
     const item = checkObj(arr[i], BULLET_ITEM_KEYS, 'bullet item field', p);
     const name = checkString(item['name'], joinPath(p, 'name'));
+    if (seen.has(name)) invalidOption(`Duplicate bullet name '${name}'`, joinPath(p, 'name'));
+    seen.add(name);
     const value = checkNumber(item['value'], joinPath(p, 'value'), 0);
     const target =
       item['target'] === undefined
@@ -79,11 +84,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
       targetColor: checkColor,
       targetWidth: checkPositive,
       borderRadius: (v, p) => checkNumber(v, p, 0),
-      rangeColors: (v, p) => {
-        const arr = checkArray(v, p);
-        if (!arr.length) invalidOption('rangeColors must be non-empty', p);
-        return arr.map((c, i) => checkColor(c, `${p}[${i}]`));
-      },
+      rangeColors: /* @__PURE__ */ checkColorList('rangeColors must be non-empty'),
     }),
     checkStateStyle: checkBarPieStyle,
     traits: {
@@ -96,15 +97,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         return row.target !== undefined ? `${val} (target ${format(row.target, fmt)})` : val;
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'bullet')) {
-        if (input['axes'] !== undefined) invalidOption('Bullet does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Bullet uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('bullet', 'Bullet'),
     parseSeries({ raw, path }) {
       const orientation =
         raw['orientation'] === undefined
@@ -167,27 +160,12 @@ export const bulletSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly BulletRow[];
     const userStyle = (s.style ?? {}) as BulletStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const targetColor =
-      userStyle.targetColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.targetColor },
-            theme,
-            `series[${seriesIndex}].style.targetColor`,
-          ).stroke ??
-          theme.tokens['text'] ??
-          '#0f172a')
-        : (theme.tokens['text'] ?? '#0f172a');
+    const targetColor = styleColor(ctx, 'targetColor', theme.tokens['text'] ?? '#0f172a');
     const targetWidth = userStyle.targetWidth ?? 2.5;
     const radius = userStyle.borderRadius ?? 2;
     const dark = isDarkBg(theme.background);
     const defaultRanges = dark ? DEFAULT_DARK_RANGES : DEFAULT_LIGHT_RANGES;
-    const rangePalette = userStyle.rangeColors?.length
-      ? userStyle.rangeColors.map(
-          (c, i) =>
-            resolveStyleColors({ fill: c }, theme, `series[${seriesIndex}].style.rangeColors[${i}]`)
-              .fill ?? c,
-        )
-      : defaultRanges;
+    const rangePalette = styleColorList(ctx, 'rangeColors', defaultRanges);
 
     let maxVal = 0;
     let minRowMax = Infinity;

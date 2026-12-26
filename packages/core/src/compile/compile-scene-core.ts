@@ -567,6 +567,7 @@ export function compileSceneCore(
         theme,
         config.fullAxes ?? options.axes,
         options.axes,
+        config.hidden,
       );
       if (sliderNodes?.length) {
         nodes.push({ kind: 'group', id: 'zoom-slider', children: sliderNodes });
@@ -700,62 +701,14 @@ export function applyInteractionStates(
     }
     const seriesSelected = active.size > 0;
 
-    if (sMeta.type === 'sankey' && sMeta.sankeyLinks) {
-      if (!seriesHovered && !linkHovered && !seriesSelected) return topNode;
-      const links = sMeta.sankeyLinks;
-      const activeLinks = new Set<number>();
-      const activeNodes = new Set<number>(active);
-      if (linkHovered) {
-        const li = hoveredLink.linkIndex;
-        const link = links[li];
-        if (!link) return topNode;
-        activeLinks.add(li);
-        activeNodes.add(link.source);
-        activeNodes.add(link.target);
-      } else {
-        if (seriesHovered) activeNodes.add(hoveredRef.dataIndex);
-        const seeds = new Set(activeNodes);
-        for (let li = 0; li < links.length; li++) {
-          const link = links[li]!;
-          if (seeds.has(link.source) || seeds.has(link.target)) {
-            activeLinks.add(li);
-            activeNodes.add(link.source);
-            activeNodes.add(link.target);
-          }
-        }
-      }
-      let groupChanged = false;
-      const nextChildren = topNode.children.map((child) => {
-        if (child.kind === 'path' && child.id?.startsWith('link-')) {
-          const li = Number(child.id.slice(5));
-          const opacity = activeLinks.has(li) ? 0.72 : (states.dimmed?.opacity ?? 0.1);
-          if (child.style?.opacity === opacity) return child;
-          groupChanged = true;
-          return { ...child, style: { ...child.style, opacity } };
-        }
-        if (child.kind === 'rect' && child.ref) {
-          const baseStyle = child.style ?? {};
-          const di = child.ref.dataIndex;
-          const isHov = seriesHovered && di === hoveredRef.dataIndex;
-          const isSel = active.has(di);
-          const nextStyle = activeNodes.has(di)
-            ? isHov && states.hover
-              ? { ...baseStyle, ...states.hover }
-              : isSel
-                ? states.selected
-                  ? { ...baseStyle, ...states.selected }
-                  : { ...baseStyle, stroke: meta.textColor, strokeWidth: 2 }
-                : baseStyle
-            : { ...baseStyle, opacity: states.dimmed?.opacity ?? 0.35 };
-          if (nextStyle === baseStyle) return child;
-          groupChanged = true;
-          return { ...child, style: nextStyle };
-        }
-        return child;
+    if (sMeta.applyInteraction) {
+      const next = sMeta.applyInteraction(topNode, meta.textColor, {
+        hovered: seriesHovered ? hoveredRef.dataIndex : null,
+        hoveredLink: linkHovered ? hoveredLink.linkIndex : null,
+        active,
       });
-      if (!groupChanged) return topNode;
-      rootChanged = true;
-      return { ...(topNode as GroupNode), children: nextChildren };
+      if (next !== topNode) rootChanged = true;
+      return next;
     }
     if (!hasSelection && !seriesHovered && !states.dimmed) return topNode;
 

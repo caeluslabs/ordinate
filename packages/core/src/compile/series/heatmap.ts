@@ -3,6 +3,7 @@ import type { SeriesSpec } from '../../model/from-series.js';
 import { isPlainObject } from '../../normalize/option-object.js';
 import type { SceneNode } from '../../scene/types.js';
 import { type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import { pushColorScaleLegend, staticColorScaleAppearance } from './color-scale.js';
 import {
   cartesianCompose,
   isDarkBg,
@@ -27,15 +28,7 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
     extraKeys: [],
     exclusiveMessage: 'Cannot mix heatmap with other series',
     numericEncode: { x: '__category', y: '__row', color: '__value' },
-    normalizeAppearance(theme, palette) {
-      if (palette && palette.length < 2) {
-        invalidOption('Heatmap needs at least two colors', 'palette');
-      }
-      if (isPlainObject(theme) && Array.isArray(theme['palette']) && theme['palette'].length < 2) {
-        invalidOption('Heatmap needs at least two colors', 'theme.palette');
-      }
-      return { theme, palette };
-    },
+    normalizeAppearance: /* @__PURE__ */ staticColorScaleAppearance('Heatmap'),
     initChart({ input, labels, sharedData, legend, tooltip }): HeatmapChartState {
       if (!labels?.length) invalidOption('Heatmap needs column labels', 'labels');
       if (sharedData) invalidOption('Put values on each row', 'data');
@@ -134,33 +127,17 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
         }
       });
       if (keyHeight) {
-        const y = legend === 'top' ? plot.y + 9 : bottom + 16;
-        const center = plot.x + plot.width / 2;
-        if (min > max) label('No data', center, y);
-        else {
-          const ramp = min === max ? [colors[colors.length - 1]!] : colors;
-          const fmt = (n: number) =>
-            Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)));
-          const lo = fmt(min),
-            hi = min === max ? '' : fmt(max);
-          const space = plot.width - width(lo) - width(hi) - 16;
-          const step = Math.min(22, space / ramp.length);
-          if (step > 0) {
-            const start = center - (step * ramp.length + width(hi) - width(lo)) / 2;
-            label(lo, start - 6, y, 'end');
-            ramp.forEach((fill, i) =>
-              nodes.push({
-                kind: 'rect',
-                x: start + i * step,
-                y: y - 5,
-                width: step,
-                height: 10,
-                style: { fill },
-              }),
-            );
-            if (hi) label(hi, start + step * ramp.length + 6, y, 'start');
-          }
-        }
+        pushColorScaleLegend(nodes, {
+          plot,
+          y: legend === 'top' ? plot.y + 9 : bottom + 16,
+          min,
+          max,
+          colors,
+          textColor: theme.mutedText,
+          measurer,
+          formatValue: (n) => (Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)))),
+          roundRects: false,
+        });
       }
     }
     if (ctx.hidden?.has(s.id)) return { nodes, anchors };

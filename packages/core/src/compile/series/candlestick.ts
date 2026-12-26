@@ -18,7 +18,13 @@ import {
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
 import { styleColor } from './style-color.js';
-import { mapCoord, round, type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import {
+  mapCoord,
+  round,
+  type DatumAnchor,
+  type SeriesCompiler,
+  type SeriesNormalizer,
+} from '../series-compiler.js';
 import { cartesianCompiler, cartesianCompose, checkBarPieStyle } from './helpers.js';
 import { bandNormalizer, bandSlot, spacedBand } from './bands.js';
 
@@ -55,6 +61,46 @@ function validateOhlc(
   }
 }
 
+function parseOhlcSource(ctx: Parameters<NonNullable<SeriesNormalizer['parseSource']>>[0]) {
+  const { raw, path } = ctx;
+  const p = (k: string) => joinPath(path, k);
+  const dataPath = p('data');
+  if (raw['encode'] !== undefined) {
+    const { source, fields } = summaryRecords(ctx, CANDLESTICK_ENCODE_KEYS, validateCandle);
+    return { source, encode: { ...fields, y: fields.close } };
+  }
+  const dataArr = ctx.readArray();
+  if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
+    invalidOption("Record data requires 'encode'", p('encode'));
+  }
+  const rows: AnyRow[] = [];
+  for (let i = 0; i < dataArr.length; i++) {
+    const el = dataArr[i];
+    if (!Array.isArray(el) || el.length !== 5) {
+      invalidOption('Expected [x, open, high, low, close] tuple', `${dataPath}[${i}]`);
+    }
+    const at = `${dataPath}[${i}]`;
+    const __x = checkCategory(el[0], `${at}[0]`);
+    const __open = checkNumber(el[1], `${at}[1]`);
+    const __high = checkNumber(el[2], `${at}[2]`);
+    const __low = checkNumber(el[3], `${at}[3]`);
+    const __close = checkNumber(el[4], `${at}[4]`);
+    validateOhlc(__open, __high, __low, __close, `${at}[2]`, `${at}[3]`);
+    rows.push({ __x, __open, __high, __low, __close });
+  }
+  return {
+    source: { kind: 'records' as const, rows, rawData: dataArr },
+    encode: {
+      x: '__x',
+      y: '__close',
+      open: '__open',
+      high: '__high',
+      low: '__low',
+      close: '__close',
+    },
+  };
+}
+
 /** Registered Scene IR compiler for cartesian `candlestick` series. */
 export const candlestickSeriesCompiler: SeriesCompiler = {
   type: 'candlestick',
@@ -74,49 +120,7 @@ export const candlestickSeriesCompiler: SeriesCompiler = {
     checkStateStyle: checkBarPieStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'candlestick' ? [spec.encode.low, spec.encode.high] : [],
-    parseSource(ctx) {
-      const { raw, path } = ctx;
-      const p = (k: string) => joinPath(path, k);
-      const dataPath = p('data');
-      const encodePath = p('encode');
-
-      if (raw['encode'] !== undefined) {
-        const { source, fields } = summaryRecords(ctx, CANDLESTICK_ENCODE_KEYS, validateCandle);
-
-        return { source, encode: { ...fields, y: fields.close } };
-      }
-
-      const dataArr = ctx.readArray();
-      if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
-        invalidOption("Record data requires 'encode'", encodePath);
-      }
-      const rows: AnyRow[] = [];
-      for (let i = 0; i < dataArr.length; i++) {
-        const el = dataArr[i];
-        if (!Array.isArray(el) || el.length !== 5) {
-          invalidOption('Expected [x, open, high, low, close] tuple', `${dataPath}[${i}]`);
-        }
-        const at = `${dataPath}[${i}]`;
-        const __x = checkCategory(el[0], `${at}[0]`);
-        const __open = checkNumber(el[1], `${at}[1]`);
-        const __high = checkNumber(el[2], `${at}[2]`);
-        const __low = checkNumber(el[3], `${at}[3]`);
-        const __close = checkNumber(el[4], `${at}[4]`);
-        validateOhlc(__open, __high, __low, __close, `${at}[2]`, `${at}[3]`);
-        rows.push({ __x, __open, __high, __low, __close });
-      }
-      return {
-        source: { kind: 'records', rows, rawData: dataArr },
-        encode: {
-          x: '__x',
-          y: '__close',
-          open: '__open',
-          high: '__high',
-          low: '__low',
-          close: '__close',
-        },
-      };
-    },
+    parseSource: parseOhlcSource,
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'candlestick' }>;
       return cartesianCompose(
@@ -215,45 +219,7 @@ export const ohlcSeriesCompiler: SeriesCompiler = {
     checkStateStyle: checkGraphicStyle,
     extraDomainFields: (spec, isValue) =>
       isValue && spec.type === 'ohlc' ? [spec.encode.low, spec.encode.high] : [],
-    parseSource(ctx) {
-      const { raw, path } = ctx;
-      const p = (k: string) => joinPath(path, k);
-      const dataPath = p('data');
-      if (raw['encode'] !== undefined) {
-        const { source, fields } = summaryRecords(ctx, CANDLESTICK_ENCODE_KEYS, validateCandle);
-        return { source, encode: { ...fields, y: fields.close } };
-      }
-      const dataArr = ctx.readArray();
-      if (dataArr.length > 0 && isPlainObject(dataArr[0])) {
-        invalidOption("Record data requires 'encode'", p('encode'));
-      }
-      const rows: AnyRow[] = [];
-      for (let i = 0; i < dataArr.length; i++) {
-        const el = dataArr[i];
-        if (!Array.isArray(el) || el.length !== 5) {
-          invalidOption('Expected [x, open, high, low, close] tuple', `${dataPath}[${i}]`);
-        }
-        const at = `${dataPath}[${i}]`;
-        const __x = checkCategory(el[0], `${at}[0]`);
-        const __open = checkNumber(el[1], `${at}[1]`);
-        const __high = checkNumber(el[2], `${at}[2]`);
-        const __low = checkNumber(el[3], `${at}[3]`);
-        const __close = checkNumber(el[4], `${at}[4]`);
-        validateOhlc(__open, __high, __low, __close, `${at}[2]`, `${at}[3]`);
-        rows.push({ __x, __open, __high, __low, __close });
-      }
-      return {
-        source: { kind: 'records', rows, rawData: dataArr },
-        encode: {
-          x: '__x',
-          y: '__close',
-          open: '__open',
-          high: '__high',
-          low: '__low',
-          close: '__close',
-        },
-      };
-    },
+    parseSource: parseOhlcSource,
     compose(rawSpec) {
       const spec = rawSpec as Extract<SeriesSpec, { type: 'ohlc' }>;
       return cartesianCompose(

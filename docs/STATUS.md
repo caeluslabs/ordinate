@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-26 (package version 0.16.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -67,6 +67,15 @@ Eliminated all top-level side effects across every built ESM chunk (**0 impure c
 - **Family series savings (minified gzip, with `canvas`):** `treemap` `50,111 → 45,299 B` (**−4,812 B**), `sunburst` `50,112 → 45,636 B` (**−4,476 B**), `sankey` `50,112 → 45,157 B` (**−4,955 B**), `tree` `50,110 → 45,172 B` (**−4,938 B**), `icicle` `50,112 → 44,875 B` (**−5,237 B**), `pack` `50,111 → 45,638 B` (**−4,473 B**).
 - **Standalone browser build (`build-standalone.mjs`):** `107,480 → 107,579 B` Zopfli gzip (`+99 B` / `+0.09%`, `965 B` below `108,544 B` ceiling; Brotli `93,606 B`), accepted for the 6-way family split (`family.ts` `+762 B` min raw vs original monolith, saving `4.5–5.2 KB` gzip per family consumer).
 
+## Interaction fixes, validation hardening, and series deduplication
+
+Fixed critical pointer/interaction bugs, hardened validation and rendering edge cases, and deduplicated shared series helpers with zero new runtime dependencies and zero raised bundle ceilings:
+
+- **Pointer capture & drag/click lifecycle (`dom-host.ts`, `chart.ts`):** Added `setPointerCapture`/`releasePointerCapture` + `lostpointercapture` handling on drags in `dom-host.ts` and moved click suppression to `Chart.#suppressClick`. Fixed the bug where `Chart.#view` aborted zoom-slider drags after the first `pointermove` (`preserveSlider`), fixed draggable Sankey nodes swallowing stationary clicks, kept active drags alive across `pointerleave` under capture, and cleared `#suppressClick` before keyboard legend activation.
+- **Sankey, legend-zoom & sparkline fixes (`chart.ts`, `zoom-slider.ts`, `compile-scene-core.ts`):** Fixed reversed Sankey link hit-testing when a dragged source node moves past its target (`x0 > x1`), cached resolved theme and link value formatter across `pointermove`, fixed legend toggles on zoomed charts to recompute visible domains before emitting `'zoom'` and notify `linkCharts` peers, switched the zoom-slider sparkline to the first visible series when earlier series are hidden, and added `encode.close` / `encode.high` sparkline fallback (`candlestick`, `ohlc`, `rangeArea`, `rangeBar`).
+- **Validation & rendering hardening (`patch.ts`, `bullet.ts`, `parallel.ts`, `family.ts`, `canvas-adapter.ts`, `server.ts`):** Rejected non-boolean `remove` in `applyChartPatch`, rejected duplicate `bullet` item names (`dataKey: 'name'`), forwarded `style.lineDash` onto `parallel` polylines, truncated overflowing treemap drilldown breadcrumb pills on narrow viewports so ancestors remain clickable, skipped `fillText` for stroke-only text nodes in `canvas-adapter.ts` (`if (filled || !stroked)`), and reused `InferData` in `server.ts`.
+- **Series helper deduplication & core decoupling (`style-color.ts`, `exclusive.ts`, `color-scale.ts`, `helpers.ts`, `candlestick.ts`, `family.ts`, `normalize-core.ts`):** Expanded `styleColor` with `styleColorList`/`checkColorList` across 11 series, extracted `exclusiveInitChart` & `parseTimestampMs` (`exclusive.ts`), split static color-scale helpers (`color-scale.ts`) so `dist/geo.js` stays unentangled, exported `UTC_MONTHS` from `helpers.ts`, extracted `parseOhlcSource` in `candlestick.ts`, deduplicated `SERIES_KEYS` and boolean validators in `normalize-core.ts`, and moved Sankey link hit-testing (`hitSankeyLink`) and interaction highlighting (`applySankeyInteraction`) onto `sankeySeriesCompiler` hooks (`SeriesCompiler.hitLink` / `SeriesInteractionMeta.applyInteraction`, matching `resolveDrill`/`nextDrill`). Measured reductions vs prior STATUS table: `dist/core.js` `59,022 → 58,778 B` (**−244 B gz**, **614 B headroom**), `dist/index.js` `161,580 → 161,358 B` (**−222 B gz**, **−6,837 B raw**), `dist/series.js` `81,271 → 81,262 B` (**−9 B gz**, **−5,608 B raw**), `dist/server.js` `112,343 → 111,971 B` (**−372 B gz**), `dist/react.js` `162,675 → 162,468 B` (**−207 B gz**), `dist/internal.js` `163,931 → 163,733 B` (**−198 B gz**), and tree-shaken `core+bar+canvas` `45,190 → 45,027 B` (**−163 B gz**).
+
 ## Bundle size (`pnpm size`)
 
 With Node 22.24.0, the first modular React build exceeded four entry ceilings and the root consumer ceiling. Sharing named-value normalization across pie, funnel, polar bar, radial bar and waffle reduced React from 163,284 to 162,793 B gzip (23 B remaining), root from 162,165 to 161,676 B and the minified root consumer from 117,371 to 117,110 B. All existing budget and consumer checks remain in force. These figures use the CI Node version, which compresses identical inputs differently from the earlier measurements below.
@@ -77,17 +86,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     160,795 B |     161,580 B |    623,363 B |        161,792 B |              212 B |
-| `dist/core.js`       |      57,377 B |      59,022 B |    214,957 B |         59,392 B |              370 B |
-| `dist/series.js`     |      80,829 B |      81,271 B |    331,933 B |         81,920 B |              649 B |
-| `dist/components.js` |      32,009 B |      32,512 B |    112,654 B |         33,024 B |              512 B |
-| `dist/renderers.js`  |       7,835 B |       9,642 B |     31,288 B |          9,728 B |               86 B |
-| `dist/webgl.js`      |       9,008 B |       9,711 B |     30,087 B |         10,240 B |              529 B |
-| `dist/geo.js`        |      11,153 B |      12,142 B |     39,261 B |         13,312 B |            1,170 B |
-| `dist/all.js`        |     160,798 B |     161,581 B |    623,375 B |        161,792 B |              211 B |
-| `dist/server.js`     |     111,909 B |     112,343 B |    442,586 B |        113,152 B |              809 B |
-| `dist/react.js`      |     161,841 B |     162,675 B |    628,053 B |        162,816 B |              141 B |
-| `dist/internal.js`   |     163,153 B |     163,931 B |    632,389 B |        164,352 B |              421 B |
+| `dist/index.js`      |     160,795 B |     161,358 B |    616,526 B |        161,792 B |              434 B |
+| `dist/core.js`       |      57,377 B |      58,778 B |    213,569 B |         59,392 B |              614 B |
+| `dist/series.js`     |      80,829 B |      81,262 B |    326,325 B |         81,920 B |              658 B |
+| `dist/components.js` |      32,009 B |      32,537 B |    112,789 B |         33,024 B |              487 B |
+| `dist/renderers.js`  |       7,835 B |       9,650 B |     31,312 B |          9,728 B |               78 B |
+| `dist/webgl.js`      |       9,008 B |       9,722 B |     30,111 B |         10,240 B |              518 B |
+| `dist/geo.js`        |      11,153 B |      12,383 B |     40,008 B |         13,312 B |              929 B |
+| `dist/all.js`        |     160,798 B |     161,360 B |    616,538 B |        161,792 B |              432 B |
+| `dist/server.js`     |     111,909 B |     111,971 B |    435,042 B |        113,152 B |            1,181 B |
+| `dist/react.js`      |     161,841 B |     162,468 B |    621,285 B |        162,816 B |              348 B |
+| `dist/internal.js`   |     163,153 B |     163,733 B |    625,552 B |        164,352 B |              619 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
 

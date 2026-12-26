@@ -45,4 +45,17 @@ describe('parallel series', () => {
       }),
     ).toThrow(/values\.b/);
   });
+
+  it('forwards style.lineDash onto compiled polyline paths', () => {
+    const svg = renderToSVG(
+      {
+        type: 'parallel',
+        dimensions: ['a', 'b'],
+        data: [{ name: 'One', values: { a: 1, b: 2 } }],
+        style: { lineDash: [4, 2] },
+      },
+      { width: 400, height: 240 },
+    );
+    expect(svg).toContain('stroke-dasharray="4 2"');
+  });
 });

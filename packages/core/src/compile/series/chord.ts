@@ -19,6 +19,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
 import { LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
 
 const CHORD_DATA_KEYS = /* @__PURE__ */ words('names matrix');
@@ -87,15 +88,7 @@ export const chordSeriesCompiler: SeriesCompiler = {
         return row ? format(row.total, fmt) : '—';
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'chord')) {
-        if (input['axes'] !== undefined)
-          invalidOption('Chord diagram does not support axes', 'axes');
-        if (tooltip.trigger === 'axis')
-          invalidOption('Chord diagram uses item tooltips', 'tooltip.trigger');
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('chord', 'Chord diagram'),
     parseSource({ raw, path }) {
       const { rows, rawData } = parseChordData(raw['data'], joinPath(path, 'data'));
       return {

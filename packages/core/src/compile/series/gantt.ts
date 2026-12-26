@@ -20,6 +20,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart, parseTimestampMs } from './exclusive.js';
+import { styleColor } from './style-color.js';
 import {
   checkBarPieStyle,
   contrastText,
@@ -44,20 +46,7 @@ type GanttRow = {
   readonly dependsOn: readonly string[];
 };
 
-function parseTimestamp(input: unknown, path: string): number {
-  if (input instanceof Date) {
-    const ms = input.getTime();
-    if (!Number.isFinite(ms)) invalidOption('Invalid Date', path);
-    return ms;
-  }
-  if (typeof input === 'number') return checkNumber(input, path);
-  if (typeof input === 'string') {
-    const ms = Date.parse(input);
-    if (!Number.isFinite(ms)) invalidOption('Invalid date string', path);
-    return ms;
-  }
-  invalidOption('Expected date string, timestamp, or Date', path);
-}
+const parseTimestamp = parseTimestampMs;
 
 function parseGanttData(input: unknown, path: string) {
   const arr = checkArray(input, path);
@@ -173,15 +162,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
         return row.progress !== undefined ? `${span} · ${Math.round(row.progress * 100)}%` : span;
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'gantt')) {
-        if (input['axes'] !== undefined) invalidOption('Gantt does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Gantt uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('gantt', 'Gantt'),
     parseSource({ raw, path }) {
       const { rows, rawData } = parseGanttData(raw['data'], joinPath(path, 'data'));
       return {
@@ -229,22 +210,8 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const userStyle = (s.style ?? {}) as GanttStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
     const radius = userStyle.borderRadius ?? 4;
-    const depColor =
-      userStyle.dependencyColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.dependencyColor },
-            theme,
-            `series[${seriesIndex}].style.dependencyColor`,
-          ).stroke ?? theme.mutedText)
-        : theme.mutedText;
-    const progressFill =
-      userStyle.progressColor !== undefined
-        ? resolveStyleColors(
-            { fill: userStyle.progressColor },
-            theme,
-            `series[${seriesIndex}].style.progressColor`,
-          ).fill
-        : undefined;
+    const depColor = styleColor(ctx, 'dependencyColor', theme.mutedText);
+    const progressFill = styleColor(ctx, 'progressColor');
 
     let minMs = Infinity,
       maxMs = -Infinity,

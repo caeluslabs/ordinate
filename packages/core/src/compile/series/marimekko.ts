@@ -19,6 +19,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
 import {
   contrastText,
   LABEL_FONT,
@@ -59,15 +60,7 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
         return `${row.segment}: ${format(row.value, fmt)} (${pct}%)`;
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'marimekko')) {
-        if (input['axes'] !== undefined) invalidOption('marimekko does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('marimekko uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('marimekko', 'marimekko'),
     parseSource({ raw, path }) {
       const dp = joinPath(path, 'data');
       const cols = checkArray(raw['data'], dp);

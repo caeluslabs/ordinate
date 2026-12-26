@@ -10,15 +10,17 @@ import {
   joinPath,
 } from '../../normalize/validate.js';
 import type { Rect } from '../../layout/types.js';
-import type { SceneNode } from '../../scene/types.js';
+import type { GroupNode, SceneNode } from '../../scene/types.js';
 import {
   resolveStyleColors,
   type DatumAnchor,
   type DrillTarget,
   type LinkHitTarget,
+  type ResolvedSeriesStates,
   type SeriesCompiler,
   type SeriesCompilerContext,
   type SeriesCompilerResult,
+  type SeriesInteractionMeta,
   type SeriesNormalizer,
 } from '../series-compiler.js';
 import { contrastText, LABEL_FONT, middleTextNode, TAU, truncateLabel } from './helpers.js';
@@ -240,7 +242,7 @@ function withFamily(
   draw: (s: FamilyState) => {
     drillTargets?: DrillTarget[];
     linkTargets?: LinkHitTarget[];
-    sankeyLinks?: { source: number; target: number }[];
+    applyInteraction?: SeriesInteractionMeta['applyInteraction'];
   } | void,
 ): SeriesCompiler['compile'] {
   return (ctx): SeriesCompilerResult => {
@@ -293,7 +295,7 @@ function withFamily(
         seriesId: series.id,
         type,
         states,
-        ...(extra?.sankeyLinks?.length && { sankeyLinks: extra.sankeyLinks }),
+        ...(extra?.applyInteraction && { applyInteraction: extra.applyInteraction }),
       },
       ...(extra?.drillTargets?.length && { drillTargets: extra.drillTargets }),
       ...(extra?.linkTargets?.length && { linkTargets: extra.linkTargets }),
@@ -363,9 +365,19 @@ function drillSetup(s: FamilyState) {
     const pillH = 18,
       pillY = plot.y + 3,
       sepW = ctx.measurer.measure('›', LABEL_FONT).width;
+    const rawLabels = trail.map((idx) => rows[idx]!.name);
+    const totalW =
+      rawLabels.reduce((sum, l) => sum + ctx.measurer.measure(l, LABEL_FONT).width + 12, 0) +
+      Math.max(0, trail.length - 1) * (sepW + 8);
+    const maxLabelW =
+      totalW > width
+        ? Math.max(20, (width - (trail.length - 1) * (sepW + 8)) / trail.length - 12)
+        : Infinity;
     let cx = plot.x;
-    for (const [k, idx] of trail.entries()) {
-      const label = rows[idx]!.name;
+    for (const [k, rawLabel] of rawLabels.entries()) {
+      const label = Number.isFinite(maxLabelW)
+        ? truncateLabel(rawLabel, maxLabelW, LABEL_FONT, ctx.measurer)
+        : rawLabel;
       const pillW = ctx.measurer.measure(label, LABEL_FONT).width + 12;
       if (k > 0 && cx + sepW + 4 + pillW > plot.x + width) break;
       if (k > 0) {
@@ -833,7 +845,112 @@ function compileSankey(s: FamilyState) {
       );
     }
   });
-  return { linkTargets, sankeyLinks };
+  return sankeyLinks.length
+    ? {
+        linkTargets,
+        applyInteraction: ((group, textColor, interaction) =>
+          applySankeyInteraction(
+            group,
+            sankeyLinks,
+            ctx.states,
+            textColor,
+            interaction,
+          )) satisfies NonNullable<SeriesInteractionMeta['applyInteraction']>,
+      }
+    : { linkTargets };
+}
+
+function hitSankeyLink(
+  targets: readonly LinkHitTarget[],
+  x: number,
+  y: number,
+): LinkHitTarget | null {
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const link = targets[i]!;
+    const { x0, x1, y0, y1, height } = link;
+    if (x < Math.min(x0, x1) || x > Math.max(x0, x1)) continue;
+    const span = x1 - x0;
+    let t = 0;
+    if (span !== 0) {
+      const target = (x - x0) / span;
+      t = target;
+      for (let k = 0; k < 4; k++) {
+        const u = 1 - t;
+        const fx = 1.5 * t * u + t * t * t - target;
+        const dfx = 1.5 * (1 - 2 * t) + 3 * t * t;
+        if (Math.abs(dfx) < 1e-6) break;
+        t = Math.max(0, Math.min(1, t - fx / dfx));
+      }
+    }
+    const yTop = y0 + (y1 - y0) * (3 * t * t - 2 * t * t * t);
+    if (y >= yTop && y <= yTop + height) return link;
+  }
+  return null;
+}
+
+function applySankeyInteraction(
+  topNode: GroupNode,
+  links: readonly { readonly source: number; readonly target: number }[],
+  states: ResolvedSeriesStates,
+  textColor: string,
+  interaction: {
+    readonly hovered: number | null;
+    readonly hoveredLink: number | null;
+    readonly active: ReadonlySet<number>;
+  },
+): GroupNode {
+  const { hovered, hoveredLink, active } = interaction;
+  if (hovered === null && hoveredLink === null && active.size === 0) return topNode;
+  const activeLinks = new Set<number>();
+  const activeNodes = new Set<number>(active);
+  if (hoveredLink !== null) {
+    const link = links[hoveredLink];
+    if (!link) return topNode;
+    activeLinks.add(hoveredLink);
+    activeNodes.add(link.source);
+    activeNodes.add(link.target);
+  } else {
+    if (hovered !== null) activeNodes.add(hovered);
+    const seeds = new Set(activeNodes);
+    for (let li = 0; li < links.length; li++) {
+      const link = links[li]!;
+      if (seeds.has(link.source) || seeds.has(link.target)) {
+        activeLinks.add(li);
+        activeNodes.add(link.source);
+        activeNodes.add(link.target);
+      }
+    }
+  }
+  let groupChanged = false;
+  const nextChildren = topNode.children.map((child) => {
+    if (child.kind === 'path' && child.id?.startsWith('link-')) {
+      const li = Number(child.id.slice(5));
+      const opacity = activeLinks.has(li) ? 0.72 : (states.dimmed?.opacity ?? 0.1);
+      if (child.style?.opacity === opacity) return child;
+      groupChanged = true;
+      return { ...child, style: { ...child.style, opacity } };
+    }
+    if (child.kind === 'rect' && child.ref) {
+      const baseStyle = child.style ?? {};
+      const di = child.ref.dataIndex;
+      const isHov = hovered !== null && di === hovered;
+      const isSel = active.has(di);
+      const nextStyle = activeNodes.has(di)
+        ? isHov && states.hover
+          ? { ...baseStyle, ...states.hover }
+          : isSel
+            ? states.selected
+              ? { ...baseStyle, ...states.selected }
+              : { ...baseStyle, stroke: textColor, strokeWidth: 2 }
+            : baseStyle
+        : { ...baseStyle, opacity: states.dimmed?.opacity ?? 0.35 };
+      if (nextStyle === baseStyle) return child;
+      groupChanged = true;
+      return { ...child, style: nextStyle };
+    }
+    return child;
+  });
+  return groupChanged ? { ...topNode, children: nextChildren } : topNode;
 }
 
 function compileTreemap(s: FamilyState) {
@@ -1021,6 +1138,7 @@ export const sankeySeriesCompiler: SeriesCompiler = {
     false,
     true,
   ),
+  hitLink: hitSankeyLink,
   compile: /* @__PURE__ */ withFamily('sankey', compileSankey),
 };
 

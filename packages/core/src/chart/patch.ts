@@ -75,6 +75,9 @@ export function applyChartPatch(current: AnyRow, patch: unknown, alreadyDetached
       invalidOption('Expected a non-empty string', `${p}.id`);
     }
     const { id, remove, ...fields } = sp;
+    if (remove !== undefined && typeof remove !== 'boolean') {
+      invalidOption('Expected a boolean', `${p}.remove`);
+    }
     const idx = isShorthand ? -1 : list.findIndex((s) => s['id'] === id);
     const existing = isShorthand ? current : list[idx];
     if (isShorthand) {

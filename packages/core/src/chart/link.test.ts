@@ -4,6 +4,7 @@ import type { GraphicsAdapter } from '../adapter/graphics-adapter.js';
 import type { HostEnvironment } from '../adapter/dom-host.js';
 import { OrdinateError } from '../diagnostics/errors.js';
 import { Chart as BuiltinChart } from '../entries/builtin-chart.js';
+import type { GroupNode, RectNode, Scene } from '../scene/types.js';
 import { createApproximateMeasurer } from '../text/measurer.js';
 import type { BrushEvent, ZoomEvent } from '../api/ordinate-api.js';
 import { linkCharts } from './link.js';
@@ -24,10 +25,14 @@ interface FakeInspection {
 
 function makeEnv(width = 400, height = 300) {
   const inspections: FakeInspection[] = [];
+  let lastScene: Scene | null = null;
+  let onClick: ((x: number, y: number) => void) | undefined;
   const adapter: GraphicsAdapter = {
     measurer: createApproximateMeasurer(),
     mount: () => {},
-    render: () => {},
+    render: (scene) => {
+      lastScene = scene;
+    },
     resize: () => {},
     hitTest: () => null,
     toBlob: () => Promise.reject(new Error('not implemented')),
@@ -38,7 +43,10 @@ function makeEnv(width = 400, height = 300) {
     devicePixelRatio: 1,
     measure: () => ({ width, height }),
     observeResize: () => () => {},
-    bindPointer: () => () => {},
+    bindPointer: (handlers) => {
+      onClick = (x, y) => handlers.onClick(x, y);
+      return () => {};
+    },
     bindInspection: (config) => {
       const fake: FakeInspection = {
         config,
@@ -70,13 +78,20 @@ function makeEnv(width = 400, height = 300) {
       },
     },
     inspections,
+    getScene: () => lastScene!,
+    click: (x: number, y: number) => onClick?.(x, y),
   };
 }
 
 function makeChart(options: Record<string, unknown>, width = 400, height = 300) {
   const env = makeEnv(width, height);
   const chart = new BuiltinChart('#c', options as never, undefined, env.services);
-  return { chart, latest: () => env.inspections.at(-1)! };
+  return {
+    chart,
+    latest: () => env.inspections.at(-1)!,
+    getScene: env.getScene,
+    click: env.click,
+  };
 }
 
 describe('linkCharts', () => {
@@ -255,5 +270,69 @@ describe('linkCharts', () => {
 
     a.chart.dispose();
     c.chart.dispose();
+  });
+
+  it('resets linked peers and emits post-toggle ranges when a zoomed legend item is toggled', () => {
+    const a = makeChart({
+      axes: { x: { type: 'linear' } },
+      zoom: { axes: ['x', 'y'] },
+      legend: { interactive: true },
+      series: [
+        {
+          id: 'low',
+          type: 'line',
+          data: [
+            [0, 1],
+            [10, 5],
+          ],
+        },
+        {
+          id: 'high',
+          type: 'line',
+          data: [
+            [0, 1],
+            [10, 100],
+          ],
+        },
+      ],
+    });
+    const b = makeChart({
+      axes: { x: { type: 'linear' } },
+      zoom: { axes: ['x', 'y'] },
+      series: [
+        {
+          id: 'peer',
+          type: 'line',
+          data: [
+            [0, 1],
+            [10, 50],
+          ],
+        },
+      ],
+    });
+
+    const aZoom: ZoomEvent[] = [];
+    const bZoom: ZoomEvent[] = [];
+    a.chart.on('zoom', (e) => aZoom.push(e));
+    b.chart.on('zoom', (e) => bZoom.push(e));
+    linkCharts([a.chart, b.chart]);
+
+    a.chart.setZoom({ x: [2, 8] });
+    expect(bZoom.at(-1)!.ranges['x']).toEqual([2, 8]);
+
+    // Toggle 'high' series hidden -> 'a' must emit post-toggle y-max (~5, not 100) and reset 'b'.
+    const legendGroup = a
+      .getScene()
+      .root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === 'legend')!;
+    const highRect = (legendGroup.children[1] as GroupNode).children[0] as RectNode;
+    a.click(highRect.x + highRect.width / 2, highRect.y + highRect.height / 2);
+
+    expect(aZoom.at(-1)!.reset).toBe(true);
+    expect(aZoom.at(-1)!.ranges['y']![1]).toBeLessThanOrEqual(10);
+    expect(bZoom.at(-1)!.reset).toBe(true);
+    expect(bZoom.at(-1)!.ranges['x']).toEqual([0, 10]);
+
+    a.chart.dispose();
+    b.chart.dispose();
   });
 });

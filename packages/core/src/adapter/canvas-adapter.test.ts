@@ -283,6 +283,17 @@ describe('drawScene', () => {
       'arcTo(0,0,4,0,4)',
     ]);
   });
+
+  it('skips fillText for stroke-only text nodes while keeping unstyled text filled', () => {
+    const { ctx, calls } = recorder();
+    drawScene(
+      ctx,
+      scene([{ kind: 'text', x: 1, y: 2, text: 'StrokeOnly', style: { stroke: '#111' } }]),
+      { createPath },
+    );
+    expect(calls).toContain('strokeText(StrokeOnly,1,2)');
+    expect(calls.some((c) => c.startsWith('fillText('))).toBe(false);
+  });
 });
 
 function environment(blobType = 'image/png') {

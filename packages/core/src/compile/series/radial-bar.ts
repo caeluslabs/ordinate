@@ -19,6 +19,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { styleColor } from './style-color.js';
 import {
   checkBarPieStyle,
   isDarkBg,
@@ -141,15 +142,11 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
 
     const userStyle = (s.style ?? {}) as RadialBarStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${idx}].style`);
-    const fallbackTrack = isDarkBg(theme.background) ? '#334155' : '#cbd5e1';
-    const trackColor =
-      userStyle.trackColor !== undefined
-        ? (resolveStyleColors(
-            { fill: userStyle.trackColor },
-            theme,
-            `series[${idx}].style.trackColor`,
-          ).fill ?? fallbackTrack)
-        : fallbackTrack;
+    const trackColor = styleColor(
+      ctx,
+      'trackColor',
+      isDarkBg(theme.background) ? '#334155' : '#cbd5e1',
+    );
     const textColor = theme.tokens['text'] ?? '#0f172a';
     const count = table.rows.length;
     const avail = outerR - innerR;
