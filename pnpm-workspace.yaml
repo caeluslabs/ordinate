@@ -4,3 +4,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# Starlight 0.43 uses markdown-satteri 0.4. MDX 8.2 needs the 0.5 API.
+overrides:
+  '@astrojs/starlight@0.43.4>@astrojs/mdx': ~8.1.0

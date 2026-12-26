@@ -1,0 +1,59 @@
+---
+import { icon, type Icon } from '../../../src/docs/icons';
+import { demos } from '../../../src/docs/demos';
+import { thumbnail } from '../../../src/docs/thumbnails';
+import { menu } from '../navigation';
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
+
+const { groups, current, version, charts } = menu(Astro.url.pathname);
+const chartCount = Object.keys(demos).length;
+---
+<SidebarPersister>
+  <div id="pages">
+    {charts && (
+      <div class="mobile-project">
+        <a href="/docs/"><Fragment set:html={icon('introduction')} />Documentation</a>
+        <a href="/">Playground <Fragment set:html={icon('external')} /></a>
+      </div>
+    )}
+    {charts && (
+      <a
+        class="catalog-link"
+        href="/docs/charts/"
+        aria-current={current?.id === 'charts' ? 'page' : undefined}
+      >
+        <Fragment set:html={icon('charts')} />All charts<span>{chartCount}</span>
+      </a>
+    )}
+    {groups.map(([group, links]) => (
+      <section>
+        <h2>{group}</h2>
+        {links.map(({ id, title, href, chart }) => (
+          <a href={href} aria-current={id === current?.id ? 'page' : undefined}>
+            {version === 'next' && <Fragment set:html={chart ? thumbnail(chart) : icon(id as Icon)} />}
+            {id === 'release' ? 'Overview' : title}
+            {id === 'charts' && version === 'next' && <span aria-hidden="true">{chartCount}</span>}
+          </a>
+        ))}
+      </section>
+    ))}
+    <section class="mobile-project">
+      <h2>Project</h2>
+      {version !== 'next' && <a href="/docs/">Documentation</a>}
+      {!charts && <a href="/">Playground <Fragment set:html={icon('external')} /></a>}
+      <a href="https://github.com/caeluslabs/ordinate">GitHub <Fragment set:html={icon('external')} /></a>
+    </section>
+  </div>
+</SidebarPersister>
+
+<script>
+  const selected = document.querySelector<HTMLElement>('#pages [aria-current]');
+  if (selected && matchMedia('(min-width: 50rem)').matches) {
+    const sidebar = document.getElementById('starlight__sidebar')!;
+    const top = selected.offsetTop;
+    const bottom = top + selected.offsetHeight;
+    if (top < sidebar.scrollTop || bottom > sidebar.scrollTop + sidebar.clientHeight) {
+      sidebar.scrollTop = top - sidebar.clientHeight / 3;
+    }
+  }
+</script>

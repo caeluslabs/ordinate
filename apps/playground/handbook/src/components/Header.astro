@@ -1,0 +1,115 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import { icon } from '../../../src/docs/icons';
+import { majorVersions } from '../../../src/docs/versions';
+import releases from '../../../../../docs/releases/index.json';
+import { menu } from '../navigation';
+
+const { version, home, current } = menu(Astro.url.pathname);
+const live = version === 'next';
+const majors = majorVersions(releases.map((release) => release.version));
+const badge = live ? 'Next' : 'v' + version;
+const canSwitch = majors.length > 0 && (live || majors.includes(version));
+const section = current?.group === 'API reference'
+  ? 'api'
+  : current?.id.startsWith('charts') ? 'charts' : 'docs';
+---
+<div class="mast">
+  <div class="logotype">
+    <a href={home}><img src="/docs/mark.svg" width="30" height="30" alt="" />Ordinate</a>
+    {canSwitch ? (
+      <label class="version">
+        {badge}<Fragment set:html={icon('chevron')} />
+        <select id="version" aria-label="Documentation version">
+          <option value="next" selected={live}>Next · Development</option>
+          {majors.map((item) => (
+            <option value={item} selected={item === version}>
+              v{item}{item === releases[0]?.version && ' · Latest'}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : (
+      <span class="version">{badge}</span>
+    )}
+  </div>
+  <nav aria-label="Project">
+    <a href={home} aria-current={section === 'docs' ? 'true' : undefined}>
+      {live ? 'Docs' : 'Release'}
+    </a>
+    {!live && <a href="/docs/">Docs</a>}
+    {live && (
+      <>
+        <a href="/docs/charts/" aria-current={section === 'charts' ? 'true' : undefined}>Charts</a>
+        <a href="/docs/chart/" aria-current={section === 'api' ? 'true' : undefined}>API reference</a>
+      </>
+    )}
+    <a href="/">Playground<Fragment set:html={icon('external')} /></a>
+  </nav>
+  <button
+    class="search"
+    aria-labelledby="search-label search-shortcut"
+    aria-haspopup="dialog"
+    aria-keyshortcuts="Meta+k Control+k"
+  >
+    <Fragment set:html={icon('search')} />
+    <span id="search-label">Search documentation</span>
+    <kbd id="search-shortcut">⌘ K</kbd>
+  </button>
+  <a class="github" href="https://github.com/caeluslabs/ordinate" aria-label="GitHub">
+    <Icon name="github" size="1.25rem" />
+  </a>
+  <button id="theme" aria-label="Switch to dark mode"></button>
+  <dialog id="finder" aria-label="Search documentation" data-version={version}>
+    <header>
+      <Fragment set:html={icon('search')} />
+      <input
+        type="search"
+        autofocus
+        placeholder="Search documentation…"
+        aria-label="Search documentation"
+        aria-controls="matches"
+      />
+      <button aria-label="Esc to close search"><kbd>Esc</kbd></button>
+    </header>
+    <div id="matches"></div>
+    <footer><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>↵</kbd> Open</footer>
+  </dialog>
+</div>
+<script>
+  import { icon } from '../../../src/docs/icons';
+  import { enableSearch } from '../../../src/docs/search';
+
+  const select = document.querySelector<HTMLSelectElement>('#version');
+  if (select) {
+    window.addEventListener('pageshow', () => {
+      select.value = select.querySelector<HTMLOptionElement>('option[selected]')!.value;
+    });
+    select.onchange = () => {
+      location.assign(select.value === 'next' ? '/docs/' : '/docs/v/' + select.value + '/');
+    };
+  }
+  const theme = document.querySelector<HTMLButtonElement>('#theme')!;
+  const root = document.documentElement;
+  function label() {
+    const dark = root.dataset.theme === 'dark';
+    theme.innerHTML = icon(dark ? 'sun' : 'moon');
+    theme.ariaLabel = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  label();
+  theme.onclick = () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    label();
+    try {
+      localStorage.setItem('starlight-theme', root.dataset.theme);
+    } catch {
+      // The theme still works for this page when storage is disabled.
+    }
+  };
+  const dialog = document.querySelector<HTMLDialogElement>('#finder')!;
+  dialog.querySelector('button')!.onclick = () => dialog.close();
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  enableSearch(dialog, document.querySelector<HTMLButtonElement>('button.search')!);
+</script>

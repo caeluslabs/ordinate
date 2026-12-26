@@ -1,14 +1,31 @@
 import { Chart, type ChartOptions } from '@caelushq/ordinate';
 import type { Example, ExampleRow } from '../examples.js';
-import { highlight, sourceFor } from '../source.js';
+import { examples } from '../examples.js';
+import { map } from '@caelushq/ordinate/geo';
+import { formatBlock } from './blocks.js';
+import { sourceFor } from '../source.js';
 import { icon } from './icons.js';
 
 const views = { Area: 'area', Bar: 'charts', Line: 'line', Pie: 'pie' } as const;
 type View = keyof typeof views;
+// Interpolate between six-day samples for the live traffic plot.
+function visits(weekly: number[]) {
+  return Array.from({ length: (weekly.length - 1) * 6 + 1 }, (_, i) => {
+    const index = Math.floor(i / 6);
+    const from = weekly[index]!;
+    const to = weekly[index + 1] ?? from;
+    const t = (1 - Math.cos(((i % 6) * Math.PI) / 6)) / 2;
+    return [
+      Date.UTC(2026, 0, 1) + i * 86400000,
+      Math.round((from + t * (to - from)) * 100),
+    ] as const;
+  });
+}
+
 function overview(view: View, dark: boolean): ChartOptions<ExampleRow> {
   const palette = dark
     ? ['#829fff', '#2dd4bf', '#b997ff', '#facc68']
-    : ['#3866f6', '#0ca896', '#9263ea', '#f5a33b'];
+    : ['#4354ff', '#00ac95', '#a17afe', '#f5a33b'];
   if (view === 'Pie')
     return {
       type: 'pie',
@@ -22,90 +39,72 @@ function overview(view: View, dark: boolean): ChartOptions<ExampleRow> {
         { name: 'Other', value: 8 },
       ],
     };
-  const direct = { name: 'Direct', data: [32, 48, 42, 68, 59, 77, 66, 81, 61, 73, 68, 94] };
-  const search = { name: 'Search', data: [14, 26, 22, 36, 31, 46, 38, 56, 32, 44, 41, 62] };
-  const style = { strokeWidth: 2.6 };
-  const area = view === 'Area' ? { style: { opacity: 0.14 } } : false;
+  const y = {
+    min: 0,
+    max: 10000,
+    format: { notation: 'compact' as const },
+    grid: { style: { lineDash: [3, 4] } },
+  };
+  const tooltip = { trigger: 'axis' as const };
+  if (view === 'Bar')
+    return {
+      labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      axes: { y },
+      tooltip,
+      palette,
+      axisPointer: 'x',
+      series: [
+        {
+          type: 'bar',
+          name: 'Direct',
+          data: [3200, 4800, 4200, 6800, 5900, 7700, 6600, 8100, 6100, 7300, 6800, 9400],
+          style: { borderRadius: 4 },
+        },
+        {
+          type: 'bar',
+          name: 'Search',
+          data: [1400, 2600, 2200, 3600, 3100, 4600, 3800, 5600, 3200, 4400, 4100, 6200],
+          style: { borderRadius: 4 },
+        },
+      ],
+    };
+  const style = { strokeWidth: 2.4 };
+  const area = view === 'Area' ? { style: { opacity: 0.11 } } : false;
   return {
-    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-    palette: palette.slice(0, 2),
-    axes: { y: { min: 0, max: 100, grid: { style: { lineDash: [4, 4] } } } },
-    tooltip: { trigger: 'axis' },
-    aria: { description: 'Monthly visits by source, in thousands.' },
-    series:
-      view === 'Bar'
-        ? [
-            { type: 'bar', ...direct, style: { borderRadius: 4 } },
-            { type: 'bar', ...search, style: { borderRadius: 4 } },
-          ]
-        : [
-            { type: 'line', ...direct, smooth: true, area, style },
-            { type: 'line', ...search, smooth: true, area, style },
-          ],
+    palette,
+    locale: 'en-US',
+    axes: {
+      x: { type: 'time', format: { date: { month: 'short', day: 'numeric', timeZone: 'UTC' } } },
+      y,
+    },
+    axisPointer: 'x',
+    tooltip,
+    aria: { description: 'Daily visits by source from January to June.' },
+    series: [
+      {
+        type: 'line',
+        name: 'Direct',
+        smooth: true,
+        area,
+        style,
+        data: visits([
+          26, 40, 35, 43, 36, 28, 34, 57, 51, 68, 64, 42, 38, 48, 45, 60, 73, 69, 86, 60, 51, 57,
+          45, 54, 71, 68, 77, 64, 85, 93, 79,
+        ]),
+      },
+      {
+        type: 'line',
+        name: 'Search',
+        smooth: true,
+        area,
+        style,
+        data: visits([
+          14, 21, 18, 28, 24, 19, 25, 33, 29, 37, 33, 26, 23, 35, 29, 31, 42, 58, 49, 37, 26, 31,
+          23, 29, 41, 38, 51, 47, 60, 55, 68,
+        ]),
+      },
+    ],
   };
-}
-
-function copyButton(value: string) {
-  const button = document.createElement('button');
-  button.className = 'copy';
-  button.ariaLabel = 'Copy code';
-  button.title = 'Copy code';
-  button.innerHTML = icon('copy');
-  button.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      button.innerHTML = icon('check') + 'Copied';
-    } catch {
-      button.textContent = 'Select and copy manually';
-    }
-    button.ariaLabel = button.textContent;
-    window.setTimeout(() => {
-      button.innerHTML = icon('copy');
-      button.ariaLabel = 'Copy code';
-    }, 1800);
-  };
-  return button;
-}
-
-const labels: Record<string, string> = {
-  ts: 'TypeScript',
-  tsx: 'React · TSX',
-  js: 'JavaScript',
-  html: 'HTML',
-  sh: 'Terminal',
-};
-export function formatBlock(pre: HTMLElement) {
-  const code = pre.querySelector('code')!;
-  const text = code.textContent!.trimEnd();
-  const lang = code.className.slice('language-'.length);
-  const box = document.createElement('div');
-  box.className = 'snippet';
-  const header = document.createElement('div');
-  header.className = 'tools';
-  pre.replaceWith(box);
-  box.append(header, pre);
-  const install = /^npm install (@caelushq\/ordinate(?:@\d+\.\d+\.\d+)?)$/.exec(text);
-  if (lang === 'sh' && install) {
-    const commands = { npm: 'npm install', pnpm: 'pnpm add', yarn: 'yarn add', bun: 'bun add' };
-    for (const [name, cmd] of Object.entries(commands)) {
-      const tab = document.createElement('button');
-      tab.textContent = name;
-      header.append(tab);
-      tab.onclick = () => {
-        for (const item of header.querySelectorAll('button'))
-          item.ariaPressed = String(item === tab);
-        code.textContent = cmd + ' ' + install[1];
-        header.querySelector('.copy')?.remove();
-        header.append(copyButton(code.textContent));
-      };
-    }
-    header.querySelector('button')!.click();
-    box.classList.add('install');
-  } else {
-    header.append(labels[lang] ?? lang, copyButton(text));
-    highlight(code, text);
-  }
-  pre.tabIndex = 0;
 }
 
 export function mountDemo(panel: HTMLElement, example?: Example) {
@@ -149,7 +148,7 @@ export function mountDemo(panel: HTMLElement, example?: Example) {
       : new Chart<ExampleRow, string>(stage, options);
   }
   if (example) {
-    toolbar.innerHTML = `<a href="./?example=${example.slug}">Open in playground ${icon('external')}</a>`;
+    toolbar.innerHTML = `<a href="/?example=${example.slug}">Open in playground ${icon('external')}</a>`;
   } else {
     for (const [name, symbol] of Object.entries(views)) {
       const button = document.createElement('button');
@@ -171,4 +170,14 @@ export function mountDemo(panel: HTMLElement, example?: Example) {
   toolbar.append(toggle);
   render();
   return { render, dispose: () => chart?.dispose() };
+}
+
+export function start(panel: HTMLElement) {
+  const slug = panel.dataset['example'];
+  const example = slug ? examples.find((entry) => entry.slug === slug) : undefined;
+  if (slug && !example) throw new Error('Unknown gallery example ' + slug);
+  Chart.use(map);
+  const preview = mountDemo(panel, example);
+  const observer = new MutationObserver(preview.render);
+  observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 }

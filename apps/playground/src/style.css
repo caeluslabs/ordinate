@@ -1,11 +1,8 @@
+@import './fonts.css';
+
 :root {
   color-scheme: light;
-  font:
-    14px/1.5 -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    system-ui,
-    sans-serif;
+  font: 14px/1.5 var(--font-sans);
   color: #191f2e;
   background: #f7f8fb;
   --accent: #315cea;
@@ -16,6 +13,11 @@
   --header: 66px;
   --rail: 236px;
   --gap: 20px;
+}
+code,
+kbd,
+pre {
+  font-family: var(--font-mono);
 }
 
 * {
@@ -122,8 +124,8 @@ a {
 }
 .brand {
   font-size: 22px;
-  font-weight: 710;
-  letter-spacing: -0.95px;
+  font-weight: 680;
+  letter-spacing: -0.045em;
   gap: 9px;
 }
 .product {
@@ -209,7 +211,6 @@ select,
 }
 kbd {
   line-height: 19px;
-  font-family: inherit;
   font-size: 12px;
   text-align: center;
   color: var(--muted);
@@ -933,10 +934,7 @@ h2 button:disabled {
   border-radius: 5px;
   border: 1px solid var(--border);
   padding: 4px 9px;
-  font:
-    13px ui-monospace,
-    Menlo,
-    monospace;
+  font: 13px var(--font-mono);
   text-transform: uppercase;
 }
 .code-area {
@@ -945,11 +943,7 @@ h2 button:disabled {
   position: relative;
   background: #fafbfe;
   color: #222c40;
-  font:
-    13px/21px ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
+  font: 13px/21px var(--font-mono);
   font-variant-ligatures: none;
   tab-size: 2;
 }

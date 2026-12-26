@@ -8,7 +8,9 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 ## Interactive documentation
 
-The [handbook](README.md) covers setup, the 40 built-in series and optional map, guides, integrations and the public API. Run `pnpm dev` and open `/docs.html` for search, live previews and direct links into the gallery editor. Both playgrounds link to the docs. Vite builds the handbook alongside the gallery and React demo. The version picker distinguishes **Next** from [published documentation](README.md#published-releases). The archive includes 45 releases from 0.1.0 through 0.16.0. Each uses its tagged package guide, pinned installer and matching release notes. Changesets records full handbook snapshots for subsequent releases. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation and accessibility.
+Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts.
+
+The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists all 45 versions from 0.1.0 through 0.16.0. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Changesets records full handbook snapshots for subsequent releases. Old `/docs.html` bookmarks redirect to the corresponding pages. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
 
 ## Modular React
 
@@ -453,7 +455,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 - **npm organization scope (`@caelushq/ordinate`):** Recorded in [`decisions/package-scope-caelushq.md`](./decisions/package-scope-caelushq.md) (superseding the `@caeluslabs/ordinate` scope from [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) because `caeluslabs` was already taken on npm while `@caelushq` is owned by the maintainer; GitHub repository remains `github.com/caeluslabs/ordinate`).
 - **Package name & size-budget policy:** Recorded in [`decisions/package-name-and-size-budget.md`](./decisions/package-name-and-size-budget.md) (PR-justified `size-budget.json` updates; additive mapping rows in `composition-taxonomy.md` exempted from ADR immutability).
 - **Public error contract:** `ErrorCode` and `OrdinateError` added additively to `src/api/ordinate-api.d.ts` and `check.ts`.
-- **Node.js engine floor:** Root `package.json` aligned to `^22.18.0 || ^24.11.0 || >=26.0.0` (matching `tsup@9`, `vitest@5`, `@changesets/cli@3`).
+- **Node.js engine floor:** The workspace requires `^22.23.4 || ^24.11.0 || >=26.0.0`. Astro sets the minimum Node 22 patch for building the handbook. The published chart library is unchanged.
 
 ## Open decisions
 
