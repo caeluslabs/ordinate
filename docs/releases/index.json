@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.17.0",
+    "files": {
+      "accessibility": "0.17.0",
+      "axes": "0.17.0",
+      "chart": "0.17.0",
+      "charts": "0.17.0",
+      "data": "0.17.0",
+      "errors": "0.17.0",
+      "events": "0.17.0",
+      "export": "0.17.0",
+      "installation": "0.17.0",
+      "interactions": "0.17.0",
+      "introduction": "0.17.0",
+      "options": "0.17.0",
+      "react": "0.17.0",
+      "renderers": "0.17.0",
+      "server": "0.17.0",
+      "streaming": "0.17.0",
+      "styling": "0.17.0",
+      "typescript": "0.17.0",
+      "zoom": "0.17.0"
+    }
+  },
+  {
     "version": "0.16.0",
     "files": {
       "readme": "0.14.0"
