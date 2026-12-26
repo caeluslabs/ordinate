@@ -48,13 +48,12 @@ const section = current?.group === 'API reference'
   </nav>
   <button
     class="search"
-    aria-labelledby="search-label search-shortcut"
     aria-haspopup="dialog"
     aria-keyshortcuts="Meta+k Control+k"
   >
     <Fragment set:html={icon('search')} />
-    <span id="search-label">Search documentation</span>
-    <kbd id="search-shortcut">⌘ K</kbd>
+    <span>Search documentation</span>
+    <kbd aria-hidden="true">⌘ K</kbd>
   </button>
   <a class="github" href="https://github.com/caeluslabs/ordinate" aria-label="GitHub">
     <Icon name="github" size="1.25rem" />

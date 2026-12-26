@@ -823,10 +823,17 @@ body:has(#finder[open]) {
     --sl-text-h2: 1.5rem;
   }
   .mast a.github,
-  .search span,
   .search kbd,
   .copy-page span {
     display: none;
+  }
+  .search span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .mast .search {
     width: 32px;

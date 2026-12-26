@@ -35,8 +35,14 @@ test('preview tabs, complete source and install commands', async ({ page }) => {
 });
 
 test('search navigates to a section and supports browser history', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }),
+  );
   await page.goto('/docs.html#charts');
   await expect(page.locator('.crumbs')).toBeInViewport();
+  const trigger = page.getByRole('button', { name: 'Search documentation', exact: true });
+  await expect(trigger.locator('kbd')).toHaveText('Ctrl K');
+  await expect(trigger).toHaveAttribute('aria-keyshortcuts', 'Meta+k Control+k');
   await page.keyboard.press('Control+k');
   const search = page.getByRole('searchbox');
   await expect(search).toBeFocused();
@@ -111,6 +117,9 @@ test('every guide link resolves and every chart has a working preview', async ({
 test('mobile navigation and dark mode stay usable at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/docs/');
+  await page.getByRole('button', { name: 'Search documentation', exact: true }).click();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();

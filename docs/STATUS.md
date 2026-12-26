@@ -8,7 +8,7 @@ Verified on 2026-12-22 (package version 0.13.0, API contract v0.4). Version 0.7.
 
 ## Interactive documentation
 
-Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts.
+Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts. The search button keeps the accessible name “Search documentation” across screen sizes and exposes its keyboard shortcuts separately.
 
 The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists all 45 versions from 0.1.0 through 0.16.0. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Changesets records full handbook snapshots for subsequent releases. Old `/docs.html` bookmarks redirect to the corresponding pages. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
 
