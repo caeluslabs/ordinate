@@ -1,6 +1,6 @@
 # Introduction
 
-Ordinate is a TypeScript library for building interactive charts. It works with any framework and has zero runtime dependencies.
+Ordinate is a TypeScript charting library with zero runtime dependencies. Build interactive charts in any framework or plain JavaScript.
 
 ## Installation
 

@@ -2,9 +2,9 @@
 
 A TypeScript library for interactive charts on the web.
 
-**[Documentation](docs/README.md)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](docs/handbook/charts.md) · [API reference](docs/handbook/chart.md) · [Live playground](https://ordinate-playground.pages.dev/)
+**[Documentation](https://ordinate-playground.pages.dev/docs/)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](https://ordinate-playground.pages.dev/docs/charts/) · [API reference](https://ordinate-playground.pages.dev/docs/chart/) · [Live playground](https://ordinate-playground.pages.dev/)
 
-Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs.html`.
+Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs/`. You can also [read the guides on GitHub](docs/README.md).
 
 > **Status: 0.x alpha.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
@@ -414,7 +414,7 @@ Use the controls below the plot to rotate bars, change line curves or switch are
 
 Use **Undo** (`Ctrl/Cmd+Z`) and **Redo** (`Ctrl/Cmd+Shift+Z`) to step through changes, or **Reset** to restore the example. Each chart keeps up to 50 edits until you reload the page.
 
-Requires Node `^22.18.0 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package.json`) and pnpm `12.26.0` (see `packageManager`).
+Requires Node `^22.23.4 || ^24.11.0 || >=26.0.0` (see `.nvmrc` and root `package.json`) and pnpm `12.26.0` (see `packageManager`).
 
 ## Repository map
 

@@ -2,14 +2,14 @@
 
 [Build your first chart](handbook/introduction.md) · [Choose a chart type](handbook/charts.md) · [Look up a method](handbook/chart.md)
 
-For the interactive edition, run `pnpm install` and `pnpm dev` from the repository root. Open **Documentation** in the playground or append `/docs.html` to the local URL. Search with **⌘ K** or **Ctrl K**. Each chart page includes a working preview, copyable JavaScript and a link to the matching editor.
+Open the [interactive handbook](https://ordinate-playground.pages.dev/docs/) or run `pnpm install` and `pnpm dev` from the repository root and visit `/docs/`. Search with **⌘ K** or **Ctrl K**. Each chart page includes a working preview, copyable JavaScript and a link to the matching editor.
 
 ## Published releases
 
-Select your installed version next to the Ordinate logo. **Next** follows the checkout and includes live previews. The archived guides use static examples so that running a newer chart engine cannot change what a reader sees. Search and navigation stay within the selected version.
+Find your installed version in the [release archive](https://ordinate-playground.pages.dev/docs/releases/). **Next** follows the checkout and includes live previews. The header picker appears with the first stable major release and lists only **Next** and published major milestones such as v1.0.0 and v2.0.0. Other versions show a static version badge. Archived examples are static, and search stays within the selected version.
 
 - Open [the latest release](https://ordinate-playground.pages.dev/docs.html?version=latest) to follow updates.
-- Share a pinned URL such as [v0.16.0 · Live SVG](https://ordinate-playground.pages.dev/docs.html?version=0.16.0#live-svg) to keep the same instructions. The same path works under `pnpm dev`.
+- Share a pinned URL such as [v0.16.0 · Live SVG](https://ordinate-playground.pages.dev/docs/v/0.16.0/live-svg/) to keep the same instructions. The same path works under `pnpm dev`. Earlier `/docs.html` bookmarks still work.
 - Releases through 0.16.0 predate this handbook. Their usage guides come from the package README at each Git tag. Check the release notes on the overview for changes since the guide was written.
 
 ## Handbook
@@ -36,9 +36,13 @@ Select your installed version next to the Ordinate logo. **Next** follows the ch
 
 ### Updating the handbook
 
-Edit the Markdown in `docs/handbook/`. The playground uses `marked` as a development dependency to compile these same files into HTML for Vite. This keeps tables and code fences readable on GitHub and avoids maintaining a second guide or a custom Markdown parser. The chart package has no dependency on the renderer.
+Edit the Markdown in `docs/handbook/`. For live updates while writing, run `pnpm --filter playground dev:docs` and open the Astro server’s `/docs/` URL. For the full site, `pnpm dev` builds the handbook once at startup and serves it alongside the gallery and React demo. Restart that command after editing a guide.
 
-Use one H1 and a short lead per page, H2 sections, and relative links like `[Zoom](zoom.md#choose-axes)`. Register new pages in `apps/playground/src/docs/pages.ts`. In `charts.md`, use an H3 for each chart, followed by a one-paragraph summary and the data and option notes. Match its name to the public series type, ignoring spaces and case. Connect it to a gallery example and thumbnail in the docs app.
+Use one H1 and a short lead per page, H2 sections, and relative links like `[Zoom](zoom.md#choose-axes)`. Register new guides in `sections` in [prepare.mjs](../apps/playground/handbook/prepare.mjs). This script converts the guides and release snapshots into a Starlight collection and builds a search index per edition. The generated directories `src/content/docs/` and `.generated/` under `apps/playground/handbook/` are disposable.
+
+In `charts.md`, use an H3 for each chart, followed by a one-paragraph summary and the data and option notes. Match its name to the public series type, ignoring spaces and case. Connect it to a gallery example in [demos.ts](../apps/playground/src/docs/demos.ts) and add its illustration in [thumbnails.ts](../apps/playground/src/docs/thumbnails.ts).
+
+Astro and Starlight provide static HTML, heading navigation and syntax highlighting from the same Markdown readers see on GitHub. The handbook and playgrounds share [local variable fonts](../apps/playground/src/fonts.css) from Fontsource. Geist is used for text and controls, and Geist Mono for code and keyboard shortcuts. This avoids third-party font requests. These are development dependencies of the playground only. The workspace pins Starlight 0.43.4’s MDX dependency to the 8.1 series for compatibility with its Markdown compiler.
 
 ### Maintaining the release archive
 

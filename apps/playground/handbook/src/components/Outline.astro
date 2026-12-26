@@ -1,0 +1,19 @@
+---
+import TableOfContents from '@astrojs/starlight/components/TableOfContents.astro';
+import { menu } from '../navigation';
+import { icon } from '../../../src/docs/icons';
+
+const { editUrl } = Astro.locals.starlightRoute;
+const { version } = menu(Astro.url.pathname);
+const repository = 'https://github.com/caeluslabs/ordinate';
+---
+<TableOfContents />
+<div class="resources">
+  {editUrl && <a href={editUrl}><Fragment set:html={icon('pencil')} />Edit this page</a>}
+  {version !== 'next' && (
+    <a href={repository + '/tree/@caelushq/ordinate@' + version}>
+      <Fragment set:html={icon('external')} />Release source
+    </a>
+  )}
+  <a href={repository + '/issues/new'}><Fragment set:html={icon('message')} />Report an issue</a>
+</div>
