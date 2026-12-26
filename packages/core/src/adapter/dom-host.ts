@@ -216,47 +216,65 @@ export function createBrowserHost(
     bindPointer(handlers) {
       // WebKit can report a touch-generated click as a mouse event.
       let downType = '';
-      let dragSuppress = false;
-      const down = listen('pointerdown', (e) => {
-        if (e.isPrimary !== false) {
+      let capturedId: number | null = null;
+      const releaseCapture = (): void => {
+        if (capturedId === null) return;
+        const id = capturedId;
+        capturedId = null;
+        try {
+          if (el.hasPointerCapture?.(id)) el.releasePointerCapture(id);
+        } catch {
+          // Already released or detached.
+        }
+      };
+      const stops = [
+        listen('pointerdown', (e) => {
+          if (e.isPrimary === false) return;
           downType = e.pointerType;
-          dragSuppress = handlers.onDown?.(...localPoint(e), e) === true;
-        }
-      });
-      const up = listen('pointerup', (e) => {
-        if (e.isPrimary !== false) handlers.onUp?.(...localPoint(e), e);
-      });
-      const click = listen('click', (e) => {
-        const pt = downType || ('pointerType' in e ? (e as PointerEvent).pointerType : '');
-        downType = '';
-        if (dragSuppress) {
-          dragSuppress = false;
-          return;
-        }
-        if (zoomSuppress) {
-          zoomSuppress = false;
-          return;
-        }
-        handlers.onClick(...localPoint(e), e, pt);
-      });
-      const move = listen('pointermove', (e) => {
-        if (e.isPrimary === false) return;
-        handlers.onMove(...localPoint(e), e);
-      });
-      const leave = listen('pointerleave', (e) => handlers.onLeave(e));
-      const cancel = listen('pointercancel', (e) => {
-        downType = '';
-        dragSuppress = false;
-        handlers.onUp?.(0, 0, e);
-        handlers.onLeave(e);
-      });
+          if (handlers.onDown?.(...localPoint(e), e) === true && typeof e.pointerId === 'number') {
+            try {
+              el.setPointerCapture?.(e.pointerId);
+              capturedId = e.pointerId;
+            } catch {
+              // Synthetic or detached pointers can reject capture.
+            }
+          }
+        }),
+        listen('pointerup', (e) => {
+          if (e.isPrimary !== false) {
+            releaseCapture();
+            handlers.onUp?.(...localPoint(e), e);
+          }
+        }),
+        listen('click', (e) => {
+          const pt = downType || ('pointerType' in e ? (e as PointerEvent).pointerType : '');
+          downType = '';
+          if (zoomSuppress) {
+            zoomSuppress = false;
+            return;
+          }
+          handlers.onClick(...localPoint(e), e, pt);
+        }),
+        listen('pointermove', (e) => {
+          if (e.isPrimary !== false) handlers.onMove(...localPoint(e), e);
+        }),
+        listen('pointerleave', (e) => handlers.onLeave(e)),
+        listen('pointercancel', (e) => {
+          downType = '';
+          releaseCapture();
+          handlers.onUp?.(0, 0, e);
+          handlers.onLeave(e);
+        }),
+        listen('lostpointercapture', (e) => {
+          if (capturedId !== null && e.pointerId === capturedId) {
+            capturedId = null;
+            handlers.onUp?.(0, 0, e);
+          }
+        }),
+      ];
       return () => {
-        down();
-        up();
-        click();
-        move();
-        leave();
-        cancel();
+        releaseCapture();
+        for (const s of stops) s();
       };
     },
     setOutsideDismiss(callback) {

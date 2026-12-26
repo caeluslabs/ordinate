@@ -131,57 +131,32 @@ function initKey(init: InitOptions | undefined): string {
     : '';
 }
 
+const CHART_EVENTS = [
+  ['click', 'onClick'],
+  ['drilldown', 'onDrilldown'],
+  ['pointerenter', 'onPointerEnter'],
+  ['pointerleave', 'onPointerLeave'],
+  ['rendered', 'onRendered'],
+  ['resize', 'onResize'],
+  ['brush', 'onBrush'],
+  ['zoom', 'onZoom'],
+  ['error', 'onError'],
+] as const;
+
 function OrdinateChartInner<Row = never, A extends string = string, I extends string = string>(
   props: OrdinateChartProps<Row, A, I>,
   forwardedRef: ForwardedRef<OrdinateChartRef<Row, A, I>>,
 ): ReactElement {
-  const {
-    options,
-    init,
-    chartClass,
-    className,
-    style,
-    id,
-    ssrSvg,
-    onClick,
-    onDrilldown,
-    onPointerEnter,
-    onPointerLeave,
-    onRendered,
-    onResize,
-    onBrush,
-    onZoom,
-    onError,
-    onReady,
-  } = props;
+  const { options, init, chartClass, className, style, id, ssrSvg } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ChartContract<Row, A, I> | null>(null);
-  const optionsRef = useRef(options);
-  const initRef = useRef(init);
+  const propsRef = useRef(props);
   const lastOptionsRef = useRef<ChartOptions<Row, A, I> | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    optionsRef.current = options;
-    initRef.current = init;
-  });
-
-  const handlers = {
-    onClick,
-    onDrilldown,
-    onPointerEnter,
-    onPointerLeave,
-    onRendered,
-    onResize,
-    onBrush,
-    onZoom,
-    onError,
-    onReady,
-  };
-  const handlersRef = useRef(handlers);
-  useEffect(() => {
-    handlersRef.current = handlers;
+    propsRef.current = props;
   });
   // Adding or dropping a placeholder later must never reparent the live surface.
   const [hasPlaceholder] = useState(Boolean(ssrSvg));
@@ -192,22 +167,17 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     const el = containerRef.current;
     if (!el) return;
 
-    const instance = createChart(chartClass, el, optionsRef.current, initRef.current);
+    const { options: curOpts, init: curInit } = propsRef.current;
+    const instance = createChart(chartClass, el, curOpts, curInit);
     chartRef.current = instance;
-    lastOptionsRef.current = optionsRef.current;
+    lastOptionsRef.current = curOpts;
     setHydrated(true);
 
-    const unsubs: Unsubscribe[] = [
-      instance.on('click', (e) => handlersRef.current.onClick?.(e)),
-      instance.on('drilldown', (e) => handlersRef.current.onDrilldown?.(e)),
-      instance.on('pointerenter', (e) => handlersRef.current.onPointerEnter?.(e)),
-      instance.on('pointerleave', (e) => handlersRef.current.onPointerLeave?.(e)),
-      instance.on('rendered', (e) => handlersRef.current.onRendered?.(e)),
-      instance.on('resize', (e) => handlersRef.current.onResize?.(e)),
-      instance.on('brush', (e) => handlersRef.current.onBrush?.(e)),
-      instance.on('zoom', (e) => handlersRef.current.onZoom?.(e)),
-      instance.on('error', (e) => handlersRef.current.onError?.(e)),
-    ];
+    const unsubs: Unsubscribe[] = CHART_EVENTS.map(([ev, prop]) =>
+      instance.on(ev as 'click', (e) =>
+        (propsRef.current[prop] as ((v: unknown) => void) | undefined)?.(e),
+      ),
+    );
     const cleanup = () => {
       for (const unsub of unsubs) unsub();
       instance.dispose();
@@ -215,7 +185,7 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
       lastOptionsRef.current = null;
     };
     try {
-      handlersRef.current.onReady?.(instance);
+      propsRef.current.onReady?.(instance);
     } catch (error) {
       cleanup();
       throw error;
@@ -229,36 +199,31 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
     chartRef.current.replace(options);
   }, [options]);
 
-  useImperativeHandle(
-    forwardedRef,
-    (): OrdinateChartRef<Row, A, I> => ({
+  useImperativeHandle(forwardedRef, (): OrdinateChartRef<Row, A, I> => {
+    const req = () => requireChart(chartRef.current);
+    return {
       get chart() {
         return chartRef.current;
       },
-      update: (patch) => requireChart(chartRef.current).update(patch),
-      replace: (next) => requireChart(chartRef.current).replace(next),
-      getOption: () => requireChart(chartRef.current).getOption(),
-      resize: () => requireChart(chartRef.current).resize(),
-      setZoom: (ranges) => requireChart(chartRef.current).setZoom(ranges),
-      resetZoom: () => requireChart(chartRef.current).resetZoom(),
-      drillTo: (path, seriesId) => requireChart(chartRef.current).drillTo(path, seriesId),
-      drillUp: (seriesId) => requireChart(chartRef.current).drillUp(seriesId),
+      update: (patch) => req().update(patch),
+      replace: (next) => req().replace(next),
+      getOption: () => req().getOption(),
+      resize: () => req().resize(),
+      setZoom: (ranges) => req().setZoom(ranges),
+      resetZoom: () => req().resetZoom(),
+      drillTo: (path, seriesId) => req().drillTo(path, seriesId),
+      drillUp: (seriesId) => req().drillUp(seriesId),
       append: (...args: unknown[]) => {
-        const c = requireChart(chartRef.current);
+        const c = req();
         return args.length >= 2
           ? c.append(args[0] as I, args[1] as StreamInput<NoInfer<Row>>)
           : c.append(args[0] as StreamInput<NoInfer<Row>>);
       },
-      flush: () => requireChart(chartRef.current).flush(),
+      flush: () => req().flush(),
       export: ((format: string, opts?: RasterExportOptions & SvgExportOptions) =>
-        requireChart(chartRef.current).export(format as 'svg', opts)) as OrdinateChartRef<
-        Row,
-        A,
-        I
-      >['export'],
-    }),
-    [],
-  );
+        req().export(format as 'svg', opts)) as OrdinateChartRef<Row, A, I>['export'],
+    };
+  }, []);
 
   if (!hasPlaceholder) {
     return createElement('div', { ref: containerRef, id, className, style });
@@ -294,22 +259,21 @@ export function useChart<Row = never, A extends string = string, I extends strin
   chartClass?: ChartConstructor,
 ): UseChartResult<Row, A, I> {
   const ref = useRef<HTMLDivElement | null>(null);
-  const optionsRef = useRef(options);
-  const initRef = useRef(init);
+  const latestRef = useRef({ options, init });
   const lastOptionsRef = useRef<ChartOptions<Row, A, I> | null>(null);
   const [chart, setChart] = useState<ChartContract<Row, A, I> | null>(null);
 
   useEffect(() => {
-    optionsRef.current = options;
-    initRef.current = init;
+    latestRef.current = { options, init };
   });
   const iKey = initKey(init);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const instance = createChart(chartClass, el, optionsRef.current, initRef.current);
-    lastOptionsRef.current = optionsRef.current;
+    const { options: curOpts, init: curInit } = latestRef.current;
+    const instance = createChart(chartClass, el, curOpts, curInit);
+    lastOptionsRef.current = curOpts;
     setChart(instance);
     return () => {
       instance.dispose();

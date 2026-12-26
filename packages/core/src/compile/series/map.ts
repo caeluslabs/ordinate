@@ -20,6 +20,12 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import {
+  pushColorScaleLegend,
+  rampColor as mapColor,
+  staticColorScaleAppearance,
+  staticColorScaleInit,
+} from './color-scale.js';
 import { isDarkBg, LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
 const DEFAULT_MAP_PALETTE = ['#dbeafe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1e40af'];
@@ -220,20 +226,6 @@ function ringCentroidAndBox(ring: readonly number[]) {
   };
 }
 
-function mapColor(
-  value: number | null,
-  min: number,
-  max: number,
-  colors: readonly string[],
-  missing: string,
-): string {
-  if (value === null || !isFiniteNum(value) || min > max) return missing;
-  if (min === max) return colors[colors.length - 1]!;
-  const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
-  const idx = Math.min(colors.length - 1, Math.floor(ratio * colors.length));
-  return colors[idx]!;
-}
-
 /** Modular Scene IR compiler for choropleth GeoJSON `map` series (`@caelushq/ordinate/geo`). */
 export const mapSeriesCompiler: SeriesCompiler = {
   type: 'map',
@@ -241,31 +233,8 @@ export const mapSeriesCompiler: SeriesCompiler = {
     traits: { hideChartLegend: true },
     extraKeys: EXTRA_KEYS,
     exclusiveMessage: 'Cannot mix map with other series',
-    normalizeAppearance(theme, palette) {
-      if (palette && palette.length < 2) {
-        invalidOption('Map needs at least two colors', 'palette');
-      }
-      if (isPlainObject(theme) && Array.isArray(theme['palette']) && theme['palette'].length < 2) {
-        invalidOption('Map needs at least two colors', 'theme.palette');
-      }
-      return { theme, palette };
-    },
-    initChart({ input, legend, tooltip }): MapChartState {
-      if (input['axes'] !== undefined) invalidOption('Map does not support axes', 'axes');
-      if (tooltip.trigger === 'axis') invalidOption('Map uses item tooltips', 'tooltip.trigger');
-      if (legend.position === 'left' || legend.position === 'right') {
-        invalidOption('Use top or bottom', 'legend.position');
-      }
-      const rawLeg = isPlainObject(input['legend']) ? input['legend'] : {};
-      if (rawLeg['interactive'] === true) {
-        invalidOption('Color scale is static', 'legend.interactive');
-      }
-      return {
-        legend:
-          legend.enabled !== false &&
-          ((rawLeg['position'] as 'top' | 'bottom' | undefined) ?? 'bottom'),
-      };
-    },
+    normalizeAppearance: /* @__PURE__ */ staticColorScaleAppearance('Map'),
+    initChart: /* @__PURE__ */ staticColorScaleInit('map', 'Map', false),
     parseSeries({ raw, path, chartState }) {
       const projection = raw['projection'];
       if (
@@ -461,35 +430,16 @@ export const mapSeriesCompiler: SeriesCompiler = {
     nodes.push(...labels);
 
     if (seriesIndex === 0 && keyHeight) {
-      const y = legend === 'top' ? plot.y + 11 : plot.y + plot.height - 10;
-      const center = plot.x + plot.width / 2;
-      const label = (text: string, x: number, anchor: 'middle' | 'end' | 'start' = 'middle') =>
-        nodes.push(middleTextNode(text, x, y, theme.mutedText, anchor));
-      if (minVal > maxVal) {
-        label('No data', center);
-      } else {
-        const ramp = minVal === maxVal ? [colors[colors.length - 1]!] : colors;
-        const lo = String(minVal);
-        const hi = minVal === maxVal ? '' : String(maxVal);
-        const width = (t: string) => measurer.measure(t, LABEL_FONT).width;
-        const space = plot.width - width(lo) - width(hi) - 16;
-        const step = Math.min(22, space / ramp.length);
-        if (step > 0) {
-          const start = center - (step * ramp.length + width(hi) - width(lo)) / 2;
-          label(lo, start - 6, 'end');
-          ramp.forEach((fill, i) =>
-            nodes.push({
-              kind: 'rect',
-              x: round(start + i * step),
-              y: round(y - 5),
-              width: round(step),
-              height: 10,
-              style: { fill },
-            }),
-          );
-          if (hi) label(hi, start + step * ramp.length + 6, 'start');
-        }
-      }
+      pushColorScaleLegend(
+        nodes,
+        plot,
+        legend === 'top' ? plot.y + 11 : plot.y + plot.height - 10,
+        minVal,
+        maxVal,
+        colors,
+        theme.mutedText,
+        measurer,
+      );
     }
 
     return {

@@ -27,7 +27,8 @@ function makeEnv(width = 480, height = 300) {
   let onDown: ((x: number, y: number) => boolean | void) | undefined;
   let onUp: ((x: number, y: number) => void) | undefined;
   let onMove: ((x: number, y: number) => void) | undefined;
-  let onLeave: (() => void) | undefined;
+  let onLeave: ((e?: Event) => void) | undefined;
+  let onClick: ((x: number, y: number) => void) | undefined;
   const cursor = vi.fn<(value: string) => void>();
   const setTooltip = vi.fn<(state: TooltipState | null) => void>();
   const adapter: GraphicsAdapter = {
@@ -52,7 +53,8 @@ function makeEnv(width = 480, height = 300) {
       onDown = (x, y) => handlers.onDown?.(x, y);
       onUp = (x, y) => handlers.onUp?.(x, y);
       onMove = (x, y) => handlers.onMove(x, y);
-      onLeave = () => handlers.onLeave();
+      onLeave = (e) => handlers.onLeave(e);
+      onClick = (x, y) => handlers.onClick(x, y);
       return () => {};
     },
   };
@@ -62,7 +64,8 @@ function makeEnv(width = 480, height = 300) {
     down: (x: number, y: number) => onDown?.(x, y),
     up: (x: number, y: number) => onUp?.(x, y),
     move: (x: number, y: number) => onMove?.(x, y),
-    leave: () => onLeave?.(),
+    leave: (e?: Event) => onLeave?.(e),
+    click: (x: number, y: number) => onClick?.(x, y),
     cursor,
     setTooltip,
   };
@@ -208,5 +211,91 @@ describe('sankey interactions', () => {
     env.move(rect.x + 80, rect.y + 80);
     await chart.flush();
     expect(nodeRect(env.getScene(), 0).x).toBeCloseTo(rect.x);
+  });
+
+  it('fires click on draggable nodes without movement, suppresses click after drag, survives pointerleave, and hovers reversed links', async () => {
+    const env = makeEnv();
+    const chart = new BuiltinChart(
+      '#c',
+      { type: 'sankey', data: sampleData, draggable: true },
+      undefined,
+      env.services,
+    );
+    await chart.flush();
+
+    const clicks: number[] = [];
+    chart.on('click', (e) => clicks.push(e.dataIndex));
+
+    const startRect = nodeRect(env.getScene(), 0);
+    const sx = startRect.x + startRect.width / 2;
+    const sy = startRect.y + startRect.height / 2;
+
+    // Stationary press + release + click fires click handler.
+    expect(env.down(sx, sy)).toBe(true);
+    env.up(sx, sy);
+    env.click(sx, sy);
+    expect(clicks).toEqual([0]);
+
+    // Real drag past target (x0 > x1) survives pointerleave and suppresses trailing click.
+    const midRect = nodeRect(env.getScene(), 2);
+    const dx = midRect.x + 120 - startRect.x;
+    expect(env.down(sx, sy)).toBe(true);
+    env.move(sx + dx / 2, sy);
+    env.leave({ type: 'pointerleave' } as Event);
+    env.move(sx + dx, sy);
+    env.up(sx + dx, sy);
+    env.click(sx + dx, sy);
+    await chart.flush();
+    expect(clicks).toEqual([0]);
+    chart.dispose();
+
+    // Reversed link (x0 > x1) on a 2-node Sankey stays hoverable after dragging source past target.
+    const revEnv = makeEnv();
+    const rev = new BuiltinChart(
+      '#r',
+      {
+        type: 'sankey',
+        draggable: true,
+        data: {
+          nodes: [
+            { id: 'a', name: 'Source A' },
+            { id: 'b', name: 'Target B' },
+          ],
+          links: [{ source: 'a', target: 'b', value: 10 }],
+        },
+      },
+      undefined,
+      revEnv.services,
+    );
+    await rev.flush();
+    const a0 = nodeRect(revEnv.getScene(), 0);
+    const b0 = nodeRect(revEnv.getScene(), 1);
+    const ax = a0.x + a0.width / 2;
+    const ay = a0.y + a0.height / 2;
+    const bx = b0.x + b0.width / 2;
+    const by = b0.y + b0.height / 2;
+    // Swap positions horizontally so source sits far right of target (x0 > x1).
+    revEnv.down(ax, ay);
+    revEnv.move(bx, ay);
+    revEnv.up(bx, ay);
+    await rev.flush();
+    revEnv.down(bx, by);
+    revEnv.move(ax, by);
+    revEnv.up(ax, by);
+    await rev.flush();
+
+    const revLink = linkPath(revEnv.getScene(), 0);
+    const m = /^M([-\d.e]+) [-\d.e]+C[-\d.e]+ [-\d.e]+ [-\d.e]+ [-\d.e]+ ([-\d.e]+) /.exec(
+      revLink.d,
+    )!;
+    expect(Number(m[1])).toBeGreaterThan(Number(m[2]));
+    const [lx, ly] = linkMidpoint(revLink.d);
+    revEnv.move(lx, ly);
+    await rev.flush();
+    expect(revEnv.setTooltip).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Source A → Target B' }),
+    );
+    expect(linkPath(revEnv.getScene(), 0).style?.opacity).toBe(0.72);
+    rev.dispose();
   });
 });

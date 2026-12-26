@@ -41,5 +41,14 @@ describe('bullet series', () => {
     expect(() =>
       normalizeOptions({ type: 'bullet', data: [{ name: 'A', value: 5, ranges: [] }] }),
     ).toThrow(/non-empty/);
+    expect(() =>
+      normalizeOptions({
+        type: 'bullet',
+        data: [
+          { name: 'A', value: 5, ranges: [10] },
+          { name: 'A', value: 8, ranges: [10] },
+        ],
+      }),
+    ).toThrow(expect.objectContaining({ path: 'data[1].name' }));
   });
 });

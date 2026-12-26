@@ -13,7 +13,8 @@ function makeEnv(width = 480, height = 300) {
   let onDown: ((x: number, y: number) => boolean | void) | undefined;
   let onUp: ((x: number, y: number) => void) | undefined;
   let onMove: ((x: number, y: number) => void) | undefined;
-  let onLeave: (() => void) | undefined;
+  let onLeave: ((e?: Event) => void) | undefined;
+  let onClick: ((x: number, y: number) => void) | undefined;
   const cursor = vi.fn<(value: string) => void>();
   const adapter: GraphicsAdapter = {
     measurer: createApproximateMeasurer(),
@@ -36,7 +37,8 @@ function makeEnv(width = 480, height = 300) {
       onDown = (x, y) => handlers.onDown?.(x, y);
       onUp = (x, y) => handlers.onUp?.(x, y);
       onMove = (x, y) => handlers.onMove(x, y);
-      onLeave = () => handlers.onLeave();
+      onLeave = (e) => handlers.onLeave(e);
+      onClick = (x, y) => handlers.onClick(x, y);
       return () => {};
     },
   };
@@ -46,7 +48,8 @@ function makeEnv(width = 480, height = 300) {
     down: (x: number, y: number) => onDown?.(x, y),
     up: (x: number, y: number) => onUp?.(x, y),
     move: (x: number, y: number) => onMove?.(x, y),
-    leave: () => onLeave?.(),
+    leave: (e?: Event) => onLeave?.(e),
+    click: (x: number, y: number) => onClick?.(x, y),
     cursor,
   };
 }
@@ -278,5 +281,103 @@ describe('data zoom slider', () => {
     await chart.flush();
     expect(sliderGroup(env.getScene())).toBeUndefined();
     chart.dispose();
+  });
+
+  it('keeps slider drag alive across multiple moves and pointerleave, switches sparkline when first series hidden, and supports OHLC close sparkline', async () => {
+    const env = makeEnv(480, 300);
+    const chart = new BuiltinChart(
+      '#c',
+      {
+        axes: { x: { type: 'linear' } },
+        zoom: { slider: true },
+        legend: { interactive: true },
+        series: [
+          {
+            id: 'a',
+            type: 'line',
+            data: [
+              [0, 1],
+              [50, 10],
+              [100, 2],
+            ],
+          },
+          {
+            id: 'b',
+            type: 'line',
+            data: [
+              [0, 5],
+              [50, 2],
+              [100, 9],
+            ],
+          },
+        ],
+      },
+      undefined,
+      env.services,
+    );
+    await chart.flush();
+    const initialSpark = sliderGroup(env.getScene())!.children.find(
+      (n): n is PathNode => n.kind === 'path',
+    )!.d;
+
+    // Multi-step drag + pointerleave event must NOT abort slider drag.
+    const track = trackRect(sliderGroup(env.getScene())!);
+    const cy = track.y + track.height / 2;
+    const events: ZoomEvent[] = [];
+    chart.on('zoom', (e) => events.push(e));
+    expect(env.down(track.x, cy)).toBe(true);
+    env.move(track.x + track.width * 0.15, cy);
+    env.leave({ type: 'pointerleave' } as Event);
+    env.move(track.x + track.width * 0.4, cy);
+    env.up(track.x + track.width * 0.4, cy);
+    await chart.flush();
+    expect(events.at(-1)!.ranges['x']![0]).toBeCloseTo(40, 0);
+
+    // Hide first series via legend click -> sparkline switches to series 'b'.
+    const legendGroup = env
+      .getScene()
+      .root.children.find((n): n is GroupNode => n.kind === 'group' && n.id === 'legend')!;
+    const firstSwatch = legendGroup.children[0] as GroupNode;
+    const swatchRect = firstSwatch.children[0] as RectNode;
+    const lx = swatchRect.x + swatchRect.width / 2;
+    const ly = swatchRect.y + swatchRect.height / 2;
+    env.down(lx, ly);
+    env.up(lx, ly);
+    env.click(lx, ly);
+    await chart.flush();
+    const nextSpark = sliderGroup(env.getScene())!.children.find(
+      (n): n is PathNode => n.kind === 'path',
+    )!.d;
+    expect(nextSpark).not.toBe(initialSpark);
+    chart.dispose();
+
+    // Candlestick uses encode.close for its overview sparkline (no encode.y needed).
+    const candleEnv = makeEnv(480, 300);
+    const candle = new BuiltinChart(
+      '#d',
+      {
+        data: [
+          { t: 0, o: 10, h: 15, l: 8, c: 12 },
+          { t: 5, o: 12, h: 20, l: 11, c: 18 },
+          { t: 10, o: 18, h: 19, l: 9, c: 10 },
+        ],
+        axes: { x: { type: 'linear' } },
+        zoom: { slider: true },
+        series: [
+          {
+            type: 'candlestick',
+            encode: { x: 't', open: 'o', high: 'h', low: 'l', close: 'c' },
+          },
+        ],
+      },
+      undefined,
+      candleEnv.services,
+    );
+    await candle.flush();
+    expect(
+      sliderGroup(candleEnv.getScene())!.children.filter((n): n is PathNode => n.kind === 'path')
+        .length,
+    ).toBe(3);
+    candle.dispose();
   });
 });

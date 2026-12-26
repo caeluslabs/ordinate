@@ -18,6 +18,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { styleColor } from './style-color.js';
 import { checkBarPieStyle, pushGroupLegend } from './helpers.js';
 import { namedValueNormalizer } from './named-value.js';
 
@@ -49,7 +50,7 @@ export const waffleSeriesCompiler: SeriesCompiler = {
   normalizer: /* @__PURE__ */ namedValueNormalizer('waffle', {
     extraKeys: /* @__PURE__ */ words('color style encode rows columns'),
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      gap: (v, p) => checkNumber(v, p, 0),
+      gap: vNum0,
       borderRadius: vNum0,
       emptyColor: checkColor,
     }),
@@ -116,16 +117,7 @@ export const waffleSeriesCompiler: SeriesCompiler = {
     const resolved = resolveStyleColors(userStyle, theme, `series[${idx}].style`);
     const rawGap = userStyle.gap ?? 3;
     const radius = userStyle.borderRadius ?? 3;
-    const emptyColor =
-      userStyle.emptyColor !== undefined
-        ? (resolveStyleColors(
-            { fill: userStyle.emptyColor },
-            theme,
-            `series[${idx}].style.emptyColor`,
-          ).fill ??
-          theme.tokens['border'] ??
-          '#e2e8f0')
-        : (theme.tokens['border'] ?? '#e2e8f0');
+    const emptyColor = styleColor(ctx, 'emptyColor', theme.tokens['border'] ?? '#e2e8f0');
 
     const showLegend = table.rows.length > 1 && ctx.showLegend !== false;
     const legendH = showLegend ? 26 : 0;

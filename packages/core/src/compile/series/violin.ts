@@ -9,7 +9,6 @@ import {
   checkLabelCount,
   checkPositive,
   joinPath,
-  words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
@@ -21,6 +20,7 @@ import {
   type SeriesCompiler,
 } from '../series-compiler.js';
 import { bandNormalizer, bandSlot } from './bands.js';
+import { styleColor } from './style-color.js';
 import { cartesianCompiler, cartesianCompose } from './helpers.js';
 import { gaussianKde, quantiles, sortedFinite } from './kde.js';
 
@@ -123,14 +123,7 @@ export const violinSeriesCompiler: SeriesCompiler = {
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
     const opacity = userStyle.opacity ?? 0.42;
     const showBox = userStyle.showBox !== false;
-    const medianFill =
-      userStyle.medianColor !== undefined
-        ? (resolveStyleColors(
-            { fill: userStyle.medianColor },
-            theme,
-            `series[${seriesIndex}].style.medianColor`,
-          ).fill ?? theme.background)
-        : theme.background;
+    const medianFill = styleColor(ctx, 'medianColor', theme.background);
     const ink = theme.tokens['text'] ?? '#0f172a';
     const halfW = Math.max(4, thickness * 0.44);
     const boxHalf = Math.min(halfW * 0.45, (userStyle.boxWidth ?? 7) / 2);
@@ -238,6 +231,3 @@ export const violinSeriesCompiler: SeriesCompiler = {
     return { nodes, anchors, meta: { seriesId: s.id, type: 'violin', states } };
   }),
 };
-
-// Keep `words` tree-shake friendly and avoid unused import lint if refactored.
-void words;

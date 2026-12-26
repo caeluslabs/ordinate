@@ -72,8 +72,11 @@ const EASINGS: readonly Easing[] = /* @__PURE__ */ words(
 const SERIES_EXTRA_KEYS = /* @__PURE__ */ words(
   'axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle projection year layout bandwidth dimensions radius rows columns offset levels',
 );
-const SERIES_KEYS = /* @__PURE__ */ words(
-  'id name type data dataKey states dataLabels drilldown draggable axis encode color style orientation stack stackMode smooth step area decimation innerRadius outerRadius bins min max startAngle endAngle projection year layout bandwidth dimensions radius rows columns offset levels',
+const SERIES_BASE_KEYS = /* @__PURE__ */ words(
+  'id name type data dataKey states dataLabels drilldown draggable',
+);
+const SERIES_KEYS = /* @__PURE__ */ (SERIES_BASE_KEYS as readonly string[]).concat(
+  SERIES_EXTRA_KEYS,
 );
 const COMMON_KEYS = /* @__PURE__ */ words(
   'title subtitle locale axes legend tooltip theme palette animation responsive aria zoom stream axisPointer brush interaction annotations labels radar',
@@ -586,22 +589,18 @@ export function normalizeOptionsCore(
     const id = explicitId ? (raw['id'] as string) : nextAnonId();
     const styleChecker = norm.checkStyle ?? checkGraphicStyle;
     const stateChecker = norm.checkStateStyle ?? styleChecker;
-    const opt = <T>(key: string, fn: (v: unknown, fp: string) => T) =>
-      raw[key] === undefined ? undefined : fn(raw[key], p(key));
+    const opt = <T>(key: string, fn: Validator<T>) =>
+      raw[key] === undefined ? undefined : fn(raw[key], p(key), raw);
 
     if (raw['dataLabels'] !== undefined && !['line', 'bar', 'pie', 'scatter'].includes(type))
       invalidOption('Data labels require bar, line, scatter or pie', p('dataLabels'));
     const dataLabels = opt('dataLabels', (v, fp) => normalizeDataLabels(v, fp, locale));
     if (raw['drilldown'] !== undefined && type !== 'treemap' && type !== 'sunburst')
       invalidOption('Drilldown requires treemap or sunburst', p('drilldown'));
-    const drilldown = opt('drilldown', (v, fp) =>
-      typeof v === 'boolean' ? v : invalidOption('Expected a boolean', fp),
-    );
+    const drilldown = opt('drilldown', vBool);
     if (raw['draggable'] !== undefined && type !== 'sankey')
       invalidOption('Draggable nodes require sankey', p('draggable'));
-    const draggable = opt('draggable', (v, fp) =>
-      typeof v === 'boolean' ? v : invalidOption('Expected a boolean', fp),
-    );
+    const draggable = opt('draggable', vBool);
     const explicitName = opt('name', checkString);
     const color = opt('color', checkColor);
     const style = opt('style', styleChecker) as BarStyle | undefined;

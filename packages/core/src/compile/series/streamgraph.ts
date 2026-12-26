@@ -21,6 +21,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
 import { contrastText, LABEL_FONT, middleTextNode, pushGroupLegend } from './helpers.js';
 
 const DATA_KEYS = /* @__PURE__ */ words('labels series');
@@ -67,15 +68,7 @@ export const streamgraphSeriesCompiler: SeriesCompiler = {
       curve: (v, p) => checkEnum(v, CURVES, 'streamgraph curve', p),
     }),
     checkStateStyle: checkGraphicStyle,
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'streamgraph')) {
-        if (input['axes'] !== undefined) invalidOption('streamgraph does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('streamgraph uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('streamgraph', 'streamgraph'),
     parseSource({ raw, path }) {
       const dp = joinPath(path, 'data');
       const obj = checkObj(raw['data'], DATA_KEYS, 'streamgraph data field', dp);

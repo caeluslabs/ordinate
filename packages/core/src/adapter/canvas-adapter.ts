@@ -174,7 +174,7 @@ export function paint(
         ctx.rotate(rot);
         x = y = 0;
       }
-      ctx.fillText(node.text, x, y);
+      if (filled || !stroked) ctx.fillText(node.text, x, y);
       if (stroked) ctx.strokeText(node.text, x, y);
       if (rot) ctx.restore();
     } else {

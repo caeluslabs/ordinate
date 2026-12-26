@@ -23,6 +23,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
+import { styleColor } from './style-color.js';
 import { LABEL_FONT, middleTextNode, pushGroupLegend, TAU, truncateLabel } from './helpers.js';
 
 const NETWORK_DATA_KEYS = /* @__PURE__ */ words('nodes links');
@@ -192,17 +194,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
         return row ? String(row.value || row.degree) : '—';
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'network')) {
-        if (input['axes'] !== undefined) {
-          invalidOption('Network graph does not support axes', 'axes');
-        }
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Network graph uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('network', 'Network graph'),
     parseSource({ raw, path }) {
       const layout =
         raw['layout'] === undefined
@@ -250,16 +242,7 @@ export const networkSeriesCompiler: SeriesCompiler = {
     const layout = s.spec.type === 'network' && s.spec.layout === 'circular' ? 'circular' : 'force';
     const userStyle = (s.style ?? {}) as NetworkStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const linkColor =
-      userStyle.linkColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.linkColor },
-            theme,
-            `series[${seriesIndex}].style.linkColor`,
-          ).stroke ??
-          theme.tokens['border'] ??
-          '#cbd5e1')
-        : (theme.tokens['border'] ?? '#cbd5e1');
+    const linkColor = styleColor(ctx, 'linkColor', theme.tokens['border'] ?? '#cbd5e1');
     const linkWidth = userStyle.linkWidth ?? 1.5;
 
     const colorMap = new Map<string, string>();

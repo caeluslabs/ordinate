@@ -5,7 +5,6 @@ import {
   checkArray,
   checkColor,
   checkGraphicStyle,
-  checkNumber,
   checkObj,
   checkPositive,
   checkString,
@@ -23,6 +22,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart, parseTimestampMs } from './exclusive.js';
+import { styleColor } from './style-color.js';
 import {
   formatUtcMonthDay,
   LABEL_FONT,
@@ -41,20 +42,7 @@ interface TimelineRow extends Record<string, unknown> {
   readonly group?: string;
 }
 
-function parseMs(input: unknown, path: string): number {
-  if (input instanceof Date) {
-    const ms = input.getTime();
-    if (!Number.isFinite(ms)) invalidOption('Invalid Date', path);
-    return ms;
-  }
-  if (typeof input === 'number') return checkNumber(input, path);
-  if (typeof input === 'string') {
-    const ms = Date.parse(input);
-    if (!Number.isFinite(ms)) invalidOption('Invalid date string', path);
-    return ms;
-  }
-  invalidOption('Expected date string, timestamp, or Date', path);
-}
+const parseMs = parseTimestampMs;
 
 const fmtDate = formatUtcMonthDay;
 
@@ -78,15 +66,7 @@ export const timelineSeriesCompiler: SeriesCompiler = {
         return row ? fmtDate(row.ms) : '—';
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'timeline')) {
-        if (input['axes'] !== undefined)
-          invalidOption('Timeline chart does not support axes', 'axes');
-        if (tooltip.trigger === 'axis')
-          invalidOption('Timeline chart uses item tooltips', 'tooltip.trigger');
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('timeline', 'Timeline chart'),
     parseSource({ raw, path }) {
       const dataPath = joinPath(path, 'data');
       const arr = checkArray(raw['data'], dataPath);
@@ -157,16 +137,7 @@ export const timelineSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly TimelineRow[];
     const userStyle = (s.style ?? {}) as TimelineStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const lineColor =
-      userStyle.lineColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.lineColor },
-            theme,
-            `series[${seriesIndex}].style.lineColor`,
-          ).stroke ??
-          theme.tokens['border'] ??
-          '#cbd5e1')
-        : (theme.tokens['border'] ?? '#cbd5e1');
+    const lineColor = styleColor(ctx, 'lineColor', theme.tokens['border'] ?? '#cbd5e1');
     const dotR = userStyle.dotRadius ?? 6.5;
 
     const groupColors = new Map<string, string>();

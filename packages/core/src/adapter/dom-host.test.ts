@@ -259,6 +259,48 @@ describe('createBrowserHost', () => {
     expect(onClick).toHaveBeenCalledTimes(4);
   });
 
+  it('captures pointer when onDown returns true, releases on up/lostpointercapture, and does not swallow clicks', () => {
+    const el = makeFakeElement('div', { left: 0, top: 0, width: 300, height: 200 });
+    const captured = new Set<number>();
+    const setPointerCapture = vi.fn((id: number) => captured.add(id));
+    const hasPointerCapture = vi.fn((id: number) => captured.has(id));
+    const releasePointerCapture = vi.fn((id: number) => captured.delete(id));
+    Object.assign(el, { setPointerCapture, hasPointerCapture, releasePointerCapture });
+
+    const host = createBrowserHost(el as unknown as HTMLElement);
+    const onDown = vi.fn(() => true);
+    const onUp = vi.fn();
+    const onClick = vi.fn();
+    host.bindPointer({ onDown, onUp, onClick, onMove: vi.fn(), onLeave: vi.fn() });
+
+    el.dispatch('pointerdown', {
+      clientX: 10,
+      clientY: 10,
+      pointerId: 7,
+      isPrimary: true,
+      pointerType: 'mouse',
+    });
+    expect(setPointerCapture).toHaveBeenCalledWith(7);
+    el.dispatch('pointerup', { clientX: 10, clientY: 10, pointerId: 7, isPrimary: true });
+    expect(releasePointerCapture).toHaveBeenCalledWith(7);
+    expect(onUp).toHaveBeenCalledTimes(1);
+    // Click is delegated to Chart (not unconditionally swallowed by dom-host).
+    el.dispatch('click', { clientX: 10, clientY: 10, pointerType: 'mouse' });
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    // lostpointercapture also triggers onUp cleanup.
+    el.dispatch('pointerdown', {
+      clientX: 20,
+      clientY: 20,
+      pointerId: 9,
+      isPrimary: true,
+      pointerType: 'mouse',
+    });
+    expect(setPointerCapture).toHaveBeenCalledWith(9);
+    el.dispatch('lostpointercapture', { pointerId: 9 });
+    expect(onUp).toHaveBeenCalledTimes(2);
+  });
+
   it('renders XSS-safe tooltips via textContent, restores inline cursor/position, and handles rAF/reducedMotion', () => {
     const cancelAnimationFrame = vi.fn();
     let rafId = 0;

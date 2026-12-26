@@ -1,13 +1,13 @@
 import type { CalendarStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
-import { isPlainObject } from '../../normalize/option-object.js';
 import {
   checkArray,
   checkNumber,
   checkObj,
   isFiniteNum,
   joinPath,
+  vNum0,
   words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
@@ -19,11 +19,16 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
-import { checkBarPieStyle, isDarkBg, LABEL_FONT, middleTextNode } from './helpers.js';
+import {
+  pushColorScaleLegend,
+  rampColor,
+  staticColorScaleAppearance,
+  staticColorScaleInit,
+} from './color-scale.js';
+import { checkBarPieStyle, isDarkBg, middleTextNode, UTC_MONTHS } from './helpers.js';
 
 const DEFAULT_CALENDAR_PALETTE = ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
 const DARK_CALENDAR_PALETTE = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -89,20 +94,6 @@ function parseCalendarData(input: unknown, path: string) {
   return { rows, rawData };
 }
 
-function rampColor(
-  value: number | null,
-  min: number,
-  max: number,
-  colors: readonly string[],
-  missing: string,
-): string {
-  if (value === null || !isFiniteNum(value) || min > max) return missing;
-  if (min === max) return colors[colors.length - 1]!;
-  const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
-  const idx = Math.min(colors.length - 1, Math.floor(ratio * colors.length));
-  return colors[idx]!;
-}
-
 /** Registered Scene IR compiler for UTC week-by-weekday `calendar` heatmap grids. */
 export const calendarSeriesCompiler: SeriesCompiler = {
   type: 'calendar',
@@ -111,40 +102,12 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style year'),
     exclusiveMessage: 'Cannot mix calendar with other series',
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      cellGap: (v, p) => checkNumber(v, p, 0),
-      borderRadius: (v, p) => checkNumber(v, p, 0),
+      cellGap: vNum0,
+      borderRadius: vNum0,
     }),
     checkStateStyle: checkBarPieStyle,
-    normalizeAppearance(theme, palette) {
-      if (palette && palette.length < 2) {
-        invalidOption('Calendar needs at least two colors', 'palette');
-      }
-      if (isPlainObject(theme) && Array.isArray(theme['palette']) && theme['palette'].length < 2) {
-        invalidOption('Calendar needs at least two colors', 'theme.palette');
-      }
-      return { theme, palette };
-    },
-    initChart({ input, legend, tooltip, types }): CalendarChartState {
-      if (types?.every((t) => t === 'calendar')) {
-        if (input['axes'] !== undefined) invalidOption('Calendar does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Calendar uses item tooltips', 'tooltip.trigger');
-        }
-        if (legend.position === 'left' || legend.position === 'right') {
-          invalidOption('Use top or bottom', 'legend.position');
-        }
-        const rawLeg = isPlainObject(input['legend']) ? input['legend'] : {};
-        if (rawLeg['interactive'] === true) {
-          invalidOption('Color scale is static', 'legend.interactive');
-        }
-        return {
-          legend:
-            legend.enabled !== false &&
-            ((rawLeg['position'] as 'top' | 'bottom' | undefined) ?? 'bottom'),
-        };
-      }
-      return { legend: false };
-    },
+    normalizeAppearance: /* @__PURE__ */ staticColorScaleAppearance('Calendar'),
+    initChart: /* @__PURE__ */ staticColorScaleInit('calendar', 'Calendar'),
     parseSeries({ raw, path, chartState }) {
       let year: number | undefined;
       if (raw['year'] !== undefined) {
@@ -260,7 +223,7 @@ export const calendarSeriesCompiler: SeriesCompiler = {
       const mx = gridX + weekIdx * step;
       if (mx - lastMonthX >= 26 && mx + 20 <= gridX + gridW + 12) {
         nodes.push(
-          middleTextNode(MONTHS[dt.getUTCMonth()]!, mx, gridY - 9, theme.mutedText, 'start'),
+          middleTextNode(UTC_MONTHS[dt.getUTCMonth()]!, mx, gridY - 9, theme.mutedText, 'start'),
         );
         lastMonthX = mx;
       }
@@ -311,34 +274,16 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     }
 
     if (seriesIndex === 0 && keyH) {
-      const ly = legend === 'top' ? plot.y + 9 : gridY + gridH + 14;
-      const center = plot.x + plot.width / 2;
-      const label = (t: string, x: number, anchor: 'middle' | 'end' | 'start' = 'middle') =>
-        nodes.push(middleTextNode(t, x, ly, theme.mutedText, anchor));
-      if (minVal > maxVal) {
-        label('No data', center);
-      } else {
-        const ramp = minVal === maxVal ? [colors[colors.length - 1]!] : colors;
-        const lo = String(minVal);
-        const hi = minVal === maxVal ? '' : String(maxVal);
-        const w = (t: string) => measurer.measure(t, LABEL_FONT).width;
-        const sw = Math.min(22, (plot.width - w(lo) - w(hi) - 16) / ramp.length);
-        if (sw > 0) {
-          const sx = center - (sw * ramp.length + w(hi) - w(lo)) / 2;
-          label(lo, sx - 6, 'end');
-          ramp.forEach((fill, i) =>
-            nodes.push({
-              kind: 'rect',
-              x: round(sx + i * sw),
-              y: round(ly - 5),
-              width: round(sw),
-              height: 10,
-              style: { fill },
-            }),
-          );
-          if (hi) label(hi, sx + sw * ramp.length + 6, 'start');
-        }
-      }
+      pushColorScaleLegend(
+        nodes,
+        plot,
+        legend === 'top' ? plot.y + 9 : gridY + gridH + 14,
+        minVal,
+        maxVal,
+        colors,
+        theme.mutedText,
+        measurer,
+      );
     }
 
     return {

@@ -1,67 +1,16 @@
 // DOM-free SSR entry for `@caelushq/ordinate/server` (Amendment A10).
 import type {
-  BoxplotSummary,
-  BulletItem,
-  CalendarDatum,
-  CandlestickDatum,
-  ChordData,
-  DumbbellDatum,
-  ErrorBarDatum,
-  GanttTask,
-  MapData,
-  MarimekkoColumn,
-  NetworkData,
-  ParallelDatum,
-  StreamgraphData,
-  TimelineEvent,
-  VennSet,
   ChartOptions,
   FullOptions,
-  HierarchyNode,
-  SankeyData,
-  GaugeData,
-  NumericData,
   OrdinateError as OrdinateErrorContract,
-  PieData,
-  PointData,
-  RangePointData,
   ServerRenderOptions,
   ServerScene,
   ServerTextMeasurer,
   ShorthandOptions,
-  WaterfallItem,
   defineOptions as defineOptionsContract,
   token as tokenContract,
 } from '../api/ordinate-api.js';
-
-type InferData<Row> = {
-  data?:
-    | readonly Row[]
-    | NumericData
-    | PointData
-    | PieData
-    | RangePointData
-    | readonly CandlestickDatum[]
-    | readonly WaterfallItem[]
-    | readonly (readonly number[])[]
-    | readonly BoxplotSummary[]
-    | readonly BulletItem[]
-    | readonly CalendarDatum[]
-    | readonly GanttTask[]
-    | readonly ErrorBarDatum[]
-    | readonly DumbbellDatum[]
-    | readonly ParallelDatum[]
-    | NetworkData
-    | ChordData
-    | readonly TimelineEvent[]
-    | StreamgraphData
-    | readonly MarimekkoColumn[]
-    | readonly VennSet[]
-    | HierarchyNode
-    | SankeyData
-    | GaugeData
-    | MapData;
-};
+import type { InferData } from '../chart/define-options.js';
 import { defineOptions as internalDefineOptions } from '../chart/define-options.js';
 import { compileSceneCore } from '../compile/compile-scene-core.js';
 import { validateCanonicalTokens, type SeriesCompiler } from '../compile/series-compiler.js';

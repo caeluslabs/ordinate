@@ -144,5 +144,8 @@ describe('applyChartPatch', () => {
         ],
       }),
     ).toThrow(OrdinateError);
+    expect(() =>
+      applyChartPatch(canonical, { series: [{ id: 'a', remove: 'yes' as never }] }),
+    ).toThrow(expect.objectContaining({ code: 'invalid-option', path: 'series[0].remove' }));
   });
 });

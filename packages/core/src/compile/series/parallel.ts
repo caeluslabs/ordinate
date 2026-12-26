@@ -23,6 +23,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
+import { styleColor } from './style-color.js';
 import { LABEL_FONT, middleTextNode, pushGroupLegend, truncateLabel } from './helpers.js';
 
 const PARALLEL_DIM_KEYS = /* @__PURE__ */ words('key name min max');
@@ -114,17 +116,7 @@ export const parallelSeriesCompiler: SeriesCompiler = {
         return row.group ? `${row.group} (${summary})` : summary;
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'parallel')) {
-        if (input['axes'] !== undefined) {
-          invalidOption('Parallel coordinates do not support axes', 'axes');
-        }
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Parallel coordinates use item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('parallel', 'Parallel coordinates', true),
     parseSource({ raw, path }) {
       const dims = parseDimensions(raw['dimensions'], joinPath(path, 'dimensions'));
       const dataPath = joinPath(path, 'data');
@@ -190,16 +182,7 @@ export const parallelSeriesCompiler: SeriesCompiler = {
     const dims = rows[0]!.dims;
     const userStyle = (s.style ?? {}) as ParallelStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const axisColor =
-      userStyle.axisColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.axisColor },
-            theme,
-            `series[${seriesIndex}].style.axisColor`,
-          ).stroke ??
-          theme.tokens['border'] ??
-          '#94a3b8')
-        : (theme.tokens['border'] ?? '#94a3b8');
+    const axisColor = styleColor(ctx, 'axisColor', theme.tokens['border'] ?? '#94a3b8');
     const lineWidth = userStyle.lineWidth ?? 1.75;
     const opacity = userStyle.opacity ?? 0.72;
 
@@ -284,7 +267,12 @@ export const parallelSeriesCompiler: SeriesCompiler = {
         id: `parallel-${i}`,
         d,
         hitPolygons: [hitRing],
-        style: { stroke, strokeWidth: lineWidth, opacity },
+        style: {
+          stroke,
+          strokeWidth: lineWidth,
+          opacity,
+          ...(resolved.lineDash && { lineDash: resolved.lineDash }),
+        },
         ref: nodeRef(i),
       });
       anchors.push({

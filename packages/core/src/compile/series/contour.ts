@@ -2,7 +2,6 @@ import type { ContourStyle } from '../../api/ordinate-api.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import type { SeriesSpec } from '../../model/from-series.js';
 import {
-  checkColor,
   checkGraphicStyle,
   checkNumber,
   checkPositive,
@@ -11,12 +10,8 @@ import {
   graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
-import {
-  resolveStyleColors,
-  round,
-  type DatumAnchor,
-  type SeriesCompiler,
-} from '../series-compiler.js';
+import { round, type DatumAnchor, type SeriesCompiler } from '../series-compiler.js';
+import { checkColorList, styleColorList } from './style-color.js';
 import { cartesianCompiler, cartesianCompose, isDarkBg } from './helpers.js';
 import { quantiles, silvermanBandwidth } from './kde.js';
 
@@ -146,12 +141,7 @@ export const contourSeriesCompiler: SeriesCompiler = {
     allowPoints: true,
     scatterPoints: true,
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      colorRange: (v, p) => {
-        if (!Array.isArray(v) || v.length < 2) {
-          invalidOption('colorRange requires at least 2 colors', p);
-        }
-        return v.map((c, i) => checkColor(c, `${p}[${i}]`));
-      },
+      colorRange: /* @__PURE__ */ checkColorList('colorRange requires at least 2 colors', 2),
       strokeWidth: checkPositive,
       showPoints: (v, p) => {
         if (typeof v !== 'boolean') invalidOption('Expected boolean', p);
@@ -191,7 +181,7 @@ export const contourSeriesCompiler: SeriesCompiler = {
     },
   },
   compile: /* @__PURE__ */ cartesianCompiler('contour', (ctx, spec, xBuilt, yBuilt) => {
-    const { series: s, seriesIndex: idx, table, states, theme, plot, nodeRef } = ctx;
+    const { series: s, table, states, theme, plot, nodeRef } = ctx;
     if (
       (xBuilt.kind !== 'linear' && xBuilt.kind !== 'log') ||
       (yBuilt.kind !== 'linear' && yBuilt.kind !== 'log') ||
@@ -216,24 +206,17 @@ export const contourSeriesCompiler: SeriesCompiler = {
     const sy = [...ptsY].sort((a, b) => a - b);
     const qx = quantiles(sx);
     const qy = quantiles(sy);
-    const bwX =
+    const axisBw = (
+      sorted: number[],
+      q: { q1: number; q3: number },
+      span: number,
+      dom: readonly [number, number],
+    ) =>
       spec.bandwidth !== undefined
-        ? Math.max(
-            4,
-            spec.bandwidth *
-              (plot.width /
-                Math.max(1e-6, Math.abs(xBuilt.scale.domain[1] - xBuilt.scale.domain[0]))),
-          )
-        : silvermanBandwidth(sx, qx.q1, qx.q3);
-    const bwY =
-      spec.bandwidth !== undefined
-        ? Math.max(
-            4,
-            spec.bandwidth *
-              (plot.height /
-                Math.max(1e-6, Math.abs(yBuilt.scale.domain[1] - yBuilt.scale.domain[0]))),
-          )
-        : silvermanBandwidth(sy, qy.q1, qy.q3);
+        ? Math.max(4, spec.bandwidth * (span / Math.max(1e-6, Math.abs(dom[1] - dom[0]))))
+        : silvermanBandwidth(sorted, q.q1, q.q3);
+    const bwX = axisBw(sx, qx, plot.width, xBuilt.scale.domain);
+    const bwY = axisBw(sy, qy, plot.height, yBuilt.scale.domain);
 
     const gridN = 32,
       g1 = gridN + 1,
@@ -277,15 +260,11 @@ export const contourSeriesCompiler: SeriesCompiler = {
 
     const levels = spec.levels ?? 7;
     const userStyle = (s.style ?? {}) as ContourStyle;
-    const ramp = userStyle.colorRange?.length
-      ? userStyle.colorRange.map(
-          (c, i) =>
-            resolveStyleColors({ fill: c }, theme, `series[${idx}].style.colorRange[${i}]`).fill ??
-            c,
-        )
-      : isDarkBg(theme.background)
-        ? DARK_RAMP
-        : LIGHT_RAMP;
+    const ramp = styleColorList(
+      ctx,
+      'colorRange',
+      isDarkBg(theme.background) ? DARK_RAMP : LIGHT_RAMP,
+    );
     const pickColor = (l: number) =>
       ramp[
         Math.min(ramp.length - 1, Math.round((l / Math.max(1, levels - 1)) * (ramp.length - 1)))
@@ -308,10 +287,12 @@ export const contourSeriesCompiler: SeriesCompiler = {
         for (let gx = 0; gx < gridN; gx++) {
           const x0 = plot.x + gx * cellW;
           const x1 = x0 + cellW;
-          const v00 = vals[gy * (gridN + 1) + gx]!;
-          const v10 = vals[gy * (gridN + 1) + gx + 1]!;
-          const v11 = vals[(gy + 1) * (gridN + 1) + gx + 1]!;
-          const v01 = vals[(gy + 1) * (gridN + 1) + gx]!;
+          const r0 = gy * g1 + gx;
+          const r1 = r0 + g1;
+          const v00 = vals[r0]!;
+          const v10 = vals[r0 + 1]!;
+          const v11 = vals[r1 + 1]!;
+          const v01 = vals[r1]!;
           if (Math.max(v00, v10, v11, v01) < threshold) continue;
           const poly = clipCell(
             [

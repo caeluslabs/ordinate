@@ -19,6 +19,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
 import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
 const VENN_KEYS = /* @__PURE__ */ words('sets value label');
@@ -72,15 +73,7 @@ export const vennSeriesCompiler: SeriesCompiler = {
       strokeWidth: checkPositive,
     }),
     checkStateStyle: checkGraphicStyle,
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'venn')) {
-        if (input['axes'] !== undefined) invalidOption('venn does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('venn uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('venn', 'venn'),
     parseSource({ raw, path }) {
       const dp = joinPath(path, 'data');
       const arr = checkArray(raw['data'], dp);

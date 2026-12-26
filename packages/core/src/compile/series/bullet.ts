@@ -11,6 +11,7 @@ import {
   checkString,
   isFiniteNum,
   joinPath,
+  vNum0,
   words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
@@ -23,6 +24,8 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { exclusiveInitChart } from './exclusive.js';
+import { checkColorList, styleColor, styleColorList } from './style-color.js';
 import {
   checkBarPieStyle,
   isDarkBg,
@@ -45,12 +48,15 @@ type BulletRow = {
 function parseBulletData(input: unknown, path: string) {
   const arr = checkArray(input, path);
   if (!arr.length) invalidOption('Bullet chart requires at least one item', path);
+  const seen = new Set<string>();
   const rows: BulletRow[] = [];
   const rawData: { name: string; value: number; target?: number; ranges: readonly number[] }[] = [];
   for (let i = 0; i < arr.length; i++) {
     const p = `${path}[${i}]`;
     const item = checkObj(arr[i], BULLET_ITEM_KEYS, 'bullet item field', p);
     const name = checkString(item['name'], joinPath(p, 'name'));
+    if (seen.has(name)) invalidOption(`Duplicate bullet name '${name}'`, joinPath(p, 'name'));
+    seen.add(name);
     const value = checkNumber(item['value'], joinPath(p, 'value'), 0);
     const target =
       item['target'] === undefined
@@ -78,12 +84,8 @@ export const bulletSeriesCompiler: SeriesCompiler = {
       barWidth: checkPositive,
       targetColor: checkColor,
       targetWidth: checkPositive,
-      borderRadius: (v, p) => checkNumber(v, p, 0),
-      rangeColors: (v, p) => {
-        const arr = checkArray(v, p);
-        if (!arr.length) invalidOption('rangeColors must be non-empty', p);
-        return arr.map((c, i) => checkColor(c, `${p}[${i}]`));
-      },
+      borderRadius: vNum0,
+      rangeColors: /* @__PURE__ */ checkColorList('rangeColors must be non-empty'),
     }),
     checkStateStyle: checkBarPieStyle,
     traits: {
@@ -96,15 +98,7 @@ export const bulletSeriesCompiler: SeriesCompiler = {
         return row.target !== undefined ? `${val} (target ${format(row.target, fmt)})` : val;
       },
     },
-    initChart({ input, tooltip, types }) {
-      if (types?.every((t) => t === 'bullet')) {
-        if (input['axes'] !== undefined) invalidOption('Bullet does not support axes', 'axes');
-        if (tooltip.trigger === 'axis') {
-          invalidOption('Bullet uses item tooltips', 'tooltip.trigger');
-        }
-      }
-      return undefined;
-    },
+    initChart: /* @__PURE__ */ exclusiveInitChart('bullet', 'Bullet'),
     parseSeries({ raw, path }) {
       const orientation =
         raw['orientation'] === undefined
@@ -167,27 +161,13 @@ export const bulletSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly BulletRow[];
     const userStyle = (s.style ?? {}) as BulletStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
-    const targetColor =
-      userStyle.targetColor !== undefined
-        ? (resolveStyleColors(
-            { stroke: userStyle.targetColor },
-            theme,
-            `series[${seriesIndex}].style.targetColor`,
-          ).stroke ??
-          theme.tokens['text'] ??
-          '#0f172a')
-        : (theme.tokens['text'] ?? '#0f172a');
+    const textColor = theme.tokens['text'] ?? '#0f172a';
+    const targetColor = styleColor(ctx, 'targetColor', textColor);
     const targetWidth = userStyle.targetWidth ?? 2.5;
     const radius = userStyle.borderRadius ?? 2;
     const dark = isDarkBg(theme.background);
     const defaultRanges = dark ? DEFAULT_DARK_RANGES : DEFAULT_LIGHT_RANGES;
-    const rangePalette = userStyle.rangeColors?.length
-      ? userStyle.rangeColors.map(
-          (c, i) =>
-            resolveStyleColors({ fill: c }, theme, `series[${seriesIndex}].style.rangeColors[${i}]`)
-              .fill ?? c,
-        )
-      : defaultRanges;
+    const rangePalette = styleColorList(ctx, 'rangeColors', defaultRanges);
 
     let maxVal = 0;
     let minRowMax = Infinity;
@@ -202,210 +182,166 @@ export const bulletSeriesCompiler: SeriesCompiler = {
     const scaleMax = ticks.at(-1) ?? Math.max(1, maxVal);
     const tickLabels = ticks.map((t) => String(t));
 
+    const borderStyle = { stroke: theme.tokens['border'] ?? '#cbd5e1', strokeWidth: 1 };
+    const trackY = plot.y + 8;
+    let labelW = 0,
+      rightPad = 12,
+      rightLabels: string[] = [],
+      trackX = plot.x,
+      trackW: number,
+      trackH: number,
+      baseY = 0,
+      slot: number,
+      bandSize: number,
+      targetSize: number;
+
     if (horiz) {
       let maxLabelW = 0;
       let maxRightW = 0;
-      const rightLabels = perRow ? rows.map((row, i) => `${row.value} / ${rowMaxes[i]!}`) : [];
+      rightLabels = perRow ? rows.map((row, i) => `${row.value} / ${rowMaxes[i]!}`) : [];
       rows.forEach((row, i) => {
         maxLabelW = Math.max(maxLabelW, measurer.measure(row.name, LABEL_FONT).width);
         if (perRow) {
           maxRightW = Math.max(maxRightW, measurer.measure(rightLabels[i]!, LABEL_FONT).width);
         }
       });
-      const labelW = Math.min(Math.max(48, maxLabelW + 14), plot.width * 0.3);
-      const rightPad = perRow ? Math.min(Math.max(44, maxRightW + 14), plot.width * 0.25) : 12;
+      labelW = Math.min(Math.max(48, maxLabelW + 14), plot.width * 0.3);
+      rightPad = perRow ? Math.min(Math.max(44, maxRightW + 14), plot.width * 0.25) : 12;
       const axisH = perRow ? 4 : 22;
-      const trackX = plot.x + labelW;
-      const trackW = Math.max(1, plot.width - labelW - rightPad);
-      const trackH = Math.max(1, plot.height - axisH - 4);
-      const slot = trackH / rows.length;
-      const bandH = Math.max(10, Math.min(34, slot * 0.62));
-      const barH = Math.min(bandH, userStyle.barWidth ?? Math.max(6, bandH * 0.44));
-      const targetH = Math.min(slot * 0.82, bandH * 0.86);
-
-      if (!perRow) {
-        const toAxisX = (v: number) => round(trackX + (v / scaleMax) * trackW);
-        const axisY = round(plot.y + trackH + 1);
-        nodes.push({
-          kind: 'path',
-          d: `M ${round(trackX)} ${axisY} L ${round(trackX + trackW)} ${axisY}`,
-          style: { stroke: theme.tokens['border'] ?? '#cbd5e1', strokeWidth: 1 },
-        });
-        ticks.forEach((t, ti) => {
-          const tx = toAxisX(t);
-          nodes.push(
-            {
-              kind: 'path',
-              d: `M ${tx} ${axisY} L ${tx} ${axisY + 4}`,
-              style: { stroke: theme.tokens['border'] ?? '#cbd5e1', strokeWidth: 1 },
-            },
-            middleTextNode(tickLabels[ti]!, tx, axisY + 13, theme.mutedText, 'middle'),
-          );
-        });
-      }
-
-      rows.forEach((row, i) => {
-        const rowScale = perRow ? rowMaxes[i]! : scaleMax;
-        const toX = (v: number) => round(trackX + (v / rowScale) * trackW);
-        const cy = plot.y + (i + 0.5) * slot;
-        const nameText = truncateLabel(row.name, labelW - 10, LABEL_FONT, measurer);
-        nodes.push(
-          middleTextNode(nameText, trackX - 10, cy, theme.tokens['text'] ?? '#0f172a', 'end'),
-        );
-
-        // Paint qualitative ranges largest-to-smallest from 0 so inner bands stay on top.
-        for (let ri = row.ranges.length - 1; ri >= 0; ri--) {
-          const rw = Math.max(0, toX(row.ranges[ri]!) - trackX);
-          const colorIdx = Math.min(rangePalette.length - 1, ri);
-          nodes.push({
-            kind: 'rect',
-            x: round(trackX),
-            y: round(cy - bandH / 2),
-            width: round(rw),
-            height: round(bandH),
-            radius,
-            style: { fill: rangePalette[colorIdx]! },
-          });
-        }
-
-        const vw = Math.max(0, toX(row.value) - trackX);
-        const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
-        nodes.push({
-          kind: 'rect',
-          id: `bullet-${i}`,
-          x: round(trackX),
-          y: round(cy - barH / 2),
-          width: round(vw > 0 ? vw : 2),
-          height: round(barH),
-          radius,
-          style: { ...resolved, fill: rowFill, ...(vw === 0 && { opacity: 0 }) },
-          ref: nodeRef(i),
-        });
-
-        if (row.target !== undefined && isFiniteNum(row.target)) {
-          const tx = toX(row.target);
-          nodes.push({
-            kind: 'path',
-            d: `M ${tx} ${round(cy - targetH / 2)} L ${tx} ${round(cy + targetH / 2)}`,
-            style: { stroke: targetColor, strokeWidth: targetWidth },
-          });
-        }
-
-        if (perRow) {
-          nodes.push(
-            middleTextNode(
-              truncateLabel(rightLabels[i]!, Math.max(12, rightPad - 10), LABEL_FONT, measurer),
-              round(trackX + trackW + 10),
-              cy,
-              theme.mutedText,
-              'start',
-            ),
-          );
-        }
-
-        anchors.push({
-          seriesId: s.id,
-          dataIndex: i,
-          key: table.keyed ? table.keys[i]! : row.name,
-          x: round(trackX + vw),
-          y: round(cy),
-          color: rowFill,
-          kind: 'rect',
-          value: row.value,
-        });
-      });
+      trackX = plot.x + labelW;
+      trackW = Math.max(1, plot.width - labelW - rightPad);
+      trackH = Math.max(1, plot.height - axisH - 4);
+      slot = trackH / rows.length;
+      bandSize = Math.max(10, Math.min(34, slot * 0.62));
+      targetSize = Math.min(slot * 0.82, bandSize * 0.86);
     } else {
       let maxTickW = 0;
       for (const l of tickLabels) {
         maxTickW = Math.max(maxTickW, measurer.measure(l, LABEL_FONT).width);
       }
       const axisW = Math.min(Math.max(32, maxTickW + 10), plot.width * 0.2);
-      const labelH = 22;
-      const trackX = plot.x + axisW;
-      const trackW = Math.max(1, plot.width - axisW - 8);
-      const trackY = plot.y + 8;
-      const trackH = Math.max(1, plot.height - labelH - 12);
-      const baseY = trackY + trackH;
-      const slot = trackW / rows.length;
-      const bandW = Math.max(12, Math.min(48, slot * 0.56));
-      const barW = Math.min(bandW, userStyle.barWidth ?? Math.max(6, bandW * 0.44));
-      const targetW = Math.min(slot * 0.78, bandW * 0.86);
-      const toY = (v: number) => round(baseY - (v / scaleMax) * trackH);
+      trackX = plot.x + axisW;
+      trackW = Math.max(1, plot.width - axisW - 8);
+      trackH = Math.max(1, plot.height - 34);
+      baseY = trackY + trackH;
+      slot = trackW / rows.length;
+      bandSize = Math.max(12, Math.min(48, slot * 0.56));
+      targetSize = Math.min(slot * 0.78, bandSize * 0.86);
+    }
+    const barSize = Math.min(bandSize, userStyle.barWidth ?? Math.max(6, bandSize * 0.44));
+    const rTrackX = round(trackX);
 
+    if (horiz && !perRow) {
+      const axisY = round(plot.y + trackH + 1);
       nodes.push({
         kind: 'path',
-        d: `M ${round(trackX)} ${round(trackY)} L ${round(trackX)} ${round(baseY)}`,
-        style: { stroke: theme.tokens['border'] ?? '#cbd5e1', strokeWidth: 1 },
+        d: `M ${rTrackX} ${axisY} L ${round(trackX + trackW)} ${axisY}`,
+        style: borderStyle,
       });
       ticks.forEach((t, ti) => {
-        const ty = toY(t);
+        const tx = round(trackX + (t / scaleMax) * trackW);
+        nodes.push(
+          { kind: 'path', d: `M ${tx} ${axisY} L ${tx} ${axisY + 4}`, style: borderStyle },
+          middleTextNode(tickLabels[ti]!, tx, axisY + 13, theme.mutedText, 'middle'),
+        );
+      });
+    } else if (!horiz) {
+      nodes.push({
+        kind: 'path',
+        d: `M ${rTrackX} ${round(trackY)} L ${rTrackX} ${round(baseY)}`,
+        style: borderStyle,
+      });
+      ticks.forEach((t, ti) => {
+        const ty = round(baseY - (t / scaleMax) * trackH);
         nodes.push(
           {
             kind: 'path',
-            d: `M ${round(trackX - 4)} ${ty} L ${round(trackX)} ${ty}`,
-            style: { stroke: theme.tokens['border'] ?? '#cbd5e1', strokeWidth: 1 },
+            d: `M ${round(trackX - 4)} ${ty} L ${rTrackX} ${ty}`,
+            style: borderStyle,
           },
           middleTextNode(tickLabels[ti]!, trackX - 7, ty, theme.mutedText, 'end'),
         );
       });
+    }
 
-      rows.forEach((row, i) => {
-        const cx = trackX + (i + 0.5) * slot;
-        const nameText = truncateLabel(row.name, slot - 6, LABEL_FONT, measurer);
-        nodes.push(
-          middleTextNode(nameText, cx, baseY + 13, theme.tokens['text'] ?? '#0f172a', 'middle'),
-        );
+    rows.forEach((row, i) => {
+      const rowScale = perRow ? rowMaxes[i]! : scaleMax;
+      const toVal = (v: number) =>
+        horiz ? round(trackX + (v / rowScale) * trackW) : round(baseY - (v / scaleMax) * trackH);
+      const c = horiz ? plot.y + (i + 0.5) * slot : trackX + (i + 0.5) * slot;
+      const barRect = (p: number, len: number, size: number) =>
+        horiz
+          ? { x: rTrackX, y: round(c - size / 2), width: round(len), height: round(size) }
+          : { x: round(c - size / 2), y: p, width: round(size), height: round(len) };
 
-        for (let ri = row.ranges.length - 1; ri >= 0; ri--) {
-          const yTop = toY(row.ranges[ri]!);
-          const colorIdx = Math.min(rangePalette.length - 1, ri);
-          nodes.push({
-            kind: 'rect',
-            x: round(cx - bandW / 2),
-            y: yTop,
-            width: round(bandW),
-            height: round(Math.max(0, baseY - yTop)),
-            radius,
-            style: { fill: rangePalette[colorIdx]! },
-          });
-        }
+      nodes.push(
+        middleTextNode(
+          truncateLabel(row.name, horiz ? labelW - 10 : slot - 6, LABEL_FONT, measurer),
+          horiz ? trackX - 10 : c,
+          horiz ? c : baseY + 13,
+          textColor,
+          horiz ? 'end' : 'middle',
+        ),
+      );
 
-        const yVal = toY(row.value);
-        const barH = Math.max(0, baseY - yVal);
-        const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
+      // Paint qualitative ranges largest-to-smallest from 0 so inner bands stay on top.
+      for (let ri = row.ranges.length - 1; ri >= 0; ri--) {
+        const rp = toVal(row.ranges[ri]!);
+        const rLen = Math.max(0, horiz ? rp - trackX : baseY - rp);
         nodes.push({
           kind: 'rect',
-          id: `bullet-${i}`,
-          x: round(cx - barW / 2),
-          y: barH > 0 ? yVal : round(baseY - 2),
-          width: round(barW),
-          height: round(barH > 0 ? barH : 2),
+          ...barRect(rp, rLen, bandSize),
           radius,
-          style: { ...resolved, fill: rowFill, ...(barH === 0 && { opacity: 0 }) },
-          ref: nodeRef(i),
+          style: { fill: rangePalette[Math.min(rangePalette.length - 1, ri)]! },
         });
+      }
 
-        if (row.target !== undefined && isFiniteNum(row.target)) {
-          const ty = toY(row.target);
-          nodes.push({
-            kind: 'path',
-            d: `M ${round(cx - targetW / 2)} ${ty} L ${round(cx + targetW / 2)} ${ty}`,
-            style: { stroke: targetColor, strokeWidth: targetWidth },
-          });
-        }
-
-        anchors.push({
-          seriesId: s.id,
-          dataIndex: i,
-          key: table.keyed ? table.keys[i]! : row.name,
-          x: round(cx),
-          y: yVal,
-          color: rowFill,
-          kind: 'rect',
-          value: row.value,
-        });
+      const vp = toVal(row.value);
+      const vLen = Math.max(0, horiz ? vp - trackX : baseY - vp);
+      const rowFill = resolved.fill ?? (s.color !== undefined ? baseColor : paletteColor(i));
+      nodes.push({
+        kind: 'rect',
+        id: `bullet-${i}`,
+        ...barRect(vLen > 0 ? vp : round(baseY - 2), vLen > 0 ? vLen : 2, barSize),
+        radius,
+        style: { ...resolved, fill: rowFill, ...(vLen === 0 && { opacity: 0 }) },
+        ref: nodeRef(i),
       });
-    }
+
+      if (row.target !== undefined && isFiniteNum(row.target)) {
+        const tp = toVal(row.target);
+        const t0 = round(c - targetSize / 2);
+        const t1 = round(c + targetSize / 2);
+        nodes.push({
+          kind: 'path',
+          d: horiz ? `M ${tp} ${t0} L ${tp} ${t1}` : `M ${t0} ${tp} L ${t1} ${tp}`,
+          style: { stroke: targetColor, strokeWidth: targetWidth },
+        });
+      }
+
+      if (perRow) {
+        nodes.push(
+          middleTextNode(
+            truncateLabel(rightLabels[i]!, Math.max(12, rightPad - 10), LABEL_FONT, measurer),
+            round(trackX + trackW + 10),
+            c,
+            theme.mutedText,
+            'start',
+          ),
+        );
+      }
+
+      anchors.push({
+        seriesId: s.id,
+        dataIndex: i,
+        key: table.keyed ? table.keys[i]! : row.name,
+        x: horiz ? round(trackX + vLen) : round(c),
+        y: horiz ? round(c) : vp,
+        color: rowFill,
+        kind: 'rect',
+        value: row.value,
+      });
+    });
 
     return {
       nodes,

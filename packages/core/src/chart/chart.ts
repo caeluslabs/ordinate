@@ -82,7 +82,7 @@ import { hitTest, type HitResult } from '../scene/hit-test.js';
 import { linkInteractionScene } from '../scene/link-hit-test.js';
 import { indexPoints, findNearestPointHit, type PointGeometry } from '../scene/point-hit.js';
 import type { Scene } from '../scene/types.js';
-import { resolveColor, resolveTheme } from '../theme/theme.js';
+import { resolveColor, resolveTheme, type ResolvedTheme } from '../theme/theme.js';
 import type { AriaIndex, indexAria, nextFocus, toAriaHostState } from './a11y.js';
 import { valueReader } from './mark-utils.js';
 import { applyChartPatch, cloneOptionSnapshot } from './patch.js';
@@ -161,7 +161,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return (Chart.#sharedCheck ??= createRegistry(validateBuiltinRegistration));
   }
 
-  /** Atomically expands registrations and plugins for charts using the shared registry. */
   static use(items: PublicUsable | readonly PublicUsable[]): void {
     Chart.#getSharedCheck().use(items as Usable | readonly Usable[]);
   }
@@ -251,6 +250,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     readonly state: SliderState;
   } | null = null;
   #sliderCursor = '';
+  #suppressClick = false;
+  #theme: ResolvedTheme | null = null;
+  #linkFmt: ReturnType<typeof createValueFormatter> | null = null;
   #touchTooltipPinned = false;
   #skipNextAnimation = false;
   #disposed = false;
@@ -523,9 +525,47 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         : undefined;
   }
 
+  #resolvedTheme(): ResolvedTheme {
+    return (this.#theme ??= resolveTheme(
+      this.#canonical.theme,
+      this.#canonical.palette,
+      this.#registry,
+    ));
+  }
+
+  #refreshData(): void {
+    if (this.#streamStore) this.#syncStreamData();
+    else {
+      this.#session!.dataResult = prepareData(
+        this.#canonical,
+        this.#hiddenLegend.series,
+        this.#dataResult.tables,
+      );
+      this.#cachedSelectedMarks = undefined;
+    }
+  }
+
+  #emitZoom(z: ZoomComponentDefinition, axes: CanonicalOptions['axes']): void {
+    const ev = z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, axes);
+    this.#emit('zoom', ev);
+    if (!this.#disposed) {
+      for (const fn of this.#linkZoom) fn(ev);
+    }
+  }
+
+  #applyZoom(ranges: ZoomRanges, defer = false, preserveSlider = false): void {
+    this.#view(
+      (z, cur) =>
+        z.applyZoomRanges(resolveAxisTicks, this.#canonical, this.#dataResult, cur, ranges),
+      defer,
+      preserveSlider,
+    );
+  }
+
   #view(
     fn: (z: ZoomComponentDefinition, current: CanonicalOptions['axes']) => CanonicalOptions['axes'],
     defer = false,
+    preserveSlider = false,
   ): boolean {
     if (!this.#canonical.zoom.enabled) {
       fail('unsupported', 'Zoom is not enabled', 'zoom');
@@ -537,7 +577,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     if (next === cur) return false;
     this.#viewAxes = next === this.#canonical.axes ? undefined : next;
     this.#focusedIndex = null;
-    this.#handlePointerLeave();
+    if (!preserveSlider) this.#handlePointerLeave();
     if (this.#disposed) return false;
     this.#invalidateGeometry();
     this.#skipNextAnimation = true;
@@ -550,9 +590,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       this.#cancelZoomFrame();
       this.#redrawLayout();
     }
-    const ev = z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, next);
-    this.#emit('zoom', ev);
-    for (const fn of this.#linkZoom) fn(ev);
+    this.#emitZoom(z, next);
     return true;
   }
 
@@ -734,7 +772,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       state.legend = {
         items: legend.items,
         hidden: this.#hiddenLegend[legend.scope ?? 'series'],
-        activate: (x, y) => this.#handleClick(x, y),
+        activate: (x, y) => {
+          this.#suppressClick = false;
+          this.#handleClick(x, y);
+        },
       };
     }
     this.#host.setAria?.(state);
@@ -747,12 +788,19 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #invalidateGeometry(): void {
-    this.#lineCache = undefined;
-    this.#baseScene = null;
-    this.#pointHitIndex = null;
-    this.#tooltipIndex = null;
-    this.#buildTooltip = null;
-    this.#tooltipPriorByRef = undefined;
+    this.#lineCache = this.#tooltipPriorByRef = undefined;
+    this.#baseScene = this.#pointHitIndex = this.#tooltipIndex = this.#buildTooltip = null;
+  }
+
+  #resetInteractionState(): void {
+    this.#drillPaths.clear();
+    this.#drillTargets = [];
+    this.#nodeOffsets.clear();
+    this.#linkTargets = [];
+    this.#hoveredLink = null;
+    this.#dragState = null;
+    this.#sliderDrag = null;
+    this.#suppressClick = false;
   }
 
   #invalidateResize(): void {
@@ -799,17 +847,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   #commit(flags: number, revision: number): void {
     this.#syncSize('dpr');
     if (flags & Dirty.DATA) {
+      this.#refreshData();
       if (this.#streamStore) {
-        this.#syncStreamData();
         this.#hovered = null;
         this.#hideTooltip();
-      } else {
-        this.#session!.dataResult = prepareData(
-          this.#canonical,
-          this.#hiddenLegend.series,
-          this.#dataResult.tables,
-        );
-        this.#cachedSelectedMarks = undefined;
       }
     }
     const layoutChanged = (flags & (Dirty.DATA | Dirty.LAYOUT)) !== 0 || !this.#layout;
@@ -831,6 +872,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#pointHitIndex = indexPoints(compiled.anchors, this.#baseScene);
       }
       this.#origins = compiled.origins;
+      const { theme, anchors, axisFormats } = compiled;
+      this.#theme = theme;
+      this.#linkFmt = null;
       const tipComp = this.#registry.get<TooltipComponentDefinition>('component', 'tooltip');
       if (tipComp && this.#canonical.tooltip.enabled) {
         const prior = reuseGeometry ? this.#tooltipIndex : null;
@@ -840,7 +884,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         const dataResult = this.#dataResult;
         const layout = this.#layout!;
         const pointHit = this.#pointHitIndex;
-        const { theme, anchors, axisFormats } = compiled;
         this.#buildTooltip = () =>
           tipComp.indexTooltip(
             baseScene,
@@ -963,26 +1006,14 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #hitLinkTarget(x: number, y: number): LinkHitTarget | null {
-    for (let i = this.#linkTargets.length - 1; i >= 0; i--) {
-      const link = this.#linkTargets[i]!;
-      if (x < link.x0 || x > link.x1) continue;
-      const span = link.x1 - link.x0;
-      let t = 0;
-      if (span > 0) {
-        const target = (x - link.x0) / span;
-        t = target;
-        for (let k = 0; k < 4; k++) {
-          const u = 1 - t;
-          const fx = 1.5 * t * u + t * t * t - target;
-          const dfx = 1.5 * (1 - 2 * t) + 3 * t * t;
-          if (Math.abs(dfx) < 1e-6) break;
-          t = Math.max(0, Math.min(1, t - fx / dfx));
-        }
-      }
-      const yTop = link.y0 + (link.y1 - link.y0) * (3 * t * t - 2 * t * t * t);
-      if (y >= yTop && y <= yTop + link.height) return link;
-    }
-    return null;
+    const type =
+      this.#linkTargets[0] &&
+      this.#canonical.series.find((s) => s.id === this.#linkTargets[0]!.seriesId)?.type;
+    return (
+      (type &&
+        this.#registry.get<SeriesCompiler>('series', type)?.hitLink?.(this.#linkTargets, x, y)) ||
+      null
+    );
   }
 
   #setHoveredLink(next: { readonly seriesId: string; readonly linkIndex: number } | null): void {
@@ -994,17 +1025,17 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handlePointerDown(x: number, y: number): boolean {
     if (this.#disposed) return false;
+    this.#suppressClick = false;
     const sh = this.#sliderHit(x, y);
     if (sh) {
+      this.#suppressClick = true;
       if (sh.part === 'track') {
         const ranges = sh.z.sliderDragRange!(sh.state, 'track', x, x, sh.slider);
-        if (ranges) {
-          this.#view((zc, cur) =>
-            zc.applyZoomRanges(resolveAxisTicks, this.#canonical, this.#dataResult, cur, ranges),
-          );
-        }
+        if (ranges) this.#applyZoom(ranges);
         return true;
       }
+      this.#setHovered(null, x, y);
+      if (this.#disposed) return true;
       this.#sliderDrag = { part: sh.part, startX: x, state: sh.state };
       this.#hideTooltip();
       this.#sliderCursor = sh.part === 'window' ? 'grabbing' : 'ew-resize';
@@ -1033,13 +1064,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
   }
 
   #handlePointerUp(): void {
-    if (this.#sliderDrag) {
-      this.#sliderDrag = null;
-      this.#sliderCursor = '';
-      this.#host.setCursor?.('');
-    }
-    if (!this.#dragState) return;
-    this.#dragState = null;
+    if (!this.#sliderDrag && !this.#dragState) return;
+    if (this.#dragState) this.#suppressClick = this.#dragState.moved;
+    this.#sliderDrag = this.#dragState = null;
+    this.#sliderCursor = '';
     this.#dragCursor = false;
     this.#host.setCursor?.('');
   }
@@ -1112,6 +1140,10 @@ export class Chart<Row = never, const A extends string = never, const I extends 
 
   #handleClick(x: number, y: number, event?: Event, pointerType?: string): void {
     if (this.#disposed) return;
+    if (this.#suppressClick) {
+      this.#suppressClick = false;
+      return;
+    }
     const isTouch =
       pointerType === 'touch' || (event as PointerEvent | undefined)?.pointerType === 'touch';
     if (this.#canonical.legend.interactive) {
@@ -1133,13 +1165,15 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         this.#cancelZoomFrame();
         const hadZoom = this.#viewAxes !== undefined;
         this.#viewAxes = undefined;
-        this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
         if (hadZoom && this.#canonical.zoom.enabled) {
-          const z = this.#registry.require<ZoomComponentDefinition>('component', 'zoom');
-          this.#emit(
-            'zoom',
-            z.viewRanges(resolveAxisTicks, this.#canonical, this.#dataResult, this.#canonical.axes),
+          this.#refreshData();
+          this.#scheduler.invalidate(Dirty.LAYOUT | Dirty.RENDER);
+          this.#emitZoom(
+            this.#registry.require<ZoomComponentDefinition>('component', 'zoom'),
+            this.#canonical.axes,
           );
+        } else {
+          this.#scheduler.invalidate(Dirty.DATA | Dirty.LAYOUT | Dirty.RENDER);
         }
         return;
       }
@@ -1236,13 +1270,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         x,
         this.#layout.slider,
       );
-      if (ranges) {
-        this.#view(
-          (zc, cur) =>
-            zc.applyZoomRanges(resolveAxisTicks, this.#canonical, this.#dataResult, cur, ranges),
-          true,
-        );
-      }
+      if (ranges) this.#applyZoom(ranges, true, true);
       return;
     }
     if (this.#dragState) {
@@ -1322,12 +1350,8 @@ export class Chart<Row = never, const A extends string = never, const I extends 
           this.#setHoveredLink({ seriesId: link.seriesId, linkIndex: link.linkIndex });
         }
         if (this.#canonical.tooltip.enabled && this.#host.setTooltip) {
-          const theme = resolveTheme(
-            this.#canonical.theme,
-            this.#canonical.palette,
-            this.#registry,
-          );
-          const fmt = createValueFormatter(this.#canonical.locale);
+          const theme = this.#resolvedTheme();
+          const fmt = (this.#linkFmt ??= createValueFormatter(this.#canonical.locale));
           this.#host.setTooltip({
             x,
             y,
@@ -1397,6 +1421,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     ) {
       return;
     }
+    if ((this.#sliderDrag || this.#dragState) && event?.type === 'pointerleave') return;
     this.#clearLegendHover();
     this.#sliderDrag = null;
     this.#dragState = null;
@@ -1506,14 +1531,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
         ? new Map()
         : this.#pruneSelection(candidateCanonical, data, hidden);
       if (replacing) {
-        this.#drillPaths.clear();
-        this.#drillTargets = [];
-        this.#nodeOffsets.clear();
-        this.#linkTargets = [];
-        this.#hoveredLink = null;
-        this.#dragState = null;
-        this.#sliderDrag = null;
-        this.#sliderCursor = '';
+        this.#resetInteractionState();
       } else {
         if (!candidateCanonical.zoom.slider) {
           this.#sliderDrag = null;
@@ -1580,7 +1598,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
   update(patch: ChartPatch<NoInfer<Row>, A>): this {
     this.#assertAlive();
     const candidateRaw = applyChartPatch(this.#session!.rawOptions, patch, true);
@@ -1593,13 +1610,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#commitOptions(candidateRaw, false, onlyTheme, patchObj);
   }
 
-  /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
   replace(options: ChartOptions<Row, A, I>): this {
     this.#assertAlive();
     return this.#commitOptions(cloneOptionSnapshot(options as unknown as AnyRow), true);
   }
 
-  /** Returns a detached public-shape snapshot without materialized defaults or transient state. */
   getOption(): ChartOptions<Row, A, string> {
     this.#assertAlive();
     return cloneOptionSnapshot(this.#session!.rawOptions) as unknown as ChartOptions<
@@ -1609,7 +1624,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     >;
   }
 
-  /** Subscribe to chart or scoped data events. Returns an idempotent unsubscribe function (no `off()`). */
   on<E extends keyof EventMap<Row>>(
     event: E,
     handler: (event: EventMap<Row>[E]) => void,
@@ -1668,7 +1682,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
-  /** Remeasures host container and schedules layout & render. */
   resize(): this {
     this.#assertAlive();
     this.#syncSize('manual');
@@ -1676,22 +1689,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Programmatically sets zoom bounds on one or more zoom-enabled axes. */
   setZoom(ranges: ZoomRanges<NoInfer<A>>): this {
     this.#assertAlive();
-    this.#view((z, cur) =>
-      z.applyZoomRanges(
-        resolveAxisTicks,
-        this.#canonical,
-        this.#dataResult,
-        cur,
-        ranges as ZoomRanges,
-      ),
-    );
+    this.#applyZoom(ranges as ZoomRanges);
     return this;
   }
 
-  /** Resets all zoomable axes back to their full displayed domains. */
   resetZoom(): this {
     this.#assertAlive();
     this.#view(() => this.#canonical.axes);
@@ -1721,7 +1724,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return matches[0]!;
   }
 
-  /** Navigates a drilldown-enabled treemap or sunburst series to the specified branch path. */
   drillTo(path: readonly string[], seriesId?: I): this {
     this.#assertAlive();
     if (!Array.isArray(path)) invalidOption('Expected an array of branch names', 'path');
@@ -1756,7 +1758,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Navigates a drilldown-enabled treemap or sunburst series up one level toward the root. */
   drillUp(seriesId?: I): this {
     this.#assertAlive();
     const series = this.#resolveDrillSeries(seriesId);
@@ -1765,7 +1766,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.drillTo(prev.slice(0, -1), series.id as I);
   }
 
-  /** Appends one or more streaming points to a bounded ring buffer without mutating initial `data`. */
   append(data: StreamInput<NoInfer<Row>>): this;
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
   append(...args: unknown[]): this {
@@ -1782,7 +1782,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Waits for the currently scheduled revision to commit (does not wait for future updates). */
   flush(): Promise<void> {
     if (this.#pendingZoomFrame) {
       this.#cancelZoomFrame();
@@ -1791,7 +1790,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#scheduler.flush();
   }
 
-  /** Flushes pending updates and exports the committed scene or its visible data. */
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
   export(format: 'csv' | 'json'): Promise<string>;
@@ -1824,11 +1822,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
       );
     const bg =
       options.background !== undefined
-        ? resolveColor(
-            options.background,
-            resolveTheme(this.#canonical.theme, this.#canonical.palette, this.#registry).tokens,
-            'export.background',
-          )
+        ? resolveColor(options.background, this.#resolvedTheme().tokens, 'export.background')
         : undefined;
 
     const fullResolution = checkBool(options.fullResolution, false, 'export.fullResolution');
@@ -1855,7 +1849,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     });
   }
 
-  /** Idempotently releases observers, listeners, scheduled work, and the graphics adapter. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
@@ -1881,29 +1874,26 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#listeners.clear();
     this.#hiddenLegend = createHiddenLegend();
     this.#selectedKeys.clear();
-    this.#drillPaths.clear();
-    this.#drillTargets = [];
-    this.#nodeOffsets.clear();
-    this.#linkTargets = [];
-    this.#hoveredLink = null;
-    this.#dragState = null;
-    this.#sliderDrag = null;
+    this.#resetInteractionState();
     this.#clearLegendHover();
     this.#hideTooltip();
     this.#host.setAria?.(null);
     this.#host.dispose?.();
     this.#adapter.dispose();
     this.#invalidateGeometry();
-    this.#interactionMeta = null;
-    this.#cachedSelectedMarks = undefined;
-    this.#scene = null;
-    this.#anchors = null;
-    this.#layout = null;
-    this.#ariaModel = null;
-    this.#hovered = null;
-    this.#session = this.#registrations = null;
-    this.#viewAxes = undefined;
+    this.#interactionMeta =
+      this.#scene =
+      this.#anchors =
+      this.#layout =
+      this.#ariaModel =
+      this.#hovered =
+      this.#focusedIndex =
+      this.#theme =
+      this.#linkFmt =
+      this.#session =
+      this.#registrations =
+        null;
+    this.#inspection = this.#stopZoom = this.#cachedSelectedMarks = this.#viewAxes = undefined;
     this.#origins = new Map();
-    this.#focusedIndex = null;
   }
 }
