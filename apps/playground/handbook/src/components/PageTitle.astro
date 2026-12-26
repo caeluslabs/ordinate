@@ -1,0 +1,62 @@
+---
+import { menu } from '../navigation';
+import { icon } from '../../../src/docs/icons';
+
+const { current } = menu(Astro.url.pathname);
+const { title } = Astro.locals.starlightRoute.entry.data;
+---
+<div class="heading">
+  <div class="crumbs">
+    {current?.chart ? <a href="/docs/charts/">Chart types</a> : current?.group ?? 'Documentation'}
+  </div>
+  <h1 id="_top">{title}</h1>
+  <button class="copy-page" title="Copy link" aria-label="Copy link">
+    <Fragment set:html={icon('copy')} /><span>Copy link</span>
+  </button>
+</div>
+<noscript>
+  <style is:inline>
+    .copy-page, .demo, .mast .search, .mast #theme, .mast .version select { display: none; }
+  </style>
+</noscript>
+<script>
+  import { icon } from '../../../src/docs/icons';
+  import { formatBlock } from '../../../src/docs/blocks';
+
+  // Some static hosts normalize /docs.html to /docs/ before the legacy redirect runs.
+  if (location.pathname === '/docs/') {
+    const fragment = location.hash.slice(1);
+    const page = fragment.split('/')[0];
+    const legacyPage = [...document.querySelectorAll<HTMLAnchorElement>('#pages a')].some(
+      (link) => link.pathname === '/docs/' + page + '/',
+    );
+    if (new URLSearchParams(location.search).has('version') ||
+        (fragment && !document.getElementById(fragment) && (page === 'introduction' || legacyPage))) {
+      await import('../../../src/docs/legacy');
+    }
+  }
+  const button = document.querySelector<HTMLButtonElement>('.copy-page')!;
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      button.innerHTML = icon('check') + '<span>Copied</span>';
+    } catch {
+      button.innerHTML = icon('close') + '<span>Copy failed</span>';
+    }
+    button.ariaLabel = button.textContent;
+    setTimeout(() => {
+      button.innerHTML = icon('copy') + '<span>Copy link</span>';
+      button.ariaLabel = 'Copy link';
+    }, 1800);
+  });
+  const scrollable = '.expressive-code pre, .sl-markdown-content table';
+  for (const element of document.querySelectorAll<HTMLElement>(scrollable)) {
+    element.tabIndex = 0;
+  }
+  for (const block of document.querySelectorAll<HTMLElement>('.install pre')) formatBlock(block);
+  const demo = document.querySelector<HTMLElement>('.demo');
+  if (demo) {
+    const { start } = await import('../../../src/docs/examples');
+    start(demo);
+  }
+</script>

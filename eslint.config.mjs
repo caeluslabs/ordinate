@@ -7,6 +7,8 @@ export default [
     ignores: [
       '**/dist/**',
       '**/node_modules/**',
+      'apps/playground/handbook/.astro/**',
+      'apps/playground/handbook/.generated/**',
       'packages/core/src/api/**',
       'test-results/**',
       'playwright-report/**',

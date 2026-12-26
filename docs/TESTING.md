@@ -6,9 +6,9 @@ The root `pnpm test` runs the Node size policy and performance history tests fol
 
 `pnpm typecheck` includes `node scripts/check-handbook.mjs`. It checks TypeScript and TSX fences against the public entry aliases. Start independent examples with an import. A following fragment without imports shares the previous block’s scope within that page.
 
-After `pnpm build`, run `pnpm exec playwright test --project=chromium --grep docs`. The browser tests visit each [handbook](README.md) page, check internal links and all chart previews, exercise search, copy, navigation, the gallery editor link and mobile layouts, and run accessibility scans.
+After `pnpm build`, run `pnpm exec playwright test --project=chromium e2e/docs.spec.ts e2e/accessibility.spec.ts`. The browser tests visit each [handbook](README.md) page, check internal links and all chart previews, exercise search, copy, navigation, the gallery editor link and mobile layouts, and run accessibility scans.
 
-The same typecheck command checks the release index against the package version and changelog and validates referenced files. The browser checks cover pinned installation commands, version switching, search isolation, URL history, the oldest release and an unknown version. Include `e2e/accessibility.spec.ts` for the archived page audit.
+The same typecheck command checks the release index against the package version and changelog and validates referenced files. The browser checks cover pinned installation commands, version switching, search isolation, old bookmarks, URL history, the oldest release and an unknown version. They also verify that guides and pinned commands are readable with JavaScript disabled.
 
 ## Accessibility checks
 

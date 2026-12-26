@@ -32,6 +32,7 @@ const paths = {
   options: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
   events: 'm14 2-10 12h7l-1 8 10-12h-7z',
   errors: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v6m0 3v.5',
+  releases: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   code: 'm7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
   area: 'M3 6v14h18M6 16v-4l4-5 4 4 6-7v12Z',
   line: 'M2 17 9 9l4 4 8-9',

@@ -9,3 +9,6 @@ coverage/
 HANDOFF.md
 test-results/
 playwright-report/
+apps/playground/handbook/.astro/
+apps/playground/handbook/.generated/
+apps/playground/handbook/src/content/docs/

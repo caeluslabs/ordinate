@@ -1,16 +1,16 @@
 import { icon } from './icons.js';
-import { searchIndex } from './pages.js';
+type Result = { title: string; section: string; href: string; text: string };
 
 const related: Record<string, string[]> = {
-  '#charts/line': ['area', 'area chart', 'stacked area'],
-  '#charts/pie': ['donut', 'doughnut'],
-  '#charts/scatter': ['bubble', 'bubble chart'],
-  '#charts/map': ['geo', 'choropleth'],
-  '#server': ['ssr'],
-  '#introduction': ['quickstart', 'getting started'],
+  '/docs/charts/line/': ['area', 'area chart', 'stacked area'],
+  '/docs/charts/pie/': ['donut', 'doughnut'],
+  '/docs/charts/scatter/': ['bubble', 'bubble chart'],
+  '/docs/charts/map/': ['geo', 'choropleth'],
+  '/docs/server/': ['ssr'],
+  '/docs/': ['quickstart', 'getting started'],
 };
 
-function score(item: (typeof searchIndex)[number], query: string, words: string[]) {
+function score(item: Result, query: string, words: string[]) {
   const title = item.title.toLowerCase();
   const section = item.section.toLowerCase();
   if (!query) return section ? 0 : 1;
@@ -25,6 +25,7 @@ function score(item: (typeof searchIndex)[number], query: string, words: string[
 }
 
 export function enableSearch(dialog: HTMLDialogElement, trigger: HTMLButtonElement) {
+  let searchIndex: Result[] | undefined;
   const matches = dialog.querySelector<HTMLElement>('#matches')!;
   const input = dialog.querySelector('input')!;
   const key = trigger.querySelector('kbd')!;
@@ -43,6 +44,7 @@ export function enableSearch(dialog: HTMLDialogElement, trigger: HTMLButtonEleme
   function update() {
     const query = input.value.toLowerCase().trim();
     const words = query.split(/\s+/);
+    if (!searchIndex) return;
     const results = searchIndex
       .map((item) => ({ item, score: score(item, query, words) }))
       .filter(({ score }) => score > 0)
@@ -70,10 +72,21 @@ export function enableSearch(dialog: HTMLDialogElement, trigger: HTMLButtonEleme
     select(0);
     matches.scrollTop = 0;
   }
-  trigger.onclick = () => {
+  trigger.onclick = async () => {
     input.value = '';
     dialog.showModal();
     input.focus();
+    if (!searchIndex) {
+      matches.textContent = 'Loading…';
+      try {
+        const response = await fetch('/docs/search/' + dialog.dataset['version'] + '.json');
+        if (!response.ok) throw new Error();
+        searchIndex = (await response.json()) as Result[];
+      } catch {
+        matches.textContent = 'Search is unavailable. Close and reopen to retry.';
+        return;
+      }
+    }
     update();
   };
   input.oninput = update;
