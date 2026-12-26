@@ -313,21 +313,18 @@ export const boxplotSeriesCompiler: SeriesCompiler = {
       const dense = len > (horiz ? plot.height : plot.width);
       const capHalf = round(Math.max(2, boxThickness * 0.35));
 
-      const whiskerStyle = {
-        stroke: whiskerStroke,
-        strokeWidth: whiskerWidth,
-        ...(explicitStyle.opacity !== undefined && { opacity: explicitStyle.opacity }),
-      };
+      const op = explicitStyle.opacity !== undefined ? { opacity: explicitStyle.opacity } : {};
+      const whiskerStyle = { stroke: whiskerStroke, strokeWidth: whiskerWidth, ...op };
       const medianStyle = {
         stroke: medianColor,
         strokeWidth: Math.max(2, whiskerWidth),
-        ...(explicitStyle.opacity !== undefined && { opacity: explicitStyle.opacity }),
+        ...op,
       };
       const outlierStyle = {
         fill: theme.background,
         stroke: whiskerStroke,
         strokeWidth: 1.5,
-        ...(explicitStyle.opacity !== undefined && { opacity: explicitStyle.opacity }),
+        ...op,
       };
       for (let i = 0; i < len; i++) {
         const medV = getMed(i);

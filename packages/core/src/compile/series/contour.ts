@@ -206,24 +206,17 @@ export const contourSeriesCompiler: SeriesCompiler = {
     const sy = [...ptsY].sort((a, b) => a - b);
     const qx = quantiles(sx);
     const qy = quantiles(sy);
-    const bwX =
+    const axisBw = (
+      sorted: number[],
+      q: { q1: number; q3: number },
+      span: number,
+      dom: readonly [number, number],
+    ) =>
       spec.bandwidth !== undefined
-        ? Math.max(
-            4,
-            spec.bandwidth *
-              (plot.width /
-                Math.max(1e-6, Math.abs(xBuilt.scale.domain[1] - xBuilt.scale.domain[0]))),
-          )
-        : silvermanBandwidth(sx, qx.q1, qx.q3);
-    const bwY =
-      spec.bandwidth !== undefined
-        ? Math.max(
-            4,
-            spec.bandwidth *
-              (plot.height /
-                Math.max(1e-6, Math.abs(yBuilt.scale.domain[1] - yBuilt.scale.domain[0]))),
-          )
-        : silvermanBandwidth(sy, qy.q1, qy.q3);
+        ? Math.max(4, spec.bandwidth * (span / Math.max(1e-6, Math.abs(dom[1] - dom[0]))))
+        : silvermanBandwidth(sorted, q.q1, q.q3);
+    const bwX = axisBw(sx, qx, plot.width, xBuilt.scale.domain);
+    const bwY = axisBw(sy, qy, plot.height, yBuilt.scale.domain);
 
     const gridN = 32,
       g1 = gridN + 1,
@@ -294,10 +287,12 @@ export const contourSeriesCompiler: SeriesCompiler = {
         for (let gx = 0; gx < gridN; gx++) {
           const x0 = plot.x + gx * cellW;
           const x1 = x0 + cellW;
-          const v00 = vals[gy * (gridN + 1) + gx]!;
-          const v10 = vals[gy * (gridN + 1) + gx + 1]!;
-          const v11 = vals[(gy + 1) * (gridN + 1) + gx + 1]!;
-          const v01 = vals[(gy + 1) * (gridN + 1) + gx]!;
+          const r0 = gy * g1 + gx;
+          const r1 = r0 + g1;
+          const v00 = vals[r0]!;
+          const v10 = vals[r0 + 1]!;
+          const v11 = vals[r1 + 1]!;
+          const v01 = vals[r1]!;
           if (Math.max(v00, v10, v11, v01) < threshold) continue;
           const poly = clipCell(
             [

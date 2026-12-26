@@ -66,29 +66,16 @@ export function rampColor(
 /** Render a horizontal static swatch legend for `heatmap`, `calendar`, and `map`. */
 export function pushColorScaleLegend(
   nodes: SceneNode[],
-  cfg: {
-    readonly plot: { readonly x: number; readonly width: number };
-    readonly y: number;
-    readonly min: number;
-    readonly max: number;
-    readonly colors: readonly string[];
-    readonly textColor: string;
-    readonly measurer: TextMeasurer;
-    readonly formatValue?: (n: number) => string;
-    readonly roundRects?: boolean;
-  },
+  plot: { readonly x: number; readonly width: number },
+  y: number,
+  min: number,
+  max: number,
+  colors: readonly string[],
+  textColor: string,
+  measurer: TextMeasurer,
+  formatValue: (n: number) => string = String,
+  roundRects = true,
 ): void {
-  const {
-    plot,
-    y,
-    min,
-    max,
-    colors,
-    textColor,
-    measurer,
-    formatValue = String,
-    roundRects = true,
-  } = cfg;
   const center = plot.x + plot.width / 2;
   const label = (text: string, x: number, anchor: 'middle' | 'end' | 'start' = 'middle') =>
     nodes.push(middleTextNode(text, x, y, textColor, anchor));

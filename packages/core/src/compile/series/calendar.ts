@@ -7,6 +7,7 @@ import {
   checkObj,
   isFiniteNum,
   joinPath,
+  vNum0,
   words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
@@ -101,8 +102,8 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style year'),
     exclusiveMessage: 'Cannot mix calendar with other series',
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      cellGap: (v, p) => checkNumber(v, p, 0),
-      borderRadius: (v, p) => checkNumber(v, p, 0),
+      cellGap: vNum0,
+      borderRadius: vNum0,
     }),
     checkStateStyle: checkBarPieStyle,
     normalizeAppearance: /* @__PURE__ */ staticColorScaleAppearance('Calendar'),
@@ -273,15 +274,16 @@ export const calendarSeriesCompiler: SeriesCompiler = {
     }
 
     if (seriesIndex === 0 && keyH) {
-      pushColorScaleLegend(nodes, {
+      pushColorScaleLegend(
+        nodes,
         plot,
-        y: legend === 'top' ? plot.y + 9 : gridY + gridH + 14,
-        min: minVal,
-        max: maxVal,
+        legend === 'top' ? plot.y + 9 : gridY + gridH + 14,
+        minVal,
+        maxVal,
         colors,
-        textColor: theme.mutedText,
+        theme.mutedText,
         measurer,
-      });
+      );
     }
 
     return {

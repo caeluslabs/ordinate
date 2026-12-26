@@ -122,21 +122,16 @@ export const funnelSeriesCompiler: SeriesCompiler = {
           : paletteColor(i);
       const fill = colorField ? color : (explicitStyle.fill ?? color);
 
+      const x0l = round(cx - topW / 2),
+        x0r = round(cx + topW / 2),
+        x1r = round(cx + botW / 2),
+        x1l = round(cx - botW / 2),
+        ry0 = round(y0),
+        ry1 = round(y1);
       nodes.push({
         kind: 'path',
-        d: `M ${round(cx - topW / 2)} ${round(y0)} L ${round(cx + topW / 2)} ${round(y0)} L ${round(cx + botW / 2)} ${round(y1)} L ${round(cx - botW / 2)} ${round(y1)} Z`,
-        hitPolygons: [
-          [
-            round(cx - topW / 2),
-            round(y0),
-            round(cx + topW / 2),
-            round(y0),
-            round(cx + botW / 2),
-            round(y1),
-            round(cx - botW / 2),
-            round(y1),
-          ],
-        ],
+        d: `M ${x0l} ${ry0} L ${x0r} ${ry0} L ${x1r} ${ry1} L ${x1l} ${ry1} Z`,
+        hitPolygons: [[x0l, ry0, x0r, ry0, x1r, ry1, x1l, ry1]],
         ref: nodeRef(i),
         style: {
           stroke: theme.background,
@@ -263,21 +258,10 @@ export const polarBarSeriesCompiler: SeriesCompiler = {
     const explicitStyle = resolveStyleColors(s.style, theme, `series[${idx}].style`);
     const cornerRadius = s.style && 'borderRadius' in s.style ? s.style.borderRadius : undefined;
 
+    const ringStyle = { stroke: border, strokeWidth: 1, opacity: 0.65 };
     const nodes: SceneNode[] = [
-      {
-        kind: 'circle',
-        cx,
-        cy,
-        r: round(innerR + spanR * 0.5),
-        style: { stroke: border, strokeWidth: 1, opacity: 0.65 },
-      },
-      {
-        kind: 'circle',
-        cx,
-        cy,
-        r: round(outerR),
-        style: { stroke: border, strokeWidth: 1, opacity: 0.65 },
-      },
+      { kind: 'circle', cx, cy, r: round(innerR + spanR * 0.5), style: ringStyle },
+      { kind: 'circle', cx, cy, r: round(outerR), style: ringStyle },
     ];
 
     const count = table.rows.length;

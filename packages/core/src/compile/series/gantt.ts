@@ -8,6 +8,7 @@ import {
   checkPositive,
   checkString,
   joinPath,
+  vNum0,
   words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
@@ -138,7 +139,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix gantt with other series',
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      borderRadius: (v, p) => checkNumber(v, p, 0),
+      borderRadius: vNum0,
       barHeight: checkPositive,
       progressColor: checkColor,
       dependencyColor: checkColor,
@@ -209,6 +210,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const rows = table.rows as readonly GanttRow[];
     const userStyle = (s.style ?? {}) as GanttStyle;
     const resolved = resolveStyleColors(userStyle, theme, `series[${seriesIndex}].style`);
+    const textColor = theme.tokens['text'] ?? '#0f172a';
     const radius = userStyle.borderRadius ?? 4;
     const depColor = styleColor(ctx, 'dependencyColor', theme.mutedText);
     const progressFill = styleColor(ctx, 'progressColor');
@@ -237,7 +239,6 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const span = Math.max(86_400_000, maxMs - minMs);
     const padMs = span * 0.04;
     const borderColor = theme.tokens['border'] ?? '#cbd5e1';
-    const textColor = theme.tokens['text'] ?? '#0f172a';
     const showLegend = legendGroups.size > 1 && ctx.showLegend !== false;
     const legendH = showLegend ? 24 : 0;
     const headerH = 26;
@@ -257,14 +258,22 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     const ticks = scale.ticks(Math.max(3, Math.min(6, Math.floor(trackW / 76))));
     const bodyBottom = round(bodyY + bodyH);
     const rightLimit = plot.x + plot.width - 2;
+    const px = round(plot.x),
+      py = round(plot.y),
+      pw = round(plot.width),
+      px1 = round(plot.x + plot.width),
+      bodyY0 = round(bodyY),
+      rTrackX = round(trackX),
+      rBarH = round(barH),
+      borderStyle = { stroke: borderColor, strokeWidth: 1 };
 
     // Top timeline header band
     nodes.push(
       {
         kind: 'rect',
-        x: round(plot.x),
-        y: round(plot.y),
-        width: round(plot.width),
+        x: px,
+        y: py,
+        width: pw,
         height: headerH,
         radius: 4,
         style: { fill: borderColor, opacity: 0.25 },
@@ -284,9 +293,9 @@ export const ganttSeriesCompiler: SeriesCompiler = {
       if (i % 2 === 1) {
         nodes.push({
           kind: 'rect',
-          x: round(plot.x),
+          x: px,
           y: ry,
-          width: round(plot.width),
+          width: pw,
           height: round(slot),
           style: { fill: borderColor, opacity: 0.14 },
         });
@@ -294,8 +303,8 @@ export const ganttSeriesCompiler: SeriesCompiler = {
       if (i > 0) {
         nodes.push({
           kind: 'path',
-          d: `M ${round(plot.x)} ${ry} L ${round(plot.x + plot.width)} ${ry}`,
-          style: { stroke: borderColor, strokeWidth: 1, opacity: 0.45 },
+          d: `M ${px} ${ry} L ${px1} ${ry}`,
+          style: { ...borderStyle, opacity: 0.45 },
         });
       }
     });
@@ -307,8 +316,8 @@ export const ganttSeriesCompiler: SeriesCompiler = {
       if (tx < trackX - 1 || tx > trackX + trackW + 1) return;
       nodes.push({
         kind: 'path',
-        d: `M ${tx} ${round(bodyY)} L ${tx} ${bodyBottom}`,
-        style: { stroke: borderColor, strokeWidth: 1, opacity: 0.5 },
+        d: `M ${tx} ${bodyY0} L ${tx} ${bodyBottom}`,
+        style: { ...borderStyle, opacity: 0.5 },
       });
       if (tx - lastTickX >= 54) {
         nodes.push(
@@ -326,16 +335,8 @@ export const ganttSeriesCompiler: SeriesCompiler = {
 
     // Crisp header bottom border and left task-column divider
     nodes.push(
-      {
-        kind: 'path',
-        d: `M ${round(plot.x)} ${round(bodyY)} L ${round(plot.x + plot.width)} ${round(bodyY)}`,
-        style: { stroke: borderColor, strokeWidth: 1 },
-      },
-      {
-        kind: 'path',
-        d: `M ${round(trackX)} ${round(plot.y)} L ${round(trackX)} ${bodyBottom}`,
-        style: { stroke: borderColor, strokeWidth: 1 },
-      },
+      { kind: 'path', d: `M ${px} ${bodyY0} L ${px1} ${bodyY0}`, style: borderStyle },
+      { kind: 'path', d: `M ${rTrackX} ${py} L ${rTrackX} ${bodyBottom}`, style: borderStyle },
     );
 
     // Precompute task geometry for dependency arrows
@@ -377,10 +378,15 @@ export const ganttSeriesCompiler: SeriesCompiler = {
         const endY = round(target.cy);
         const endX = round(tipX - 5);
         const dir = i > srcIdx ? 1 : -1;
-        let pts: Pt[];
+        let pts: Pt[] | undefined;
+        const inRaw = tipX - lead;
+        let outX = round(startX + stub),
+          inX = round(inRaw),
+          gutterY = round(target.cy - dir * slot * 0.5);
         if (tipX >= startX + stub + lead) {
-          const candidates = [round(startX + stub), round(tipX - lead), round((startX + endX) / 2)];
-          const clearX = candidates.find((cx) => !isBlocked(cx, srcIdx, i));
+          const clearX = [outX, inX, round((startX + endX) / 2)].find(
+            (cx) => !isBlocked(cx, srcIdx, i),
+          );
           if (clearX !== undefined) {
             pts = [
               [startX, startY],
@@ -389,32 +395,20 @@ export const ganttSeriesCompiler: SeriesCompiler = {
               [endX, endY],
             ];
           } else {
-            const gutterY = round(target.cy - dir * slot * 0.5);
-            const dropX = round(Math.min(startX + stub, tipX - lead));
-            pts = [
-              [startX, startY],
-              [dropX, startY],
-              [dropX, gutterY],
-              [round(tipX - lead), gutterY],
-              [round(tipX - lead), endY],
-              [endX, endY],
-            ];
+            outX = round(Math.min(startX + stub, inRaw));
           }
         } else {
-          const gutterY = round(
-            Math.abs(i - srcIdx) === 1 ? (startY + endY) / 2 : target.cy - dir * slot * 0.5,
-          );
-          const outX = round(startX + stub);
-          const inX = round(Math.max(trackX + 2, tipX - lead));
-          pts = [
-            [startX, startY],
-            [outX, startY],
-            [outX, gutterY],
-            [inX, gutterY],
-            [inX, endY],
-            [endX, endY],
-          ];
+          if (Math.abs(i - srcIdx) === 1) gutterY = round((startY + endY) / 2);
+          inX = round(Math.max(trackX + 2, inRaw));
         }
+        pts ??= [
+          [startX, startY],
+          [outX, startY],
+          [outX, gutterY],
+          [inX, gutterY],
+          [inX, endY],
+          [endX, endY],
+        ];
         nodes.push(
           {
             kind: 'path',
@@ -423,7 +417,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
           },
           {
             kind: 'path',
-            d: `M ${round(tipX - 5)} ${round(endY - 3)} L ${tipX} ${endY} L ${round(tipX - 5)} ${round(endY + 3)} Z`,
+            d: `M ${endX} ${round(endY - 3)} L ${tipX} ${endY} L ${endX} ${round(endY + 3)} Z`,
             style: { fill: depColor, opacity: 0.9 },
           },
         );
@@ -433,8 +427,9 @@ export const ganttSeriesCompiler: SeriesCompiler = {
     // Draw labels, opaque-backed bars, progress overlays, milestones, and value labels
     rows.forEach((row, i) => {
       const { x0, x1, cy, isMilestone } = boxes[i]!;
+      const rcy = round(cy);
       const label = truncateLabel(row.name, labelW - 18, LABEL_FONT, measurer);
-      nodes.push(middleTextNode(label, round(trackX - 12), round(cy), textColor, 'end'));
+      nodes.push(middleTextNode(label, round(trackX - 12), rcy, textColor, 'end'));
       const fill = resolved.fill ?? colorMap.get(row.group ?? row.id) ?? baseColor;
       if (isMilestone) {
         nodes.push({
@@ -442,7 +437,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
           id: `task-${i}`,
           shape: 'diamond',
           cx: round(x0),
-          cy: round(cy),
+          cy: rcy,
           r: round(diamondR),
           style: { ...resolved, fill, stroke: theme.background, strokeWidth: 2 },
           ref: nodeRef(i),
@@ -450,96 +445,68 @@ export const ganttSeriesCompiler: SeriesCompiler = {
         const mLabel = fmtDate(row.startMs);
         const mX = round(x0 + diamondR + 7);
         if (mX + measurer.measure(mLabel, LABEL_FONT).width <= rightLimit) {
-          nodes.push(middleTextNode(mLabel, mX, round(cy), theme.mutedText, 'start'));
+          nodes.push(middleTextNode(mLabel, mX, rcy, theme.mutedText, 'start'));
         }
       } else {
         const w = Math.max(6, x1 - x0);
-        const barY = round(cy - barH / 2);
         const r = round(Math.min(radius, barH / 2, w / 2));
+        const barBase = {
+          kind: 'rect' as const,
+          x: round(x0),
+          y: round(cy - barH / 2),
+          width: round(w),
+          height: rBarH,
+          radius: r,
+        };
         if (row.progress !== undefined) {
+          const progW = row.progress > 0 ? Math.min(w, Math.max(2, w * row.progress)) : 0;
+          const progColor = progressFill ?? fill;
           nodes.push(
+            { ...barBase, style: { fill: theme.background } },
             {
-              kind: 'rect',
-              x: round(x0),
-              y: barY,
-              width: round(w),
-              height: round(barH),
-              radius: r,
-              style: { fill: theme.background },
-            },
-            {
-              kind: 'rect',
+              ...barBase,
               id: `task-${i}`,
-              x: round(x0),
-              y: barY,
-              width: round(w),
-              height: round(barH),
-              radius: r,
               style: { ...resolved, fill, opacity: 0.22 },
               ref: nodeRef(i),
             },
           );
-          if (row.progress > 0) {
-            const progW = Math.min(w, Math.max(2, w * row.progress));
+          if (progW > 0) {
             nodes.push({
-              kind: 'rect',
-              x: round(x0),
-              y: barY,
+              ...barBase,
               width: round(progW),
-              height: round(barH),
               radius: round(Math.min(r, progW / 2)),
-              style: { fill: progressFill ?? fill },
+              style: { fill: progColor },
               ref: nodeRef(i),
             });
           }
-          nodes.push({
-            kind: 'rect',
-            x: round(x0),
-            y: barY,
-            width: round(w),
-            height: round(barH),
-            radius: r,
-            style: { stroke: fill, strokeWidth: 1, opacity: 0.48 },
-          });
+          nodes.push({ ...barBase, style: { stroke: fill, strokeWidth: 1, opacity: 0.48 } });
           const pctLabel = `${Math.round(row.progress * 100)}%`;
           const pctW = measurer.measure(pctLabel, LABEL_FONT).width;
-          const progW = row.progress > 0 ? Math.min(w, Math.max(2, w * row.progress)) : 0;
-          const progColor = progressFill ?? fill;
           const outX = round(x0 + w + 7);
+          let pctX: number | undefined;
+          let pctColor = textColor;
+          let pctAnchor: 'start' | 'middle' | 'end' = 'end';
           if (!outgoing.has(i) && outX + pctW <= rightLimit) {
-            nodes.push(middleTextNode(pctLabel, outX, round(cy), theme.mutedText, 'start'));
+            pctX = outX;
+            pctColor = theme.mutedText;
+            pctAnchor = 'start';
           } else if (progW >= pctW + 8) {
-            nodes.push(
-              middleTextNode(
-                pctLabel,
-                round(x0 + progW - 6),
-                round(cy),
-                contrastText(progColor),
-                'end',
-              ),
-            );
+            pctX = round(x0 + progW - 6);
+            pctColor = contrastText(progColor);
           } else if (w - progW >= pctW + 8) {
-            nodes.push(middleTextNode(pctLabel, round(x0 + w - 6), round(cy), textColor, 'end'));
+            pctX = round(x0 + w - 6);
           } else if (w >= pctW + 6) {
-            nodes.push(
-              middleTextNode(
-                pctLabel,
-                round(x0 + w / 2),
-                round(cy),
-                row.progress >= 0.5 ? contrastText(progColor) : textColor,
-                'middle',
-              ),
-            );
+            pctX = round(x0 + w / 2);
+            pctColor = row.progress >= 0.5 ? contrastText(progColor) : textColor;
+            pctAnchor = 'middle';
+          }
+          if (pctX !== undefined) {
+            nodes.push(middleTextNode(pctLabel, pctX, rcy, pctColor, pctAnchor));
           }
         } else {
           nodes.push({
-            kind: 'rect',
+            ...barBase,
             id: `task-${i}`,
-            x: round(x0),
-            y: barY,
-            width: round(w),
-            height: round(barH),
-            radius: r,
             style: { ...resolved, fill },
             ref: nodeRef(i),
           });
@@ -550,7 +517,7 @@ export const ganttSeriesCompiler: SeriesCompiler = {
         dataIndex: i,
         key: table.keyed ? table.keys[i]! : row.id,
         x: round((x0 + x1) / 2),
-        y: round(cy),
+        y: rcy,
         color: fill,
         kind: isMilestone ? 'circle' : 'rect',
         value: row.progress !== undefined ? row.progress : (row.endMs - row.startMs) / 86_400_000,

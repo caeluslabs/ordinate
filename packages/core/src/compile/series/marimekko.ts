@@ -46,7 +46,7 @@ export const marimekkoSeriesCompiler: SeriesCompiler = {
     extraKeys: /* @__PURE__ */ words('color style'),
     exclusiveMessage: 'Cannot mix marimekko with other series',
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      gap: (v, p) => checkNumber(v, p, 0),
+      gap: vNum0,
       borderRadius: vNum0,
     }),
     checkStateStyle: checkGraphicStyle,

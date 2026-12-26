@@ -161,7 +161,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return (Chart.#sharedCheck ??= createRegistry(validateBuiltinRegistration));
   }
 
-  /** Atomically expands registrations and plugins for charts using the shared registry. */
   static use(items: PublicUsable | readonly PublicUsable[]): void {
     Chart.#getSharedCheck().use(items as Usable | readonly Usable[]);
   }
@@ -1599,7 +1598,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Atomically validate and merge a partial patch; invalid patches leave the previous model intact. */
   update(patch: ChartPatch<NoInfer<Row>, A>): this {
     this.#assertAlive();
     const candidateRaw = applyChartPatch(this.#session!.rawOptions, patch, true);
@@ -1612,13 +1610,11 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#commitOptions(candidateRaw, false, onlyTheme, patchObj);
   }
 
-  /** Atomically replace full options, resetting transient view state while reusing host & adapter. */
   replace(options: ChartOptions<Row, A, I>): this {
     this.#assertAlive();
     return this.#commitOptions(cloneOptionSnapshot(options as unknown as AnyRow), true);
   }
 
-  /** Returns a detached public-shape snapshot without materialized defaults or transient state. */
   getOption(): ChartOptions<Row, A, string> {
     this.#assertAlive();
     return cloneOptionSnapshot(this.#session!.rawOptions) as unknown as ChartOptions<
@@ -1628,7 +1624,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     >;
   }
 
-  /** Subscribe to chart or scoped data events. Returns an idempotent unsubscribe function (no `off()`). */
   on<E extends keyof EventMap<Row>>(
     event: E,
     handler: (event: EventMap<Row>[E]) => void,
@@ -1687,7 +1682,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     };
   }
 
-  /** Remeasures host container and schedules layout & render. */
   resize(): this {
     this.#assertAlive();
     this.#syncSize('manual');
@@ -1695,14 +1689,12 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Programmatically sets zoom bounds on one or more zoom-enabled axes. */
   setZoom(ranges: ZoomRanges<NoInfer<A>>): this {
     this.#assertAlive();
     this.#applyZoom(ranges as ZoomRanges);
     return this;
   }
 
-  /** Resets all zoomable axes back to their full displayed domains. */
   resetZoom(): this {
     this.#assertAlive();
     this.#view(() => this.#canonical.axes);
@@ -1732,7 +1724,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return matches[0]!;
   }
 
-  /** Navigates a drilldown-enabled treemap or sunburst series to the specified branch path. */
   drillTo(path: readonly string[], seriesId?: I): this {
     this.#assertAlive();
     if (!Array.isArray(path)) invalidOption('Expected an array of branch names', 'path');
@@ -1767,7 +1758,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Navigates a drilldown-enabled treemap or sunburst series up one level toward the root. */
   drillUp(seriesId?: I): this {
     this.#assertAlive();
     const series = this.#resolveDrillSeries(seriesId);
@@ -1776,7 +1766,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.drillTo(prev.slice(0, -1), series.id as I);
   }
 
-  /** Appends one or more streaming points to a bounded ring buffer without mutating initial `data`. */
   append(data: StreamInput<NoInfer<Row>>): this;
   append(seriesId: I, data: StreamInput<NoInfer<Row>>): this;
   append(...args: unknown[]): this {
@@ -1793,7 +1782,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this;
   }
 
-  /** Waits for the currently scheduled revision to commit (does not wait for future updates). */
   flush(): Promise<void> {
     if (this.#pendingZoomFrame) {
       this.#cancelZoomFrame();
@@ -1802,7 +1790,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     return this.#scheduler.flush();
   }
 
-  /** Flushes pending updates and exports the committed scene or its visible data. */
   export(format: 'png' | 'jpeg' | 'webp', options?: RasterExportOptions): Promise<Blob>;
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
   export(format: 'csv' | 'json'): Promise<string>;
@@ -1862,7 +1849,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     });
   }
 
-  /** Idempotently releases observers, listeners, scheduled work, and the graphics adapter. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

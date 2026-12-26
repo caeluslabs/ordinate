@@ -9,7 +9,6 @@ import {
   checkLabelCount,
   checkPositive,
   joinPath,
-  words,
   graphicStyleValidator,
 } from '../../normalize/validate.js';
 import type { SceneNode } from '../../scene/types.js';
@@ -232,6 +231,3 @@ export const violinSeriesCompiler: SeriesCompiler = {
     return { nodes, anchors, meta: { seriesId: s.id, type: 'violin', states } };
   }),
 };
-
-// Keep `words` tree-shake friendly and avoid unused import lint if refactored.
-void words;

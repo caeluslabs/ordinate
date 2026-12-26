@@ -903,22 +903,21 @@ function applySankeyInteraction(
   if (hovered === null && hoveredLink === null && active.size === 0) return topNode;
   const activeLinks = new Set<number>();
   const activeNodes = new Set<number>(active);
+  const addLink = (li: number, l: { readonly source: number; readonly target: number }) => {
+    activeLinks.add(li);
+    activeNodes.add(l.source);
+    activeNodes.add(l.target);
+  };
   if (hoveredLink !== null) {
     const link = links[hoveredLink];
     if (!link) return topNode;
-    activeLinks.add(hoveredLink);
-    activeNodes.add(link.source);
-    activeNodes.add(link.target);
+    addLink(hoveredLink, link);
   } else {
     if (hovered !== null) activeNodes.add(hovered);
     const seeds = new Set(activeNodes);
     for (let li = 0; li < links.length; li++) {
       const link = links[li]!;
-      if (seeds.has(link.source) || seeds.has(link.target)) {
-        activeLinks.add(li);
-        activeNodes.add(link.source);
-        activeNodes.add(link.target);
-      }
+      if (seeds.has(link.source) || seeds.has(link.target)) addLink(li, link);
     }
   }
   let groupChanged = false;

@@ -43,7 +43,7 @@ export const radialBarSeriesCompiler: SeriesCompiler = {
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
       trackColor: checkColor,
       borderRadius: vNum0,
-      gap: (v, p) => checkNumber(v, p, 0),
+      gap: vNum0,
     }),
     checkStateStyle: checkBarPieStyle,
     parseSeries({ raw, path }) {

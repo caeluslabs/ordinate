@@ -430,15 +430,16 @@ export const mapSeriesCompiler: SeriesCompiler = {
     nodes.push(...labels);
 
     if (seriesIndex === 0 && keyHeight) {
-      pushColorScaleLegend(nodes, {
+      pushColorScaleLegend(
+        nodes,
         plot,
-        y: legend === 'top' ? plot.y + 11 : plot.y + plot.height - 10,
-        min: minVal,
-        max: maxVal,
+        legend === 'top' ? plot.y + 11 : plot.y + plot.height - 10,
+        minVal,
+        maxVal,
         colors,
-        textColor: theme.mutedText,
+        theme.mutedText,
         measurer,
-      });
+      );
     }
 
     return {

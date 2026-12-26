@@ -127,17 +127,18 @@ export const heatmapSeriesCompiler: SeriesCompiler = {
         }
       });
       if (keyHeight) {
-        pushColorScaleLegend(nodes, {
+        pushColorScaleLegend(
+          nodes,
           plot,
-          y: legend === 'top' ? plot.y + 9 : bottom + 16,
+          legend === 'top' ? plot.y + 9 : bottom + 16,
           min,
           max,
           colors,
-          textColor: theme.mutedText,
+          theme.mutedText,
           measurer,
-          formatValue: (n) => (Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)))),
-          roundRects: false,
-        });
+          (n) => (Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)))),
+          false,
+        );
       }
     }
     if (ctx.hidden?.has(s.id)) return { nodes, anchors };

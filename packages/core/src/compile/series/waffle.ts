@@ -50,7 +50,7 @@ export const waffleSeriesCompiler: SeriesCompiler = {
   normalizer: /* @__PURE__ */ namedValueNormalizer('waffle', {
     extraKeys: /* @__PURE__ */ words('color style encode rows columns'),
     checkStyle: /* @__PURE__ */ graphicStyleValidator({
-      gap: (v, p) => checkNumber(v, p, 0),
+      gap: vNum0,
       borderRadius: vNum0,
       emptyColor: checkColor,
     }),
