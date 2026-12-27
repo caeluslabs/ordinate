@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
@@ -21,7 +21,7 @@ describe('@caelushq/ordinate/react', () => {
       data: [10, 20],
     });
     const bare = renderToStaticMarkup(
-      createElement<OrdinateChartProps<number, never, string>>(OrdinateChart, {
+      createElement(OrdinateChart as FunctionComponent<OrdinateChartProps<number, never, string>>, {
         options,
         id: 'sales',
         className: 'chart-wrap',
@@ -35,7 +35,10 @@ describe('@caelushq/ordinate/react', () => {
 
     const ssrSvg = renderToSVG(options, { width: 400, height: 240 });
     const withSsr = renderToString(
-      createElement<OrdinateChartProps<number, never, string>>(OrdinateChart, { options, ssrSvg }),
+      createElement(OrdinateChart as FunctionComponent<OrdinateChartProps<number, never, string>>, {
+        options,
+        ssrSvg,
+      }),
     );
     expect(withSsr).toContain('<svg');
     expect(withSsr).toContain('viewBox="0 0 400 240"');
@@ -68,7 +71,7 @@ describe('@caelushq/ordinate/react', () => {
       void e.node;
     };
     const html = renderToStaticMarkup(
-      createElement<OrdinateChartProps<never, never, string>>(OrdinateChart, {
+      createElement(OrdinateChart as FunctionComponent<OrdinateChartProps<never, never, string>>, {
         options,
         onDrilldown,
       }),
@@ -79,5 +82,18 @@ describe('@caelushq/ordinate/react', () => {
       ref.drillUp();
     };
     void _checkRef;
+  });
+
+  it('infers inline record rows in useChart without explicit type arguments', () => {
+    function Demo() {
+      const { ref, chart } = useChart({
+        type: 'bar',
+        data: [{ label: 'Q1', amount: 12 }],
+        encode: { x: 'label', y: 'amount' },
+      });
+      chart?.append({ label: 'Q2', amount: 18 });
+      return createElement('div', { ref });
+    }
+    expect(renderToStaticMarkup(createElement(Demo))).toBe('<div></div>');
   });
 });

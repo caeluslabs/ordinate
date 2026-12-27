@@ -13,17 +13,42 @@ import {
   type RefAttributes,
 } from 'react';
 import type {
+  BoxplotSummary,
+  BulletItem,
+  CalendarDatum,
+  CandlestickDatum,
   Chart as ChartContract,
   ChartOptions,
   ChartPatch,
+  ChordData,
   DataEvent,
   DrilldownEvent,
+  DumbbellDatum,
+  ErrorBarDatum,
+  FullOptions,
+  GanttTask,
+  GaugeData,
+  HierarchyNode,
   InitOptions,
+  MapData,
+  MarimekkoColumn,
+  NetworkData,
+  NumericData,
   OrdinateError as OrdinateErrorContract,
+  ParallelDatum,
+  PieData,
+  PointData,
+  RangePointData,
   RasterExportOptions,
+  SankeyData,
+  ShorthandOptions,
+  StreamgraphData,
   StreamInput,
   SvgExportOptions,
+  TimelineEvent,
   Unsubscribe,
+  VennSet,
+  WaterfallItem,
   BrushEvent,
   ZoomEvent,
   ZoomRanges,
@@ -64,9 +89,39 @@ function createChart<Row, A extends string, I extends string>(
   return new Ctor<Row, A, I>(el, options, init);
 }
 
+// Local inference anchor matching `defineOptions` so rollup-plugin-dts avoids private imports.
+type InferData<Row> = {
+  data?:
+    | readonly Row[]
+    | NumericData
+    | PointData
+    | PieData
+    | RangePointData
+    | readonly CandlestickDatum[]
+    | readonly WaterfallItem[]
+    | readonly (readonly number[])[]
+    | readonly BoxplotSummary[]
+    | readonly BulletItem[]
+    | readonly CalendarDatum[]
+    | readonly GanttTask[]
+    | readonly ErrorBarDatum[]
+    | readonly DumbbellDatum[]
+    | readonly ParallelDatum[]
+    | NetworkData
+    | ChordData
+    | readonly TimelineEvent[]
+    | StreamgraphData
+    | readonly MarimekkoColumn[]
+    | readonly VennSet[]
+    | HierarchyNode
+    | SankeyData
+    | GaugeData
+    | MapData;
+};
+
 export interface OrdinateChartProps<
   Row = never,
-  A extends string = string,
+  A extends string = never,
   I extends string = string,
 > {
   readonly options: ChartOptions<Row, A, I>;
@@ -92,7 +147,7 @@ export interface OrdinateChartProps<
 
 export interface OrdinateChartRef<
   Row = never,
-  A extends string = string,
+  A extends string = never,
   I extends string = string,
 > {
   readonly chart: ChartContract<Row, A, I> | null;
@@ -112,7 +167,7 @@ export interface OrdinateChartRef<
   export(format: 'svg', options?: SvgExportOptions): Promise<string>;
 }
 
-export interface UseChartResult<Row = never, A extends string = string, I extends string = string> {
+export interface UseChartResult<Row = never, A extends string = never, I extends string = string> {
   // React 18 adds null in RefObject<T>, while React 19 expects it in T.
   readonly ref: { readonly current: HTMLDivElement | null };
   readonly chart: ChartContract<Row, A, I> | null;
@@ -143,7 +198,7 @@ const CHART_EVENTS = [
   ['error', 'onError'],
 ] as const;
 
-function OrdinateChartInner<Row = never, A extends string = string, I extends string = string>(
+function OrdinateChartInner<Row = never, A extends string = never, I extends string = string>(
   props: OrdinateChartProps<Row, A, I>,
   forwardedRef: ForwardedRef<OrdinateChartRef<Row, A, I>>,
 ): ReactElement {
@@ -244,16 +299,65 @@ function OrdinateChartInner<Row = never, A extends string = string, I extends st
 }
 
 /** Declarative React component wrapping an Ordinate `Chart` instance with SSR SVG support. */
-export const OrdinateChart = /* @__PURE__ */ forwardRef(OrdinateChartInner) as <
-  Row = never,
-  A extends string = string,
-  I extends string = string,
->(
-  props: OrdinateChartProps<Row, A, I> & RefAttributes<OrdinateChartRef<Row, A, I>>,
-) => ReactElement;
+export const OrdinateChart = /* @__PURE__ */ forwardRef(OrdinateChartInner) as unknown as {
+  <Row = never, const A extends string = never, const I extends string = string>(
+    props: Omit<OrdinateChartProps<Row, A, I>, 'options'> & {
+      readonly options: FullOptions<Row, A, I>;
+    } & RefAttributes<OrdinateChartRef<Row, A, I>>,
+  ): ReactElement;
+  <Row = never, const A extends string = never, const I extends string = string>(
+    props: Omit<OrdinateChartProps<Row, A, I>, 'options'> & {
+      readonly options: ShorthandOptions<Row, A, I> & InferData<Row>;
+    } & RefAttributes<OrdinateChartRef<Row, A, I>>,
+  ): ReactElement;
+  <Row = never, const A extends string = never, const I extends string = string>(
+    props: Omit<OrdinateChartProps<Row, A, I>, 'options'> & {
+      readonly options: ShorthandOptions<Row, A, I>;
+    } & RefAttributes<OrdinateChartRef<Row, A, I>>,
+  ): ReactElement;
+  <Row = never, const A extends string = never, const I extends string = string>(
+    props: OrdinateChartProps<Row, A, I> & RefAttributes<OrdinateChartRef<Row, A, I>>,
+  ): ReactElement;
+};
 
 /** Hook managing an Ordinate `Chart` lifecycle bound to the returned container `ref`. */
-export function useChart<Row = never, A extends string = string, I extends string = string>(
+export function useChart<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(
+  options: FullOptions<Row, A, I>,
+  init?: InitOptions,
+  chartClass?: ChartConstructor,
+): UseChartResult<Row, A, I>;
+export function useChart<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(
+  options: ShorthandOptions<Row, A, I> & InferData<Row>,
+  init?: InitOptions,
+  chartClass?: ChartConstructor,
+): UseChartResult<Row, A, I>;
+export function useChart<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(
+  options: ShorthandOptions<Row, A, I>,
+  init?: InitOptions,
+  chartClass?: ChartConstructor,
+): UseChartResult<Row, A, I>;
+export function useChart<
+  Row = never,
+  const A extends string = never,
+  const I extends string = string,
+>(
+  options: ChartOptions<Row, A, I>,
+  init?: InitOptions,
+  chartClass?: ChartConstructor,
+): UseChartResult<Row, A, I>;
+export function useChart<Row = never, A extends string = never, I extends string = string>(
   options: ChartOptions<Row, A, I>,
   init?: InitOptions,
   chartClass?: ChartConstructor,
