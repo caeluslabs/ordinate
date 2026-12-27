@@ -87,7 +87,10 @@ export function createGridIndex(
   if (count < threshold) return null;
 
   // Point coordinates already have stable storage. Only shapes need temporary boxes.
-  const points = typeof source === 'function' ? undefined : source;
+  const fn = typeof source === 'function' ? source : undefined;
+  const points = fn
+    ? undefined
+    : (source as { readonly xs: Float64Array; readonly ys: Float64Array });
   const boxes = new Float64Array(points ? 0 : count * 4);
   const box: Box2D = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   let minX = Infinity;
@@ -96,9 +99,9 @@ export function createGridIndex(
   let maxY = -Infinity;
 
   for (let i = 0; i < count; i++) {
-    if (typeof source === 'function') {
+    if (fn) {
       const off = i * 4;
-      if (!source(i, box)) {
+      if (!fn(i, box)) {
         boxes[off] = NaN;
         continue;
       }
@@ -107,8 +110,8 @@ export function createGridIndex(
       boxes[off + 2] = box.maxX;
       boxes[off + 3] = box.maxY;
     } else {
-      box.minX = box.maxX = source.xs[i]!;
-      box.minY = box.maxY = source.ys[i]!;
+      box.minX = box.maxX = points!.xs[i]!;
+      box.minY = box.maxY = points!.ys[i]!;
     }
     if (box.minX < minX) minX = box.minX;
     if (box.minY < minY) minY = box.minY;
@@ -131,12 +134,12 @@ export function createGridIndex(
   // A point needs one cell ID (at most 128 × 128 cells), a shape needs four bounds.
   const cells = points ? new Uint16Array(count) : new Uint8Array(count * 4);
   const overflowList: number[] = [];
+  const colAt = (v: number) => cellAt(v, minX, cellW, cols);
+  const rowAt = (v: number) => cellAt(v, minY, cellH, rows);
 
   for (let i = 0; i < count; i++) {
     if (points) {
-      const col = cellAt(points.xs[i]!, minX, cellW, cols);
-      const row = cellAt(points.ys[i]!, minY, cellH, rows);
-      const cell = row * cols + col;
+      const cell = rowAt(points.ys[i]!) * cols + colAt(points.xs[i]!);
       cells[i] = cell;
       offsets[cell]!++;
       continue;
@@ -147,13 +150,10 @@ export function createGridIndex(
       cells[off] = 255;
       continue;
     }
-    const by0 = boxes[off + 1]!;
-    const bx1 = boxes[off + 2]!;
-    const by1 = boxes[off + 3]!;
-    const c0 = cellAt(bx0, minX, cellW, cols);
-    const c1 = cellAt(bx1, minX, cellW, cols);
-    const r0 = cellAt(by0, minY, cellH, rows);
-    const r1 = cellAt(by1, minY, cellH, rows);
+    const c0 = colAt(bx0);
+    const c1 = colAt(boxes[off + 2]!);
+    const r0 = rowAt(boxes[off + 1]!);
+    const r1 = rowAt(boxes[off + 3]!);
 
     if ((c1 - c0 + 1) * (r1 - r0 + 1) > MAX_CELLS_PER_ITEM) {
       cells[off] = 255;
@@ -218,15 +218,15 @@ export function visitGridBox(
   qMaxY: number,
   visitor: (index: number) => void,
 ): void {
-  if (qMaxX < grid.minX || qMinX > grid.maxX || qMaxY < grid.minY || qMinY > grid.maxY) return;
-  const { overflow, offsets, items } = grid;
+  const { minX, minY, maxX, maxY, cellW, cellH, cols, rows, overflow, offsets, items } = grid;
+  if (qMaxX < minX || qMinX > maxX || qMaxY < minY || qMinY > maxY) return;
   for (let i = 0; i < overflow.length; i++) visitor(overflow[i]!);
-  const c0 = cellAt(qMinX, grid.minX, grid.cellW, grid.cols);
-  const c1 = cellAt(qMaxX, grid.minX, grid.cellW, grid.cols);
-  const r0 = cellAt(qMinY, grid.minY, grid.cellH, grid.rows);
-  const r1 = cellAt(qMaxY, grid.minY, grid.cellH, grid.rows);
+  const c0 = cellAt(qMinX, minX, cellW, cols);
+  const c1 = cellAt(qMaxX, minX, cellW, cols);
+  const r0 = cellAt(qMinY, minY, cellH, rows);
+  const r1 = cellAt(qMaxY, minY, cellH, rows);
   for (let r = r0; r <= r1; r++) {
-    const rowBase = r * grid.cols;
+    const rowBase = r * cols;
     const start = offsets[rowBase + c0]!;
     const end = offsets[rowBase + c1 + 1]!;
     for (let i = start; i < end; i++) visitor(items[i]!);
