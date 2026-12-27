@@ -2,6 +2,21 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## 0.17.0 Linux CI baseline (2026-12-26)
+
+Captured from `Browser performance` workflow run [`51994841631`](https://github.com/caeluslabs/ordinate/actions/runs/51994841631) on commit `239fe14` (`linux/x64`, `Intel Xeon Platinum 8573C`, Node `v22.24.0`, Chromium `161.0.8219.4`, esbuild `0.28.2`, DPR 2):
+
+- **Headless 1M & reconcile:** prepare records `37.168 ms`, compile line `47.085 ms`, 20k reordered marks `10.248 ms`.
+- **Chromium 1M stress (`p50 / p95` commit ms):**
+  - `1k`: initial `2.1 / 5.5`, hover `1.1 / 1.4`, selection `0.4 / 0.5`, resize `2.3 / 3.0`, replacement `1.6 / 2.3`, theme `0.5 / 0.9`, `0` long tasks.
+  - `10k`: initial `2.8 / 4.7`, hover `1.0 / 1.1`, selection `0.4 / 0.5`, resize `2.8 / 6.6`, replacement `2.7 / 4.9`, theme `0.5 / 0.7`, `0` long tasks.
+  - `100k`: initial `7.1 / 17.1`, hover `0.9 / 1.1`, selection `0.4 / 0.5`, resize `8.2 / 28.8`, replacement `7.7 / 14.4`, theme `0.7 / 0.9`, `1` long task (`52 ms`).
+  - `1M`: initial `53.4 / 96.1` (sync `12.6 ms`), hover `0.9 / 1.5`, selection `0.4 / 0.7`, resize `57.2 / 66.8`, replacement `52.9 / 61.4`, theme `0.6 / 0.7`, mounted heap `86.23 MiB`, backing `40.35 MiB`.
+- **Streaming (5 s, 50,000 pts, 300 frames):** `9,965 pts/sec`, `0` dropped frames, `0` long tasks, append `0.0 / 0.1 ms` (max `0.7`), commit `1.3 / 2.2 ms` (max `4.6`), frame interval `16.7 / 16.8 ms` (max `16.8`). Note: `meets10kSustained: false` reflects wall-clock timer pacing (`9,965` vs `10,000`).
+- **Streaming memory soak (600,000 pts, `maxPoints: 10,000`):** heap drift `+122,308 B`, backing drift `+16 B`, `0` DOM/listener drift, `0` retained evicted/disposed/cycle objects.
+- **Zoom & pan:** `line-linear-100000` wheel `2.0 / 8.6 ms` (`500 FPS`, `0` long tasks), drag pan `0.4 / 1.0 ms` (`2,500 FPS`); `scatter-xy-10000` wheel `1.8 / 8.8 ms` (`555.6 FPS`, `1` long task), drag pan `0.4 / 0.8 ms` (`2,500 FPS`); `0` leaked listeners.
+- **Linux minified consumer bundles (gzip):** `root` `116,831 B`, `coreOnly` `40,360 B`, `canvasOnly` `42,957 B`, `series-bar` `45,205 B`, `series-line` `48,183 B`, `series-sankey` `45,815 B`. The `+393 B` `series-sankey` delta is expected from decoupling Sankey link hit-testing and hover highlighting off `core` onto `sankeySeriesCompiler`, which shrank `coreOnly` and the other 39 series.
+
 ## Pre-release performance and memory audit (v1.0.0-rc.1 prep)
 
 Measured December 25, 2026 on Apple M4 (16 GiB RAM), macOS arm64, Node v22.23.5, Chromium 161.0.8219.4, and esbuild 0.28.2 against built ESM (`packages/core/dist/`).

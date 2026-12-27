@@ -382,7 +382,7 @@ export type BarSeriesOption<Row, A extends string = string, I extends string = s
   SeriesBase<I, BarStyle> & CartesianSource<Row> & {
     type: 'bar'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
     stack?: string; stackMode?: 'normal' | 'percent'; smooth?: never; step?: never; area?: never;
-    innerRadius?: never;
+    innerRadius?: never; drilldown?: never; draggable?: never;
   };
 /** step: 'middle' = d3 curveStep, 'before' = curveStepBefore, 'after' = curveStepAfter. */
 export type StepPosition = 'before' | 'middle' | 'after';
@@ -394,64 +394,73 @@ export type LineSeriesOption<Row, A extends string = string, I extends string = 
     type: 'line'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>;
     area?: boolean | { style?: GraphicStyle }; stack?: string; stackMode?: 'normal' | 'percent';
     decimation?: 'auto' | 'off';
-    orientation?: never; innerRadius?: never;
+    orientation?: never; innerRadius?: never; drilldown?: never; draggable?: never;
   };
 export type ScatterSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, ScatterStyle, GraphicStyle> & (RecordSource<Row, ScatterEncoding<Row>> | PositionalSource<ScatterData>) & {
     type: 'scatter'; dataLabels?: boolean | DataLabelOptions; axis?: AxisBinding<A>; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
-    orientation?: never; innerRadius?: never; outerRadius?: never;
+    orientation?: never; innerRadius?: never; outerRadius?: never; drilldown?: never; draggable?: never;
   };
 export type HeatmapSeriesOption<I extends string = string> = PositionalSource<NumericData> & {
   type: 'heatmap'; id?: I; name?: string; color?: never; style?: never;
   states?: SeriesBase<I, GraphicStyle>['states'];
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
   area?: never; decimation?: never; innerRadius?: never; outerRadius?: never;
+  drilldown?: never; draggable?: never; dataLabels?: never;
 };
 export type RadarSeriesOption<I extends string = string> = SeriesBase<I, LineStyle> & PositionalSource<readonly number[]> & {
   type: 'radar'; area?: boolean | { style?: GraphicStyle };
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
   decimation?: never; innerRadius?: never; outerRadius?: never;
+  drilldown?: never; draggable?: never; dataLabels?: never;
 };
 export type PieSeriesOption<Row, I extends string = string> = SeriesBase<I, PieStyle> & PieSource<Row> & {
   type: 'pie'; dataLabels?: boolean | DataLabelOptions; innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`;
   axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
+  drilldown?: never; draggable?: never;
 };
 export type HistogramSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, BarStyle> & HistogramSource<Row> & {
     type: 'histogram'; axis?: AxisBinding<A>; bins?: number | readonly number[]; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     orientation?: never; innerRadius?: never; outerRadius?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type RangeBarSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, BarStyle> & RangeBarSource<Row> & {
     type: 'rangeBar'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal'; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never; decimation?: never;
     innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type RangeAreaSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, GraphicStyle> & RangeAreaSource<Row> & CurveOption & {
     type: 'rangeArea'; axis?: AxisBinding<A>; labels?: never;
     stack?: never; stackMode?: never; area?: never; orientation?: never; decimation?: never;
     innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type CandlestickSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, CandlestickStyle, BarStyle> & CandlestickSource<Row> & {
     type: 'candlestick'; axis?: AxisBinding<A>; labels?: never;
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
     orientation?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type WaterfallSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, WaterfallStyle, BarStyle> & WaterfallSource<Row> & {
     type: 'waterfall'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
     decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type BoxplotSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, BoxplotStyle, GraphicStyle> & BoxplotSource<Row> & {
     type: 'boxplot'; axis?: AxisBinding<A>; orientation?: 'vertical' | 'horizontal';
     stack?: never; stackMode?: never; smooth?: never; step?: never; area?: never;
     decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 /** Angles are in degrees (0 = 12 o'clock, clockwise); defaults: startAngle -135, endAngle 135. */
 export type GaugeSeriesOption<I extends string = string> =
@@ -460,6 +469,7 @@ export type GaugeSeriesOption<I extends string = string> =
     innerRadius?: number | `${number}%`; outerRadius?: number | `${number}%`; labels?: never;
     axis?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; bins?: never;
+    drilldown?: never; draggable?: never; dataLabels?: never;
   };
 export type FunnelSeriesOption<Row, I extends string = string> =
   SeriesBase<I, GraphicStyle> & PieSource<Row> & {
@@ -516,7 +526,7 @@ export type ViolinSeriesOption<A extends string = string, I extends string = str
 export type DensitySeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, LineStyle, GraphicStyle> & DensitySource<Row> & {
     type: 'density'; axis?: AxisBinding<A>; bandwidth?: number; area?: boolean | { style?: GraphicStyle };
-    orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+    labels?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
     drilldown?: never; draggable?: never; dataLabels?: never;
   };
@@ -538,7 +548,7 @@ export type ParallelSeriesOption<I extends string = string> =
 export type HexbinSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, HexbinStyle, GraphicStyle> & HexbinSource<Row> & {
     type: 'hexbin'; axis?: AxisBinding<A>; radius?: number;
-    orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+    labels?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
     drilldown?: never; draggable?: never; dataLabels?: never;
   };
@@ -585,7 +595,7 @@ export type WaffleSeriesOption<Row, I extends string = string> =
 export type OhlcSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, OhlcStyle, GraphicStyle> & CandlestickSource<Row> & {
     type: 'ohlc'; axis?: AxisBinding<A>;
-    orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+    labels?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
     drilldown?: never; draggable?: never; dataLabels?: never;
   };
@@ -608,7 +618,7 @@ export type MarimekkoSeriesOption<I extends string = string> =
 export type ContourSeriesOption<Row, A extends string = string, I extends string = string> =
   SeriesBase<I, ContourStyle, GraphicStyle> & HexbinSource<Row> & {
     type: 'contour'; axis?: AxisBinding<A>; levels?: number; bandwidth?: number;
-    orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
+    labels?: never; orientation?: never; stack?: never; stackMode?: never; smooth?: never; step?: never;
     area?: never; decimation?: never; innerRadius?: never; outerRadius?: never; bins?: never;
     drilldown?: never; draggable?: never; dataLabels?: never;
   };
@@ -642,12 +652,12 @@ export interface MapDatum { readonly id: string; readonly value: number | null; 
 export type GeoProjection = 'equirectangular' | 'mercator';
 export interface MapData { readonly geo: GeoFeatureCollection; readonly values?: readonly MapDatum[]; }
 interface FamilyOption<I extends string,T extends string,D> extends SeriesBase<I,GraphicStyle> {
-  type:T; data:D; area?:never; stack?:never; stackMode?:never; axis?:never; orientation?:never; smooth?:never; step?:never; dataKey?:never; encode?:never; labels?:never;
+  type:T; data:D; area?:never; stack?:never; stackMode?:never; axis?:never; orientation?:never; smooth?:never; step?:never; dataKey?:never; encode?:never; labels?:never; dataLabels?:never;
 }
 /** Built-ins live on the registry itself so ESM and CJS consumers can both augment it. */
 export interface SeriesTypeRegistry<I extends string> {
-  treemap: FamilyOption<I,'treemap',HierarchyNode> & { drilldown?: boolean };
-  sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean };
+  treemap: FamilyOption<I,'treemap',HierarchyNode> & { drilldown?: boolean; draggable?: never };
+  sunburst: FamilyOption<I,'sunburst',HierarchyNode> & { drilldown?: boolean; draggable?: never };
   sankey: FamilyOption<I,'sankey',SankeyData> & { drilldown?: never; draggable?: boolean };
   tree: FamilyOption<I,'tree',HierarchyNode> & { layout?: 'horizontal' | 'vertical'; drilldown?: never; draggable?: never };
   pack: FamilyOption<I,'pack',HierarchyNode> & { drilldown?: never; draggable?: never };
@@ -686,7 +696,7 @@ export interface InitOptions {
   renderer?: 'canvas' | 'svg' | 'webgl';
   width?: number | 'auto'; height?: number | 'auto'; devicePixelRatio?: number;
 }
-export type Datum<Row> = Row | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | BulletItem | CalendarDatum | GanttTask | ErrorBarDatum | DumbbellDatum | ParallelDatum | NetworkNode | TimelineEvent | StreamSeriesItem | MarimekkoColumn | VennSet | HierarchyNode | SankeyNode | MapDatum;
+export type Datum<Row> = Row | string | number | null | readonly [Category, number | null] | PieData[number] | HistogramBin | RangePointData[number] | CandlestickDatum | WaterfallItem | BoxplotSummary | readonly number[] | GaugeItem | BulletItem | CalendarDatum | GanttTask | ErrorBarDatum | DumbbellDatum | ParallelDatum | NetworkNode | TimelineEvent | StreamSeriesItem | MarimekkoColumn | VennSet | HierarchyNode | SankeyNode | MapDatum;
 export type DataEvent<Row> = TooltipContext<Row> & {
   position: { x: number; y: number }; event?: Event;
 };

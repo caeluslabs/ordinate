@@ -974,3 +974,37 @@ new Chart('#c', { type: 'network', data: netData, states: { hover: { nodeRadius:
 new Chart('#c', { type: 'scatter', data: [[1, 2]], states: { hover: { radius: 8 } } });
 // @ts-expect-error SeriesPatch states reject series-specific keys not accepted at runtime
 scatter.update({ series: [{ id: 'sample', states: { hover: { wickWidth: 2 } } }] });
+
+// ---- v1.0 stabilization: Datum, labels, drilldown/draggable/dataLabels parity ----
+const chordClick = new Chart('#c', { type: 'chord', data: { names: ['A', 'B'], matrix: [[0, 1], [1, 0]] } });
+chordClick.on('click', (e) => { if (typeof e.datum === 'string') void e.datum.toUpperCase(); });
+// @ts-expect-error ohlc rejects top-level labels
+new Chart('#c', { type: 'ohlc', labels: ['Mon'], data: [['Mon', 10, 14, 9, 13]] });
+// @ts-expect-error density rejects top-level labels
+new Chart('#c', { type: 'density', labels: ['A'], data: [1, 2, 3] });
+// @ts-expect-error hexbin rejects top-level labels
+new Chart('#c', { type: 'hexbin', labels: ['A'], data: [[1, 2]] });
+// @ts-expect-error contour rejects top-level labels
+new Chart('#c', { type: 'contour', labels: ['A'], data: [[1, 2]] });
+// @ts-expect-error bar does not support drilldown
+new Chart('#c', { type: 'bar', data: [1], drilldown: true });
+// @ts-expect-error pie does not support drilldown
+new Chart('#c', { type: 'pie', data: [{ name: 'A', value: 1 }], drilldown: true });
+// @ts-expect-error heatmap does not support drilldown
+new Chart('#c', { type: 'heatmap', labels: ['A'], data: [1], drilldown: true });
+// @ts-expect-error sankey does not support drilldown
+new Chart('#c', { type: 'sankey', data: { nodes: [{ id: 'A' }, { id: 'B' }], links: [{ source: 'A', target: 'B', value: 1 }] }, drilldown: true });
+// @ts-expect-error bar does not support draggable
+new Chart('#c', { type: 'bar', data: [1], draggable: true });
+// @ts-expect-error treemap does not support draggable
+new Chart('#c', { type: 'treemap', data: { name: 'Root', value: 1 }, draggable: true });
+// @ts-expect-error sunburst does not support draggable
+new Chart('#c', { type: 'sunburst', data: { name: 'Root', value: 1 }, draggable: true });
+// @ts-expect-error heatmap does not support dataLabels
+new Chart('#c', { type: 'heatmap', labels: ['A'], data: [1], dataLabels: true });
+// @ts-expect-error gauge does not support dataLabels
+new Chart('#c', { type: 'gauge', data: [50], dataLabels: true });
+// @ts-expect-error candlestick does not support dataLabels
+new Chart('#c', { type: 'candlestick', data: [['Mon', 10, 14, 9, 13]], dataLabels: true });
+// @ts-expect-error treemap does not support dataLabels
+new Chart('#c', { type: 'treemap', data: { name: 'Root', value: 1 }, dataLabels: true });

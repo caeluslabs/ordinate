@@ -1,10 +1,17 @@
 import {
+  contains,
   ensureHitIndex,
   hitIndexCache,
   isHitLeaf,
+  writeNodeBox,
   type HitLeaf,
-  type OverlayHit,
 } from './hit-test.js';
+import {
+  createGridIndex,
+  SPATIAL_INDEX_THRESHOLD,
+  visitGridPoint,
+  type GridIndex2D,
+} from './spatial-index.js';
 import type {
   ArcNode,
   CircleNode,
@@ -14,6 +21,37 @@ import type {
   Scene,
   SceneNode,
 } from './types.js';
+
+interface OverlayHit {
+  readonly node: HitLeaf;
+  readonly basePos: number;
+  readonly subOrder: number;
+}
+
+function makeOverlayQuery(overlay: readonly OverlayHit[]) {
+  let overlayGrid: GridIndex2D | null | undefined;
+  return (x: number, y: number, bestPos: number, bestNode: HitLeaf | null): HitLeaf | null => {
+    let bestSub = bestNode ? 0 : -1;
+    if (overlayGrid === undefined) {
+      overlayGrid =
+        overlay.length >= SPATIAL_INDEX_THRESHOLD
+          ? createGridIndex(overlay.length, (i, out) => writeNodeBox(overlay[i]!.node, out))
+          : null;
+    }
+    const check = (i: number): void => {
+      const e = overlay[i]!;
+      if (e.basePos < bestPos || (e.basePos === bestPos && e.subOrder <= bestSub)) return;
+      if (contains(e.node, x, y)) {
+        bestPos = e.basePos;
+        bestSub = e.subOrder;
+        bestNode = e.node;
+      }
+    };
+    if (overlayGrid) visitGridPoint(overlayGrid, x, y, check);
+    else for (let i = 0; i < overlay.length; i++) check(i);
+    return bestNode;
+  };
+}
 
 // The interaction pass only changes styles, marker sizes and corner radii.
 // Standalone /internal callers can also replace geometry and datum references.
@@ -156,6 +194,12 @@ function linkScenes(
     target,
     superseded.size === 0 && overlay.length === 0 && clips === srcIdx.clips
       ? srcIdx
-      : { nodes: srcIdx.nodes, grid: srcIdx.grid, clips, superseded, overlay },
+      : {
+          nodes: srcIdx.nodes,
+          grid: srcIdx.grid,
+          clips,
+          superseded,
+          ...(overlay.length > 0 && { queryOverlay: makeOverlayQuery(overlay) }),
+        },
   );
 }

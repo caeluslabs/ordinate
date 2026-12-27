@@ -5,7 +5,6 @@ export type { ErrorCode } from '../api/ordinate-api.js';
 /** Every error Ordinate throws or reports. `code` is stable; the message is for humans. */
 export class OrdinateError extends Error {
   readonly code: ErrorCode;
-  /** Location in the options object, e.g. `series[1].encode.y`. */
   readonly path: string | undefined;
 
   constructor(code: ErrorCode, message: string, options: { path?: string; cause?: unknown } = {}) {

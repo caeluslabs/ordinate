@@ -1,13 +1,7 @@
 import type { Rect } from '../layout/types.js';
 import { containsPoint } from './bounds.js';
 import { arcCorner, normalizeCornerRadii } from './geometry.js';
-import {
-  createGridIndex,
-  SPATIAL_INDEX_THRESHOLD,
-  visitGridPoint,
-  type Box2D,
-  type GridIndex2D,
-} from './spatial-index.js';
+import { createGridIndex, visitGridPoint, type Box2D, type GridIndex2D } from './spatial-index.js';
 import type {
   ArcNode,
   CircleNode,
@@ -27,20 +21,18 @@ export interface HitResult {
 
 export type HitLeaf = RectNode | CircleNode | ArcNode | PathNode;
 
-export interface OverlayHit {
-  readonly node: HitLeaf;
-  readonly basePos: number;
-  readonly subOrder: number;
-}
-
 interface SceneHitIndex {
   readonly nodes: readonly HitLeaf[];
   readonly grid: GridIndex2D;
   readonly clips: readonly Rect[];
   readonly groupCounts?: ReadonlyMap<GroupNode, number>;
   readonly superseded?: ReadonlySet<number>;
-  readonly overlay?: readonly OverlayHit[];
-  overlayGrid?: GridIndex2D | null;
+  readonly queryOverlay?: (
+    x: number,
+    y: number,
+    bestPos: number,
+    bestNode: HitLeaf | null,
+  ) => HitLeaf | null;
 }
 
 export const hitIndexCache = new WeakMap<Scene, SceneHitIndex | null>();
@@ -71,7 +63,7 @@ function rectContains(r: RectNode, x: number, y: number): boolean {
   );
 }
 
-function contains(n: SceneNode, x: number, y: number): boolean {
+export function contains(n: SceneNode, x: number, y: number): boolean {
   if (n.kind === 'rect') return rectContains(n, x, y);
   if (n.kind === 'circle') {
     const dx = Math.abs(x - n.cx);
@@ -130,7 +122,7 @@ function contains(n: SceneNode, x: number, y: number): boolean {
   return false;
 }
 
-function writeNodeBox(n: SceneNode, out: Box2D): boolean {
+export function writeNodeBox(n: SceneNode, out: Box2D): boolean {
   if (n.kind === 'rect') {
     out.minX = Math.min(n.x, n.x + n.width);
     out.maxX = Math.max(n.x, n.x + n.width);
@@ -216,38 +208,17 @@ export function hitTest(scene: Scene, x: number, y: number): HitResult | null {
 
   let bestNode: HitLeaf | null = null;
   let bestPos = -2;
-  let bestSub = -1;
 
   visitGridPoint(indexed.grid, x, y, (idx) => {
     if (idx <= bestPos || indexed.superseded?.has(idx)) return;
     const node = indexed.nodes[idx]!;
     if (contains(node, x, y)) {
       bestPos = idx;
-      bestSub = 0;
       bestNode = node;
     }
   });
 
-  const overlay = indexed.overlay;
-  if (overlay && overlay.length > 0) {
-    if (indexed.overlayGrid === undefined) {
-      indexed.overlayGrid =
-        overlay.length >= SPATIAL_INDEX_THRESHOLD
-          ? createGridIndex(overlay.length, (i, out) => writeNodeBox(overlay[i]!.node, out))
-          : null;
-    }
-    const check = (i: number): void => {
-      const e = overlay[i]!;
-      if (e.basePos < bestPos || (e.basePos === bestPos && e.subOrder <= bestSub)) return;
-      if (contains(e.node, x, y)) {
-        bestPos = e.basePos;
-        bestSub = e.subOrder;
-        bestNode = e.node;
-      }
-    };
-    if (indexed.overlayGrid) visitGridPoint(indexed.overlayGrid, x, y, check);
-    else for (let i = 0; i < overlay.length; i++) check(i);
-  }
+  if (indexed.queryOverlay) bestNode = indexed.queryOverlay(x, y, bestPos, bestNode);
 
   const ref = (bestNode as HitLeaf | null)?.ref;
   return ref ? { ref, x, y } : null;
