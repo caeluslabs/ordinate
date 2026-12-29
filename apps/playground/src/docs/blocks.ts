@@ -1,5 +1,6 @@
 import { highlight } from '../source.js';
 import { icon } from './icons.js';
+import { installCommand } from './versions.js';
 
 function copyButton(value: string) {
   const button = document.createElement('button');
@@ -40,7 +41,7 @@ export function formatBlock(pre: HTMLElement) {
   header.className = 'tools';
   pre.replaceWith(box);
   box.append(header, pre);
-  const install = /^npm install (@caelushq\/ordinate(?:@\d+\.\d+\.\d+)?)$/.exec(text);
+  const install = installCommand.exec(text);
   if (lang === 'sh' && install) {
     const commands = { npm: 'npm install', pnpm: 'pnpm add', yarn: 'yarn add', bun: 'bun add' };
     for (const [name, cmd] of Object.entries(commands)) {

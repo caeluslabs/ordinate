@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import releases from '../docs/releases/index.json';
 import { majorVersions } from '../apps/playground/src/docs/versions.js';
 
+const stable = releases.find(({ version }) => !version.includes('-'))!.version;
+
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
@@ -199,8 +201,10 @@ test('oldest, latest and unavailable releases on a narrow screen', async ({ page
   await page.goto('/docs.html?version=missing');
   await expect(page.locator('h1')).toHaveText('Version unavailable');
   await page.getByRole('link', { name: 'latest release' }).click();
-  await expect(page.locator('.install code')).toContainText('npm install @caelushq/ordinate@');
-  await expect(page.locator('h1')).toHaveText('Ordinate v' + releases[0]!.version);
+  await expect(page.locator('.install code')).toHaveText(
+    'npm install @caelushq/ordinate@' + stable,
+  );
+  await expect(page.locator('h1')).toHaveText('Ordinate v' + stable);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('link', { name: 'Browse all releases' }).click();
   await expect(page.locator('h1')).toHaveText('Release archive');
@@ -223,8 +227,13 @@ test('old bookmarks keep the selected release and section', async ({ page }) => 
   await page.goto('/docs.html#react/modular-builds');
   await expect(page.locator('#modular-builds')).toBeInViewport();
   await page.goto('/docs/?version=latest');
-  await expect(page).toHaveURL(/\/docs\/v\/\d+\.\d+\.\d+\/$/);
-  await expect(page.locator('h1')).toHaveText(/^Ordinate v/);
+  await expect(page).toHaveURL('/docs/v/' + stable + '/');
+  await expect(page.locator('h1')).toHaveText('Ordinate v' + stable);
+  const newest = releases[0]!.version;
+  await page.goto('/docs.html?version=' + newest);
+  await expect(page).toHaveURL('/docs/v/' + newest + '/');
+  await page.getByRole('button', { name: 'pnpm', exact: true }).click();
+  await expect(page.locator('.install code')).toHaveText('pnpm add @caelushq/ordinate@' + newest);
 });
 
 test('guides and pinned commands are readable before JavaScript loads', async ({

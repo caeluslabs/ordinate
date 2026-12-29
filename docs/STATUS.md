@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-29 (package version 0.17.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.1 Linux review](BENCHMARKS.md#0171-linux-ci-review-2026-12-27) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-29 (package version 0.17.2, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -10,7 +10,9 @@ Verified on 2026-12-29 (package version 0.17.1, API contract v0.4). Version 0.7.
 
 Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts. The search button keeps the accessible name “Search documentation” across screen sizes and exposes its keyboard shortcuts separately.
 
-The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists all 47 versions from 0.1.0 through 0.17.1. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Changesets records full handbook snapshots for subsequent releases. Old `/docs.html` bookmarks redirect to the corresponding pages. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
+The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists all 48 versions from 0.1.0 through 0.17.2. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Release candidates retain their exact `-rc.N` pins while `?version=latest` and the unavailable-version page link to the newest stable release. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
+
+Local release rehearsal on December 29 verified the handbook in Chromium, Firefox and WebKit with a simulated `1.0.0-rc.1` and again after Changesets promoted it to `1.0.0`. Changesets 3.2.0 starts at `-rc.0`. The rehearsal adjusted the package and changelog to `-rc.1` before snapshotting in a temporary checkout. Neither version was published.
 
 ## Modular React
 
@@ -484,8 +486,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, 400% browser zoom, OS magnification and physical iOS and Android devices. Review overlapping and translucent marks separately from the opaque high-contrast stack.
-2. Watch the next comparable Linux main profile for a repeat of the [100k line wheel zoom warning](BENCHMARKS.md#0171-linux-ci-review-2026-12-27). The 0.17.1 p95 was 13.4 ms against a 7.3 ms median from four matching builds. Keep tracking shared core size, million-point resize and replacement, and streaming.
+1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, OS magnification and physical iOS and Android devices. Check contrast on Venn counts in overlapping regions.
+2. Keep tracking shared core size, million-point resize and replacement, and streaming. The [100k line wheel zoom warning](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) did not repeat on the next comparable Linux run.
 3. Further capabilities under consideration include other A5 types.
 
 The browser pixel tests and reference performance harness (#57) are implemented. The hover benchmark dispatches a primary mouse pointer so the multi-touch filter accepts it. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

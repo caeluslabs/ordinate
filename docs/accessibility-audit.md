@@ -1,12 +1,21 @@
 # WCAG 2.2 AA readiness review
 
-Reviewed December 29, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers all 41 built-in/geo chart types, the built gallery, expanded editor, React demos, Canvas interaction layer, and SVG previews. This is a readiness assessment. Conformance remains unverified until manual screen-reader, 400% zoom/OS magnifier, and physical touch-device runs are completed. Embedding applications control their data, labels, palettes, and surrounding actions.
+Reviewed December 29, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers all 41 built-in/geo chart types, the built gallery, expanded editor, React demos, Canvas interaction layer, and SVG previews. This is a readiness assessment. Conformance remains unverified until manual screen-reader, OS magnifier, and physical touch-device runs are completed. Embedding applications control their data, labels, palettes, and surrounding actions.
 
 ## December 29 follow-up
 
 - On a 280 px chart, a long legend control extended 289 px beyond the chart edge. The layout now measures the visible prefix with the ellipsis. Chromium checks the painted SVG bounds and the full accessible button name. In the 320 px gallery, the chart and its scrollable content both measured 312 px wide. The focus ring was visible on Canvas and in the forced-colors SVG view.
 - Reordering series previously left keyboard focus on the same position, which could toggle a different series. Focus now follows the series ID or keyed pie slice. The built-package check renames and moves a series, activates its toggle, removes the last focused entry and hides the legend. It also reverses pie slices with distinct numeric and string keys.
-- At DPR 1 and 2, Chromium checks the rendered table headers and rows for all 41 series and compares the first and last keyboard announcements with the row count. Blurring the chart clears the live text. The gallery test samples Canvas pixels inside the first three high-contrast stacked bars and compares them to the opaque SVG fills. Overlapping and translucent marks still need review.
+- At DPR 1 and 2, Chromium checks the rendered table headers and rows for all 41 series and compares the first and last keyboard announcements with the row count. Blurring the chart clears the live text. The gallery test samples Canvas pixels inside the first three high-contrast stacked bars and compares them to the opaque SVG fills. See the composited color measurements below.
+
+### Zoom and overlapping colors
+
+In a temporary Chrome 159.0.8154.113 profile on macOS 26.5, setting browser zoom to 400% changed the viewport from 1280 × 1933 to 320 × 483 CSS pixels. Device pixel ratio went from 1 to 4 and the visual viewport scale stayed at 1. In Basic line, moving the pointer in 30 steps from each of the seven marks to its tooltip preserved the label and value. All text ranges fit, Escape dismissed each tooltip and keyboard focus was visible. Repeating with emulated forced colors gave the same results. OS magnification and native high contrast still need manual checks.
+
+In Chromium 161.0.8219.4 at DPR 2, the gallery's high-contrast palette produced the following Canvas pixels over white on 0.17.2. Ratios use the relative luminance of the final colors.
+
+- Stacked areas at 42% opacity produced `#979dac` and `#eba3aa`. The fills alone measured 1.34:1 against each other. The dark separating line measured at least 4.67:1 against the two fills at the sampled solid pixels.
+- In Venn diagram at 34% fill opacity, the Design and Engineering overlap was `#b77f8e`. The `#334155` count text measured 3.18:1 there. In the three-way overlap (`#785e65`) the ratio fell to 1.77:1. The Design and Product count appeared in that three-way overlap.
 
 ## December 25 follow-up (Priority 5)
 
@@ -27,7 +36,7 @@ At a 320 CSS pixel viewport the Basic line test enlarges the tooltip font to 24 
 | Remaining manual run                        | Steps and expected result                                                                                                                                                                                                                                                          | Status     |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | VoiceOver with Safari and NVDA with Firefox | Expand Grouped bars, focus the chart and press Home. Confirm 2025, Q1, 85 and position are spoken. Tab to 2025. Space and Enter should announce both state changes without losing focus or replaying a stale value. Repeat with Desktop in Donut.                                  | Unverified |
-| Browser zoom and OS magnifier               | At 400% move slowly from a mark to its tooltip at each plot edge. Read all labels and values, dismiss with Escape and check focus visibility. Repeat with forced colors.                                                                                                           | Unverified |
+| OS magnifier                                | At 400% move slowly from a mark to its tooltip at each plot edge. Read all labels and values, dismiss with Escape and check focus visibility. Repeat with forced colors.                                                                                                           | Unverified |
 | Physical iOS and Android                    | In Safari with VoiceOver and Chrome with TalkBack, test chart exploration, legend activation, page scrolling and magnification in both orientations. With speech off repeat tap, pinch, pan, cancellation and double tap on Dense zoom. Verify no unwanted selection after a drag. | Unverified |
 
 Record device, OS, browser and assistive technology versions, input method, expected and observed behavior for each run.

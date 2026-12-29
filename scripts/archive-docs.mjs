@@ -2,13 +2,14 @@
 // Historical releases predate the handbook and ship a package README instead.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { releaseHeading } from '../apps/playground/src/docs/versions.ts';
 
 const read = (file) => readFileSync(file, 'utf8');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 const index = 'docs/releases/index.json';
 const releases = existsSync(index) ? JSON.parse(read(index)) : [];
 const changelog = read('packages/core/CHANGELOG.md');
-const versions = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)$/gm)].map((m) => m[1]);
+const versions = [...changelog.matchAll(releaseHeading)].map((m) => m[1]);
 const path = (version, page) => `docs/releases/${version}/${page}.md`;
 const { name, version } = JSON.parse(read('packages/core/package.json'));
 
