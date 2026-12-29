@@ -538,7 +538,7 @@ export function compileSceneCore(
             radius: 3,
             style: { fill: swatchColor },
           },
-          textNode(item.x + 16, cy, item.label, 'start', 12, textColor),
+          textNode(item.x + 16, cy, item.displayLabel ?? item.label, 'start', 12, textColor),
         ];
         if (isHidden) {
           itemNodes.push({

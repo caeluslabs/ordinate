@@ -79,8 +79,14 @@ function layoutLegend(
     rowHeight = 0,
     top = 0,
     width = horizontal ? availWidth : 0;
+  const textWidth = availWidth - SWATCH_SIZE - SWATCH_GAP;
   const placed = items.map((label, i) => {
-    const size = measurer.measure(label, font);
+    let text = label;
+    let size = measurer.measure(label, font);
+    if (horizontal && size.width > textWidth) {
+      text = truncateLabel(label, textWidth, font, measurer);
+      size = measurer.measure(text, font);
+    }
     const id = ids?.[i];
     const w = SWATCH_SIZE + SWATCH_GAP + size.width;
     const height = Math.max(SWATCH_SIZE, size.height);
@@ -92,9 +98,20 @@ function layoutLegend(
     rowWidth = x + w;
     rowHeight = Math.max(rowHeight, height);
     if (!horizontal) width = Math.max(width, rowWidth);
-    return { x, y: top, ...(id !== undefined && { id }), label, width: w, height };
+    return {
+      x,
+      y: top,
+      ...(id !== undefined && { id }),
+      label,
+      ...(text !== label && { displayLabel: text }),
+      width: w,
+      height,
+    };
   });
-  if (!horizontal && availWidth < 340 && width > availWidth * 0.35) {
+  if (
+    !horizontal &&
+    (width + GAP >= availWidth || (availWidth < 340 && width > availWidth * 0.35))
+  ) {
     return layoutLegend({ ...input, position: 'bottom' }, box, font, measurer);
   }
   const height = top + rowHeight;

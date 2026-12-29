@@ -280,6 +280,7 @@ for (const slug of ['grouped-bars', 'donut-devices']) {
 }
 
 test('higher contrast colors can be applied and restored', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const card = page.locator('#stacked-bars');
   await card.getByRole('button', { name: 'Expand chart' }).click();
@@ -322,6 +323,21 @@ test('higher contrast colors can be applied and restored', async ({ page }) => {
     expect(boxes[i]!.x).toBeCloseTo(boxes[0]!.x, 1);
     expect(boxes[i]!.y + boxes[i]!.height).toBeCloseTo(boxes[i - 1]!.y, 1);
   }
+  // Compare the composited Canvas interiors to the same three opaque SVG fills.
+  const surface = (await svg.boundingBox())!;
+  const centers = boxes.map((box) => ({
+    x: (box.x + box.width / 2 - surface.x) / surface.width,
+    y: (box.y + box.height / 2 - surface.y) / surface.height,
+  }));
+  await card.getByRole('button', { name: 'Show Canvas' }).click();
+  const pixels = await card.locator('canvas').evaluate((canvas: HTMLCanvasElement, points) => {
+    const ctx = canvas.getContext('2d')!;
+    return points.map(({ x, y }) => {
+      const { data } = ctx.getImageData(x * canvas.width, y * canvas.height, 1, 1);
+      return '#' + Array.from(data, (v) => v.toString(16).padStart(2, '0')).join('');
+    });
+  }, centers);
+  expect(pixels).toEqual(palette.slice(0, 3).map((color) => color + 'ff'));
   await card.getByRole('button', { name: 'Restore palette' }).click();
   await expect(colors.first()).toHaveValue(first);
 });

@@ -95,6 +95,8 @@ export interface AxisLayout {
 export interface LegendItemLayout {
   readonly id?: string;
   readonly label: string;
+  /** Optional shortened text for painting. Keep the full label for accessible controls. */
+  readonly displayLabel?: string;
   readonly x: number;
   readonly y: number;
   readonly width: number;

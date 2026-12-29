@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApproximateMeasurer, type TextMeasurer } from './measurer.js';
+import { createApproximateMeasurer, truncateLabel, type TextMeasurer } from './measurer.js';
 import { createCanvasMeasurer, fontToCss, withCache } from '../adapter/canvas-measurer.js';
 
 const font = { family: 'Inter, sans-serif', size: 10 };
@@ -14,6 +14,21 @@ describe('text measurers', () => {
     const measurer = createApproximateMeasurer();
     expect(measurer.measure('abcd', font)).toEqual({ width: 22.400000000000002, height: 12 });
     expect(measurer.measure('abcd', font)).toEqual(measurer.measure('abcd', font));
+  });
+
+  it('measures the visible prefix and ellipsis without splitting a code point', () => {
+    const proportional: TextMeasurer = {
+      measure: (text) => ({
+        width: Array.from(text).reduce((w, c) => w + (c === 'i' ? 1 : 8), 0),
+        height: 12,
+      }),
+    };
+    const text = 'W🌐WWiiiiiiiiii';
+    expect(truncateLabel(text, 24, font, proportional)).toBe('W🌐…');
+    expect(truncateLabel(text, 42, font, proportional)).toBe(text);
+    expect(truncateLabel(text, 8, font, proportional)).toBe('…');
+    expect(truncateLabel(text, 7, font, proportional)).toBe('');
+    expect(truncateLabel(text, 0, font, proportional)).toBe('');
   });
 
   it('caches by font and text, evicts the oldest, and can be cleared', () => {

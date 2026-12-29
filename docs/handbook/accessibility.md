@@ -37,6 +37,8 @@ The root entry enables accessibility and keyboard navigation by default. Ordinat
 | +, − or 0      | Zoom in, zoom out or reset on zoom-enabled charts           |
 | Shift + Arrow  | Pan a zoomed chart                                          |
 
+Use stable series IDs and a `dataKey` for pie slices that can change order. Keyboard focus follows the same legend entry when it moves. If the entry is removed, focus moves to a nearby toggle or back to the focusable chart when the legend disappears. Long legend labels can end in an ellipsis on screen. Their buttons keep the full accessible name.
+
 ## Data tables
 
 `aria.dataTable` adds a semantic table. Up to 1,000 rows are created eagerly. Larger tables use an expandable disclosure. Opening it builds every row and closing it releases those elements. For large datasets, offer [CSV or JSON](export.md#visible-data) alongside the chart.

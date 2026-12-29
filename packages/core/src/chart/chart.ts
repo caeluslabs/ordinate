@@ -165,7 +165,6 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     Chart.#getSharedCheck().use(items as Usable | readonly Usable[]);
   }
 
-  // A retained disposed chart must release the host and the entire input graph.
   #session: {
     rawOptions: AnyRow;
     canonical: CanonicalOptions;
@@ -436,9 +435,9 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     }
   }
 
-  // DPR changes affect backing pixels only. An explicit resize always
-  // remeasures and resizes the adapter, including fixed-size hosts.
   #syncSize(mode: 'auto' | 'manual' | 'dpr' = 'auto'): boolean {
+    // DPR changes affect backing pixels only. An explicit resize always
+    // remeasures and resizes the adapter, including fixed-size hosts.
     if (this.#disposed) return false;
     const dpr = this.#resolveDpr();
     const next =
@@ -1881,6 +1880,7 @@ export class Chart<Row = never, const A extends string = never, const I extends 
     this.#host.dispose?.();
     this.#adapter.dispose();
     this.#invalidateGeometry();
+    // A retained disposed chart must release the host and the entire input graph.
     this.#interactionMeta =
       this.#scene =
       this.#anchors =
