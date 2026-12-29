@@ -86,7 +86,9 @@ test('every guide link resolves and every chart has a working preview', async ({
   const targets = new Set<string>();
   for (const route of routes) {
     const response = await page.goto(route);
-    expect(response?.status(), route).toBe(200);
+    // Firefox exposes a 304 when revisiting the index. Verify the uncached response too.
+    const fresh = response?.status() === 304 ? await page.request.get(route) : response;
+    expect(fresh?.status(), route).toBe(200);
     await expect(page.locator('h1')).toBeVisible();
     if (route.startsWith('/docs/charts/') && route !== '/docs/charts/') {
       await expect(page.locator('.demo canvas')).toBeVisible();

@@ -1,12 +1,20 @@
 /* global document, Image, Blob, DOMParser, createImageBitmap, requestAnimationFrame, performance */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { ALL_FIXTURES } from '../packages/core/test/series-fixtures.ts';
 import { withBrowser } from './browser-harness.mjs';
 
 const standalone = process.argv.includes('--standalone');
 const record = process.argv.includes('--record');
 const fixturePath = new URL('../e2e/fixtures/browser-pixels.json', import.meta.url);
 const baseline = record ? null : JSON.parse(await readFile(fixturePath, 'utf8'));
+// The standalone entry includes the built-ins. The package also supports opt-in geo.
+const seriesCases = Object.fromEntries(
+  ALL_FIXTURES.filter(({ type }) => !standalone || type !== 'map').map(({ type, options }) => [
+    'series-' + type,
+    { ...options, aria: { keyboard: true, dataTable: true } },
+  ]),
+);
 const reports = [];
 await withBrowser(async ({ newPage, url }) => {
   for (const dpr of [1, 2]) {
@@ -14,7 +22,7 @@ await withBrowser(async ({ newPage, url }) => {
     try {
       await page.goto(url);
       const result = await page.evaluate(
-        async ({ dpr, baseline, standalone }) => {
+        async ({ dpr, baseline, standalone, seriesCases }) => {
           const lib = await import('/internal.js');
           const { Chart } = await import('/core.js');
           const {
@@ -353,10 +361,12 @@ await withBrowser(async ({ newPage, url }) => {
           // Compare every live mark, clip and text node with the deterministic
           // serializer after changing chart families on the same surface.
           const full = await import(standalone ? '/ordinate.min.js' : '/index.js');
+          if (!standalone) full.Chart.use((await import('/geo.js')).map);
+          const renderCases = { ...cases, ...seriesCases };
           const live = new full.Chart(host, cases.bars, { renderer: 'svg', width, height });
           try {
             const root = host.querySelector(':scope > svg');
-            for (const [name, options] of Object.entries(cases)) {
+            for (const [name, options] of Object.entries(renderCases)) {
               live.replace(options);
               const xml = new DOMParser().parseFromString(
                 await live.export('svg'),
@@ -380,9 +390,103 @@ await withBrowser(async ({ newPage, url }) => {
                 root.lastElementChild.isEqualNode(expected.lastElementChild),
                 name + ': live/export mismatch',
               );
+              if (name in seriesCases) {
+                const rows = host.querySelectorAll('tbody tr');
+                const headers = host.querySelectorAll('th[scope=col]');
+                check(rows.length && headers.length >= 2, name + ': missing accessible table');
+                check(
+                  [...rows].every((row) => row.cells.length === headers.length),
+                  name + ': table shape',
+                );
+                host.focus();
+                const region = host.querySelector('[aria-live=polite]');
+                for (const [key, index] of [
+                  ['Home', 1],
+                  ['End', rows.length],
+                ]) {
+                  host.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key }));
+                  check(
+                    region?.textContent.endsWith('(' + index + ' of ' + rows.length + ')'),
+                    name + ': ' + key + ' announcement disagrees with table',
+                  );
+                }
+                host.blur();
+                check(!region.textContent, name + ': stale announcement after blur');
+              }
             }
           } finally {
             live.dispose();
+          }
+          // Long labels keep their full accessible names. A redraw can change both
+          // the tab order and the displayed name of the focused series.
+          const longName = 'W'.repeat(36) + 'i'.repeat(40);
+          const bars = (ids) => ({
+            animation: false,
+            labels: ['A'],
+            series: ids.map((id) => ({
+              type: 'bar',
+              id,
+              name: id === 'a' ? longName : id,
+              data: [42],
+            })),
+          });
+          const keyed = new full.Chart(host, bars(['a', 'b', 'c']), {
+            renderer: 'svg',
+            width: 280,
+            height: 230,
+          });
+          try {
+            await keyed.flush();
+            const buttons = () => host.querySelectorAll('button');
+            const first = buttons()[0];
+            check(first.getAttribute('aria-label') === longName, 'shortened accessible name');
+            check(first.offsetLeft + first.offsetWidth <= 280, 'overflowing legend control');
+            const text = [...host.querySelectorAll('svg text')].find((t) =>
+              t.textContent.endsWith('…'),
+            );
+            check(
+              text && text.getBBox().x + text.getBBox().width <= 280,
+              'overflowing legend text',
+            );
+            buttons()[1].focus();
+            const reordered = bars(['b', 'a', 'c']);
+            reordered.series[0].name = 'Renamed';
+            keyed.replace(reordered);
+            await keyed.flush();
+            check(document.activeElement === buttons()[0], 'lost series focus after reorder');
+            document.activeElement.click();
+            await keyed.flush();
+            check(buttons()[0].getAttribute('aria-pressed') === 'false', 'toggled wrong series');
+            buttons()[2].focus();
+            keyed.replace(bars(['a', 'b']));
+            await keyed.flush();
+            check(document.activeElement === buttons()[1], 'lost focus after removing last item');
+            keyed.replace(bars(['a']));
+            await keyed.flush();
+            check(
+              !buttons().length && document.activeElement === host,
+              'lost focus when legend disappeared',
+            );
+            const slices = [
+              { id: 1, name: 'Numeric', value: 2 },
+              { id: '1', name: 'String', value: 3 },
+            ];
+            keyed.replace({
+              type: 'pie',
+              animation: false,
+              data: slices,
+              dataKey: 'id',
+              encode: { name: 'name', value: 'value' },
+            });
+            await keyed.flush();
+            check(document.activeElement === host, 'new legend stole focus');
+            buttons()[1].focus();
+            keyed.update({ data: slices.toReversed() });
+            await keyed.flush();
+            check(document.activeElement === buttons()[0], 'lost keyed slice focus after update');
+            check(buttons()[0].getAttribute('aria-label') === 'String', 'wrong keyed slice');
+          } finally {
+            keyed.dispose();
           }
           if (!standalone) {
             const { webgl } = await import('/webgl.js');
@@ -478,7 +582,7 @@ await withBrowser(async ({ newPage, url }) => {
                 chart.dispose();
               }
             };
-            for (const [name, options] of Object.entries(cases)) {
+            for (const [name, options] of Object.entries(renderCases)) {
               const [svg, canvas] = await snapshot(reference.Chart, options);
               const [actualSvg, actualCanvas] = await snapshot(bundled.Chart, options);
               check(
@@ -687,7 +791,7 @@ await withBrowser(async ({ newPage, url }) => {
           check(host.children.length === 0, 'modular disposal');
           return { fixtures, parity };
         },
-        { dpr, baseline, standalone },
+        { dpr, baseline, standalone, seriesCases },
       );
       reports.push(result);
     } finally {
@@ -710,6 +814,10 @@ if (record) {
     console.log('DPR ' + (i + 1) + ' geometry pixel parity: ' + JSON.stringify(report.parity));
   }
   assert.equal(reports.length, 2);
+  console.log(
+    Object.keys(seriesCases).length +
+      ' series passed live SVG, keyboard and table checks at both pixel densities.',
+  );
   if (standalone)
     console.log('Standalone and package Canvas and SVG output matched at both pixel densities.');
   console.log('Pixel baselines, perturbation checks and modular accessibility passed.');

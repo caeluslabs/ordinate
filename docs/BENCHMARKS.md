@@ -2,6 +2,29 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## 0.17.1 Linux CI review (2026-12-27)
+
+The [main workflow for `d39a93e`](https://github.com/caeluslabs/ordinate/actions/runs/52148067170) ran on Linux x64, AMD EPYC 9V74, Node 22.24.0 and Chromium 161.0.8219.4. Four earlier runs matched that environment (`b4c14a8`, `82ed009`, `209230a`, `1283eb3`). The 0.17.0 release ran on an Intel host and is excluded from the timing comparison.
+
+| Workload in milliseconds      | Prior median | 0.17.1 |
+| ----------------------------- | -----------: | -----: |
+| 1M line initial commit, p50   |        49.75 |   49.0 |
+| 1M line resize, p50           |        51.90 |   45.5 |
+| 1M line replacement, p50      |        48.90 |   45.5 |
+| Streaming commit, p95         |         1.85 |    1.8 |
+| Streaming frame interval, p95 |        16.70 |   16.7 |
+| 100k line wheel zoom, p95     |         7.30 |   13.4 |
+| 100k line drag pan, p95       |         0.85 |    1.4 |
+| 10k scatter wheel zoom, p95   |         5.35 |    5.4 |
+
+Line wheel zoom triggered the only timing warning. Its median was 1.5 ms. The benchmark measures 20 wheel events, so the second slowest sample determines p95. Track the next matching Linux run before attributing the increase to a code change. The 1M workload recorded ten long tasks (51–79 ms) across five trials. Streaming delivered 50,000 points over 300 frames at 9,977 points/s with no dropped frames or long tasks. The 600,000-point soak recorded 16 B of backing-store drift with no DOM or listener drift and no retained evicted records, disposed objects or cycle objects.
+
+The minified gzip root and core-only fixtures measured 116,886 B and 40,412 B respectively. Both matched the preceding build (`1e71152`) on the same platform, Node and esbuild versions.
+
+### Local repeat on December 29
+
+On the same `d39a93e` checkout, three separate Chromium runs on macOS arm64 (Apple M4, Node 22.23.5, Chromium 161.0.8219.4) measured 100k line wheel zoom p95 at 2.5, 2.6 and 2.5 ms. All three reported zero leaked listeners. The 1M initial, resize and replacement medians were 16.6, 12.5 and 15.7 ms with no long tasks. The five-second stream delivered 50,000 points at 9,994 points/s with zero dropped frames, 1.1 ms p95 commits and 16.8 ms p95 frame intervals. These local runs exercise the same workloads on different hardware. They cannot resolve the Linux timing warning.
+
 ## 0.17.0 Linux CI baseline (2026-12-26)
 
 Captured from `Browser performance` workflow run [`51994841631`](https://github.com/caeluslabs/ordinate/actions/runs/51994841631) on commit `239fe14` (`linux/x64`, `Intel Xeon Platinum 8573C`, Node `v22.24.0`, Chromium `161.0.8219.4`, esbuild `0.28.2`, DPR 2):

@@ -46,14 +46,20 @@ export function truncateLabel(
   font: TextFont,
   measurer: TextMeasurer,
 ): string {
-  if (maxWidth <= 0) return text;
-  const w = measurer.measure(text, font).width;
-  if (w <= maxWidth) return text;
+  if (maxWidth <= 0) return '';
+  if (measurer.measure(text, font).width <= maxWidth) return text;
+  // The prefix can be much wider than the average glyph in a proportional font.
   const chars = Array.from(text);
-  return (
-    chars
-      .slice(0, Math.max(0, Math.floor((chars.length * maxWidth) / w) - 1))
-      .join('')
-      .trimEnd() + '…'
-  );
+  let lo = 0;
+  let hi = chars.length - 1;
+  let result = '';
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const candidate = chars.slice(0, mid).join('').trimEnd() + '…';
+    if (measurer.measure(candidate, font).width <= maxWidth) {
+      result = candidate;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return result;
 }

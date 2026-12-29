@@ -1,4 +1,5 @@
 import { TABLE_DISCLOSURE_LIMIT, type AriaDataTable, type AriaHostState } from '../chart/a11y.js';
+import type { LegendLayout } from '../layout/types.js';
 import type { BrowserOverlay } from './dom-host.js';
 import { appendElement as append } from './append-element.js';
 
@@ -163,9 +164,19 @@ export function createAriaOverlay(
 
   // Keep the same native controls through redraws, including the all-hidden state.
   const buttons: HTMLButtonElement[] = [];
-  const syncLegend = (legend?: AriaHostState['legend']) => {
+  let previousItems: LegendLayout['items'] | undefined;
+  const syncLegend = (state?: AriaHostState) => {
+    const legend = state?.legend;
+    // Buttons follow visual tab order. Track the focused series or slice across slot changes.
+    const focused =
+      previousItems === legend?.items ? -1 : buttons.findIndex((b) => b.matches(':focus'));
+    const previous = previousItems?.[focused];
+    previousItems = legend?.items;
     while (buttons.length > (legend?.items.length ?? 0)) buttons.pop()!.remove();
-    if (!legend) return;
+    if (!legend) {
+      if (previous && state?.focusable) el.focus();
+      return;
+    }
     ensureRelativePosition();
     legend.items.forEach(({ x, y, width, height, id, label }, i) => {
       const button = (buttons[i] ??= append(el, 'button'));
@@ -181,6 +192,12 @@ export function createAriaOverlay(
         legend.activate(x + width / 2, y + height / 2);
       };
     });
+    if (previous) {
+      const key = previous.id ?? previous.label;
+      const next = legend.items.findIndex((item) => (item.id ?? item.label) === key);
+      const index = next < 0 ? Math.min(focused, buttons.length - 1) : next;
+      if (index !== focused) buttons[index]?.focus();
+    }
   };
   const restoreAria = (): void => {
     syncLegend();
@@ -227,7 +244,7 @@ export function createAriaOverlay(
         lastAnnouncement = undefined;
       }
 
-      syncLegend(state.legend);
+      syncLegend(state);
       syncTable(state.dataTable);
     },
     dispose: restoreAria,

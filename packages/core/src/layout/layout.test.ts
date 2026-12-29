@@ -9,6 +9,7 @@ import {
   computeLayout,
   createValueFormatter,
   formatValue,
+  hitTestLegend,
   layoutChart,
   pieLegendId,
   resolveAxisFormat,
@@ -169,6 +170,26 @@ describe('computeLayout', () => {
     const wide = computeLayout(input, wideMeasurer);
     expect(wide.axes.get('y')!.box.width - narrow.axes.get('y')!.box.width).toBeCloseTo(60);
     expect(narrow.plot.width - wide.plot.width).toBeCloseTo(60);
+  });
+
+  it('fits long legend labels while retaining full names and distinct hit targets', () => {
+    const prefix = 'Worldwide enterprise infrastructure and operations '.repeat(2);
+    const items = [prefix + 'North', prefix + 'South'];
+    for (const position of ['top', 'bottom', 'left', 'right'] as const) {
+      const layout = computeLayout(
+        { width: 400, height: 240, legend: { position, items, ids: ['north', 'south'] } },
+        measurer,
+      );
+      expect(layout.plot.width).toBeGreaterThan(0);
+      const legend = layout.legend!;
+      expect(legend.position).toBe(position === 'top' ? 'top' : 'bottom');
+      expect(legend.items.map((item) => item.label)).toEqual(items);
+      for (const item of legend.items) {
+        expect(item.displayLabel).toMatch(/…$/);
+        expect(item.x + item.width).toBeLessThanOrEqual(384);
+        expect(hitTestLegend(layout, item.x + item.width / 2, item.y + item.height / 2)).toBe(item);
+      }
+    }
   });
 
   it('wraps horizontal legends across rows and stacks vertical legends on sides', () => {
