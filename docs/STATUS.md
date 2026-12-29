@@ -28,6 +28,8 @@ The optional `/webgl` entry accelerates batches of solid circular markers. Regis
 
 ## Accessibility and browser compatibility
 
+Venn counts use the theme background to stay readable over translucent fills. Counts and hover targets share an anchor that seeks space inside the requested sets and outside the others. Empty regions use the mean of the member centers. [Gallery measurements](accessibility-audit.md#zoom-and-overlapping-colors) cover composited fills and browser zoom at 400%.
+
 After 0.17.1, interactive legend focus follows the series ID or keyed pie slice across renames and reordering. Removing the focused entry moves focus to its neighbor or the keyboard-enabled chart if the legend disappears. Long names retain their full accessible labels. The layout measures the painted prefix and ellipsis together, and side legends that would consume the entire plot move below it. Chromium checks live SVG, table structure and keyboard announcements for all 41 series at DPR 1 and 2. See the [December 29 audit](accessibility-audit.md#december-29-follow-up).
 
 Interactive legends expose native toggle buttons when keyboard accessibility is enabled. Tab reaches each item, and Enter or Space toggles it while preserving focus even if all items are hidden. Pointer tooltips support hover and Escape. The gallery offers a higher contrast categorical palette on white. The default theme stays unchanged. See the [performance follow-up](BENCHMARKS.md#post-0121-performance-review) for the latest measurements.
@@ -88,7 +90,7 @@ Fixed critical pointer/interaction bugs, hardened validation and rendering edge 
 
 ## Bundle size (`pnpm size`)
 
-The December 29 build passes the existing budgets under both local Node 22.23.5 and the CI version, Node 22.24.0. Two comments moved inside the methods they describe so esbuild omits them from runtime chunks. On Node 22.24.0, the root entry measures 161,550 B gzip, React 162,644 B (172 B remaining), and the minified root consumer 117,088 B (160 B remaining). The table below uses Node 22.23.5.
+The December 29 build passes the existing budgets under both local Node 22.23.5 and the CI version, Node 22.24.0. Venn uses circular hit targets in place of polygon approximations and shares the label drawing helper with hierarchy charts. On Node 22.24.0, the root entry measures 161,622 B gzip, React 162,715 B (101 B remaining), and the minified root consumer 117,097 B (151 B remaining). The table below uses Node 22.23.5.
 
 With Node 22.24.0, the first modular React build exceeded four entry ceilings and the root consumer ceiling. Sharing named-value normalization across pie, funnel, polar bar, radial bar and waffle reduced React from 163,284 to 162,793 B gzip (23 B remaining), root from 162,165 to 161,676 B and the minified root consumer from 117,371 to 117,110 B. All existing budget and consumer checks remain in force. These figures use the CI Node version, which compresses identical inputs differently from the earlier measurements below.
 
@@ -98,17 +100,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     160,795 B |     160,968 B |    612,480 B |        161,792 B |              824 B |
+| `dist/index.js`      |     160,795 B |     161,035 B |    612,490 B |        161,792 B |              757 B |
 | `dist/core.js`       |      57,377 B |      58,391 B |    213,033 B |         59,392 B |            1,001 B |
-| `dist/series.js`     |      80,829 B |      81,095 B |    322,379 B |         81,920 B |              825 B |
+| `dist/series.js`     |      80,829 B |      81,162 B |    322,389 B |         81,920 B |              758 B |
 | `dist/components.js` |      32,009 B |      32,645 B |    113,151 B |         33,024 B |              379 B |
 | `dist/renderers.js`  |       7,835 B |       9,447 B |     30,603 B |          9,728 B |              281 B |
 | `dist/webgl.js`      |       9,008 B |       9,526 B |     29,402 B |         10,240 B |              714 B |
 | `dist/geo.js`        |      11,153 B |      12,382 B |     40,040 B |         13,312 B |              930 B |
-| `dist/all.js`        |     160,798 B |     160,969 B |    612,492 B |        161,792 B |              823 B |
-| `dist/server.js`     |     111,909 B |     111,876 B |    431,451 B |        113,152 B |            1,276 B |
-| `dist/react.js`      |     161,841 B |     162,061 B |    616,264 B |        162,816 B |              755 B |
-| `dist/internal.js`   |     163,153 B |     163,332 B |    621,506 B |        164,352 B |            1,020 B |
+| `dist/all.js`        |     160,798 B |     161,036 B |    612,502 B |        161,792 B |              756 B |
+| `dist/server.js`     |     111,909 B |     111,949 B |    431,461 B |        113,152 B |            1,203 B |
+| `dist/react.js`      |     161,841 B |     162,131 B |    616,274 B |        162,816 B |              685 B |
+| `dist/internal.js`   |     163,153 B |     163,404 B |    621,516 B |        164,352 B |              948 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
 
@@ -486,7 +488,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, OS magnification and physical iOS and Android devices. Check contrast on Venn counts in overlapping regions.
+1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, OS magnification, native high contrast and physical iOS and Android devices.
 2. Keep tracking shared core size, million-point resize and replacement, and streaming. The [100k line wheel zoom warning](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) did not repeat on the next comparable Linux run.
 3. Further capabilities under consideration include other A5 types.
 

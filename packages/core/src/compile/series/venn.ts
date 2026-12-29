@@ -19,6 +19,7 @@ import {
   type SeriesCompiler,
   type SeriesCompilerContext,
 } from '../series-compiler.js';
+import { pushBadge } from './badge.js';
 import { exclusiveInitChart } from './exclusive.js';
 import { LABEL_FONT, middleTextNode, truncateLabel } from './helpers.js';
 
@@ -30,6 +31,39 @@ type VennRow = {
   readonly value: number;
   readonly label?: string;
 };
+
+type Circle = { name: string; cx: number; cy: number; r: number };
+
+// A pair's midpoint can fall inside the third circle. Refine a 3 × 3 grid around the
+// best point, maximizing the distance inside member circles and outside all others.
+function regionCenter(circles: Circle[], sets: readonly string[]) {
+  const members = circles.filter((c) => sets.includes(c.name));
+  const cx = members.reduce((sum, c) => sum + c.cx, 0) / members.length;
+  const cy = members.reduce((sum, c) => sum + c.cy, 0) / members.length;
+  let x = cx;
+  let y = cy;
+  let space = -Infinity;
+  for (let step = Math.max(...members.map((c) => c.r)) / 2; step >= 0.25; step /= 2) {
+    const ox = x;
+    const oy = y;
+    for (const px of [ox, ox - step, ox + step]) {
+      for (const py of [oy, oy - step, oy + step]) {
+        let margin = Infinity;
+        for (const c of circles) {
+          const d = c.r - Math.hypot(px - c.cx, py - c.cy);
+          margin = Math.min(margin, members.includes(c) ? d : -d);
+        }
+        if (margin > space) {
+          x = px;
+          y = py;
+          space = margin;
+        }
+      }
+    }
+  }
+  // Empty or fully covered regions have no interior. Keep their original center.
+  return space > 0 ? { x, y, space } : { x: cx, y: cy, space: 0 };
+}
 
 /** Exact circular-lens intersection area for two circles of radii r1, r2 separated by d. */
 function lensArea(r1: number, r2: number, d: number): number {
@@ -281,52 +315,30 @@ export const vennSeriesCompiler: SeriesCompiler = {
 
     // Region count labels, intersection hit-targets, and anchors for every datum
     rows.forEach((row, i) => {
-      let rx = centX;
-      let ry = centY;
-      if (row.sets.length === 1) {
-        const c = circles.find((x) => x.name === row.sets[0]);
-        if (c) {
-          const dx = c.cx - centX;
-          const dy = c.cy - centY;
-          const len = Math.hypot(dx, dy) || 1;
-          const push = names.length > 1 ? c.r * 0.42 : 0;
-          rx = c.cx + (dx / len) * push;
-          ry = c.cy + (dy / len) * push;
-        }
-      } else {
-        const members = row.sets.map((n) => circles.find((c) => c.name === n)!).filter(Boolean);
-        if (members.length) {
-          rx = members.reduce((a, c) => a + c.cx, 0) / members.length;
-          ry = members.reduce((a, c) => a + c.cy, 0) / members.length;
-          const hr = Math.max(10, Math.min(...members.map((m) => m.r)) * 0.36);
-          const ring: number[] = [];
-          let d = '';
-          for (let k = 0; k < 12; k++) {
-            const a = (k / 12) * Math.PI * 2;
-            const px = round(rx + Math.cos(a) * hr);
-            const py = round(ry + Math.sin(a) * hr);
-            ring.push(px, py);
-            d += k === 0 ? `M ${px} ${py}` : ` L ${px} ${py}`;
-          }
-          nodes.push({
-            kind: 'path',
-            id: `venn-hit-${i}`,
-            d: d + ' Z',
-            hitPolygons: [ring],
-            style: { fill: 'transparent' },
-            ref: nodeRef(i),
-          });
-        }
+      const center = regionCenter(circles, row.sets);
+      const x = round(center.x);
+      const y = round(center.y);
+      if (row.sets.length > 1) {
+        nodes.push({
+          kind: 'circle',
+          id: `venn-hit-${i}`,
+          cx: x,
+          cy: y,
+          r: Math.max(10, round(center.space)),
+          style: { fill: 'transparent' },
+          ref: nodeRef(i),
+        });
       }
-      nodes.push(
-        middleTextNode(row.label ?? String(row.value), round(rx), round(ry), textColor, 'middle'),
-      );
+      // A count can sit over up to three composited fills. Use the theme's text/background pair.
+      const text = row.label ?? String(row.value);
+      const width = ctx.measurer.measure(text, LABEL_FONT).width + 6;
+      pushBadge(nodes, text, x, y, width, 16, theme.background, textColor, 1);
       anchors.push({
         seriesId: s.id,
         dataIndex: i,
         key: table.keyed ? table.keys[i]! : i,
-        x: round(rx),
-        y: round(ry),
+        x,
+        y,
         color: paletteColor(Math.max(0, names.indexOf(row.sets[0]!))),
         kind: 'circle',
         value: row.value,

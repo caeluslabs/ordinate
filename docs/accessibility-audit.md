@@ -17,6 +17,8 @@ In Chromium 161.0.8219.4 at DPR 2, the gallery's high-contrast palette produced 
 - Stacked areas at 42% opacity produced `#979dac` and `#eba3aa`. The fills alone measured 1.34:1 against each other. The dark separating line measured at least 4.67:1 against the two fills at the sampled solid pixels.
 - In Venn diagram at 34% fill opacity, the Design and Engineering overlap was `#b77f8e`. The `#334155` count text measured 3.18:1 there. In the three-way overlap (`#785e65`) the ratio fell to 1.77:1. The Design and Product count appeared in that three-way overlap.
 
+After the fix, Venn counts use the theme background. The gallery now shows 11 inside Design and Product, outside Engineering. On white, the text measures 10.35:1. Chromium, Firefox and WebKit checked the SVG colors, sampled the Canvas background behind the label and verified that moving onto the count targets the same pair on both surfaces. Custom themes and regions too small for their labels still require inspection.
+
 ## December 25 follow-up (Priority 5)
 
 Automated accessibility coverage and fixes added:

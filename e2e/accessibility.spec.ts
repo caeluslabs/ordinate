@@ -342,6 +342,47 @@ test('higher contrast colors can be applied and restored', async ({ page }) => {
   await expect(colors.first()).toHaveValue(first);
 });
 
+test('Venn counts remain readable and target the same overlap on SVG and Canvas', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const card = page.locator('#venn-overlap');
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await card.locator('[data-tab=palette]').click();
+  await card.getByRole('button', { name: 'High contrast on white' }).click();
+  await card.getByRole('button', { name: 'Show SVG' }).click();
+  const svg = card.locator('.stage-layer > svg');
+  const count = svg.locator('text').filter({ hasText: /^11$/ });
+  await expect(count).toHaveAttribute('fill', '#334155');
+  const label = await count.evaluate((text) => {
+    const rect = text.previousElementSibling!;
+    const bounds = rect.getBoundingClientRect();
+    const surface = text.closest('svg')!.getBoundingClientRect();
+    return {
+      fill: rect.getAttribute('fill'),
+      x: (bounds.left + 1.5 - surface.left) / surface.width,
+      y: (bounds.top + bounds.height / 2 - surface.top) / surface.height,
+    };
+  });
+  expect(label.fill).toBe('#ffffff');
+  const bounds = (await count.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(card).toHaveAttribute('data-hover', 'skills:5');
+  await card.getByRole('button', { name: 'Show Canvas' }).click();
+  const canvas = card.locator('canvas');
+  // Sample the padding inside the label, away from glyphs and rounded corners.
+  const pixel = await canvas.evaluate(
+    (el: HTMLCanvasElement, { x, y }) =>
+      Array.from(el.getContext('2d')!.getImageData(x * el.width, y * el.height, 1, 1).data),
+    label,
+  );
+  expect(pixel).toEqual([255, 255, 255, 255]);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + label.x * box.width, box.y + label.y * box.height);
+  await expect(card).toHaveAttribute('data-hover', 'skills:5');
+});
+
 test('hover content fits at 320 CSS pixels with enlarged values', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/');
