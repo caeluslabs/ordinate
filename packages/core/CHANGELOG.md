@@ -1,5 +1,15 @@
 # @caelushq/ordinate
 
+## 1.0.0
+
+### Major Changes
+
+- 1d23f8b: Ordinate 1.0 is the first stable release. It includes 41 chart types, Canvas and SVG rendering, server-side SVG export and an optional React adapter. The public TypeScript API remains compatible with 0.17.2. If you installed the release candidate, run `npm install @caelushq/ordinate@1.0.0` to switch to the stable release.
+
+### Patch Changes
+
+- 1d23f8b: Keep Venn counts and hover targets together in their intended regions. Draw count labels on the theme background so overlapping translucent fills do not reduce text contrast.
+
 ## 1.0.0-rc.1
 
 ### Major Changes
