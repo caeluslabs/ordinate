@@ -1,8 +1,9 @@
 // Translate the original hash router, including pinned links shared before Starlight.
 import { demos } from './demos.js';
+import { latestStable } from './versions.js';
 import releases from '../../../../docs/releases/index.json';
 const query = new URLSearchParams(location.search).get('version') ?? 'next';
-const version = query === 'latest' ? releases[0]!.version : query;
+const version = query === 'latest' ? latestStable(releases) : query;
 const archived = version !== 'next';
 const base = archived ? '/docs/v/' + version + '/' : '/docs/';
 const route = location.hash.slice(1).split('/');

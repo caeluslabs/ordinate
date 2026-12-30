@@ -1,3 +1,4 @@
+import { pushBadge } from './badge.js';
 import { labelGrid } from '../label-grid.js';
 import { invalidOption } from '../../diagnostics/errors.js';
 import {
@@ -312,31 +313,6 @@ function computeBranches(rows: readonly Vertex[]) {
     else if (r.parent > 0) branch[i] = branch[r.parent]!;
   });
   return (i: number) => (i === 0 ? 0 : (branchIndex.get(branch[i]!) ?? 0));
-}
-
-function pushBadge(
-  texts: SceneNode[],
-  text: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  bg: string,
-  fg: string,
-  opacity: number,
-) {
-  texts.push(
-    {
-      kind: 'rect',
-      x: x - w / 2,
-      y: y - h / 2,
-      width: w,
-      height: h,
-      radius: 3,
-      style: { fill: bg, opacity },
-    },
-    middleTextNode(text, x, y, fg),
-  );
 }
 
 function drillSetup(s: FamilyState) {

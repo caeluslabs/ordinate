@@ -249,6 +249,55 @@ test('live SVG shares pointer targets, keyboard selection and legend controls', 
 
 for (const slug of ['grouped-bars', 'donut-devices']) {
   test(
+    'live values change once and clear on legend focus in ' + slug,
+    async ({ page, browserName }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/?example=' + slug);
+      const host = page.locator('#inspect .stage-layer');
+      const live = host.locator('[aria-live="polite"]');
+      await expect(live).toHaveAttribute('aria-atomic', 'true');
+      const writes = await live.evaluateHandle((region) => {
+        const messages: string[] = [];
+        const observer = new MutationObserver((records) => {
+          for (const record of records) messages.push(record.target.textContent ?? '');
+        });
+        observer.observe(region, { childList: true, characterData: true, subtree: true });
+        return messages;
+      });
+      const bars = slug === 'grouped-bars';
+      const first = bars ? '2025, Q1: 85 (1 of 8)' : 'Desktop: 48 (48%) (1 of 3)';
+      const second = bars ? '2025, Q2: 110 (2 of 8)' : 'Mobile: 36 (36%) (2 of 3)';
+      const last = bars ? '2026, Q4: 175 (8 of 8)' : 'Tablet: 16 (16%) (3 of 3)';
+      await host.focus();
+      for (const key of ['Home', 'Home', 'ArrowRight', 'End', 'Home', 'Enter', 'Space']) {
+        await page.keyboard.press(key);
+      }
+      await page.keyboard.press(
+        browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab',
+      );
+      const toggle = host.getByRole('button', { name: bars ? '2025' : 'Desktop', exact: true });
+      await expect(toggle).toBeFocused();
+      await expect(live).toBeEmpty();
+      await page.keyboard.press('Space');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(toggle).toBeFocused();
+      // Returning to an unchanged point and toggling a legend must not replay its value.
+      expect(await writes.jsonValue()).toEqual([
+        first,
+        second,
+        last,
+        first,
+        first.replace(' (1 of', ', selected (1 of'),
+        first,
+        '',
+      ]);
+      await writes.dispose();
+    },
+  );
+
+  test(
     'keyboard legend hides and restores every item in ' + slug,
     async ({ page, browserName }) => {
       await page.goto('/');
@@ -340,6 +389,47 @@ test('higher contrast colors can be applied and restored', async ({ page }) => {
   expect(pixels).toEqual(palette.slice(0, 3).map((color) => color + 'ff'));
   await card.getByRole('button', { name: 'Restore palette' }).click();
   await expect(colors.first()).toHaveValue(first);
+});
+
+test('Venn counts remain readable and target the same overlap on SVG and Canvas', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const card = page.locator('#venn-overlap');
+  await card.getByRole('button', { name: 'Expand chart' }).click();
+  await card.locator('[data-tab=palette]').click();
+  await card.getByRole('button', { name: 'High contrast on white' }).click();
+  await card.getByRole('button', { name: 'Show SVG' }).click();
+  const svg = card.locator('.stage-layer > svg');
+  const count = svg.locator('text').filter({ hasText: /^11$/ });
+  await expect(count).toHaveAttribute('fill', '#334155');
+  const label = await count.evaluate((text) => {
+    const rect = text.previousElementSibling!;
+    const bounds = rect.getBoundingClientRect();
+    const surface = text.closest('svg')!.getBoundingClientRect();
+    return {
+      fill: rect.getAttribute('fill'),
+      x: (bounds.left + 1.5 - surface.left) / surface.width,
+      y: (bounds.top + bounds.height / 2 - surface.top) / surface.height,
+    };
+  });
+  expect(label.fill).toBe('#ffffff');
+  const bounds = (await count.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(card).toHaveAttribute('data-hover', 'skills:5');
+  await card.getByRole('button', { name: 'Show Canvas' }).click();
+  const canvas = card.locator('canvas');
+  // Sample the padding inside the label, away from glyphs and rounded corners.
+  const pixel = await canvas.evaluate(
+    (el: HTMLCanvasElement, { x, y }) =>
+      Array.from(el.getContext('2d')!.getImageData(x * el.width, y * el.height, 1, 1).data),
+    label,
+  );
+  expect(pixel).toEqual([255, 255, 255, 255]);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + label.x * box.width, box.y + label.y * box.height);
+  await expect(card).toHaveAttribute('data-hover', 'skills:5');
 });
 
 test('hover content fits at 320 CSS pixels with enlarged values', async ({ page }) => {

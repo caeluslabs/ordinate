@@ -1,13 +1,14 @@
 ---
 import { Icon } from '@astrojs/starlight/components';
 import { icon } from '../../../src/docs/icons';
-import { majorVersions } from '../../../src/docs/versions';
+import { latestStable, majorVersions } from '../../../src/docs/versions';
 import releases from '../../../../../docs/releases/index.json';
 import { menu } from '../navigation';
 
 const { version, home, current } = menu(Astro.url.pathname);
 const live = version === 'next';
 const majors = majorVersions(releases.map((release) => release.version));
+const latest = latestStable(releases);
 const badge = live ? 'Next' : 'v' + version;
 const canSwitch = majors.length > 0 && (live || majors.includes(version));
 const section = current?.group === 'API reference'
@@ -24,7 +25,7 @@ const section = current?.group === 'API reference'
           <option value="next" selected={live}>Next · Development</option>
           {majors.map((item) => (
             <option value={item} selected={item === version}>
-              v{item}{item === releases[0]?.version && ' · Latest'}
+              v{item}{item === latest && ' · Latest'}
             </option>
           ))}
         </select>

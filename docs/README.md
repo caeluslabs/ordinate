@@ -8,7 +8,7 @@ Open the [interactive handbook](https://ordinate-playground.pages.dev/docs/) or 
 
 Find your installed version in the [release archive](https://ordinate-playground.pages.dev/docs/releases/). **Next** follows the checkout and includes live previews. The header picker appears with the first stable major release and lists only **Next** and published major milestones such as v1.0.0 and v2.0.0. Other versions show a static version badge. Archived examples are static, and search stays within the selected version.
 
-- Open [the latest release](https://ordinate-playground.pages.dev/docs.html?version=latest) to follow updates.
+- Open [the latest stable release](https://ordinate-playground.pages.dev/docs.html?version=latest) to follow updates. For a release candidate, select its exact version in the archive.
 - Share a pinned URL such as [v0.16.0 · Live SVG](https://ordinate-playground.pages.dev/docs/v/0.16.0/live-svg/) to keep the same instructions. The same path works under `pnpm dev`. Earlier `/docs.html` bookmarks still work.
 - Releases through 0.16.0 predate this handbook. Their usage guides come from the package README at each Git tag. Check the release notes on the overview for changes since the guide was written.
 

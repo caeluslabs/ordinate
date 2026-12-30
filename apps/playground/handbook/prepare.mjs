@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { demos } from '../src/docs/demos.ts';
 import { thumbnail } from '../src/docs/thumbnails.ts';
+import { installCommand, latestStable, releaseHeading } from '../src/docs/versions.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const handbook = join(root, '../../../docs/handbook');
@@ -169,7 +170,7 @@ ${notes}`;
 
 export function prepare() {
   const releases = JSON.parse(read(join(archive, 'index.json')));
-  const entries = read(changelog).split(/^## (\d+\.\d+\.\d+)\s*$/gm);
+  const entries = read(changelog).split(releaseHeading);
   const collection = join(root, 'src/content/docs');
   const assets = join(root, '.generated/public');
   const expected = new Set();
@@ -229,9 +230,10 @@ export function prepare() {
       const body = source
         .slice(source.indexOf('\n'))
         .trim()
-        .replace(
-          /^```sh\nnpm install (@caelushq\/ordinate(?:@[\d.]+)?)\n```$/gm,
-          '<div class="not-content install"><pre><code class="language-sh">npm install $1</code></pre></div>',
+        .replace(/^```sh\n([^\n]+)\n```$/gm, (block, command) =>
+          installCommand.test(command)
+            ? `<div class="not-content install"><pre><code class="language-sh">${command}</code></pre></div>`
+            : block,
         );
       const file = join(collection, url.slice('/docs/'.length), 'index.md');
       expected.add(file);
@@ -267,7 +269,7 @@ export function prepare() {
   expected.add(unavailable);
   write(
     unavailable,
-    `---\ntitle: Version unavailable\nprev: false\nnext: false\n---\n\nBrowse the [release archive](/docs/releases/) or open the [latest release](/docs/v/${releases[0].version}/).\n`,
+    `---\ntitle: Version unavailable\nprev: false\nnext: false\n---\n\nBrowse the [release archive](/docs/releases/) or open the [latest release](/docs/v/${latestStable(releases)}/).\n`,
   );
   write(join(root, '.generated/navigation.json'), JSON.stringify(navigation));
   for (const path of readdirSync(collection, { recursive: true })) {

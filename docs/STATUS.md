@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-29 (package version 0.17.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.1 Linux review](BENCHMARKS.md#0171-linux-ci-review-2026-12-27) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-30 (package version 1.0.0-rc.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -10,7 +10,9 @@ Verified on 2026-12-29 (package version 0.17.1, API contract v0.4). Version 0.7.
 
 Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts. The search button keeps the accessible name “Search documentation” across screen sizes and exposes its keyboard shortcuts separately.
 
-The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists all 47 versions from 0.1.0 through 0.17.1. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Changesets records full handbook snapshots for subsequent releases. Old `/docs.html` bookmarks redirect to the corresponding pages. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
+The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists 49 versions from 0.1.0 through 1.0.0-rc.1. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Release candidates retain their exact `-rc.N` pins while `?version=latest` and the unavailable-version page link to the newest stable release. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
+
+Version `1.0.0-rc.1` uses the npm `rc` tag. The stable `latest` tag remains on `0.17.2`. Changesets 3.2.0 starts at `-rc.0`, so the first candidate was numbered `-rc.1` in the manifest and changelog before the archive snapshot. The local rehearsal verified candidate and stable handbook builds in Chromium, Firefox and WebKit. The [manual accessibility checks](accessibility-audit.md#december-20-follow-up) remain unverified.
 
 ## Modular React
 
@@ -25,6 +27,10 @@ Treemap, sunburst, Sankey, funnel, polar bar, bullet, calendar, Gantt, error bar
 The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured 7.8 ms median draw submission, 15.6 ms median update, and 16.3 ms median frame interval against Canvas at 87.8 ms update on Apple M4 / Chromium 161.0.8219.4 / SwiftShader (meeting the 16.7 ms 60 Hz target).
 
 ## Accessibility and browser compatibility
+
+Chromium, Firefox and WebKit check the [live region updates](accessibility-audit.md#december-30-follow-up) for Grouped bars and Donut. Moving to a legend clears the last point. Repeating Home at the first point and hiding or restoring a legend entry leave the previous value unannounced in the DOM. Screen-reader speech still needs a manual check.
+
+Venn counts use the theme background to stay readable over translucent fills. Counts and hover targets share an anchor that seeks space inside the requested sets and outside the others. Empty regions use the mean of the member centers. [Gallery measurements](accessibility-audit.md#zoom-and-overlapping-colors) cover composited fills and browser zoom at 400%.
 
 After 0.17.1, interactive legend focus follows the series ID or keyed pie slice across renames and reordering. Removing the focused entry moves focus to its neighbor or the keyboard-enabled chart if the legend disappears. Long names retain their full accessible labels. The layout measures the painted prefix and ellipsis together, and side legends that would consume the entire plot move below it. Chromium checks live SVG, table structure and keyboard announcements for all 41 series at DPR 1 and 2. See the [December 29 audit](accessibility-audit.md#december-29-follow-up).
 
@@ -86,7 +92,7 @@ Fixed critical pointer/interaction bugs, hardened validation and rendering edge 
 
 ## Bundle size (`pnpm size`)
 
-The December 29 build passes the existing budgets under both local Node 22.23.5 and the CI version, Node 22.24.0. Two comments moved inside the methods they describe so esbuild omits them from runtime chunks. On Node 22.24.0, the root entry measures 161,550 B gzip, React 162,644 B (172 B remaining), and the minified root consumer 117,088 B (160 B remaining). The table below uses Node 22.23.5.
+The December 29 build passes the existing budgets under both local Node 22.23.5 and the CI version, Node 22.24.0. Venn uses circular hit targets in place of polygon approximations and shares the label drawing helper with hierarchy charts. On Node 22.24.0, the root entry measures 161,622 B gzip, React 162,715 B (101 B remaining), and the minified root consumer 117,097 B (151 B remaining). The table below uses Node 22.23.5.
 
 With Node 22.24.0, the first modular React build exceeded four entry ceilings and the root consumer ceiling. Sharing named-value normalization across pie, funnel, polar bar, radial bar and waffle reduced React from 163,284 to 162,793 B gzip (23 B remaining), root from 162,165 to 161,676 B and the minified root consumer from 117,371 to 117,110 B. All existing budget and consumer checks remain in force. These figures use the CI Node version, which compresses identical inputs differently from the earlier measurements below.
 
@@ -96,17 +102,17 @@ Local measurements use the locked repository toolchain on macOS arm64 with Node 
 
 | Entry                | Gzip baseline | Measured gzip | Measured raw | Absolute ceiling | Effective headroom |
 | -------------------- | ------------: | ------------: | -----------: | ---------------: | -----------------: |
-| `dist/index.js`      |     160,795 B |     160,968 B |    612,480 B |        161,792 B |              824 B |
+| `dist/index.js`      |     160,795 B |     161,035 B |    612,490 B |        161,792 B |              757 B |
 | `dist/core.js`       |      57,377 B |      58,391 B |    213,033 B |         59,392 B |            1,001 B |
-| `dist/series.js`     |      80,829 B |      81,095 B |    322,379 B |         81,920 B |              825 B |
+| `dist/series.js`     |      80,829 B |      81,162 B |    322,389 B |         81,920 B |              758 B |
 | `dist/components.js` |      32,009 B |      32,645 B |    113,151 B |         33,024 B |              379 B |
 | `dist/renderers.js`  |       7,835 B |       9,447 B |     30,603 B |          9,728 B |              281 B |
 | `dist/webgl.js`      |       9,008 B |       9,526 B |     29,402 B |         10,240 B |              714 B |
 | `dist/geo.js`        |      11,153 B |      12,382 B |     40,040 B |         13,312 B |              930 B |
-| `dist/all.js`        |     160,798 B |     160,969 B |    612,492 B |        161,792 B |              823 B |
-| `dist/server.js`     |     111,909 B |     111,876 B |    431,451 B |        113,152 B |            1,276 B |
-| `dist/react.js`      |     161,841 B |     162,061 B |    616,264 B |        162,816 B |              755 B |
-| `dist/internal.js`   |     163,153 B |     163,332 B |    621,506 B |        164,352 B |            1,020 B |
+| `dist/all.js`        |     160,798 B |     161,036 B |    612,502 B |        161,792 B |              756 B |
+| `dist/server.js`     |     111,909 B |     111,949 B |    431,461 B |        113,152 B |            1,203 B |
+| `dist/react.js`      |     161,841 B |     162,131 B |    616,274 B |        162,816 B |              685 B |
+| `dist/internal.js`   |     163,153 B |     163,404 B |    621,516 B |        164,352 B |              948 B |
 
 ### PR justification for downward bundle-size ratchet (Priority 4)
 
@@ -484,8 +490,8 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 
 The open issue list at `c2308c3` was #58, #59, #60, #70 and #98. The #58 status audit is complete; #59 implements category label thinning. #60 extracts optional DOM overlays; #70 implements conservative coordinated sampling; #98 defers large table DOM creation.
 
-1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, 400% browser zoom, OS magnification and physical iOS and Android devices. Review overlapping and translucent marks separately from the opaque high-contrast stack.
-2. Watch the next comparable Linux main profile for a repeat of the [100k line wheel zoom warning](BENCHMARKS.md#0171-linux-ci-review-2026-12-27). The 0.17.1 p95 was 13.4 ms against a 7.3 ms median from four matching builds. Keep tracking shared core size, million-point resize and replacement, and streaming.
+1. Complete the manual runs in the [accessibility audit](accessibility-audit.md#december-20-follow-up). Verify actual speech, OS magnification, native high contrast and physical iOS and Android devices.
+2. Keep tracking shared core size, million-point resize and replacement, and streaming. The [100k line wheel zoom warning](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) did not repeat on the next comparable Linux run.
 3. Further capabilities under consideration include other A5 types.
 
 The browser pixel tests and reference performance harness (#57) are implemented. The hover benchmark dispatches a primary mouse pointer so the multi-touch filter accepts it. Timing reports are informational. See [TESTING.md](TESTING.md) and [BENCHMARKS.md](BENCHMARKS.md).

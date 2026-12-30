@@ -2,6 +2,10 @@
 
 Reproducible CPU/memory, browser rendering and bundle-size benchmarks for `@caelushq/ordinate`. Headless workloads use built ESM (`packages/core/dist/internal.js`); the browser performance workload uses the built public entry. See [STATUS.md](STATUS.md) for dated size measurements and [TESTING.md](TESTING.md) for the separate deterministic visual gate.
 
+## 0.17.2 Linux CI review (2026-12-29)
+
+The [next matching main run at `5be3b52`](https://github.com/caeluslabs/ordinate/actions/runs/52539541517) used the same AMD EPYC 9V74, Linux x64, Node 22.24.0 and Chromium 161.0.8219.4 as 0.17.1. Wheel zoom on a 100k-point line measured 1.8 ms at p50 and 8.4 ms at p95, down from 13.4 ms at p95. The warning did not repeat. The [0.17.2 release run at `28585c4`](https://github.com/caeluslabs/ordinate/actions/runs/52540956965) measured 1.9 ms at p50 and 11.5 ms at p95 on an Intel Xeon Platinum 8573C. Compare that measurement only with other Intel runs on the same toolchain. Neither line workload recorded a long task.
+
 ## 0.17.1 Linux CI review (2026-12-27)
 
 The [main workflow for `d39a93e`](https://github.com/caeluslabs/ordinate/actions/runs/52148067170) ran on Linux x64, AMD EPYC 9V74, Node 22.24.0 and Chromium 161.0.8219.4. Four earlier runs matched that environment (`b4c14a8`, `82ed009`, `209230a`, `1283eb3`). The 0.17.0 release ran on an Intel host and is excluded from the timing comparison.

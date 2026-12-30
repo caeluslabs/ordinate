@@ -1,6 +1,6 @@
 # Testing
 
-The root `pnpm test` runs the Node size policy and performance history tests followed by workspace Vitest tests (`pnpm -r test`). These unit tests run without a browser. Browser and Chromium pixel tests are separate commands.
+The root `pnpm test` runs the Node release archive, size policy and performance history tests followed by workspace Vitest tests (`pnpm -r test`). These unit tests run without a browser. Browser and Chromium pixel tests are separate commands.
 
 ## Handbook checks
 
@@ -9,6 +9,8 @@ The root `pnpm test` runs the Node size policy and performance history tests fol
 After `pnpm build`, run `pnpm exec playwright test --project=chromium e2e/docs.spec.ts e2e/accessibility.spec.ts`. The browser tests visit each [handbook](README.md) page, check internal links and all chart previews, exercise search, copy, navigation, the gallery editor link and mobile layouts, and run accessibility scans.
 
 The same typecheck command checks the release index against the package version and changelog and validates referenced files. The browser checks cover pinned installation commands, version switching, search isolation, old bookmarks, URL history, the oldest release and an unknown version. They also verify that guides and pinned commands are readable with JavaScript disabled.
+
+`node --test scripts/archive-docs.test.mjs` snapshots two candidate versions between stable releases in a temporary directory. It checks that release notes stay separate, unchanged pages are reused, package manager commands keep exact pins and only a stable release moves the latest link.
 
 ## Accessibility checks
 
