@@ -1,5 +1,15 @@
 # @caelushq/ordinate
 
+## 1.0.0-rc.1
+
+### Major Changes
+
+- Prepare Ordinate 1.0 with 41 chart types, Canvas and SVG rendering, server-side SVG, and the optional React adapter. The v0.4 TypeScript API remains compatible with 0.17.2.
+
+### Patch Changes
+
+- 5f621ae: Keep Venn counts and hover targets together in their intended regions. Draw count labels on the theme background so overlapping translucent fills do not reduce text contrast.
+
 ## 0.17.2
 
 ### Patch Changes
