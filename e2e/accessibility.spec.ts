@@ -249,6 +249,55 @@ test('live SVG shares pointer targets, keyboard selection and legend controls', 
 
 for (const slug of ['grouped-bars', 'donut-devices']) {
   test(
+    'live values change once and clear on legend focus in ' + slug,
+    async ({ page, browserName }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/?example=' + slug);
+      const host = page.locator('#inspect .stage-layer');
+      const live = host.locator('[aria-live="polite"]');
+      await expect(live).toHaveAttribute('aria-atomic', 'true');
+      const writes = await live.evaluateHandle((region) => {
+        const messages: string[] = [];
+        const observer = new MutationObserver((records) => {
+          for (const record of records) messages.push(record.target.textContent ?? '');
+        });
+        observer.observe(region, { childList: true, characterData: true, subtree: true });
+        return messages;
+      });
+      const bars = slug === 'grouped-bars';
+      const first = bars ? '2025, Q1: 85 (1 of 8)' : 'Desktop: 48 (48%) (1 of 3)';
+      const second = bars ? '2025, Q2: 110 (2 of 8)' : 'Mobile: 36 (36%) (2 of 3)';
+      const last = bars ? '2026, Q4: 175 (8 of 8)' : 'Tablet: 16 (16%) (3 of 3)';
+      await host.focus();
+      for (const key of ['Home', 'Home', 'ArrowRight', 'End', 'Home', 'Enter', 'Space']) {
+        await page.keyboard.press(key);
+      }
+      await page.keyboard.press(
+        browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab',
+      );
+      const toggle = host.getByRole('button', { name: bars ? '2025' : 'Desktop', exact: true });
+      await expect(toggle).toBeFocused();
+      await expect(live).toBeEmpty();
+      await page.keyboard.press('Space');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(toggle).toBeFocused();
+      // Returning to an unchanged point and toggling a legend must not replay its value.
+      expect(await writes.jsonValue()).toEqual([
+        first,
+        second,
+        last,
+        first,
+        first.replace(' (1 of', ', selected (1 of'),
+        first,
+        '',
+      ]);
+      await writes.dispose();
+    },
+  );
+
+  test(
     'keyboard legend hides and restores every item in ' + slug,
     async ({ page, browserName }) => {
       await page.goto('/');

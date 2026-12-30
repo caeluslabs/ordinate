@@ -1,6 +1,22 @@
 # WCAG 2.2 AA readiness review
 
-Reviewed December 29, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers all 41 built-in/geo chart types, the built gallery, expanded editor, React demos, Canvas interaction layer, and SVG previews. This is a readiness assessment. Conformance remains unverified until manual screen-reader, OS magnifier, and physical touch-device runs are completed. Embedding applications control their data, labels, palettes, and surrounding actions.
+Reviewed December 30, 2026 against [WCAG 2.2](https://www.w3.org/TR/WCAG22/). Scope covers all 41 built-in/geo chart types, the built gallery, expanded editor, React demos, Canvas interaction layer, and SVG previews. This is a readiness assessment. Conformance remains unverified until manual screen-reader, OS magnifier, and physical touch-device runs are completed. Embedding applications control their data, labels, palettes, and surrounding actions.
+
+## December 30 follow-up
+
+The two `live values change once` cases in `e2e/accessibility.spec.ts` observe changes to the chart's polite live region. Chromium, Firefox and WebKit produced the same sequence in the local candidate rehearsal. The accessibility and mobile suites passed 110 tests with four Chromium-only checks skipped on the other engines.
+
+To check speech, run the built playground and open `/?example=grouped-bars` or `/?example=donut-devices`. Focus the chart and use the following sequence with VoiceOver in Safari and NVDA in Firefox. Listen for duplicate or delayed values, allowing for differences in punctuation and number pronunciation.
+
+| Input                 | Grouped bars                       | Donut                                  |
+| --------------------- | ---------------------------------- | -------------------------------------- |
+| Home, then Home again | 2025, Q1, 85, first of eight, once | Desktop, 48, 48%, first of three, once |
+| Right arrow           | 2025, Q2, 110, second of eight     | Mobile, 36, 36%, second of three       |
+| End                   | 2026, Q4, 175, last of eight       | Tablet, 16, 16%, last of three         |
+| Home, Enter, Space    | Select and deselect the first bar  | Select and deselect the first slice    |
+| Tab, Space, Enter     | Hide and restore 2025              | Hide and restore Desktop               |
+
+The toggle should retain focus and expose each state change without replaying the last point. The tests verify DOM updates and button state. Record actual speech separately in the [manual runs](#december-20-follow-up).
 
 ## December 29 follow-up
 

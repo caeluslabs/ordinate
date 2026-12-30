@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-29 (package version 0.17.2, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-30 (package version 0.17.2, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -27,6 +27,8 @@ Treemap, sunburst, Sankey, funnel, polar bar, bullet, calendar, Gantt, error bar
 The optional `/webgl` entry accelerates batches of solid circular markers. Register it explicitly. Canvas 2D composes the results and handles other geometry. The [100,000-point benchmark](BENCHMARKS.md#dense-scatter-rendering) measured 7.8 ms median draw submission, 15.6 ms median update, and 16.3 ms median frame interval against Canvas at 87.8 ms update on Apple M4 / Chromium 161.0.8219.4 / SwiftShader (meeting the 16.7 ms 60 Hz target).
 
 ## Accessibility and browser compatibility
+
+Chromium, Firefox and WebKit check the [live region updates](accessibility-audit.md#december-30-follow-up) for Grouped bars and Donut. Moving to a legend clears the last point. Repeating Home at the first point and hiding or restoring a legend entry leave the previous value unannounced in the DOM. Screen-reader speech still needs a manual check.
 
 Venn counts use the theme background to stay readable over translucent fills. Counts and hover targets share an anchor that seeks space inside the requested sets and outside the others. Empty regions use the mean of the member centers. [Gallery measurements](accessibility-audit.md#zoom-and-overlapping-colors) cover composited fills and browser zoom at 400%.
 
