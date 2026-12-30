@@ -2,7 +2,7 @@ Update this file in the same commit as any feature or fix.
 
 # Project Status
 
-Verified on 2026-12-30 (package version 1.0.0-rc.1, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
+Verified on 2026-12-30 (package version 1.0.0, API contract v0.4). Version 0.7.3 made transitions opt-in for `/core`. [0.17.2 Linux review](BENCHMARKS.md#0172-linux-ci-review-2026-12-29) · [Pre-optimization audit](performance-audit-2026-12-17.md) · [Optimization results](BENCHMARKS.md#december-18-geometry-and-animation-results)
 
 **Public entry (`@caelushq/ordinate` / `packages/core/src/index.ts`):** Exports runtime values `Chart` (strict 3-arg v0.4 contract signature, no `ChartServices` leak), `OrdinateError`, `defineOptions`, `linkCharts`, and `token`, plus all public v0.4 types (`scripts/check-dist.mjs` verifies exact ESM/CJS/DTS parity, identical public type sets across `.`, `./core`, and `./all`, and zero leaked internal types). Lower-level building blocks live on the unstable `@caelushq/ordinate/internal` entry (`packages/core/src/internal.ts`).
 
@@ -10,9 +10,9 @@ Verified on 2026-12-30 (package version 1.0.0-rc.1, API contract v0.4). Version 
 
 Run `pnpm dev` and open `/docs/` for the [handbook](README.md). Astro Starlight builds a static page for each guide, integration, API reference and chart type. The **Next** edition includes 41 interactive examples with source code and links into the gallery editor. The handbook and both playgrounds share self-hosted Geist and Geist Mono fonts. The search button keeps the accessible name “Search documentation” across screen sizes and exposes its keyboard shortcuts separately.
 
-The header shows a **Next** badge until v1.0.0. The picker then offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists 49 versions from 0.1.0 through 1.0.0-rc.1. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Release candidates retain their exact `-rc.N` pins while `?version=latest` and the unavailable-version page link to the newest stable release. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
+The version picker offers **Next** and stable `X.0.0` releases starting at v1.0.0. The [release archive](README.md#published-releases) at `/docs/releases/` lists 50 versions from 0.1.0 through 1.0.0. Each `/docs/v/<version>/` page uses its tagged package guide, pinned installer and matching release notes. Search stays within the selected version. Release candidates retain their exact `-rc.N` pins while `?version=latest` and the unavailable-version page link to the newest stable release. [Handbook checks](TESTING.md#handbook-checks) cover the examples, links, responsive navigation, static content and accessibility.
 
-Version `1.0.0-rc.1` uses the npm `rc` tag. The stable `latest` tag remains on `0.17.2`. Changesets 3.2.0 starts at `-rc.0`, so the first candidate was numbered `-rc.1` in the manifest and changelog before the archive snapshot. The local rehearsal verified candidate and stable handbook builds in Chromium, Firefox and WebKit. The [manual accessibility checks](accessibility-audit.md#december-20-follow-up) remain unverified.
+Ordinate `1.0.0` is the first stable release and uses the npm `latest` tag. It has the same library source and public API as `1.0.0-rc.1`. The [stable handbook](https://ordinate-playground.pages.dev/docs/v/1.0.0/) and [candidate handbook](https://ordinate-playground.pages.dev/docs/v/1.0.0-rc.1/) have separate installation commands and release notes. The [manual accessibility checks](accessibility-audit.md#december-20-follow-up) remain unverified.
 
 ## Modular React
 
@@ -463,7 +463,7 @@ With gestures in core the first Bar + Canvas build grew by 1,431 B. The optional
 ## Not implemented
 
 - **Remaining subpath entries:** None for A10 (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`, and `/geo` are all implemented).
-- **Additional chart families:** 40 built-in series plus optional `@caelushq/ordinate/geo` (`map`) are implemented (41 total). Further specialized A5 types remain outside v1.0.0-rc.1 scope.
+- **Additional chart families:** 40 built-in series plus optional `@caelushq/ordinate/geo` (`map`) are implemented (41 total). Further specialized A5 types remain outside the scope of v1.0.0.
 
 ## Known gaps
 

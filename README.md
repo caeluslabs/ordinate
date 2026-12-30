@@ -6,17 +6,15 @@ A TypeScript library for interactive charts on the web.
 
 Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs/`. You can also [read the guides on GitHub](docs/README.md).
 
-> **1.0 release candidate.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **[Ordinate 1.0](https://ordinate-playground.pages.dev/docs/v/1.0.0/) is stable.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 
-To try this release candidate, install the exact version.
-
 ```bash
-npm install @caelushq/ordinate@1.0.0-rc.1
+npm install @caelushq/ordinate
 ```
 
-Use `npm install @caelushq/ordinate@rc` to follow release candidates. An unversioned install continues to use the stable `latest` tag.
+If you installed the release candidate, run `npm install @caelushq/ordinate@1.0.0` to switch to the stable release.
 
 ## API
 

@@ -2,17 +2,15 @@
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **1.0 release candidate.** Exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
+> **[Ordinate 1.0](https://ordinate-playground.pages.dev/docs/v/1.0.0/) is stable.** Exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
 
 ## Install
 
-To try this release candidate, install the exact version.
-
 ```bash
-npm install @caelushq/ordinate@1.0.0-rc.1
+npm install @caelushq/ordinate
 ```
 
-Use `npm install @caelushq/ordinate@rc` to follow release candidates. An unversioned install continues to use the stable `latest` tag.
+If you installed the release candidate, run `npm install @caelushq/ordinate@1.0.0` to switch to the stable release.
 
 ## Usage
 
