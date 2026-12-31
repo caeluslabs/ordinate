@@ -1,5 +1,11 @@
 # @caelushq/ordinate
 
+## 1.0.1
+
+### Patch Changes
+
+- Use [ordinate.js.org](https://ordinate.js.org/) for the package homepage, documentation links and canonical URLs. The charting API and runtime are unchanged.
+
 ## 1.0.0
 
 ### Major Changes

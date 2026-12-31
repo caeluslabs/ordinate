@@ -2,14 +2,14 @@
 
 [Build your first chart](handbook/introduction.md) · [Choose a chart type](handbook/charts.md) · [Look up a method](handbook/chart.md)
 
-Open the [interactive handbook](https://ordinate-playground.pages.dev/docs/) or run `pnpm install` and `pnpm dev` from the repository root and visit `/docs/`. Search with **⌘ K** or **Ctrl K**. Each chart page includes a working preview, copyable JavaScript and a link to the matching editor.
+Open the [interactive handbook](https://ordinate.js.org/docs/) or run `pnpm install` and `pnpm dev` from the repository root and visit `/docs/`. Search with **⌘ K** or **Ctrl K**. Each chart page includes a working preview, copyable JavaScript and a link to the matching editor.
 
 ## Published releases
 
-Find your installed version in the [release archive](https://ordinate-playground.pages.dev/docs/releases/). **Next** follows the checkout and includes live previews. The header picker lists **Next** and stable major releases starting with [v1.0.0](https://ordinate-playground.pages.dev/docs/v/1.0.0/). Other versions show a static version badge. Archived examples are static, and search stays within the selected version.
+Find your installed version in the [release archive](https://ordinate.js.org/docs/releases/). **Next** follows the checkout and includes live previews. The header picker lists **Next** and stable major releases starting with [v1.0.0](https://ordinate.js.org/docs/v/1.0.0/). Other versions show a static version badge. Archived examples are static, and search stays within the selected version.
 
-- Open [the latest stable release](https://ordinate-playground.pages.dev/docs.html?version=latest) to follow updates. For a release candidate, select its exact version in the archive.
-- Share a pinned URL such as [v0.16.0 · Live SVG](https://ordinate-playground.pages.dev/docs/v/0.16.0/live-svg/) to keep the same instructions. The same path works under `pnpm dev`. Earlier `/docs.html` bookmarks still work.
+- Open [the latest stable release](https://ordinate.js.org/docs.html?version=latest) to follow updates. For a release candidate, select its exact version in the archive.
+- Share a pinned URL such as [v0.16.0 · Live SVG](https://ordinate.js.org/docs/v/0.16.0/live-svg/) to keep the same instructions. The same path works under `pnpm dev`. Earlier `/docs.html` bookmarks still work.
 - Releases through 0.16.0 predate this handbook. Their usage guides come from the package README at each Git tag. Check the release notes on the overview for changes since the guide was written.
 
 ## Handbook

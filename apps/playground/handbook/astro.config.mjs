@@ -6,7 +6,7 @@ import { prepare, inputs } from './prepare.mjs';
 prepare();
 
 export default defineConfig({
-  site: 'https://ordinate-playground.pages.dev',
+  site: 'https://ordinate.js.org',
   base: '/docs',
   outDir: '../dist/docs/',
   publicDir: './.generated/public',
