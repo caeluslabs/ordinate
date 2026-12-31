@@ -2,7 +2,7 @@
 
 A zero-dependency TypeScript library for interactive charts on the web.
 
-> **[Ordinate 1.0](https://ordinate-playground.pages.dev/docs/v/1.0.0/) is stable.** Exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
+> **[Ordinate 1.0.1](https://ordinate.js.org/docs/v/1.0.1/) is stable.** Exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, `token`, and the v0.4 TypeScript contract from `@caelushq/ordinate`. Unstable engine internals live on `@caelushq/ordinate/internal`.
 
 ## Install
 
@@ -10,7 +10,7 @@ A zero-dependency TypeScript library for interactive charts on the web.
 npm install @caelushq/ordinate
 ```
 
-If you installed the release candidate, run `npm install @caelushq/ordinate@1.0.0` to switch to the stable release.
+If you installed the release candidate, run `npm install @caelushq/ordinate@latest` to switch to the stable release.
 
 ## Usage
 
@@ -275,7 +275,7 @@ Chart.use([bar, canvas]);
 
 ## Documentation
 
-Find your installed version in the [release archive](https://ordinate-playground.pages.dev/docs/releases/) for pinned examples and release notes.
+Find your installed version in the [release archive](https://ordinate.js.org/docs/releases/) for pinned examples and release notes.
 
 Start with the [handbook](https://github.com/caeluslabs/ordinate/blob/main/docs/README.md) for guides, examples and the [Chart API](https://github.com/caeluslabs/ordinate/blob/main/docs/handbook/chart.md). It follows the repository version, which may be ahead of the installed package.
 

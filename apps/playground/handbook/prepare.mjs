@@ -221,7 +221,9 @@ export function prepare() {
           if (live && file === 'charts' && section) return '](' + href('charts/' + section) + ')';
           return '](' + href(file) + (section ? '#' + section : '') + ')';
         })
+        // Keep both frozen guides and the current guide on the local preview origin.
         .replaceAll('https://ordinate-playground.pages.dev/react.html', '/react.html')
+        .replaceAll('](https://ordinate.js.org/react)', '](/react.html)')
         .replaceAll(
           repository + '/blob/main/',
           repository + '/blob/' + (live ? 'main' : '@caelushq/ordinate@' + version) + '/',

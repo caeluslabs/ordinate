@@ -8,6 +8,31 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
+test('canonical URLs use the public domain and React examples stay on the preview host', async ({
+  page,
+}) => {
+  for (const route of [
+    '/',
+    '/react.html',
+    '/docs/',
+    '/docs/react/',
+    '/docs/v/1.0.0/react/',
+    `/docs/v/${stable}/react/`,
+  ]) {
+    await page.goto(route);
+    const canonical = route === '/react.html' ? '/react' : route;
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      'https://ordinate.js.org' + canonical,
+    );
+    if (route.endsWith('/react/')) {
+      await expect(
+        page.locator('main').getByRole('link', { name: 'React playground', exact: true }),
+      ).toHaveAttribute('href', '/react.html');
+    }
+  }
+});
+
 test('preview tabs, complete source and install commands', async ({ page }) => {
   await page.goto('/docs/');
   const demo = page.locator('.demo');

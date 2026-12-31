@@ -107,4 +107,4 @@ export function CustomHost() {
 }
 ```
 
-Try the [React playground](https://ordinate-playground.pages.dev/react.html) for examples of updates, streaming and hydration.
+Try the [React playground](https://ordinate.js.org/react) for examples of updates, streaming and hydration.

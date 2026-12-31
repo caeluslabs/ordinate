@@ -2,11 +2,11 @@
 
 A TypeScript library for interactive charts on the web.
 
-**[Documentation](https://ordinate-playground.pages.dev/docs/)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](https://ordinate-playground.pages.dev/docs/charts/) · [API reference](https://ordinate-playground.pages.dev/docs/chart/) · [Live playground](https://ordinate-playground.pages.dev/)
+**[Documentation](https://ordinate.js.org/docs/)** · [Published releases](docs/README.md#published-releases) · [Quickstart](docs/handbook/introduction.md) · [Chart types](https://ordinate.js.org/docs/charts/) · [API reference](https://ordinate.js.org/docs/chart/) · [Live playground](https://ordinate.js.org/)
 
 Run `pnpm dev` and open **Documentation** in the playground for a searchable handbook with live examples at `/docs/`. You can also [read the guides on GitHub](docs/README.md).
 
-> **[Ordinate 1.0](https://ordinate-playground.pages.dev/docs/v/1.0.0/) is stable.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
+> **[Ordinate 1.0.1](https://ordinate.js.org/docs/v/1.0.1/) is stable.** Installable as [`@caelushq/ordinate`](https://www.npmjs.com/package/@caelushq/ordinate). See the [package manifest](packages/core/package.json) for the repository version (which may be ahead of npm). The public `@caelushq/ordinate` entry exports `Chart`, `OrdinateError`, `defineOptions`, `linkCharts`, and `token` along with the v0.4 TypeScript contract; lower-level engine helpers live on `@caelushq/ordinate/internal`. See [Status](#status) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 
@@ -14,7 +14,7 @@ Run `pnpm dev` and open **Documentation** in the playground for a searchable han
 npm install @caelushq/ordinate
 ```
 
-If you installed the release candidate, run `npm install @caelushq/ordinate@1.0.0` to switch to the stable release.
+If you installed the release candidate, run `npm install @caelushq/ordinate@latest` to switch to the stable release.
 
 ## API
 
@@ -375,7 +375,7 @@ Full, verified status (module details, known gaps, bundle sizes, and prioritized
 - [x] Amendment A10 modular subpath exports (`/core`, `/series`, `/components`, `/renderers`, `/all`, `/server`, `/react`, `/webgl`, `/geo`) + `Chart.use`, adaptive line `decimation`, spatial hit-test indexing, and cached interaction pipeline
 - [x] Dense category axes thin overlapping labels (#59). Stacked lines and areas share decimation samples on compatible linear grids (#70).
 - [x] Tooltip and accessibility DOM overlays load through their registered components (#60). Accessible tables above 1,000 rows expand on demand (#98).
-- [x] Playground deployment ([live demo](https://ordinate-playground.pages.dev/), 54 interactive examples in this checkout)
+- [x] Playground deployment ([live demo](https://ordinate.js.org/), 54 interactive examples in this checkout)
 - [ ] additional A5 chart families
 
 ## Development
